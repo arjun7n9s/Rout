@@ -13,6 +13,10 @@ Thanks for looking. Rout is young and things still move around, so:
 2. Add it to `AGENTS` in `src/renderer/src/catalog.ts` and give it an icon in `src/renderer/src/icons.tsx`.
 3. Open it in a folder and check that it says Ready, answers, and resumes after a restart.
 
+## Docking
+
+Window management lives in `src/main/dock.ts` (and the Win32 calls in `src/main/win32.ts`); the UI side that measures slots is `src/renderer/src/docks.ts`. Keep it gentle with other people's windows: no re-parenting, no style changes, and always give windows back. `node tests/dock-test.mjs` should pass.
+
 ## Reporting bugs
 
 Say what you did, what you expected and what happened. For agent problems, the "Show log" button on the error card has the agent's own output, which usually explains it.
