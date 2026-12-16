@@ -19,11 +19,11 @@ Window embedding lives in `src/main/dock.ts` (and the Win32 calls in `src/main/w
 
 ## Releases
 
-Versions stay 0.x while things settle: minor for features, patch for fixes. To ship one, bump `version` in `package.json`, commit, and push a matching tag. The tag's message becomes the release notes:
+Versions stay 0.x while things settle: minor for features, patch for fixes. To ship one, bump `version` in `package.json`, commit, and push a matching annotated tag. Its first line is the title and the rest becomes the release notes:
 
 ```
-git tag -a v0.1.1 -m "Fixes docked windows losing focus after Alt+Tab"
-git push origin v0.1.1
+git tag -a v0.1.2 -m "Rout 0.1.2" -m "- Docked windows keep focus after Alt+Tab"
+git push origin v0.1.2
 ```
 
 The release workflow builds the installer and publishes the GitHub release. Installed copies pick it up on their own. `npm run dist` and `node tests/packaged.mjs` check a build locally first.

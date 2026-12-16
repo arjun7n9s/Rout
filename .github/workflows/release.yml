@@ -34,7 +34,9 @@ jobs:
         shell: bash
         run: |
           git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Rout ${GITHUB_REF_NAME#v}" --notes-from-tag
+          # the tag message minus its first line, which is the title
+          notes="$(git tag -l --format='%(contents:body)' "$GITHUB_REF_NAME")"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Rout ${GITHUB_REF_NAME#v}" --notes "$notes"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the installer and upload it
