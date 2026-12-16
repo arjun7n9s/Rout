@@ -1,0 +1,151 @@
+// Rout main process: window, IPC wiring and lifecycle.
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { join } from 'node:path';
+import { loadWindowBounds, registerStoreIpc, saveWindowBounds } from './store';
+import { registerFolderIpc } from './folders';
+import { AcpHost } from './agents';
+import { registerChatIpc } from './chat';
+import { registerAppsIpc } from './apps';
+import { handleWebContents, prepareWebSession, registerBrowserIpc } from './browser';
+
+if (process.env.ROUT_USER_DATA) {
+  app.setPath('userData', process.env.ROUT_USER_DATA);
+}
+if (process.env.ROUT_DEBUG_PORT) {
+  app.commandLine.appendSwitch('remote-debugging-port', process.env.ROUT_DEBUG_PORT);
+}
+// Automated checks run the window off-screen and unfocused, so they never get in the user's way.
+const testMode = process.env.ROUT_TEST === '1';
+if (testMode) {
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+}
+
+let mainWindow: BrowserWindow | null = null;
+const host = new AcpHost(() => mainWindow);
+
+function createWindow(): void {
+  const bounds = loadWindowBounds();
+  mainWindow = new BrowserWindow({
+    width: bounds?.width ?? 1440,
+    height: bounds?.height ?? 900,
+    x: testMode ? -3200 : bounds?.x,
+    y: testMode ? 20 : bounds?.y,
+    minWidth: 1080,
+    minHeight: 680,
+    frame: false,
+    show: false,
+    title: 'Rout',
+    backgroundColor: '#040807',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webviewTag: true,
+      spellcheck: true,
+      backgroundThrottling: !testMode,
+    },
+  });
+  if (bounds?.maximized && !testMode) {
+    mainWindow.maximize();
+  }
+  mainWindow.once('ready-to-show', () => (testMode ? mainWindow?.showInactive() : mainWindow?.show()));
+  mainWindow.on('maximize', () => mainWindow?.webContents.send('win:maximized', true));
+  mainWindow.on('unmaximize', () => mainWindow?.webContents.send('win:maximized', false));
+  mainWindow.on('close', () => {
+    if (!testMode) {
+      saveWindowBounds(mainWindow);
+    }
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // No default menu: its Ctrl+R would reload the whole UI. F12 / Ctrl+Shift+I still open DevTools.
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    const devtools = input.type === 'keyDown' && (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'));
+    if (devtools) {
+      event.preventDefault();
+      mainWindow?.webContents.toggleDevTools();
+    }
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+
+  // Embedded web apps (ChatGPT, Gemini, browser tabs) never get Node or a preload.
+  mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
+    delete (webPreferences as { preload?: string }).preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    if (params.src && !/^(https?:|about:blank)/.test(params.src)) {
+      event.preventDefault();
+    }
+  });
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+  }
+}
+
+const singleInstance = app.requestSingleInstanceLock();
+if (!singleInstance) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) {
+        mainWindow.restore();
+      }
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId('app.rout.desktop');
+    Menu.setApplicationMenu(null);
+    registerStoreIpc();
+    registerBrowserIpc(() => mainWindow);
+    prepareWebSession(() => mainWindow, process.env.ROUT_NO_SHIELDS !== '1');
+    app.on('web-contents-created', (_event, contents) => handleWebContents(contents, () => mainWindow));
+    registerFolderIpc(() => mainWindow);
+    host.registerIpc();
+    registerChatIpc(() => mainWindow);
+    registerAppsIpc();
+
+    ipcMain.on('win:minimize', () => mainWindow?.minimize());
+    ipcMain.on('win:toggle-maximize', () => {
+      if (!mainWindow) {
+        return;
+      }
+      if (mainWindow.isMaximized()) {
+        mainWindow.unmaximize();
+      } else {
+        mainWindow.maximize();
+      }
+    });
+    ipcMain.on('win:close', () => mainWindow?.close());
+    ipcMain.handle('win:is-maximized', () => Boolean(mainWindow?.isMaximized()));
+    ipcMain.handle('shell:open-external', (_event, url: string) => {
+      if (/^https?:\/\//.test(url)) {
+        return shell.openExternal(url);
+      }
+      return false;
+    });
+
+    createWindow();
+  });
+
+  app.on('window-all-closed', () => {
+    host.disposeAll();
+    app.quit();
+  });
+
+  app.on('before-quit', () => host.disposeAll());
+}
