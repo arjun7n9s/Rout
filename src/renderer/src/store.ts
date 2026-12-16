@@ -28,6 +28,7 @@ import {
   EDITOR_APPS,
   PRESETS,
   START_PAGE,
+  hostOf,
   looksLikeUrl,
   normalizeUrl,
   pickModel,
@@ -51,6 +52,8 @@ export interface Pin {
 }
 
 export type BrowserApp = 'chrome' | 'brave' | 'edge';
+/** Which engine shows a browser tab: Rout's own, or a real browser window docked in. */
+export type BrowserEngine = 'rout' | BrowserApp;
 /** An agent pane shows its chat with the CLI agent (terminal) or the agent's desktop app docked in (desktop). */
 export type PaneMode = 'terminal' | 'desktop';
 
@@ -310,6 +313,7 @@ export interface Store {
   openTools: (tab: string) => void;
   toggleToolsWide: () => void;
   openInBrowser: (browser: BrowserApp, url?: string) => Promise<void>;
+  switchEngine: (tabId: string | null, engine: BrowserEngine) => Promise<void>;
   setPaneMode: (folderId: string, agentId: AgentId, mode: PaneMode) => Promise<void>;
   openApp: (id: string) => Promise<void>;
   dockWindow: (hwnd: number, title: string) => Promise<void>;
@@ -1901,7 +1905,7 @@ export const useStore = create<Store>()(
         const url = looksLikeUrl(text) ? normalizeUrl(text) : searchUrl(text);
         const state = get();
         const tab = state.ui.browser.tabs.find((item) => item.id === state.ui.browser.active);
-        if (!tab || inNewTab) {
+        if (!tab || inNewTab || tab.dock) {
           state.newTab(url);
           return;
         }
@@ -2350,6 +2354,95 @@ export const useStore = create<Store>()(
           if (tab) {
             tab.dock = { id: dock.id, hwnd: dock.hwnd, exe: dock.exe, state: 'live', browser };
             tab.title = dock.title || name;
+          }
+        });
+      },
+
+      switchEngine: async (tabId, engine) => {
+        const state = get();
+        const tab = tabId ? state.ui.browser.tabs.find((item) => item.id === tabId) : undefined;
+        if (!tab) {
+          if (engine === 'rout') {
+            state.newTab();
+          } else {
+            await state.openInBrowser(engine);
+          }
+          return;
+        }
+        const current: BrowserEngine = tab.dock?.browser ?? 'rout';
+        if (current === engine || tab.dock?.state === 'pending') {
+          return;
+        }
+        const previous = tab.dock;
+        // Carry the page over: a docked browser may have moved on since it opened, so ask it where it is now.
+        let url = tab.url;
+        if (previous?.state === 'live') {
+          const live = (await window.rout.dock.browserUrl(previous.id).catch(() => null)) as string | null;
+          if (live) {
+            url = live;
+          }
+        }
+        if (!/^https?:\/\//i.test(url)) {
+          url = START_PAGE;
+        }
+        const closePrevious = () => {
+          if (previous?.state === 'live') {
+            window.rout.dock.release(previous.id, 'close').catch(() => undefined);
+          }
+        };
+        const toRout = (s: Store) => {
+          const target = s.ui.browser.tabs.find((item) => item.id === tab.id);
+          if (target) {
+            delete target.dock;
+            delete target.favicon;
+            target.url = url;
+            target.title = hostOf(url) || 'New tab';
+          }
+          s.mountedTabs[tab.id] = true;
+          delete s.tabState[tab.id];
+        };
+        if (engine === 'rout') {
+          closePrevious();
+          set(toRout);
+          return;
+        }
+        if (!state.dockAvailable) {
+          state.openIn(engine, url);
+          return;
+        }
+        const name = BROWSER_NAMES[engine];
+        set((s) => {
+          const target = s.ui.browser.tabs.find((item) => item.id === tab.id);
+          if (target) {
+            target.dock = { id: '', hwnd: 0, exe: '', state: 'pending', browser: engine };
+            target.url = url;
+            target.title = `${name} · opening…`;
+          }
+          delete s.tabState[tab.id];
+        });
+        closePrevious();
+        const result = (await window.rout.dock.launch({ appKey: engine, url }).catch((error: unknown) => ({
+          ok: false,
+          reason: String((error as Error)?.message ?? error),
+        }))) as { ok: boolean; dock?: DockInfo; reason?: string };
+        if (!get().ui.browser.tabs.some((item) => item.id === tab.id)) {
+          // The tab was closed while the browser started.
+          if (result.dock) {
+            window.rout.dock.release(result.dock.id, 'close').catch(() => undefined);
+          }
+          return;
+        }
+        if (!result.ok || !result.dock) {
+          set(toRout);
+          toast(`${name}: ${result.reason ?? "couldn't open"} · back to Rout's own tab`);
+          return;
+        }
+        const dock = result.dock;
+        set((s) => {
+          const target = s.ui.browser.tabs.find((item) => item.id === tab.id);
+          if (target) {
+            target.dock = { id: dock.id, hwnd: dock.hwnd, exe: dock.exe, state: 'live', browser: engine };
+            target.title = dock.title || name;
           }
         });
       },

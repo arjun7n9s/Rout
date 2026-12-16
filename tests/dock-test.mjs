@@ -137,6 +137,22 @@ try {
   const backInPane = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && !list[0].parked ? true : null)`, 4000, 150).catch(() => false);
   check('desktop mode again shows the same window (no relaunch)', backInPane && (await app.evaluate(`${S}.ui.appDocks.length`)) === 1);
 
+  // Browser engines: a tab shown by a docked window switches to Rout's own engine on the page it was showing.
+  await app.evaluate(
+    `__rout.setState((s) => { const d = s.ui.appDocks[0]; s.ui.appDocks = []; s.ui.paneMode[${JSON.stringify(paneKey)}] = 'terminal'; s.ui.browser.tabs.push({ id: 'tdock', url: 'https://example.com/', title: 'Docked', dock: { id: d.id, hwnd: d.hwnd, exe: d.exe, state: 'live', browser: 'chrome' } }); s.ui.browser.active = 'tdock'; s.browserMounted = true; s.ui.mode = 'browser'; })`,
+  );
+  await app.waitFor("document.querySelector('.page .engine-switch .eng.on') !== null", 4000);
+  const engineLabel = await app.evaluate("document.querySelector('.page .engine-switch .eng.on').textContent");
+  check('engine switch shows the docked browser', engineLabel === 'Chrome', engineLabel);
+  const address = await app.evaluate(`window.rout.dock.browserUrl(${JSON.stringify(paneDockId)})`);
+  check('reads the address the docked window shows', address === 'https://example.com/rout', String(address));
+  await app.evaluate(`${S}.switchEngine('tdock', 'rout')`);
+  const switched = await app.waitFor(`(() => { const t = ${S}.ui.browser.tabs.find((x) => x.id === 'tdock'); return t && !t.dock ? t : null; })()`, 12000, 200).catch(() => null);
+  check('switching to Rout keeps the page', switched?.url === 'https://example.com/rout', JSON.stringify(switched));
+  const closedAfterSwitch = await app.waitFor(`window.rout.dock.debug().then((list) => list.length === 0 ? true : null)`, 5000, 200).catch(() => false);
+  check('the window it left is closed', closedAfterSwitch);
+  const webviewShown = await app.waitFor("document.querySelector('.page webview:not(.wv-hidden)') !== null", 4000).catch(() => false);
+  check('the tab shows in a Rout webview', webviewShown);
   await app.evaluate(`${S}.closeAgent(${JSON.stringify(folderId)}, 'kiro')`);
   check('closing the agent forgets its pane mode', (await app.evaluate(`${S}.ui.paneMode[${JSON.stringify(paneKey)}] ?? null`)) === null);
   try {

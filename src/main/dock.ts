@@ -5,7 +5,7 @@
 // its original styles back and is a normal window again. (If Rout itself crashed, Windows would close embedded
 // windows along with it, so normal quits always hand them back first.)
 import { BrowserWindow, ipcMain, screen } from 'electron';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -577,6 +577,41 @@ async function launch(request: LaunchRequest): Promise<{ ok: boolean; dock?: Doc
   return { ok: false, reason: "Its window didn't show up. Try \"Dock a window\" and pick it." };
 }
 
+/** The address a docked Chromium browser shows, read through UI Automation (its address bar is the first edit box). */
+function browserUrl(hwnd: number): Promise<string | null> {
+  const script = [
+    'Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes',
+    `$root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]${Math.trunc(hwnd)})`,
+    '$isEdit = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)',
+    // The first query switches the browser's accessibility on; its tree can take a moment to appear.
+    '$edit = $null',
+    'for ($try = 0; $try -lt 4 -and -not $edit; $try++) { $edit = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $isEdit); if (-not $edit) { Start-Sleep -Milliseconds 250 } }',
+    '$pattern = $null',
+    'if ($edit -and $edit.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { [Console]::Out.Write($pattern.Current.Value) }',
+  ].join('; ');
+  return new Promise((resolve) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 8000 }, (error, stdout) => {
+      const value = String(stdout ?? '').trim();
+      if (error || !value || /\s/.test(value)) {
+        resolve(null);
+        return;
+      }
+      if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+        resolve(/^https?:/i.test(value) ? value : null);
+        return;
+      }
+      // Address bars hide the scheme: put it back.
+      if (/^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(value)) {
+        resolve(`http://${value}`);
+      } else if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/i.test(value)) {
+        resolve(`https://${value}`);
+      } else {
+        resolve(null);
+      }
+    });
+  });
+}
+
 function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
   const hadFocus = focusTarget === dock.id || (w32.isWindow(dock.hwnd) && focusedPlace() === dock);
   if (hadFocus && mode !== 'popout') {
@@ -713,6 +748,10 @@ export function registerDockIpc(): void {
       activate(dock);
     }
     return true;
+  });
+  ipcMain.handle('dock:browser-url', async (_event, id: string) => {
+    const dock = docks.get(id);
+    return dock && w32.isWindow(dock.hwnd) ? browserUrl(dock.hwnd) : null;
   });
   if (process.env.ROUT_TEST === '1') {
     // Test hooks: a click at a screen point (the app gets the click, Rout's watcher sees it), and keys typed into

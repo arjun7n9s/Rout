@@ -4,14 +4,15 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { WebviewTag } from 'electron';
 import { hostOf, isDrmSite } from '../catalog';
 import { Brand, Favicon, Ic } from '../icons';
-import { BROWSER_NAMES, useStore, type BrowserApp, type BrowserTab } from '../store';
+import { BROWSER_NAMES, useStore, type BrowserApp, type BrowserEngine, type BrowserTab } from '../store';
 import { webviews } from '../webviews';
 import { DockSlot } from './DockSlot';
 
 export const WEB_PARTITION = 'persist:rout';
 // React's types say boolean, but React only writes string values for this attribute.
 const POPUPS = 'true' as unknown as boolean;
-const BROWSER_ORDER: BrowserApp[] = ['chrome', 'brave', 'edge'];
+const ENGINES: BrowserEngine[] = ['rout', 'chrome', 'brave', 'edge'];
+const ENGINE_NAMES: Record<BrowserEngine, string> = { rout: 'Rout', ...BROWSER_NAMES };
 
 /** Wires a <webview> to the store: title, address, favicon, loading state and history buttons. */
 export function useWebviewEvents(id: string, ref: RefObject<HTMLElement | null>, onTab = true) {
@@ -97,26 +98,41 @@ function WebTab({ tab, visible }: { tab: BrowserTab; visible: boolean }) {
   return <webview ref={ref} src={initialSrc} partition={WEB_PARTITION} allowpopups={POPUPS} className={visible ? '' : 'wv-hidden'} />;
 }
 
-/** "Open in" — sends the page to a real browser, docked right here as a tab. */
-function OpenWith({ url }: { url: string }) {
+/**
+ * Which browser shows this tab: Rout's own engine, or a real Chrome, Brave or Edge window docked right here with your
+ * own profile, extensions and DRM. Switching carries the page over and closes the window it leaves.
+ */
+function EngineSwitch({ tab }: { tab: BrowserTab | null }) {
   const available = useStore((s) => s.browsersAvailable);
   const dockAvailable = useStore((s) => s.dockAvailable);
   const store = useStore.getState();
-  const browsers = BROWSER_ORDER.filter((id) => available[id]);
-  if (!browsers.length) {
+  const engines = ENGINES.filter((id) => id === 'rout' || available[id as BrowserApp]);
+  if (engines.length < 2) {
     return null;
   }
+  const current: BrowserEngine = tab?.dock?.browser ?? 'rout';
+  const busy = tab?.dock?.state === 'pending';
+  const describe = (id: BrowserEngine) => {
+    if (id === 'rout') {
+      return "Rout's own tab · Shields on, shared sign-ins";
+    }
+    const name = ENGINE_NAMES[id];
+    return dockAvailable ? `Switch this tab to ${name} · docked right here, your own profile and extensions` : `Open this page in ${name}`;
+  };
   return (
-    <div className="open-with" role="group" aria-label="Open in another browser">
-      <span className="open-with-label">Open in</span>
-      {browsers.map((id) => (
+    <div className="engine-switch" role="radiogroup" aria-label="Browser for this tab">
+      {engines.map((id) => (
         <button
           key={id}
-          className="ow-btn"
-          title={dockAvailable ? `Open this page in ${BROWSER_NAMES[id]}, docked right here (your own profile)` : `Open this page in ${BROWSER_NAMES[id]}`}
-          onClick={() => void store.openInBrowser(id, url)}
+          role="radio"
+          aria-checked={id === current}
+          className={`eng ${id === current ? 'on' : ''}`}
+          title={id === current ? `${ENGINE_NAMES[id]} · showing this tab` : describe(id)}
+          disabled={busy}
+          onClick={() => void store.switchEngine(tab?.id ?? null, id)}
         >
           <Brand name={id} className="" />
+          {id === current ? <span>{ENGINE_NAMES[id]}</span> : null}
         </button>
       ))}
     </div>
@@ -187,37 +203,30 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
             </span>
           </button>
         )}
-        {dock ? (
-          dock.state === 'live' ? (
-            <div className="dock-actions">
-              <button className="chip-btn" title="Give the window back as a normal window" onClick={() => store.releaseDock(dock.id, 'popout')}>
-                <Ic name="arrowOut" size={13} />
-                Pop out
-              </button>
-              <button className="chip-btn" title="Close this window" onClick={() => store.closeTab(active!.id)}>
-                <Ic name="close" size={12} />
-              </button>
-            </div>
-          ) : null
-        ) : (
-          <OpenWith url={active?.url ?? ''} />
-        )}
+        <EngineSwitch tab={active} />
+        {dock?.state === 'live' ? (
+          <div className="dock-actions">
+            <button className="chip-btn icon" title="Pop out · give the window back as a normal window" onClick={() => store.releaseDock(dock.id, 'popout')}>
+              <Ic name="arrowOut" size={13} />
+            </button>
+          </div>
+        ) : null}
       </div>
       {drm && active ? (
         <div className="drm-note">
           <Ic name="film" />
           <span>
-            <b>{hostOf(active.url)}</b> streams protected video, which Rout's own tabs can't play yet. Open it in a real browser, docked right here:
-            Edge plays up to 4K.
+            <b>{hostOf(active.url)}</b> streams protected video, which Rout's own tabs can't play yet. Switch this tab to a real browser, docked
+            right here: Edge plays up to 4K.
           </span>
           {available.edge ? (
-            <button className="btn small primary" onClick={() => void store.openInBrowser('edge', active.url)}>
+            <button className="btn small primary" onClick={() => void store.switchEngine(active.id, 'edge')}>
               <Brand name="edge" className="btn-brand" />
               Watch in Edge
             </button>
           ) : null}
           {available.chrome ? (
-            <button className="btn small" onClick={() => void store.openInBrowser('chrome', active.url)}>
+            <button className="btn small" onClick={() => void store.switchEngine(active.id, 'chrome')}>
               <Brand name="chrome" className="btn-brand" />
               Chrome
             </button>
