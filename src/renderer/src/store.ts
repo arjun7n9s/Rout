@@ -18,9 +18,11 @@ import type {
   FolderData,
   FolderRecord,
   PermissionOptionInfo,
+  Settings,
   StartApp,
   UpdateState,
 } from '@shared/types';
+import { DEFAULT_SETTINGS } from '@shared/types';
 import {
   AGENT,
   AGENT_DESKTOP,
@@ -28,7 +30,7 @@ import {
   APPS,
   EDITOR_APPS,
   PRESETS,
-  START_PAGE,
+  SEARCH_ENGINES,
   hostOf,
   looksLikeUrl,
   normalizeUrl,
@@ -133,6 +135,7 @@ export interface UiState {
   ide: { dockWidth: number; dockAgent: Record<string, AgentId>; openFiles: OpenFile[]; activeFile: string | null; expanded: Record<string, boolean> };
   browser: { tabs: BrowserTab[]; active: string | null; nextId: number; bookmarks: BookmarkGroup[]; openGroups: Record<string, boolean>; shields: boolean };
   plugins: { agents: Record<string, boolean>; apps: Record<string, boolean> };
+  settings: Settings;
 }
 
 export interface Rect {
@@ -147,7 +150,7 @@ export type Overlay =
   | { kind: 'create'; anchor: Rect }
   | { kind: 'menu'; anchor: Rect }
   | { kind: 'theme'; anchor: Rect }
-  | { kind: 'settings' }
+  | { kind: 'settings'; section?: string }
   | { kind: 'new-file'; folderId: string }
   | { kind: 'dock-picker' };
 
@@ -334,6 +337,7 @@ export interface Store {
   setMaximized: (value: boolean) => void;
   setUpdate: (update: UpdateState) => void;
   setSidebarPeek: (open: boolean) => void;
+  setSetting: (patch: Partial<Settings>) => void;
   flushAll: () => void;
 }
 
@@ -342,6 +346,11 @@ export interface Store {
 export const BROWSER_NAMES: Record<BrowserApp, string> = { chrome: 'Chrome', brave: 'Brave', edge: 'Edge' };
 
 export const sk = (folderId: string, agentId: string) => `${folderId}|${agentId}`;
+
+/** The start page for new tabs: the home page of the search engine picked in Settings. */
+export function homePage(state: Pick<Store, 'ui'>): string {
+  return SEARCH_ENGINES[state.ui.settings.searchEngine]?.home ?? SEARCH_ENGINES.google.home;
+}
 
 /** Every desktop app window docked into a folder's agent pane (an app can open more than one). */
 export function paneDocks(state: Pick<Store, 'ui'>, folderId: string, agentId: string): AppDock[] {
@@ -564,6 +573,7 @@ function defaultUi(): UiState {
     ide: { dockWidth: 380, dockAgent: {}, openFiles: [], activeFile: null, expanded: {} },
     browser: { tabs: [], active: null, nextId: 1, bookmarks: [], openGroups: {}, shields: true },
     plugins: { agents: {}, apps: {} },
+    settings: { ...DEFAULT_SETTINGS },
   };
 }
 
@@ -586,6 +596,7 @@ function mergeUi(saved: unknown): UiState {
     ide: { ...base.ide, ...(value.ide ?? {}) },
     browser: { ...base.browser, ...(value.browser ?? {}) },
     plugins: { ...base.plugins, ...(value.plugins ?? {}) },
+    settings: { ...base.settings, ...(value.settings ?? {}) },
   };
   for (const [folderId, list] of Object.entries(ui.open)) {
     ui.open[folderId] = list.filter((agentId) => AGENT_IDS.has(agentId));
@@ -732,6 +743,28 @@ export const useStore = create<Store>()(
       });
     };
 
+    // A Windows notification when an agent finishes or needs you and Rout isn't the window in front (Settings).
+    const notify = (folderId: string, agentId: AgentId, chatId: string, body: string) => {
+      if (!get().ui.settings.notify || typeof Notification === 'undefined') {
+        return;
+      }
+      window.rout.win
+        .isFocused()
+        .then((focused) => {
+          if (focused) {
+            return;
+          }
+          const folder = folderById(get(), folderId);
+          const note = new Notification(`${AGENT[agentId].name}${folder ? ` · ${folder.name}` : ''}`, { body: body.slice(0, 180) });
+          note.onclick = () => {
+            window.rout.win.focus();
+            get().setMode('agents');
+            get().openChat(folderId, agentId, chatId);
+          };
+        })
+        .catch(() => undefined);
+    };
+
     const focusComposer = (paneKey: string) => {
       requestAnimationFrame(() => {
         const input = document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(paneKey)}"]`);
@@ -827,6 +860,7 @@ export const useStore = create<Store>()(
             s.chatWebMounted[ui.chat.tab] = true;
           }
         });
+        window.rout.settings.apply(ui.settings).catch(() => undefined);
         const [wallpaper, hasKey, maximized] = await Promise.all([
           window.rout.wallpaper.get().catch(() => null),
           window.rout.secrets.has('aiml').catch(() => false),
@@ -935,7 +969,8 @@ export const useStore = create<Store>()(
             s.browserMounted = true;
             if (!s.ui.browser.tabs.length) {
               const id = `t${s.ui.browser.nextId++}`;
-              s.ui.browser.tabs.push({ id, url: START_PAGE, title: 'Google' });
+              const engine = SEARCH_ENGINES[s.ui.settings.searchEngine] ?? SEARCH_ENGINES.google;
+              s.ui.browser.tabs.push({ id, url: engine.home, title: engine.name });
               s.ui.browser.active = id;
             }
             if (s.ui.browser.active) {
@@ -1573,6 +1608,7 @@ export const useStore = create<Store>()(
                 chat.updated = Date.now();
               }
             });
+            notify(event.folderId, event.agentId, event.chatId, `Needs you: ${event.title}`);
             break;
           case 'permission-done':
             set((s) => {
@@ -1594,6 +1630,7 @@ export const useStore = create<Store>()(
                 chat.sub = `Needs you: sign in to ${AGENT[event.agentId].name}`;
               }
             });
+            notify(event.folderId, event.agentId, event.chatId, 'Needs you to sign in');
             break;
           case 'turn-end': {
             const timer = cancelTimers.get(event.chatId);
@@ -1623,6 +1660,9 @@ export const useStore = create<Store>()(
             const state = get();
             const folder = folderById(state, event.folderId);
             const chat = findChat(state, event.folderId, event.chatId);
+            if (chat && event.stopReason !== 'cancelled') {
+              notify(event.folderId, event.agentId, event.chatId, chat.sub ? `Finished · ${chat.sub}` : 'Finished');
+            }
             if (folder && chat) {
               window.rout.folders
                 .appendLog(folder.path, `- ${stamp()} · ${AGENT[event.agentId].name} · ${chat.title} · ${chat.sub}`)
@@ -1902,10 +1942,12 @@ export const useStore = create<Store>()(
 
       // -------------------------------------------------------------- browser
 
-      newTab: (url = START_PAGE) => {
+      newTab: (url) => {
         set((s) => {
           const id = `t${s.ui.browser.nextId++}`;
-          s.ui.browser.tabs.push({ id, url, title: url === START_PAGE ? 'Google' : url });
+          const engine = SEARCH_ENGINES[s.ui.settings.searchEngine] ?? SEARCH_ENGINES.google;
+          const target = url ?? engine.home;
+          s.ui.browser.tabs.push({ id, url: target, title: target === engine.home ? engine.name : target });
           s.ui.browser.active = id;
           s.mountedTabs[id] = true;
           s.browserMounted = true;
@@ -1951,8 +1993,8 @@ export const useStore = create<Store>()(
         if (!text) {
           return;
         }
-        const url = looksLikeUrl(text) ? normalizeUrl(text) : searchUrl(text);
         const state = get();
+        const url = looksLikeUrl(text) ? normalizeUrl(text) : searchUrl(text, state.ui.settings.searchEngine);
         const tab = state.ui.browser.tabs.find((item) => item.id === state.ui.browser.active);
         if (!tab || inNewTab || tab.dock) {
           state.newTab(url);
@@ -2373,7 +2415,7 @@ export const useStore = create<Store>()(
           return;
         }
         const active = state.ui.browser.tabs.find((tab) => tab.id === state.ui.browser.active);
-        const target = url ?? (active && !active.dock ? active.url : START_PAGE);
+        const target = url ?? (active && !active.dock ? active.url : homePage(state));
         const name = BROWSER_NAMES[browser];
         let tabId = '';
         set((s) => {
@@ -2432,7 +2474,7 @@ export const useStore = create<Store>()(
           }
         }
         if (!/^https?:\/\//i.test(url)) {
-          url = START_PAGE;
+          url = homePage(get());
         }
         const closePrevious = () => {
           if (previous?.state === 'live') {
@@ -2796,6 +2838,33 @@ export const useStore = create<Store>()(
 
       reattachDocks: async () => {
         const state = get();
+        if (!state.ui.settings.redock) {
+          // Settings say last time's windows stay where they are: docked tabs become Rout tabs, panes go back to chat.
+          set((s) => {
+            for (const tab of s.ui.browser.tabs) {
+              if (tab.dock) {
+                delete tab.dock;
+                if (!/^https?:\/\//i.test(tab.url)) {
+                  tab.url = homePage(s);
+                }
+              }
+            }
+            for (const dock of s.ui.appDocks) {
+              if (dock.pane) {
+                s.ui.paneMode[dock.pane] = 'terminal';
+              }
+            }
+            s.ui.appDocks = [];
+            s.ui.paneWindow = {};
+            if (s.ui.tools.tab.startsWith('app:')) {
+              s.ui.tools.tab = 'library';
+            }
+            if (s.ui.browser.active) {
+              s.mountedTabs[s.ui.browser.active] = true;
+            }
+          });
+          return;
+        }
         const records = [
           ...state.ui.browser.tabs
             .filter((tab) => tab.dock && tab.dock.state === 'live')
@@ -2830,6 +2899,13 @@ export const useStore = create<Store>()(
         set((s) => {
           s.update = update;
         }),
+
+      setSetting: (patch) => {
+        set((s) => {
+          Object.assign(s.ui.settings, patch);
+        });
+        window.rout.settings.apply(get().ui.settings).catch(() => undefined);
+      },
 
       setSidebarPeek: (open) => {
         if (get().sidebarPeek !== open) {
@@ -2884,6 +2960,19 @@ function scheduleChatSave(folderId: string): void {
     });
   }, 700);
 }
+
+// The main process asks before quitting while agents work, so it needs to know how many are.
+let lastBusy = -1;
+useStore.subscribe((state, previous) => {
+  if (state.chats === previous.chats && state.ui === previous.ui) {
+    return;
+  }
+  const busy = allWorking(state).length;
+  if (busy !== lastBusy) {
+    lastBusy = busy;
+    window.rout.settings.busy(busy);
+  }
+});
 
 useStore.subscribe((state, previous) => {
   if (!state.ready) {

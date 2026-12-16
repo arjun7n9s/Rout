@@ -2,7 +2,7 @@
 // windows docked in as tabs, with your own profiles, extensions and DRM.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { WebviewTag } from 'electron';
-import { hostOf, isDrmSite } from '../catalog';
+import { SEARCH_ENGINES, hostOf, isDrmSite } from '../catalog';
 import { Brand, Favicon, Ic } from '../icons';
 import { BROWSER_NAMES, useStore, type BrowserApp, type BrowserEngine, type BrowserTab } from '../store';
 import { webviews } from '../webviews';
@@ -144,6 +144,7 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
   const mountedTabs = useStore((s) => s.mountedTabs);
   const tabState = useStore((s) => s.tabState);
   const available = useStore((s) => s.browsersAvailable);
+  const engineName = useStore((s) => SEARCH_ENGINES[s.ui.settings.searchEngine]?.name ?? 'Google');
   const store = useStore.getState();
   const active = browser.tabs.find((tab) => tab.id === browser.active) ?? null;
   const state = active ? tabState[active.id] : undefined;
@@ -188,7 +189,7 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
         ) : (
           <button className="page-url" onClick={editUrl} title="Edit the address (Ctrl+L)">
             {active ? state?.loading ? <span className="st working" /> : <Favicon url={active.url} icon={active.favicon} /> : null}
-            <span className="url-text">{prettyUrl || 'Search Google or type a URL'}</span>
+            <span className="url-text">{prettyUrl || `Search ${engineName} or type a URL`}</span>
             <span
               className={`shield-chip ${browser.shields ? 'on' : ''}`}
               role="button"

@@ -151,3 +151,38 @@ export interface UpdateState {
   next?: string;
   error?: string;
 }
+
+export type SearchEngine = 'google' | 'duckduckgo' | 'bing' | 'brave';
+
+/** Everything in Settings. Saved with the UI state; the main process gets the parts it acts on. */
+export interface Settings {
+  /** Docked apps when Rout closes: close with it, or stay open as their own windows. */
+  docksOnQuit: 'close' | 'keep';
+  /** Dock the windows that are still open from last time again when Rout starts. */
+  redock: boolean;
+  /** Dock a new window that a docked app opens while you work in it (an agent window, a new browser window). */
+  adoptWindows: boolean;
+  /** Ask before quitting while an agent is still working. */
+  confirmQuit: boolean;
+  /** A Windows notification when an agent finishes or needs you while Rout isn't in front. */
+  notify: boolean;
+  /** Look for updates every few hours on its own. */
+  autoUpdate: boolean;
+  searchEngine: SearchEngine;
+  /** Where web links in agent replies and chats open. */
+  openLinksIn: 'rout' | 'system';
+  /** Interface size, as a zoom factor. */
+  zoom: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  docksOnQuit: 'keep',
+  redock: true,
+  adoptWindows: true,
+  confirmQuit: true,
+  notify: true,
+  autoUpdate: true,
+  searchEngine: 'google',
+  openLinksIn: 'rout',
+  zoom: 1,
+};

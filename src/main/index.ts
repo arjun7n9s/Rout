@@ -8,10 +8,11 @@ import { AcpHost } from './agents';
 import { registerChatIpc } from './chat';
 import { registerAppsIpc } from './apps';
 import { handleWebContents, prepareWebSession, registerBrowserIpc } from './browser';
-import { attachDockHost, registerDockIpc, releaseAllDocks } from './dock';
+import { attachDockHost, closeAllDocks, closeDocksOnQuit, registerDockIpc, releaseAllDocks } from './dock';
 import { registerIconIpc } from './icons';
 import { setupUpdates } from './updates';
 import { prepareConsole, registerConsoleTestIpc } from './console';
+import { askToQuit, registerSettingsIpc, shouldConfirmQuit } from './settings';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -72,8 +73,29 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => (testMode ? mainWindow?.showInactive() : mainWindow?.show()));
   mainWindow.on('maximize', () => mainWindow?.webContents.send('win:maximized', true));
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('win:maximized', false));
-  mainWindow.on('close', () => {
-    // Docked windows go back to being normal windows before Rout's window goes away.
+  let quitConfirmed = false;
+  let closingDocks = false;
+  mainWindow.on('close', (event) => {
+    if (!quitConfirmed && shouldConfirmQuit() && mainWindow) {
+      // An agent is still working: ask first (Settings › General).
+      event.preventDefault();
+      const win = mainWindow;
+      void askToQuit(win).then((quit) => {
+        if (quit) {
+          quitConfirmed = true;
+          win.close();
+        }
+      });
+      return;
+    }
+    if (!closingDocks && closeDocksOnQuit()) {
+      // Settings say docked apps close with Rout: ask them to close, then finish closing.
+      event.preventDefault();
+      closingDocks = true;
+      void closeAllDocks().finally(() => mainWindow?.close());
+      return;
+    }
+    // Otherwise docked windows go back to being normal windows before Rout's window goes away.
     releaseAllDocks();
     if (!testMode) {
       saveWindowBounds(mainWindow);
@@ -145,6 +167,7 @@ if (!singleInstance) {
     registerIconIpc();
     setupUpdates(() => mainWindow, releaseAllDocks);
     registerConsoleTestIpc();
+    registerSettingsIpc(() => mainWindow);
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {
@@ -159,6 +182,15 @@ if (!singleInstance) {
     });
     ipcMain.on('win:close', () => mainWindow?.close());
     ipcMain.handle('win:is-maximized', () => Boolean(mainWindow?.isMaximized()));
+    ipcMain.handle('win:is-focused', () => Boolean(mainWindow?.isFocused()));
+    ipcMain.on('win:focus', () => {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) {
+          mainWindow.restore();
+        }
+        mainWindow.focus();
+      }
+    });
     ipcMain.handle('shell:open-external', (_event, url: string) => {
       if (/^(https?:\/\/|mailto:)/i.test(url)) {
         return shell.openExternal(url);

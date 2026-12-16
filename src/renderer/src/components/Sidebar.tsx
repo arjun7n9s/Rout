@@ -1,7 +1,7 @@
 // The Zen-style sidebar: top row, search, essentials, the mode's list and the mode switcher.
 import type { DragEvent, MouseEvent } from 'react';
 import type { AgentId, Chat, FileEntry, FolderRecord } from '@shared/types';
-import { AGENT, ESSENTIALS, MODE, MODES } from '../catalog';
+import { AGENT, ESSENTIALS, MODE, MODES, SEARCH_ENGINES } from '../catalog';
 import { Brand, Favicon, FileIcon, Ic } from '../icons';
 import {
   ago,
@@ -439,7 +439,7 @@ export function Sidebar() {
         <input
           id="omni"
           value={omni}
-          placeholder={mode.placeholder}
+          placeholder={ui.mode === 'browser' ? `Search ${SEARCH_ENGINES[ui.settings.searchEngine]?.name ?? 'Google'} or type a URL` : mode.placeholder}
           autoComplete="off"
           spellCheck={false}
           onFocus={() => store.setOmni(omni, true)}
@@ -480,6 +480,9 @@ export function Sidebar() {
         {ui.mode === 'ide' ? <IdeTree /> : ui.mode === 'browser' ? <BrowserTree /> : <AgentsTree />}
       </div>
       <div className="side-bottom">
+        <button className="icon-btn side-gear" id="settings-btn" title="Settings (Ctrl+,)" onClick={() => store.openOverlay({ kind: 'settings' })}>
+          <Ic name="gear" />
+        </button>
         <div className="modes">
           {MODES.map((item, index) => (
             <button

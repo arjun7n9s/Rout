@@ -34,6 +34,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it doesn't r
 - **Chat drawer.** A chat that works with any model on your AIML API key, plus the ChatGPT and Gemini web apps signed in with your own accounts.
 - **Desktop apps, docked.** Click an app in the tray (ChatGPT, Claude, Cursor...) and its actual window opens inside Rout's side panel. Any other open window can be docked the same way. Agent panes have a Terminal / Desktop switch too: the chat with the agent's CLI, or the agent's own desktop app docked in the pane (Kiro, Cursor, Antigravity and Bob open the pane's folder).
 - **Looks.** Glass over marble wallpapers (Katana, Ronin, Lapis, Kintsugi, Sakura, Obsidian, Amethyst) and a few gradients. Your own wallpaper, accent colour and blur work too.
+- **Settings** (the gear at the bottom of the sidebar, or Ctrl+,): what docked apps do when Rout closes, start with Windows, notifications when an agent finishes or needs you, search engine, interface size and more.
 
 ## Agents
 
@@ -86,6 +87,7 @@ node tests/dock-test.mjs    # embeds a test window and checks it (add `chrome` t
 node tests/dock-visual.mjs  # same, but puts Rout on screen for ~2 s and saves a screenshot
 node tests/packaged.mjs     # starts the build from `npm run dist` and checks it
 node tests/console-test.mjs # agents' tools must never open a console window
+node tests/quit-test.mjs    # docked apps kept or closed when Rout quits, per Settings
 ```
 
 The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) if you want to tweak or add one.

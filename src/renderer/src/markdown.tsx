@@ -67,7 +67,12 @@ function insideFolder(path: string, root: string): boolean {
 export function openLink(href: string, folderId?: string): void {
   const state = useStore.getState();
   if (/^https?:/i.test(href)) {
-    state.newTab(href);
+    // Rout's own browser, or the default one (Settings › Browser).
+    if (state.ui.settings.openLinksIn === 'system') {
+      window.rout.openExternal(href).catch(() => undefined);
+    } else {
+      state.newTab(href);
+    }
     return;
   }
   if (/^mailto:/i.test(href)) {

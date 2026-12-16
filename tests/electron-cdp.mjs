@@ -133,5 +133,7 @@ export async function launchApp({ port = 9341, fresh = true, profile = 'userdata
   };
   await send('Runtime.enable');
   await send('Page.enable');
-  return { send, evaluate, waitFor, shot, close, logs, consoleLines, userData };
+  // Resolves when the app's process ends (after a graceful quit, for example).
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  return { send, evaluate, waitFor, shot, close, exited, logs, consoleLines, userData };
 }

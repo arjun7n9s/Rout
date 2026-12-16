@@ -1,6 +1,6 @@
 // Results under the sidebar search box. Each mode searches its own things.
 import { useEffect, useState, type ReactNode } from 'react';
-import { AGENT, looksLikeUrl } from '../catalog';
+import { AGENT, SEARCH_ENGINES, looksLikeUrl } from '../catalog';
 import { Brand, Favicon, FileIcon, Ic } from '../icons';
 import { ago, fileKey, folderById, listedFolders, useStore } from '../store';
 
@@ -64,6 +64,7 @@ export function OmniResults() {
   }, [ui.mode, activeFolder?.id, activeFolder?.path, q]);
 
   const store = useStore.getState();
+  const engine = useStore((s) => SEARCH_ENGINES[s.ui.settings.searchEngine] ?? SEARCH_ENGINES.google).name;
   const items: OmniItem[] = [];
 
   if (ui.mode === 'agents') {
@@ -99,7 +100,7 @@ export function OmniResults() {
       items.push({
         id: 'google',
         icon: <Ic name="search" />,
-        label: `Search Google for “${query.trim()}”`,
+        label: `Search ${engine} for “${query.trim()}”`,
         hint: 'Opens in the Rout browser',
         run: () => store.navigate(query, true),
       });
@@ -141,7 +142,7 @@ export function OmniResults() {
       items.push({
         id: 'go',
         icon: isUrl ? <Ic name="globe" /> : <Ic name="search" />,
-        label: isUrl ? `Go to ${query.trim()}` : `Search Google for “${query.trim()}”`,
+        label: isUrl ? `Go to ${query.trim()}` : `Search ${engine} for “${query.trim()}”`,
         hint: 'Enter · Alt+Enter opens a new tab',
         run: (alt) => store.navigate(query, alt),
       });
@@ -156,7 +157,7 @@ export function OmniResults() {
         items.push({ id: `bm-${mark.url}`, icon: <Favicon url={mark.url} />, label: mark.title, hint: mark.url, run: (alt) => store.navigate(mark.url, alt) });
       }
     } else {
-      items.push({ id: 'hint', icon: <Ic name="globe" />, label: 'Search Google or type a URL', hint: 'Google is the default search', run: () => undefined });
+      items.push({ id: 'hint', icon: <Ic name="globe" />, label: `Search ${engine} or type a URL`, hint: 'Change the search engine in Settings › Browser', run: () => undefined });
     }
   }
 

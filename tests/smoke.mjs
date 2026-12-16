@@ -211,6 +211,33 @@ try {
     }
     await app.evaluate(`${S}.setPreset('katana'); ${S}.closeOverlay()`);
     await sleep(800);
+
+    // Settings: from the gear at the bottom of the sidebar; every section renders, and settings take effect.
+    await app.evaluate("document.getElementById('settings-btn').click()");
+    await app.waitFor("document.querySelector('.settings-panel') !== null", 4000);
+    const sections = await app.evaluate("[...document.querySelectorAll('.set-nav [data-section]')].map((b) => b.dataset.section)");
+    let renderedSections = 0;
+    for (const section of sections) {
+      await app.evaluate(`document.querySelector('.set-nav [data-section="${section}"]').click()`);
+      const shown = await app.waitFor("document.querySelector('.set-body .set-group') !== null", 2000).catch(() => false);
+      renderedSections += shown ? 1 : 0;
+    }
+    check('settings open from the sidebar and every section renders', sections.length === 9 && renderedSections === 9, `${renderedSections}/${sections.length}`);
+    await app.evaluate("document.querySelector('.set-nav [data-section=\"browser\"]').click()");
+    await app.evaluate("[...document.querySelectorAll('.seg button')].find((b) => b.textContent === 'DuckDuckGo').click()");
+    await app.evaluate(`${S}.closeOverlay()`);
+    await app.evaluate(`${S}.newTab()`);
+    const engineTab = await app.evaluate(`(() => { const s = ${S}; return s.ui.browser.tabs.find((t) => t.id === s.ui.browser.active); })()`);
+    check('the search engine setting is used for new tabs', /duckduckgo\.com/.test(engineTab?.url ?? ''), engineTab?.url);
+    await app.evaluate(`${S}.closeTab(${JSON.stringify(engineTab?.id)})`);
+    await app.evaluate(`${S}.setSetting({ searchEngine: 'google' })`);
+    const ratio = await app.evaluate('window.devicePixelRatio');
+    await app.evaluate(`${S}.setSetting({ zoom: 1.1 })`);
+    const zoomed = await app.waitFor(`window.devicePixelRatio > ${ratio} + 0.05 ? window.devicePixelRatio : null`, 3000).catch(() => null);
+    check('interface size changes the zoom', Boolean(zoomed), `${ratio} → ${zoomed}`);
+    await app.evaluate(`${S}.setSetting({ zoom: 1 })`);
+    await app.waitFor(`Math.abs(window.devicePixelRatio - ${ratio}) < 0.01`, 3000).catch(() => undefined);
+    await app.evaluate(`${S}.setMode('agents')`);
   }
 
   const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));

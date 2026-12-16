@@ -1,5 +1,5 @@
 // What Rout knows about: modes, agents, desktop apps, essentials and looks.
-import type { AgentId } from '@shared/types';
+import type { AgentId, SearchEngine } from '@shared/types';
 import katanaWallpaper from './assets/wallpaper-katana.jpg';
 import roninWallpaper from './assets/wallpaper-ronin.jpg';
 import lapisWallpaper from './assets/wallpaper-lapis.jpg';
@@ -14,7 +14,7 @@ export type Mode = 'agents' | 'ide' | 'browser';
 export const MODES: Array<{ id: Mode; name: string; newLabel: string; placeholder: string; key: string }> = [
   { id: 'agents', name: 'Agents', newLabel: 'New agent', placeholder: 'Search chats or ask…', key: '1' },
   { id: 'ide', name: 'IDE', newLabel: 'New file', placeholder: 'Go to file…', key: '2' },
-  { id: 'browser', name: 'Browser', newLabel: 'New tab', placeholder: 'Search Google or type a URL', key: '3' },
+  { id: 'browser', name: 'Browser', newLabel: 'New tab', placeholder: 'Search or type a URL', key: '3' },
 ];
 export const MODE = Object.fromEntries(MODES.map((mode) => [mode.id, mode])) as Record<Mode, (typeof MODES)[number]>;
 
@@ -177,10 +177,17 @@ export const PRESET_NAMES: Record<string, string> = {
 };
 export const ACCENTS = ['#7ce3c3', '#ffffff', '#f08a7e', '#f2a7c3', '#f3b24a', '#e8be5a', '#8ab4ff', '#a6e3ff', '#b39dff'];
 
-export const START_PAGE = 'https://www.google.com/';
+export const SEARCH_ENGINES: Record<SearchEngine, { name: string; home: string; search: string }> = {
+  google: { name: 'Google', home: 'https://www.google.com/', search: 'https://www.google.com/search?q=' },
+  duckduckgo: { name: 'DuckDuckGo', home: 'https://duckduckgo.com/', search: 'https://duckduckgo.com/?q=' },
+  bing: { name: 'Bing', home: 'https://www.bing.com/', search: 'https://www.bing.com/search?q=' },
+  brave: { name: 'Brave Search', home: 'https://search.brave.com/', search: 'https://search.brave.com/search?q=' },
+};
 
-export function searchUrl(query: string): string {
-  return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+export const START_PAGE = SEARCH_ENGINES.google.home;
+
+export function searchUrl(query: string, engine: SearchEngine = 'google'): string {
+  return `${SEARCH_ENGINES[engine].search}${encodeURIComponent(query)}`;
 }
 
 export function looksLikeUrl(text: string): boolean {

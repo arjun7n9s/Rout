@@ -393,6 +393,9 @@ function rememberOpenWindows(): void {
 
 /** Docks a new window that a docked app just opened, next to the window you were working in. */
 function adoptNewWindows(): void {
+  if (!adoptWindows) {
+    return;
+  }
   const byPid = new Map<number, Dock>();
   for (const dock of docks.values()) {
     if (!byPid.has(dock.pid) || dock.id === focusTarget) {
@@ -715,6 +718,47 @@ function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
     w32.minimizeWindow(dock.hwnd);
   } else {
     w32.focusWindow(dock.hwnd);
+  }
+}
+
+/** What happens to docked windows when Rout closes (Settings › General). */
+let quitBehavior: 'close' | 'keep' = 'keep';
+
+/** Bring in new windows a docked app opens while you work in it (Settings › Docked apps). */
+let adoptWindows = true;
+
+export function configureDocks(settings: { docksOnQuit: 'close' | 'keep'; adoptWindows: boolean }): void {
+  quitBehavior = settings.docksOnQuit;
+  adoptWindows = settings.adoptWindows;
+}
+
+export function closeDocksOnQuit(): boolean {
+  return quitBehavior === 'close' && docks.size > 0;
+}
+
+/**
+ * Closes every docked window, the way its own close button would. One that's still open a moment later (asking
+ * about unsaved work, say) is handed back as a normal window so the question can be answered.
+ */
+export async function closeAllDocks(): Promise<void> {
+  const closing = [...docks.values()];
+  for (const dock of closing) {
+    drop(dock, null);
+    if (w32.isWindow(dock.hwnd)) {
+      w32.closeWindow(dock.hwnd);
+    }
+  }
+  const stillDocked = () => closing.filter((dock) => w32.isWindow(dock.hwnd) && w32.parentOf(dock.hwnd) === routHwnd);
+  const deadline = Date.now() + 2500;
+  while (stillDocked().length && Date.now() < deadline) {
+    await sleep(100);
+  }
+  for (const dock of stillDocked()) {
+    const rect = dock.originalRect ?? handBackRect();
+    if (rect) {
+      w32.unembedWindow(dock.hwnd, dock.original, rect);
+      w32.focusWindow(dock.hwnd);
+    }
   }
 }
 

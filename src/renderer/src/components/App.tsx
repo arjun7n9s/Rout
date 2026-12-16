@@ -89,6 +89,13 @@ function useGlobalShortcuts() {
       } else if (key === 'r') {
         event.preventDefault();
         state.reload();
+      } else if (key === ',') {
+        event.preventDefault();
+        if (state.overlay?.kind === 'settings') {
+          state.closeOverlay();
+        } else {
+          state.openOverlay({ kind: 'settings' });
+        }
       }
     };
     window.addEventListener('keydown', onKey, true);

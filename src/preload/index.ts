@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockRect, PromptArgs, UpdateState } from '../shared/types';
+import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockRect, PromptArgs, Settings, UpdateState } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -80,6 +80,13 @@ const api = {
     reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
     onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
   },
+  settings: {
+    apply: (settings: Settings) => ipcRenderer.invoke('settings:apply', settings),
+    loginItem: (enable?: boolean) => ipcRenderer.invoke('settings:login-item', enable) as Promise<{ supported: boolean; enabled: boolean }>,
+    busy: (count: number) => ipcRenderer.send('app:busy', count),
+    openDataFolder: () => ipcRenderer.invoke('settings:open-data'),
+    clearBrowsingData: () => ipcRenderer.invoke('browser:clear-data'),
+  },
   updates: {
     state: () => ipcRenderer.invoke('update:state') as Promise<UpdateState>,
     check: () => ipcRenderer.invoke('update:check') as Promise<UpdateState>,
@@ -98,6 +105,8 @@ const api = {
     toggleMaximize: () => ipcRenderer.send('win:toggle-maximize'),
     close: () => ipcRenderer.send('win:close'),
     isMaximized: () => ipcRenderer.invoke('win:is-maximized'),
+    isFocused: () => ipcRenderer.invoke('win:is-focused') as Promise<boolean>,
+    focus: () => ipcRenderer.send('win:focus'),
     onMaximized: (callback: (maximized: boolean) => void) => subscribe<boolean>('win:maximized', callback),
   },
   openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),

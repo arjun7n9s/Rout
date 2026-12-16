@@ -7,6 +7,12 @@ import type { UpdateState } from '../shared/types';
 const CHECK_EVERY = 4 * 3600 * 1000;
 
 let state: UpdateState = { status: 'off', version: app.getVersion() };
+/** Checks on its own every few hours (Settings › About). Checking by hand always works. */
+let autoChecks = true;
+
+export function configureUpdates(settings: { auto: boolean }): void {
+  autoChecks = settings.auto;
+}
 let checking: Promise<unknown> | null = null;
 
 export function setupUpdates(getWindow: () => BrowserWindow | null, beforeInstall: () => void): void {
@@ -58,6 +64,6 @@ export function setupUpdates(getWindow: () => BrowserWindow | null, beforeInstal
     console.error('Update check failed', error);
     publish({ status: 'error', error: String(error?.message ?? error) });
   });
-  setTimeout(() => void check(), 15000);
-  setInterval(() => void check(), CHECK_EVERY);
+  setTimeout(() => autoChecks && void check(), 15000);
+  setInterval(() => autoChecks && void check(), CHECK_EVERY);
 }

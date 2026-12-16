@@ -1,9 +1,10 @@
 // Popovers (agent picker, menus, look), modals (settings, new file) and the toast.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { DockableWindow, UpdateState } from '@shared/types';
+import type { DockableWindow } from '@shared/types';
 import { ACCENTS, AGENTS, PRESET_NAMES, PRESETS, WALLPAPERS } from '../catalog';
 import { Brand, Ic } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
+import { SettingsPanel } from './Settings';
 import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, useStore, type Rect } from '../store';
 
 type Placement = 'right' | 'above' | 'below';
@@ -348,169 +349,6 @@ function ThemePanel({ anchor }: { anchor: Rect }) {
   );
 }
 
-/** Where updating stands, with the one thing you can do about it. */
-function UpdateRow({ update }: { update: UpdateState | null }) {
-  const store = useStore.getState();
-  const check = () => {
-    window.rout.updates
-      .check()
-      .then((state) => store.setUpdate(state))
-      .catch(() => undefined);
-  };
-  let label = '';
-  let tone = '';
-  let detail = '';
-  let action: ReactNode = null;
-  switch (update?.status ?? 'off') {
-    case 'off':
-      detail = 'Installed copies update themselves from GitHub Releases';
-      break;
-    case 'idle':
-      label = 'up to date';
-      tone = 'ok';
-      detail = 'Checks every few hours and installs when you restart';
-      action = (
-        <button className="btn small" onClick={check}>
-          Check now
-        </button>
-      );
-      break;
-    case 'checking':
-      label = 'checking…';
-      break;
-    case 'downloading':
-      label = `downloading ${update?.next ?? ''}`;
-      detail = 'It installs when you restart Rout';
-      break;
-    case 'ready':
-      label = `${update?.next ?? 'update'} ready`;
-      tone = 'ok';
-      detail = 'Restart to install it, or it installs the next time Rout quits';
-      action = (
-        <button className="btn small primary" onClick={() => void window.rout.updates.install()}>
-          Restart to update
-        </button>
-      );
-      break;
-    case 'error':
-      label = "couldn't check";
-      tone = 'no';
-      detail = update?.error ?? '';
-      action = (
-        <button className="btn small" onClick={check}>
-          Try again
-        </button>
-      );
-      break;
-  }
-  return (
-    <div className="avail">
-      <Ic name="download" />
-      <b>Updates</b>
-      {label ? <span className={tone}>{label}</span> : null}
-      <small title={detail}>{detail}</small>
-      {action}
-    </div>
-  );
-}
-
-function Settings() {
-  const hasKey = useStore((s) => s.hasAimlKey);
-  const models = useStore((s) => s.aimlModels);
-  const availability = useStore((s) => s.availability);
-  const apps = useStore((s) => s.apps);
-  const shields = useStore((s) => s.ui.browser.shields);
-  const update = useStore((s) => s.update);
-  const store = useStore.getState();
-  const [key, setKey] = useState('');
-  useEffect(() => {
-    void store.refreshAvailability();
-  }, []);
-  return (
-    <div className="modal-back" onMouseDown={() => store.closeOverlay()}>
-      <div className="modal settings glass-strong" role="dialog" aria-label="Settings" onMouseDown={(event) => event.stopPropagation()}>
-        <h3>Settings</h3>
-        <p>Everything stays on this PC. Keys are encrypted with your Windows account.</p>
-        <h4>Rout {update?.version ?? ''}</h4>
-        <UpdateRow update={update} />
-        <h4>Rout Chat · AIML API key</h4>
-        <div className="field">
-          <input type="password" placeholder={hasKey ? '•••••••• saved · paste a new key to replace it' : 'Paste your AIML API key'} value={key} onChange={(event) => setKey(event.target.value)} />
-          <button
-            className="btn small primary"
-            disabled={!key.trim()}
-            onClick={() => {
-              void store.saveAimlKey(key);
-              setKey('');
-            }}
-          >
-            Save
-          </button>
-          {hasKey ? (
-            <button className="btn small warn" onClick={() => void store.saveAimlKey('')}>
-              Remove
-            </button>
-          ) : null}
-        </div>
-        <div className="modal-note">{hasKey ? `${models.length} models available on your key.` : 'Rout Chat uses the AIML API (OpenAI-compatible). Get a key at aimlapi.com.'}</div>
-        <h4>Agents</h4>
-        {AGENTS.map((agent) => {
-          const info = availability?.[agent.id];
-          return (
-            <div key={agent.id} className="avail">
-              <Brand name={agent.icon} className="agent-icon" />
-              <b>{agent.name}</b>
-              <span className={info?.available ? 'ok' : 'no'}>{info ? (info.available ? 'ready' : 'missing') : '…'}</span>
-              <small title={info?.detail}>{info?.detail ?? 'checking…'}</small>
-              {info?.available && agent.id !== 'gemini' && agent.id !== 'bob' ? (
-                <button className="btn small" title="Opens a terminal with the agent's own sign-in" onClick={() => store.loginTerminal(agent.id)}>
-                  Sign in
-                </button>
-              ) : null}
-            </div>
-          );
-        })}
-        <h4>Browser</h4>
-        <div className="avail">
-          <Ic name="shield" />
-          <b>Shields</b>
-          <span className={shields ? 'ok' : 'no'}>{shields ? 'on' : 'off'}</span>
-          <small>Blocks ads and trackers in Rout's browser, ChatGPT and Gemini tabs</small>
-          <button className="btn small" onClick={() => void store.toggleShields()}>
-            {shields ? 'Turn off' : 'Turn on'}
-          </button>
-        </div>
-        <div className="avail">
-          <Ic name="bookmark" />
-          <b>Bookmarks</b>
-          <small>Copies bookmarks from Chrome and Brave (all profiles)</small>
-          <button className="btn small" onClick={() => void store.importBookmarks()}>
-            Import
-          </button>
-        </div>
-        <h4>Desktop apps found</h4>
-        <div className="chips">
-          {apps.length ? (
-            apps.map((app) => (
-              <span key={app.id} className="file-chip">
-                <Brand name={app.icon} app={app.id} className="" />
-                {app.name}
-              </span>
-            ))
-          ) : (
-            <span className="muted">None of the known apps were found in the Start menu.</span>
-          )}
-        </div>
-        <div className="modal-actions">
-          <button className="btn primary" onClick={() => store.closeOverlay()}>
-            Done
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function NewFile({ folderId }: { folderId: string }) {
   const folder = useStore((s) => folderById(s, folderId));
   const store = useStore.getState();
@@ -606,7 +444,7 @@ export function Overlays() {
     return null;
   }
   if (overlay.kind === 'settings') {
-    return <Settings />;
+    return <SettingsPanel section={overlay.section} />;
   }
   if (overlay.kind === 'new-file') {
     return <NewFile folderId={overlay.folderId} />;
