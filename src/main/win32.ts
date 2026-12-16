@@ -1,0 +1,297 @@
+// The few Win32 calls Rout needs to manage other apps' windows, through koffi (prebuilt FFI, no compiler).
+// Everything here is read-only or positioning/visibility; Rout never re-parents or restyles other windows.
+import koffi from 'koffi';
+
+export interface WinRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface WindowInfo {
+  hwnd: number;
+  title: string;
+  className: string;
+  pid: number;
+  exe: string;
+}
+
+const SW_HIDE = 0;
+const SW_SHOWMINNOACTIVE = 7;
+const SW_SHOWNOACTIVATE = 4;
+const SW_RESTORE = 9;
+const SWP_NOSIZE = 0x0001;
+const SWP_NOMOVE = 0x0002;
+const SWP_NOZORDER = 0x0004;
+const SWP_NOACTIVATE = 0x0010;
+const SWP_NOOWNERZORDER = 0x0200;
+const SWP_ASYNCWINDOWPOS = 0x4000;
+const GW_OWNER = 4;
+const GW_HWNDPREV = 3;
+const GWL_EXSTYLE = -20;
+const WS_EX_TOOLWINDOW = 0x80;
+const WS_EX_NOACTIVATE = 0x08000000;
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+const DWMWA_CLOAKED = 14;
+const WM_CLOSE = 0x0010;
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+type Bindings = ReturnType<typeof bind>;
+let api: Bindings | null = null;
+let loadError: string | null = null;
+
+function bind() {
+  const user32 = koffi.load('user32.dll');
+  const kernel32 = koffi.load('kernel32.dll');
+  const dwmapi = koffi.load('dwmapi.dll');
+  koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
+  koffi.proto('bool __stdcall EnumWindowsProc(intptr_t hwnd, intptr_t lParam)');
+  koffi.struct('POINT', { x: 'long', y: 'long' });
+  return {
+    EnumWindows: user32.func('bool __stdcall EnumWindows(EnumWindowsProc *callback, intptr_t lParam)'),
+    IsWindow: user32.func('bool __stdcall IsWindow(intptr_t hwnd)'),
+    IsWindowVisible: user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)'),
+    IsIconic: user32.func('bool __stdcall IsIconic(intptr_t hwnd)'),
+    IsZoomed: user32.func('bool __stdcall IsZoomed(intptr_t hwnd)'),
+    GetWindowTextW: user32.func('int __stdcall GetWindowTextW(intptr_t hwnd, void *buffer, int max)'),
+    GetClassNameW: user32.func('int __stdcall GetClassNameW(intptr_t hwnd, void *buffer, int max)'),
+    GetWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)'),
+    GetWindowRect: user32.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ RECT *rect)'),
+    GetWindow: user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
+    GetWindowLongPtrW: user32.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)'),
+    GetForegroundWindow: user32.func('intptr_t __stdcall GetForegroundWindow()'),
+    GetAsyncKeyState: user32.func('int16_t __stdcall GetAsyncKeyState(int key)'),
+    SetWindowPos: user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)'),
+    ShowWindowAsync: user32.func('bool __stdcall ShowWindowAsync(intptr_t hwnd, int cmd)'),
+    SetForegroundWindow: user32.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)'),
+    PostMessageW: user32.func('bool __stdcall PostMessageW(intptr_t hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam)'),
+    OpenProcess: kernel32.func('intptr_t __stdcall OpenProcess(uint32_t access, bool inherit, uint32_t pid)'),
+    QueryFullProcessImageNameW: kernel32.func('bool __stdcall QueryFullProcessImageNameW(intptr_t process, uint32_t flags, void *buffer, _Inout_ uint32_t *size)'),
+    CloseHandle: kernel32.func('bool __stdcall CloseHandle(intptr_t handle)'),
+    ClientToScreen: user32.func('bool __stdcall ClientToScreen(intptr_t hwnd, _Inout_ POINT *point)'),
+    DwmGetRect: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ RECT *value, uint32_t size)'),
+    DwmGetInt: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
+  };
+}
+
+function win(): Bindings {
+  if (api) {
+    return api;
+  }
+  if (loadError) {
+    throw new Error(loadError);
+  }
+  try {
+    api = bind();
+    return api;
+  } catch (error) {
+    loadError = `Window docking is unavailable: ${String((error as Error)?.message ?? error)}`;
+    throw new Error(loadError);
+  }
+}
+
+export function dockingAvailable(): boolean {
+  if (process.platform !== 'win32') {
+    return false;
+  }
+  try {
+    win();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readText(fn: (hwnd: number, buffer: Buffer, max: number) => number, hwnd: number): string {
+  const buffer = Buffer.alloc(1024);
+  const length = fn(hwnd, buffer, 511);
+  return buffer.toString('utf16le', 0, Math.max(0, length) * 2);
+}
+
+export function titleOf(hwnd: number): string {
+  return readText(win().GetWindowTextW, hwnd);
+}
+
+export function processOf(hwnd: number): { pid: number; exe: string } {
+  const w = win();
+  const pid = [0];
+  w.GetWindowThreadProcessId(hwnd, pid);
+  const handle = Number(w.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid[0]));
+  if (!handle) {
+    return { pid: pid[0], exe: '' };
+  }
+  try {
+    const buffer = Buffer.alloc(2048);
+    const size = [1024];
+    const ok = w.QueryFullProcessImageNameW(handle, 0, buffer, size);
+    return { pid: pid[0], exe: ok ? buffer.toString('utf16le', 0, size[0] * 2) : '' };
+  } finally {
+    w.CloseHandle(handle);
+  }
+}
+
+/** Visible, top-level, un-owned app windows with a title: the ones a person would call "a window". */
+export function listWindows(excludePid: number): WindowInfo[] {
+  const w = win();
+  const found: WindowInfo[] = [];
+  w.EnumWindows((raw: number | bigint) => {
+    const hwnd = Number(raw);
+    if (!w.IsWindowVisible(hwnd) || Number(w.GetWindow(hwnd, GW_OWNER))) {
+      return true;
+    }
+    const exStyle = Number(w.GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+    if (exStyle & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) {
+      return true;
+    }
+    const cloaked = [0];
+    w.DwmGetInt(hwnd, DWMWA_CLOAKED, cloaked, 4);
+    if (cloaked[0]) {
+      return true;
+    }
+    const title = titleOf(hwnd);
+    if (!title.trim()) {
+      return true;
+    }
+    const rect = windowRect(hwnd);
+    if (!w.IsIconic(hwnd) && (rect.right - rect.left < 120 || rect.bottom - rect.top < 80)) {
+      return true;
+    }
+    const owner = processOf(hwnd);
+    if (owner.pid === excludePid) {
+      return true;
+    }
+    const className = readText(w.GetClassNameW, hwnd);
+    if (className === 'Progman' || className === 'WorkerW' || className === 'Shell_TrayWnd') {
+      return true;
+    }
+    found.push({ hwnd, title, className, pid: owner.pid, exe: owner.exe });
+    return true;
+  }, 0);
+  return found;
+}
+
+export function isWindow(hwnd: number): boolean {
+  return Boolean(win().IsWindow(hwnd));
+}
+
+export function isVisible(hwnd: number): boolean {
+  return Boolean(win().IsWindowVisible(hwnd));
+}
+
+export function isMinimized(hwnd: number): boolean {
+  return Boolean(win().IsIconic(hwnd));
+}
+
+export function isMaximized(hwnd: number): boolean {
+  return Boolean(win().IsZoomed(hwnd));
+}
+
+export function windowRect(hwnd: number): WinRect {
+  const rect = { left: 0, top: 0, right: 0, bottom: 0 };
+  win().GetWindowRect(hwnd, rect);
+  return rect;
+}
+
+/** The invisible resize border around a window (GetWindowRect minus the visible DWM frame). */
+export function frameInsets(hwnd: number): WinRect {
+  const rect = windowRect(hwnd);
+  const frame = { left: 0, top: 0, right: 0, bottom: 0 };
+  if (win().DwmGetRect(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, frame, 16) !== 0) {
+    return { left: 0, top: 0, right: 0, bottom: 0 };
+  }
+  const clamp = (value: number) => Math.max(0, Math.min(24, value));
+  return {
+    left: clamp(frame.left - rect.left),
+    top: clamp(frame.top - rect.top),
+    right: clamp(rect.right - frame.right),
+    bottom: clamp(rect.bottom - frame.bottom),
+  };
+}
+
+/** Moves a window so its visible frame fills the given physical-pixel rect. Never activates it. */
+export function placeWindow(hwnd: number, target: WinRect, insets: WinRect): WinRect {
+  const outer = {
+    left: target.left - insets.left,
+    top: target.top - insets.top,
+    right: target.right + insets.right,
+    bottom: target.bottom + insets.bottom,
+  };
+  win().SetWindowPos(
+    hwnd,
+    0,
+    outer.left,
+    outer.top,
+    outer.right - outer.left,
+    outer.bottom - outer.top,
+    SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS,
+  );
+  return outer;
+}
+
+/** Puts a window at the top of the stacking order without activating it. */
+export function raiseWindow(hwnd: number): void {
+  win().SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+}
+
+/** True when window `a` is somewhere above window `b` in the stacking order. */
+export function isAbove(a: number, b: number): boolean {
+  const w = win();
+  let current = Number(w.GetWindow(b, GW_HWNDPREV));
+  for (let steps = 0; current && steps < 400; steps++) {
+    if (current === a) {
+      return true;
+    }
+    current = Number(w.GetWindow(current, GW_HWNDPREV));
+  }
+  return false;
+}
+
+/** Parks a window far off every screen without hiding it: the gentlest way to put an unknown window away. */
+export function parkWindow(hwnd: number): void {
+  win().SetWindowPos(hwnd, 0, -32000, -32000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+
+export function hideWindow(hwnd: number): void {
+  win().ShowWindowAsync(hwnd, SW_HIDE);
+}
+
+export function showWindow(hwnd: number): void {
+  win().ShowWindowAsync(hwnd, SW_SHOWNOACTIVATE);
+}
+
+export function restoreWindow(hwnd: number): void {
+  win().ShowWindowAsync(hwnd, SW_RESTORE);
+}
+
+export function minimizeWindow(hwnd: number): void {
+  win().ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE);
+}
+
+export function focusWindow(hwnd: number): void {
+  win().SetForegroundWindow(hwnd);
+}
+
+export function closeWindow(hwnd: number): void {
+  win().PostMessageW(hwnd, WM_CLOSE, 0, 0);
+}
+
+export function foregroundWindow(): number {
+  return Number(win().GetForegroundWindow());
+}
+
+export function mouseButtonDown(): boolean {
+  return (win().GetAsyncKeyState(0x01) & 0x8000) !== 0;
+}
+
+/** Moves a window without changing visibility or activation (used to put windows back). */
+export function moveWindow(hwnd: number, rect: WinRect): void {
+  win().SetWindowPos(hwnd, 0, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+
+/** Where a window's client area starts on screen, in physical pixels. */
+export function clientOrigin(hwnd: number): { x: number; y: number } {
+  const point = { x: 0, y: 0 };
+  win().ClientToScreen(hwnd, point);
+  return point;
+}
