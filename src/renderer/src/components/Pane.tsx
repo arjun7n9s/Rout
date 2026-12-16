@@ -1,11 +1,12 @@
 // One agent pane: header, the chat (messages, tool calls, plans, cards), status line and composer.
 import { memo, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { AgentId, Chat, ChatMessage } from '@shared/types';
-import { AGENT } from '../catalog';
+import { AGENT, AGENT_DESKTOP, APPS } from '../catalog';
 import { Brand, Ic, StopGlyph } from '../icons';
 import { Markdown } from '../markdown';
-import { agoLong, findChat, folderById, sk, useStore, type Pane, type PermissionRequest } from '../store';
+import { agoLong, findChat, folderById, paneDock, sk, useStore, type Pane, type PermissionRequest } from '../store';
 import { readDropItem } from '../drag';
+import { DockSlot } from './DockSlot';
 
 const EMPTY_PERMISSIONS: PermissionRequest[] = [];
 const drafts = new Map<string, string>();
@@ -182,6 +183,42 @@ function Composer({ pane, chat, agentName, working }: { pane: Pane; chat: Chat |
   );
 }
 
+/** Terminal: Rout's chat with the agent's CLI. Desktop: the agent's own desktop app, docked right in the pane. */
+function ModeSwitch({ pane, desktop }: { pane: Pane; desktop: boolean }) {
+  const appKey = AGENT_DESKTOP[pane.agentId];
+  const installed = useStore((s) => (appKey ? s.apps.some((app) => app.id === appKey) : false));
+  const store = useStore.getState();
+  if (!appKey || pane.pinned) {
+    return null;
+  }
+  const appName = APPS.find((app) => app.id === appKey)?.name ?? 'Its desktop app';
+  return (
+    <div className="mode-switch" role="radiogroup" aria-label="Terminal or desktop">
+      <button
+        role="radio"
+        aria-checked={!desktop}
+        className={desktop ? '' : 'on'}
+        title="Terminal · chat with the CLI agent here"
+        onClick={() => void store.setPaneMode(pane.folderId, pane.agentId, 'terminal')}
+      >
+        <Ic name="terminal" size={13} />
+        <span>Terminal</span>
+      </button>
+      <button
+        role="radio"
+        aria-checked={desktop}
+        className={desktop ? 'on' : ''}
+        disabled={!installed}
+        title={installed ? `Desktop · ${appName} docked right here` : `${appName} isn't installed on this PC`}
+        onClick={() => void store.setPaneMode(pane.folderId, pane.agentId, 'desktop')}
+      >
+        <Ic name="window" size={13} />
+        <span>Desktop</span>
+      </button>
+    </div>
+  );
+}
+
 function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?: number; docked?: boolean }) {
   const chat = useStore((s) => findChat(s, pane.folderId, pane.chatId));
   const folder = useStore((s) => folderById(s, pane.folderId));
@@ -195,6 +232,9 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
   const maxKey = useStore((s) => s.ui.maxKey);
   const flex = useStore((s) => s.ui.sizes[pane.key] ?? 1);
   const dragging = useStore((s) => Boolean(s.drag));
+  const bound = useStore((s) => (pane.pinned ? undefined : paneDock(s, pane.folderId, pane.agentId)));
+  const wantsDesktop = useStore((s) => s.ui.paneMode[sk(pane.folderId, pane.agentId)] === 'desktop');
+  const desktop = !pane.pinned && wantsDesktop && Boolean(bound);
   const store = useStore.getState();
   const bodyRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -268,15 +308,29 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
   };
 
   const maxed = maxKey === pane.key;
+  const subtitle = desktop && bound ? (bound.state === 'pending' ? `${bound.name} · opening…` : bound.title) : (chat?.title ?? 'New chat');
+  const desktopActions =
+    desktop && bound?.state === 'live' ? (
+      <button title={`Pop ${bound.name} out as a normal window`} onClick={() => store.releaseDock(bound.id, 'popout')}>
+        <Ic name="arrowOut" />
+      </button>
+    ) : null;
+  const newChatButton = desktop ? null : (
+    <button title="New chat" onClick={() => store.newChat(pane.folderId, pane.agentId)}>
+      <Ic name="plus" size={15} />
+    </button>
+  );
   const head = docked ? (
     <header className="pane-head">
       <Brand name={agent.icon} className="pane-icon" />
       <span className="pane-title">{agent.name}</span>
-      <span className="pane-chat">{chat?.title ?? 'New chat'}</span>
+      <span className="pane-chat" title={subtitle}>
+        {subtitle}
+      </span>
+      <ModeSwitch pane={pane} desktop={desktop} />
       <div className="pane-actions">
-        <button title="New chat" onClick={() => store.newChat(pane.folderId, pane.agentId)}>
-          <Ic name="plus" size={15} />
-        </button>
+        {newChatButton}
+        {desktopActions}
         <button
           title="Open in Agents"
           onClick={() => {
@@ -296,13 +350,13 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
         <Ic name={pane.pinned ? 'pin' : 'folderSm'} />
         {folder.name}
       </span>
-      <span className="pane-chat" title={chat?.title}>
-        {chat?.title ?? 'New chat'}
+      <span className="pane-chat" title={subtitle}>
+        {subtitle}
       </span>
+      <ModeSwitch pane={pane} desktop={desktop} />
       <div className="pane-actions">
-        <button title="New chat" onClick={() => store.newChat(pane.folderId, pane.agentId)}>
-          <Ic name="plus" size={15} />
-        </button>
+        {newChatButton}
+        {desktopActions}
         <button title={pane.pinned ? 'Remove this extra pane' : 'Hide pane (stays in the sidebar)'} onClick={() => store.hidePane(pane.key)}>
           <Ic name="minus" />
         </button>
@@ -318,7 +372,7 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
 
   return (
     <section
-      className={`pane ${docked ? 'docked' : 'glass'} ${flashing ? 'flash' : ''} ${dropSide && dragging ? `drop-${dropSide}` : ''}`}
+      className={`pane ${docked ? 'docked' : 'glass'} ${desktop ? 'desktop-mode' : ''} ${flashing ? 'flash' : ''} ${dropSide && dragging ? `drop-${dropSide}` : ''}`}
       data-key={pane.key}
       style={docked ? undefined : { flex: `${flex} 1 0` }}
       onDragOver={onDragOver}
@@ -326,6 +380,12 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
       onDrop={onDrop}
     >
       {head}
+      {desktop && bound ? (
+        // Desktop mode: the agent's own app sits here. The chat stays mounted (hidden) so switching back is instant.
+        <div className="pane-desktop">
+          <DockSlot dockId={bound.id} state={bound.state} name={bound.name} icon={bound.icon} onRemove={() => store.releaseDock(bound.id, 'minimize')} />
+        </div>
+      ) : null}
       <div
         className="pane-body"
         ref={bodyRef}

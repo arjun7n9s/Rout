@@ -231,8 +231,10 @@ function DockedApp({ dockId }: { dockId: string }) {
 export function Tools() {
   const tab = useStore((s) => s.ui.tools.tab);
   const wide = useStore((s) => Boolean(s.ui.tools.wide));
-  const appDocks = useStore((s) => s.ui.appDocks);
+  const allDocks = useStore((s) => s.ui.appDocks);
   const store = useStore.getState();
+  // Desktop apps docked into an agent pane live there, not here.
+  const appDocks = allDocks.filter((dock) => !dock.pane);
   const dockId = tab.startsWith('app:') ? tab.slice(4) : null;
   return (
     <>

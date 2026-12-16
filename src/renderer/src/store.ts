@@ -22,8 +22,10 @@ import type {
 } from '@shared/types';
 import {
   AGENT,
+  AGENT_DESKTOP,
   AGENTS,
   APPS,
+  EDITOR_APPS,
   PRESETS,
   START_PAGE,
   looksLikeUrl,
@@ -49,6 +51,8 @@ export interface Pin {
 }
 
 export type BrowserApp = 'chrome' | 'brave' | 'edge';
+/** An agent pane shows its chat with the CLI agent (terminal) or the agent's desktop app docked in (desktop). */
+export type PaneMode = 'terminal' | 'desktop';
 
 /** A real window docked in Rout. 'pending' while it launches, 'detached' when it is gone after a restart. */
 export interface DockedWindow {
@@ -71,6 +75,8 @@ export interface AppDock extends DockedWindow {
   name: string;
   icon: string;
   title: string;
+  /** Set when the window is an agent pane's desktop mode: sk(folderId, agentId). Otherwise it has a tools tab. */
+  pane?: string;
 }
 
 export interface BookmarkItem {
@@ -116,6 +122,7 @@ export interface UiState {
   chat: { open: boolean; tab: ChatTab; model: string; family: string; messages: AimlMessage[] };
   tools: { open: boolean; tab: string; wide?: boolean };
   appDocks: AppDock[];
+  paneMode: Record<string, PaneMode>;
   toolsWidth: number;
   ide: { dockWidth: number; dockAgent: Record<string, AgentId>; openFiles: OpenFile[]; activeFile: string | null; expanded: Record<string, boolean> };
   browser: { tabs: BrowserTab[]; active: string | null; nextId: number; bookmarks: BookmarkGroup[]; openGroups: Record<string, boolean>; shields: boolean };
@@ -303,6 +310,7 @@ export interface Store {
   openTools: (tab: string) => void;
   toggleToolsWide: () => void;
   openInBrowser: (browser: BrowserApp, url?: string) => Promise<void>;
+  setPaneMode: (folderId: string, agentId: AgentId, mode: PaneMode) => Promise<void>;
   openApp: (id: string) => Promise<void>;
   dockWindow: (hwnd: number, title: string) => Promise<void>;
   releaseDock: (dockId: string, mode: 'close' | 'popout' | 'minimize') => void;
@@ -319,6 +327,12 @@ export interface Store {
 export const BROWSER_NAMES: Record<BrowserApp, string> = { chrome: 'Chrome', brave: 'Brave', edge: 'Edge' };
 
 export const sk = (folderId: string, agentId: string) => `${folderId}|${agentId}`;
+
+/** The desktop app window docked into a folder's agent pane, if any. */
+export function paneDock(state: Pick<Store, 'ui'>, folderId: string, agentId: string): AppDock | undefined {
+  const key = sk(folderId, agentId);
+  return state.ui.appDocks.find((dock) => dock.pane === key);
+}
 export const fileKey = (folderId: string, path: string) => `${folderId}:${path}`;
 
 export function splitFileKey(key: string): { folderId: string; path: string } {
@@ -522,6 +536,7 @@ function defaultUi(): UiState {
     chat: { open: false, tab: 'aiml', model: '', family: 'GPT', messages: [] },
     tools: { open: false, tab: 'library', wide: false },
     appDocks: [],
+    paneMode: {},
     toolsWidth: 30,
     ide: { dockWidth: 380, dockAgent: {}, openFiles: [], activeFile: null, expanded: {} },
     browser: { tabs: [], active: null, nextId: 1, bookmarks: [], openGroups: {}, shields: true },
@@ -543,6 +558,7 @@ function mergeUi(saved: unknown): UiState {
     chat: { ...base.chat, ...(value.chat ?? {}) },
     tools: { ...base.tools, ...(value.tools ?? {}) },
     appDocks: Array.isArray(value.appDocks) ? value.appDocks : [],
+    paneMode: value.paneMode && typeof value.paneMode === 'object' ? { ...value.paneMode } : {},
     ide: { ...base.ide, ...(value.ide ?? {}) },
     browser: { ...base.browser, ...(value.browser ?? {}) },
     plugins: { ...base.plugins, ...(value.plugins ?? {}) },
@@ -572,6 +588,12 @@ function sanitizeChats(chats: Chat[]): Chat[] {
       status: chat.status === 'working' || chat.status === 'needs' ? 'idle' : chat.status,
       messages: chat.messages.map((message) => ({ ...message, streaming: false })),
     }));
+}
+
+/** The tools tab to show after an app tab closes: the newest docked app that has a tab, else the library. */
+function lastToolsTab(docks: AppDock[]): string {
+  const withTab = docks.filter((dock) => !dock.pane);
+  return withTab.length ? `app:${withTab[withTab.length - 1].id}` : 'library';
 }
 
 function rectOf(element: Element | null): Rect {
@@ -1034,7 +1056,13 @@ export const useStore = create<Store>()(
 
       closeAgent: (folderId, agentId) => {
         window.rout.agents.stop({ folderId, agentId }).catch(() => undefined);
+        const desktop = paneDock(get(), folderId, agentId);
+        if (desktop) {
+          // A window opened for this folder closes with it; an app's only window goes back to being a normal window.
+          get().releaseDock(desktop.id, EDITOR_APPS.has(desktop.appKey) ? 'close' : 'minimize');
+        }
         set((s) => {
+          delete s.ui.paneMode[sk(folderId, agentId)];
           s.ui.open[folderId] = (s.ui.open[folderId] ?? []).filter((id) => id !== agentId);
           s.ui.pins = s.ui.pins.filter((pin) => !(pin.folderId === folderId && pin.agentId === agentId));
           if (s.ui.maxKey === `a:${folderId}:${agentId}`) {
@@ -2326,6 +2354,105 @@ export const useStore = create<Store>()(
         });
       },
 
+      setPaneMode: async (folderId, agentId, mode) => {
+        const key = sk(folderId, agentId);
+        const state = get();
+        const paneKey = state.ui.mode === 'ide' ? `d:${folderId}:${agentId}` : `a:${folderId}:${agentId}`;
+        if (mode === 'terminal') {
+          set((s) => {
+            s.ui.paneMode[key] = 'terminal';
+          });
+          focusComposer(paneKey);
+          return;
+        }
+        const appKey = AGENT_DESKTOP[agentId];
+        const app = appKey ? state.apps.find((item) => item.id === appKey) : undefined;
+        const folder = folderById(state, folderId);
+        if (!appKey || !app || !folder) {
+          toast(`${AGENT[agentId].name} has no desktop app on this PC`);
+          return;
+        }
+        if (!state.dockAvailable) {
+          state.launchApp(appKey);
+          return;
+        }
+        const bound = paneDock(state, folderId, agentId);
+        if (bound && bound.state !== 'detached') {
+          set((s) => {
+            s.ui.paneMode[key] = 'desktop';
+          });
+          if (bound.state === 'live') {
+            setTimeout(() => get().focusDock(bound.id), 150);
+          }
+          return;
+        }
+        // Apps with a single window: move it here from its tools tab or another pane.
+        const elsewhere = EDITOR_APPS.has(appKey) ? undefined : state.ui.appDocks.find((dock) => dock.appKey === appKey && dock.state === 'live');
+        if (elsewhere) {
+          set((s) => {
+            const entry = s.ui.appDocks.find((dock) => dock.id === elsewhere.id);
+            if (!entry) {
+              return;
+            }
+            if (entry.pane) {
+              s.ui.paneMode[entry.pane] = 'terminal';
+            }
+            entry.pane = key;
+            s.ui.paneMode[key] = 'desktop';
+            if (s.ui.tools.tab === `app:${entry.id}`) {
+              s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
+            }
+          });
+          setTimeout(() => get().focusDock(elsewhere.id), 150);
+          return;
+        }
+        const pendingId = `pending-${appKey}-${uid()}`;
+        set((s) => {
+          s.ui.appDocks = s.ui.appDocks.filter((dock) => !(dock.pane === key && dock.state === 'detached'));
+          s.ui.appDocks.push({ id: pendingId, appKey, name: app.name, icon: app.icon, hwnd: 0, exe: '', title: app.name, state: 'pending', pane: key });
+          s.ui.paneMode[key] = 'desktop';
+        });
+        const result = (await window.rout.dock
+          .launch({ appKey, appId: app.appId, folder: EDITOR_APPS.has(appKey) ? folder.path : undefined })
+          .catch((error: unknown) => ({ ok: false, reason: String((error as Error)?.message ?? error) }))) as {
+          ok: boolean;
+          dock?: DockInfo;
+          reason?: string;
+        };
+        const stillWanted = get().ui.appDocks.some((dock) => dock.id === pendingId);
+        if (!result.ok || !result.dock || !stillWanted) {
+          set((s) => {
+            s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== pendingId);
+            if (s.ui.paneMode[key] === 'desktop' && !s.ui.appDocks.some((dock) => dock.pane === key)) {
+              s.ui.paneMode[key] = 'terminal';
+            }
+          });
+          if (!stillWanted && result.dock) {
+            window.rout.dock.release(result.dock.id, 'minimize').catch(() => undefined);
+          } else if (!result.ok) {
+            toast(`${app.name}: ${result.reason ?? "couldn't open"}`);
+          }
+          return;
+        }
+        const dock = result.dock;
+        set((s) => {
+          const already = s.ui.appDocks.find((item) => item.id === dock.id);
+          if (already) {
+            // The app brought forward a window that was already docked: move that one here.
+            if (already.pane && already.pane !== key) {
+              s.ui.paneMode[already.pane] = 'terminal';
+            }
+            already.pane = key;
+            s.ui.appDocks = s.ui.appDocks.filter((item) => item.id !== pendingId);
+            return;
+          }
+          const entry = s.ui.appDocks.find((item) => item.id === pendingId);
+          if (entry) {
+            Object.assign(entry, { id: dock.id, hwnd: dock.hwnd, exe: dock.exe, title: dock.title || app.name, state: 'live' });
+          }
+        });
+      },
+
       openApp: async (id) => {
         const state = get();
         const app = state.apps.find((item) => item.id === id);
@@ -2337,6 +2464,18 @@ export const useStore = create<Store>()(
           return;
         }
         const existing = state.ui.appDocks.find((dock) => dock.appKey === id && dock.state !== 'detached');
+        if (existing?.pane) {
+          // It's docked in an agent pane (desktop mode): go there.
+          const [folderId, agentId] = existing.pane.split('|') as [string, AgentId];
+          set((s) => {
+            s.ui.mode = 'agents';
+          });
+          state.focusAgent(folderId, agentId);
+          if (existing.state === 'live') {
+            setTimeout(() => get().focusDock(existing.id), 150);
+          }
+          return;
+        }
         if (existing) {
           set((s) => {
             s.ui.tools.open = true;
@@ -2418,9 +2557,13 @@ export const useStore = create<Store>()(
               }
             }
           }
+          const bound = s.ui.appDocks.find((dock) => dock.id === dockId)?.pane;
+          if (bound) {
+            s.ui.paneMode[bound] = 'terminal';
+          }
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== dockId);
           if (s.ui.tools.tab === `app:${dockId}`) {
-            s.ui.tools.tab = s.ui.appDocks.length ? `app:${s.ui.appDocks[s.ui.appDocks.length - 1].id}` : 'library';
+            s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
           }
         });
       },
@@ -2452,9 +2595,13 @@ export const useStore = create<Store>()(
           if (tab && s.ui.browser.active === tab.id) {
             s.ui.browser.active = s.ui.browser.tabs[s.ui.browser.tabs.length - 1]?.id ?? null;
           }
+          const bound = s.ui.appDocks.find((dock) => dock.id === event.id)?.pane;
+          if (bound) {
+            s.ui.paneMode[bound] = 'terminal';
+          }
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== event.id);
           if (s.ui.tools.tab === `app:${event.id}`) {
-            s.ui.tools.tab = s.ui.appDocks.length ? `app:${s.ui.appDocks[s.ui.appDocks.length - 1].id}` : 'library';
+            s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
           }
         });
         if (tab || app) {
@@ -2475,6 +2622,11 @@ export const useStore = create<Store>()(
           for (const tab of s.ui.browser.tabs) {
             if (tab.dock && (tab.dock.state === 'pending' || (tab.dock.state === 'live' && !results[tab.dock.id]))) {
               tab.dock.state = 'detached';
+            }
+          }
+          for (const dock of s.ui.appDocks) {
+            if (dock.pane && !(dock.state === 'live' && results[dock.id])) {
+              s.ui.paneMode[dock.pane] = 'terminal';
             }
           }
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.state === 'live' && results[dock.id]);

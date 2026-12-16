@@ -58,6 +58,21 @@ export const APPS: AppMeta[] = [
   { id: 'vector', name: 'Vector', icon: 'vector', match: /^Vector$/i },
 ];
 
+// Each agent's desktop app, for the Terminal / Desktop switch on its pane.
+export const AGENT_DESKTOP: Partial<Record<AgentId, string>> = {
+  'claude-code': 'claude',
+  codex: 'chatgpt',
+  antigravity: 'antigravity',
+  kiro: 'kiro',
+  'grok-build': 'cursor',
+  bob: 'bob',
+  gemini: 'gemini',
+};
+
+// Editor-style apps open each folder in a window of its own, so every folder's pane can have one.
+// The rest have a single window, which moves to whichever pane asks for it.
+export const EDITOR_APPS = new Set(['kiro', 'cursor', 'antigravity', 'bob']);
+
 export type ChatTab = 'aiml' | 'chatgpt' | 'gemini';
 
 export const ESSENTIALS: Array<{ tab: ChatTab; icon: string; title: string }> = [

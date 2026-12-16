@@ -7,6 +7,8 @@
 import { BrowserWindow, ipcMain, screen } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import * as w32 from './win32';
 import { findBrowser, type BrowserId } from './browser';
 
@@ -53,6 +55,14 @@ const MATCHERS: Record<string, (info: w32.WindowInfo) => boolean> = {
   antigravity: (info) => /antigravity/i.test(info.exe),
   bob: (info) => /\\(ibm[ -]?)?bob[^\\]*\.exe$/i.test(info.exe),
   vector: (info) => /\\vector\.exe$/i.test(info.exe),
+};
+
+// Editor-style apps take a folder on their command line and open it in a window of its own.
+const FOLDER_APPS: Record<string, string[]> = {
+  kiro: ['Kiro\\Kiro.exe'],
+  cursor: ['cursor\\Cursor.exe'],
+  antigravity: ['Antigravity IDE\\Antigravity IDE.exe', 'Antigravity\\Antigravity.exe'],
+  bob: ['IBM Bob\\IBM Bob.exe'],
 };
 
 const docks = new Map<string, Dock>();
@@ -470,33 +480,97 @@ function matcherFor(appKey: string, appId?: string): (window: w32.WindowInfo) =>
   return known ?? (() => false);
 }
 
-async function launch(request: { appKey: string; url?: string; appId?: string }): Promise<{ ok: boolean; dock?: DockInfo; reason?: string }> {
+/** Environment for apps Rout starts: nothing of Rout's own (Electron, dev-server or editor-terminal variables). */
+function cleanEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (!/^(ELECTRON_|ROUT_|VSCODE_|NODE_OPTIONS$|CHROME_CRASHPAD)/i.test(key)) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
+/** Where an editor-style app's exe lives: from a window of it that's open, else its usual install folders. */
+function folderAppExe(appKey: string): string | null {
+  const known = FOLDER_APPS[appKey];
+  if (!known) {
+    return null;
+  }
+  for (const dock of docks.values()) {
+    if (dock.appKey === appKey && dock.exe && existsSync(dock.exe)) {
+      return dock.exe;
+    }
+  }
+  const matches = MATCHERS[appKey];
+  const running = matches ? w32.listWindows(process.pid).find((window) => window.exe && matches(window)) : undefined;
+  if (running) {
+    return running.exe;
+  }
+  const roots = [join(process.env.LOCALAPPDATA ?? '', 'Programs'), process.env.ProgramFiles ?? '', process.env['ProgramFiles(x86)'] ?? ''];
+  for (const root of roots.filter(Boolean)) {
+    for (const relative of known) {
+      const candidate = join(root, relative);
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+interface LaunchRequest {
+  appKey: string;
+  url?: string;
+  appId?: string;
+  /** Open this folder (editor-style apps get their own window for it). */
+  folder?: string;
+}
+
+async function launch(request: LaunchRequest): Promise<{ ok: boolean; dock?: DockInfo; reason?: string }> {
   const isBrowser = BROWSERS.has(request.appKey);
   const matches = matcherFor(request.appKey, request.appId);
   const before = new Set(w32.listWindows(process.pid).map((window) => window.hwnd));
+  const folderExe = request.folder ? folderAppExe(request.appKey) : null;
+  const folderName = request.folder ? basename(request.folder).toLowerCase() : '';
   if (isBrowser) {
     const executable = findBrowser(request.appKey as BrowserId);
     if (!executable) {
       return { ok: false, reason: `${request.appKey} isn't installed` };
     }
     const url = request.url && /^https?:\/\//i.test(request.url) ? request.url : 'about:blank';
-    spawn(executable, ['--new-window', url], { detached: true, stdio: 'ignore' }).unref();
+    spawn(executable, ['--new-window', url], { detached: true, stdio: 'ignore', env: cleanEnv() }).unref();
+  } else if (folderExe && request.folder) {
+    spawn(folderExe, [request.folder], { detached: true, stdio: 'ignore', env: cleanEnv() }).unref();
   } else if (request.appId && !/["&|<>^]/.test(request.appId)) {
-    spawn('explorer.exe', [`shell:AppsFolder\\${request.appId}`], { detached: true, stdio: 'ignore' }).unref();
+    spawn('explorer.exe', [`shell:AppsFolder\\${request.appId}`], { detached: true, stdio: 'ignore', env: cleanEnv() }).unref();
   } else {
     return { ok: false, reason: 'Nothing to launch' };
   }
   const started = Date.now();
-  while (Date.now() - started < 20000) {
+  while (Date.now() - started < 25000) {
     await sleep(200);
     // Docked windows are children now, so EnumWindows (top-level only) never offers them again.
     const candidates = w32.listWindows(process.pid).filter((window) => matches(window));
-    const fresh = candidates.find((window) => !before.has(window.hwnd));
+    const elapsed = Date.now() - started;
+    const freshOnes = candidates.filter((window) => !before.has(window.hwnd));
+    const titled = (window: w32.WindowInfo) => Boolean(folderName) && window.title.toLowerCase().includes(folderName);
+    // An editor can open more than one window (a welcome or agent window too): prefer the one showing the folder,
+    // which may take a few seconds to put the folder's name in its title.
+    const fresh = folderExe ? (freshOnes.find(titled) ?? (elapsed > 6000 ? freshOnes[0] : undefined)) : freshOnes[0];
     if (fresh) {
       return { ok: true, dock: info(attach(fresh, request.appKey, undefined, true)) };
     }
+    if (folderExe) {
+      // The folder was already open in a window of its own: the app just brings that one forward.
+      const showing = candidates.find(titled);
+      if (showing && elapsed > 2500) {
+        return { ok: true, dock: info(attach(showing, request.appKey, undefined, true)) };
+      }
+      continue;
+    }
     // Apps that were already open just come to the front instead of opening a new window.
-    if (!isBrowser && Date.now() - started > 3500 && candidates.length) {
+    if (!isBrowser && elapsed > 3500 && candidates.length) {
       return { ok: true, dock: info(attach(candidates[0], request.appKey, undefined, true)) };
     }
   }
@@ -591,7 +665,7 @@ export function registerDockIpc(): void {
       .listWindows(process.pid)
       .map((window) => ({ hwnd: window.hwnd, title: window.title, exe: window.exe.split('\\').pop() ?? '', className: window.className }));
   });
-  ipcMain.handle('dock:launch', async (_event, request: { appKey: string; url?: string; appId?: string }) => {
+  ipcMain.handle('dock:launch', async (_event, request: LaunchRequest) => {
     if (!w32.dockingAvailable()) {
       return { ok: false, reason: 'Docking needs Windows' };
     }

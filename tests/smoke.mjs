@@ -126,6 +126,8 @@ try {
     const opened = await app.waitFor(`${S}.ui.mode === 'ide' && ${S}.ui.ide.activeFile && ${S}.ui.ide.activeFile.endsWith(':README.md') ? ${S}.ui.ide.activeFile : null`, 4000).catch(() => null);
     check('a file link in a reply opens the file in the IDE', Boolean(opened), String(opened));
     await app.evaluate(`${S}.setMode('agents')`);
+    const switches = await app.evaluate("[...document.querySelectorAll('.region-agents .pane')].map((p) => (p.querySelector('.pane-title')?.textContent ?? '') + ':' + (p.querySelector('.mode-switch') ? 'switch' : 'none')).join(',')");
+    check('agent panes offer Terminal / Desktop', /Codex:switch/.test(switches) && /Claude:switch/.test(switches), switches);
     await app.evaluate(`${S}.selectFolder(${JSON.stringify(notesId)})`);
 
     if (phase === 'acp' || phase === 'prompt') {

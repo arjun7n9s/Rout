@@ -3,7 +3,7 @@
 // Usage: node tests/dock-test.mjs [chrome|edge|brave]   (also embeds a real browser window for a few seconds)
 // To see the result with your own eyes, run tests/dock-visual.mjs.
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { appRoot, launchApp, sleep } from './electron-cdp.mjs';
@@ -103,6 +103,64 @@ try {
   const listedAgain = await app.evaluate(`window.rout.dock.windows().then((list) => list.some((w) => w.hwnd === ${target.hwnd}))`);
   check('pop out makes it a normal window again', listedAgain && (await debug()).length === 0);
 
+  // Desktop mode: the same kind of window docked into an agent pane instead of a tools tab.
+  const folder = path.join(os.tmpdir(), `rout-dock-folder-${process.pid}`);
+  mkdirSync(folder, { recursive: true });
+  await app.evaluate(`${S}.addFolderPath(${JSON.stringify(folder)})`);
+  const folderId = await app.waitFor(`${S}.ui.folderList[0] || null`, 8000);
+  await app.evaluate(`${S}.openAgent(${JSON.stringify(folderId)}, 'kiro')`);
+  await app.waitFor("document.querySelector('.region-agents .pane') !== null", 5000);
+  const hasSwitch = await app.evaluate("document.querySelector('.region-agents .pane .mode-switch') !== null");
+  check('agent pane has the Terminal / Desktop switch', hasSwitch);
+  await app.evaluate(`${S}.dockWindow(${target.hwnd}, ${JSON.stringify(title)})`);
+  const paneKey = `${folderId}|kiro`;
+  const paneDockId = await app.waitFor(`${S}.ui.appDocks[0]?.state === 'live' ? ${S}.ui.appDocks[0].id : null`, 6000);
+  await app.evaluate(`__rout.setState((s) => { s.ui.appDocks[0].pane = ${JSON.stringify(paneKey)}; s.ui.paneMode[${JSON.stringify(paneKey)}] = 'desktop'; s.ui.tools.tab = 'library'; })`);
+  await app.waitFor("document.querySelector('.region-agents .pane .pane-desktop .dock-slot') !== null", 4000);
+  check(
+    'desktop mode puts the window in the pane, not a tools tab',
+    await app.evaluate("document.querySelectorAll('.tools-tabs .ttab').length === 2 && document.querySelector('.region-agents .pane textarea[data-composer]').offsetParent === null"),
+  );
+  await sleep(600);
+  const paneSlot = await slotRect('.region-agents .pane .pane-desktop');
+  const inPane = (await debug()).find((item) => item.id === paneDockId);
+  check(
+    'window sits on the pane',
+    inPane && !inPane.parked && Math.abs(inPane.placed.left - paneSlot.x * scale) <= 2 && Math.abs(inPane.placed.top - paneSlot.y * scale) <= 2,
+    JSON.stringify({ paneSlot, placed: inPane?.placed }),
+  );
+  await app.evaluate(`${S}.setPaneMode(${JSON.stringify(folderId)}, 'kiro', 'terminal')`);
+  const parkedInTerminal = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && list[0].parked ? true : null)`, 4000, 150).catch(() => false);
+  const composer = await app.evaluate("document.querySelector('.region-agents .pane textarea[data-composer]')?.offsetParent != null");
+  check('terminal mode brings the chat back and tucks the window away', parkedInTerminal && composer);
+  await app.evaluate(`${S}.setPaneMode(${JSON.stringify(folderId)}, 'kiro', 'desktop')`);
+  const backInPane = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && !list[0].parked ? true : null)`, 4000, 150).catch(() => false);
+  check('desktop mode again shows the same window (no relaunch)', backInPane && (await app.evaluate(`${S}.ui.appDocks.length`)) === 1);
+
+  await app.evaluate(`${S}.closeAgent(${JSON.stringify(folderId)}, 'kiro')`);
+  check('closing the agent forgets its pane mode', (await app.evaluate(`${S}.ui.paneMode[${JSON.stringify(paneKey)}] ?? null`)) === null);
+  try {
+    rmSync(folder, { recursive: true, force: true });
+  } catch {
+    // an agent process may still be letting go of it
+  }
+
+  if (realBrowser) {
+    await app.evaluate(`${S}.setMode('browser')`);
+    await app.evaluate(`${S}.openInBrowser(${JSON.stringify(realBrowser)}, 'https://example.com/')`);
+    const tab = await app.waitFor(`(() => { const t = ${S}.ui.browser.tabs.find((x) => x.dock); return t && t.dock.state === 'live' ? t : null; })()`, 25000, 300).catch(() => null);
+    check(`real ${realBrowser} window embedded as a tab`, Boolean(tab), tab ? tab.title : 'no window');
+    if (tab) {
+      const docked = await app.waitFor(`window.rout.dock.debug().then((list) => list.find((x) => x.embedded && !x.parked) || null)`, 8000, 200).catch(() => null);
+      check(`${realBrowser} is a child of Rout, on the browser area`, Boolean(docked));
+      await sleep(1500);
+      const title = await app.evaluate(`${S}.ui.browser.tabs.find((x) => x.dock)?.title`);
+      check('tab title follows the window', /example/i.test(title ?? ''), title);
+      await app.evaluate(`${S}.closeTab(${JSON.stringify(tab.id)})`);
+      await sleep(1500);
+      check(`closing the tab closes that ${realBrowser} window`, (await debug()).length === 0);
+    }
+  }
   const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));
   check('no renderer errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (error) {
