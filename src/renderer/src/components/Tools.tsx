@@ -157,7 +157,7 @@ function Plugins() {
           const found = apps.find((app) => app.id === meta.id);
           return (
             <div key={meta.id} className="plug-item">
-              <Brand name={meta.icon} className="plug-icon" />
+              <Brand name={meta.icon} app={meta.id} className="plug-icon" />
               <div className="meta">
                 <b>{meta.name}</b>
                 <small>{found ? 'Installed · opens docked inside Rout from the tray' : 'Not found in the Start menu'}</small>
@@ -208,7 +208,7 @@ function DockedApp({ dockId }: { dockId: string }) {
   return (
     <div className="docked-app">
       <div className="docked-bar">
-        <AppIcon icon={dock.icon} />
+        <AppIcon icon={dock.icon} app={dock.appKey} />
         <b>{dock.name}</b>
         <span className="docked-title">{dock.state === 'pending' ? 'opening…' : dock.title}</span>
         {dock.state === 'live' ? (
@@ -223,7 +223,7 @@ function DockedApp({ dockId }: { dockId: string }) {
           </>
         ) : null}
       </div>
-      <DockSlot dockId={dock.id} state={dock.state} name={dock.name} icon={dock.icon} onRemove={() => store.releaseDock(dock.id, 'minimize')} />
+      <DockSlot dockId={dock.id} state={dock.state} name={dock.name} icon={dock.icon} app={dock.appKey} onRemove={() => store.releaseDock(dock.id, 'minimize')} />
     </div>
   );
 }
@@ -259,7 +259,7 @@ export function Tools() {
               }
             }}
           >
-            <AppIcon icon={dock.icon} className="app" />
+            <AppIcon icon={dock.icon} app={dock.appKey} className="app" />
             {dock.name}
             <span
               className="ttab-x"

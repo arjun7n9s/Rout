@@ -80,6 +80,9 @@ const api = {
     reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
     onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
   },
+  icons: {
+    get: (apps: Array<{ key: string; appId: string }>) => ipcRenderer.invoke('icons:get', apps),
+  },
   apps: {
     list: () => ipcRenderer.invoke('apps:list'),
     launch: (appId: string) => ipcRenderer.invoke('apps:launch', appId),

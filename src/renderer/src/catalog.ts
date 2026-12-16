@@ -34,7 +34,7 @@ export const AGENTS: AgentMeta[] = [
   { id: 'kiro', name: 'Kiro', product: 'Kiro CLI', icon: 'kiro' },
   { id: 'hermes', name: 'Hermes', product: 'Hermes Agent', icon: 'hermes' },
   { id: 'bob', name: 'IBM Bob', product: 'Bob Shell', icon: 'bob' },
-  { id: 'gemini', name: 'Gemini CLI', product: 'Gemini CLI · API key', icon: 'gemini' },
+  { id: 'gemini', name: 'Gemini CLI', product: 'Gemini CLI · API key', icon: 'geminicli' },
 ];
 export const AGENT = Object.fromEntries(AGENTS.map((agent) => [agent.id, agent])) as Record<AgentId, AgentMeta>;
 
@@ -47,7 +47,7 @@ export interface AppMeta {
 
 // Desktop apps for the tray, matched against Windows' Start apps list.
 export const APPS: AppMeta[] = [
-  { id: 'chatgpt', name: 'ChatGPT', icon: 'chatgpt', match: /^ChatGPT$/i },
+  { id: 'chatgpt', name: 'ChatGPT', icon: 'openai', match: /^ChatGPT$/i },
   { id: 'claude', name: 'Claude', icon: 'claude', match: /^Claude$/i },
   { id: 'gemini', name: 'Gemini', icon: 'gemini', match: /^Gemini$/i },
   { id: 'grok-bot', name: 'Grok Bot', icon: 'grokbot', match: /^Grok( Bot)?$/i },
@@ -77,7 +77,7 @@ export type ChatTab = 'aiml' | 'chatgpt' | 'gemini';
 
 export const ESSENTIALS: Array<{ tab: ChatTab; icon: string; title: string }> = [
   { tab: 'aiml', icon: 'rout', title: 'Rout Chat' },
-  { tab: 'chatgpt', icon: 'chatgpt', title: 'ChatGPT' },
+  { tab: 'chatgpt', icon: 'openai', title: 'ChatGPT' },
   { tab: 'gemini', icon: 'gemini', title: 'Gemini' },
 ];
 

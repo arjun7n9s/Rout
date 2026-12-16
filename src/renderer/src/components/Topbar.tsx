@@ -91,7 +91,7 @@ export function Topbar() {
                 title={dockAvailable ? `${app.name} · opens docked inside Rout` : `Open ${app.name}`}
                 onClick={() => void store.openApp(app.id)}
               >
-                <Brand name={app.icon} className="" />
+                <Brand name={app.icon} app={app.id} className="" />
               </button>
             ))}
             {dockAvailable ? (

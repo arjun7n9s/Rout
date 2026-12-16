@@ -383,7 +383,14 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
       {desktop && bound ? (
         // Desktop mode: the agent's own app sits here. The chat stays mounted (hidden) so switching back is instant.
         <div className="pane-desktop">
-          <DockSlot dockId={bound.id} state={bound.state} name={bound.name} icon={bound.icon} onRemove={() => store.releaseDock(bound.id, 'minimize')} />
+          <DockSlot
+            dockId={bound.id}
+            state={bound.state}
+            name={bound.name}
+            icon={bound.icon}
+            app={bound.appKey}
+            onRemove={() => store.releaseDock(bound.id, 'minimize')}
+          />
         </div>
       ) : null}
       <div

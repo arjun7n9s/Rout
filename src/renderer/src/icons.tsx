@@ -1,6 +1,8 @@
 // Line icons, brand icons (an SVG sprite) and file-type icons. All markup here is static and trusted.
 import type { CSSProperties } from 'react';
 import routIcon from './assets/rout-icon.png';
+import { BRAND_MARKS } from './brand-marks';
+import { useStore } from './store';
 
 const P = {
   bot: '<rect x="4.5" y="8" width="15" height="11" rx="3.2"/><path d="M12 4.5V8M9.3 13.2h.01M14.7 13.2h.01M9.8 16.3h4.4"/>',
@@ -94,58 +96,37 @@ export function StopGlyph() {
 }
 
 /** A brand icon from the sprite (claude, codex, chatgpt, gemini, rout, ...). */
-export function Brand({ name, className = 'agent-icon', title }: { name: string; className?: string; title?: string }) {
+// Marks Rout has no vector for borrow the installed app's real icon.
+const BORROWED: Record<string, string> = { bob: 'bob', vector: 'vector' };
+
+/**
+ * A brand icon. With `app`, that app's real icon (exactly as Windows shows it) is used once it has loaded; until then,
+ * and for apps that aren't installed, the brand mark from the sprite.
+ */
+export function Brand({ name, className = 'agent-icon', title, app }: { name: string; className?: string; title?: string; app?: string }) {
+  const real = useStore((s) => s.realIcons[app ?? BORROWED[name] ?? '']);
   return (
     <svg className={className || undefined} viewBox="0 0 24 24" aria-hidden={title ? undefined : true}>
       {title ? <title>{title}</title> : null}
-      <use href={`#ic-${name}`} width="24" height="24" />
+      {real ? <image href={real} width="24" height="24" /> : <use href={`#ic-${name}`} width="24" height="24" />}
     </svg>
   );
 }
 
 function buildSprite(): string {
-  const rays: string[] = [];
-  for (let i = 0; i < 12; i++) {
-    const angle = ((i * 30 + 8) * Math.PI) / 180;
-    const outer = i % 2 ? 8.4 : 10.3;
-    rays.push(
-      `<line x1="${(12 + 2.3 * Math.cos(angle)).toFixed(2)}" y1="${(12 + 2.3 * Math.sin(angle)).toFixed(2)}" x2="${(12 + outer * Math.cos(angle)).toFixed(2)}" y2="${(12 + outer * Math.sin(angle)).toFixed(2)}"/>`,
-    );
-  }
-  const atom = (scale: number) =>
-    [0, 60, 120]
-      .map((angle) => `<ellipse cx="12" cy="12" rx="${(8.8 * scale).toFixed(2)}" ry="${(3.5 * scale).toFixed(2)}" transform="rotate(${angle} 12 12)"/>`)
-      .join('');
+  const marks = Object.entries(BRAND_MARKS)
+    .map(([name, markup]) => `<symbol id="ic-${name}" viewBox="0 0 24 24">${markup}</symbol>`)
+    .join('');
+  // Chrome and Edge only show up when they're installed, so their real icons are used; these are stand-ins until
+  // those load. Vector's real icon is used the same way.
   return `
     <defs>
-      <linearGradient id="g-gemini" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset=".55" stop-color="#9b72ff"/><stop offset="1" stop-color="#f08bd3"/></linearGradient>
-      <linearGradient id="g-anti" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4f8cff"/><stop offset=".5" stop-color="#9b6bff"/><stop offset="1" stop-color="#ff6fb1"/></linearGradient>
-      <linearGradient id="g-hermes" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef4f8"/><stop offset="1" stop-color="#93b6cc"/></linearGradient>
-      <linearGradient id="g-brave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset="1" stop-color="#f1460f"/></linearGradient>
       <linearGradient id="g-edge" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0b57b0"/><stop offset=".55" stop-color="#1d9bd8"/><stop offset="1" stop-color="#4fd18b"/></linearGradient>
     </defs>
-    <symbol id="ic-claude" viewBox="0 0 24 24"><g stroke="#d97757" stroke-width="2.2" stroke-linecap="round">${rays.join('')}</g></symbol>
-    <symbol id="ic-codex" viewBox="0 0 24 24"><g fill="none" stroke="#f1f3f2" stroke-width="1.5">${atom(1)}</g><circle cx="12" cy="12" r="1.6" fill="#f1f3f2"/></symbol>
-    <symbol id="ic-chatgpt" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#10a37f"/><g fill="none" stroke="#fff" stroke-width="1.3">${atom(0.72)}</g></symbol>
-    <symbol id="ic-hermes" viewBox="0 0 24 24">
-      <g fill="none" stroke="url(#g-hermes)" stroke-width="1.5" stroke-linecap="round">
-        <path d="M9 10.6C7 8.8 4.6 8 2 8.2"/><path d="M9 12.2c-1.8-1.4-4-1.8-6-1.5"/><path d="M9 13.8c-1.4-1-3-1.2-4.6-.8"/>
-        <path d="M15 10.6c2-1.8 4.4-2.6 7-2.4"/><path d="M15 12.2c1.8-1.4 4-1.8 6-1.5"/><path d="M15 13.8c1.4-1 3-1.2 4.6-.8"/>
-      </g>
-      <path d="M9 9.2h6v4.4a3 3 0 0 1-6 0z" fill="#6f98b3"/>
-      <path d="M10.4 12h3.2" stroke="#0d1b24" stroke-width="1.2" stroke-linecap="round"/>
-    </symbol>
-    <symbol id="ic-antigravity" viewBox="0 0 24 24"><path d="M6.6 8.4a3.6 3.6 0 1 0 0 7.2c2.6 0 3.6-2 5.4-3.6s2.8-3.6 5.4-3.6a3.6 3.6 0 1 1 0 7.2c-2.6 0-3.6-2-5.4-3.6S9.2 8.4 6.6 8.4z" fill="none" stroke="url(#g-anti)" stroke-width="2.3"/></symbol>
-    <symbol id="ic-gemini" viewBox="0 0 24 24"><path d="M12 2c.7 5.3 4.7 9.3 10 10-5.3.7-9.3 4.7-10 10-.7-5.3-4.7-9.3-10-10 5.3-.7 9.3-4.7 10-10z" fill="url(#g-gemini)"/></symbol>
-    <symbol id="ic-grok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="#f1f1f1" stroke-width="1.8"/><path d="M6.5 17.5l11-11" stroke="#f1f1f1" stroke-width="1.8" stroke-linecap="round"/></symbol>
-    <symbol id="ic-grokbot" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="6" fill="#33343a"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="#f1f1f1" stroke-width="1.5"/><path d="M8 16l8-8" stroke="#f1f1f1" stroke-width="1.5" stroke-linecap="round"/></symbol>
-    <symbol id="ic-kiro" viewBox="0 0 24 24"><path d="M5.5 20.5V11a6.5 6.5 0 0 1 13 0v9.5l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z" fill="#9b6bff"/><ellipse cx="9.8" cy="11.2" rx="1.1" ry="1.6" fill="#fff"/><ellipse cx="14.2" cy="11.2" rx="1.1" ry="1.6" fill="#fff"/></symbol>
-    <symbol id="ic-bob" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#4589ff"/><path d="M9 6.5v11M9 12.2c.6-1.3 1.8-2 3.2-2 2 0 3.5 1.5 3.5 3.6s-1.5 3.7-3.5 3.7c-1.4 0-2.6-.7-3.2-2" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></symbol>
-    <symbol id="ic-vector" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#ff7a3d"/><path d="M7.2 7.5l4.8 9.5 4.8-9.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    ${marks}
+    <symbol id="ic-vector" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#1d1f24"/><path d="M7.4 7.6l4.6 9 4.6-9" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ic-chrome" viewBox="0 0 24 24"><path d="M12 12L2.9 6.75A10.5 10.5 0 0 1 21.1 6.75z" fill="#ea4335"/><path d="M12 12L21.1 6.75A10.5 10.5 0 0 1 12 22.5z" fill="#fbbc04"/><path d="M12 12L12 22.5A10.5 10.5 0 0 1 2.9 6.75z" fill="#34a853"/><circle cx="12" cy="12" r="5" fill="#fff"/><circle cx="12" cy="12" r="3.9" fill="#4285f4"/></symbol>
-    <symbol id="ic-brave" viewBox="0 0 24 24"><path d="M12 2.2l6.6 2.1 1.6 3.5-.9 4.7-3 6.3L12 21.8l-4.3-3-3-6.3-.9-4.7 1.6-3.5z" fill="url(#g-brave)"/><path d="M8.2 9.6l2.4.6L12 9l1.4 1.2 2.4-.6-1.2 3.1-1.3.5.9 1.9L12 16.6l-2.2-1.5.9-1.9-1.3-.5z" fill="#fff"/></symbol>
     <symbol id="ic-edge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.3" fill="url(#g-edge)"/><path d="M6.6 14.2c0-3.4 2.7-5.9 6.1-5.9 2.9 0 5.3 1.7 5.3 4 0 1.4-1.1 2.3-2.6 2.3H9.6c.3 2.2 2.4 3.6 4.9 3.6 1.7 0 3.1-.5 4.2-1.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></symbol>
-    <symbol id="ic-cursor" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#17181c"/><path d="M12 5.6l5.6 3.2v6.4L12 18.4l-5.6-3.2V8.8z" fill="none" stroke="#e9e9ee" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 12l5.6-3.2M12 12v6.4M12 12L6.4 8.8" stroke="#e9e9ee" stroke-width="1.1"/></symbol>
     <symbol id="ic-rout" viewBox="0 0 24 24"><image href="${routIcon}" x="0" y="0" width="24" height="24"/></symbol>`;
 }
 
@@ -202,9 +183,9 @@ export function Favicon({ url, icon, size }: { url: string; icon?: string; size?
 }
 
 /** An app's brand icon, or a plain window glyph for windows Rout knows nothing about. */
-export function AppIcon({ icon, className = '' }: { icon: string; className?: string }) {
+export function AppIcon({ icon, className = '', app }: { icon: string; className?: string; app?: string }) {
   if (icon === 'window') {
     return <Ic name="window" className={className || 'ic'} />;
   }
-  return <Brand name={icon} className={className} />;
+  return <Brand name={icon} className={className} app={app} />;
 }

@@ -203,6 +203,8 @@ export interface Store {
   catchup: Record<string, boolean>;
   availability: Record<string, AgentAvailability> | null;
   apps: TrayApp[];
+  /** Real icons of installed apps and browsers (PNG data URLs), keyed by app id. */
+  realIcons: Record<string, string>;
   folderMeta: Record<string, { hasBrief: boolean; git: boolean; missing?: boolean }>;
   tree: Record<string, TreeState>;
   files: Record<string, FileState>;
@@ -743,6 +745,7 @@ export const useStore = create<Store>()(
       catchup: {},
       availability: null,
       apps: [],
+      realIcons: {},
       folderMeta: {},
       tree: {},
       files: {},
@@ -850,6 +853,14 @@ export const useStore = create<Store>()(
             set((s) => {
               s.apps = found;
             });
+            return window.rout.icons.get(found.map((app) => ({ key: app.id, appId: app.appId })));
+          })
+          .then((icons: Record<string, string> | undefined) => {
+            if (icons && Object.keys(icons).length) {
+              set((s) => {
+                s.realIcons = icons;
+              });
+            }
           })
           .catch(() => undefined);
         window.rout.browser

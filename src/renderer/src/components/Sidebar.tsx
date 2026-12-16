@@ -286,7 +286,7 @@ function BrowserTree() {
     <>
       {browser.tabs.map((tab) => (
         <div key={tab.id} className={`tab-row ${tab.id === browser.active ? 'on' : ''}`} onClick={() => selectTab(tab.id)} title={tab.url}>
-          {tab.dock ? <Brand name={tab.dock.browser} className="fav-brand" /> : tabState[tab.id]?.loading ? <span className="st working mini" /> : <Favicon url={tab.url} icon={tab.favicon} />}
+          {tab.dock ? <Brand name={tab.dock.browser} app={tab.dock.browser} className="fav-brand" /> : tabState[tab.id]?.loading ? <span className="st working mini" /> : <Favicon url={tab.url} icon={tab.favicon} />}
           <span className="title">{tab.title || tab.url}</span>
           <button
             className="row-btn hover"

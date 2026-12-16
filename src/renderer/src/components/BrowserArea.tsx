@@ -131,7 +131,7 @@ function EngineSwitch({ tab }: { tab: BrowserTab | null }) {
           disabled={busy}
           onClick={() => void store.switchEngine(tab?.id ?? null, id)}
         >
-          <Brand name={id} className="" />
+          <Brand name={id} app={id === 'rout' ? undefined : id} className="" />
           {id === current ? <span>{ENGINE_NAMES[id]}</span> : null}
         </button>
       ))}
@@ -181,7 +181,7 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
         </div>
         {dock ? (
           <div className="page-url docked">
-            <Brand name={dock.browser} className="" />
+            <Brand name={dock.browser} app={dock.browser} className="" />
             <span className="docked-name">{BROWSER_NAMES[dock.browser]}</span>
             <span className="docked-title">{dock.state === 'pending' ? 'opening…' : active?.title}</span>
           </div>
@@ -221,13 +221,13 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
           </span>
           {available.edge ? (
             <button className="btn small primary" onClick={() => void store.switchEngine(active.id, 'edge')}>
-              <Brand name="edge" className="btn-brand" />
+              <Brand name="edge" app="edge" className="btn-brand" />
               Watch in Edge
             </button>
           ) : null}
           {available.chrome ? (
             <button className="btn small" onClick={() => void store.switchEngine(active.id, 'chrome')}>
-              <Brand name="chrome" className="btn-brand" />
+              <Brand name="chrome" app="chrome" className="btn-brand" />
               Chrome
             </button>
           ) : null}
@@ -246,6 +246,7 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
             state={dock.state}
             name={BROWSER_NAMES[dock.browser]}
             icon={dock.browser}
+            app={dock.browser}
             onRelaunch={() => {
               const url = active.url;
               store.closeTab(active.id);

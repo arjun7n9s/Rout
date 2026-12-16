@@ -9,11 +9,13 @@ interface DockSlotProps {
   state: 'pending' | 'live' | 'detached';
   name: string;
   icon: string;
+  /** The app's id, for its real icon. */
+  app?: string;
   onRelaunch?: () => void;
   onRemove?: () => void;
 }
 
-export function DockSlot({ dockId, state, name, icon, onRelaunch, onRemove }: DockSlotProps) {
+export function DockSlot({ dockId, state, name, icon, app, onRelaunch, onRemove }: DockSlotProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export function DockSlot({ dockId, state, name, icon, onRelaunch, onRemove }: Do
   return (
     <div className="dock-slot" ref={ref}>
       <div className="dock-slot-msg">
-        <AppIcon icon={icon} className="dock-slot-icon" />
+        <AppIcon icon={icon} app={app} className="dock-slot-icon" />
         {state === 'pending' ? (
           <>
             <b>Opening {name}…</b>

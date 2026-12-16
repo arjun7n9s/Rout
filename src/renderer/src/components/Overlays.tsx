@@ -424,7 +424,7 @@ function Settings() {
           {apps.length ? (
             apps.map((app) => (
               <span key={app.id} className="file-chip">
-                <Brand name={app.icon} className="" />
+                <Brand name={app.icon} app={app.id} className="" />
                 {app.name}
               </span>
             ))
