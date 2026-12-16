@@ -1,7 +1,8 @@
 // The tools region: Library (the folder's shared context) and Plugins (agents, desktop apps, look).
 import { useEffect } from 'react';
 import { AGENT, AGENTS, APPS } from '../catalog';
-import { Brand, Ic } from '../icons';
+import { AppIcon, Brand, Ic } from '../icons';
+import { DockSlot } from './DockSlot';
 import { ago, folderById, useStore } from '../store';
 
 function Library() {
@@ -159,7 +160,7 @@ function Plugins() {
               <Brand name={meta.icon} className="plug-icon" />
               <div className="meta">
                 <b>{meta.name}</b>
-                <small>{found ? 'Installed · opens from the tray' : 'Not found in the Start menu'}</small>
+                <small>{found ? 'Installed · opens docked inside Rout from the tray' : 'Not found in the Start menu'}</small>
               </div>
               <button
                 className={`switch ${found && ui.plugins.apps[meta.id] !== false ? 'on' : ''} ${found ? '' : 'locked'}`}
@@ -198,9 +199,41 @@ function Plugins() {
   );
 }
 
+function DockedApp({ dockId }: { dockId: string }) {
+  const dock = useStore((s) => s.ui.appDocks.find((item) => item.id === dockId));
+  const store = useStore.getState();
+  if (!dock) {
+    return <div className="tools-empty">This app isn't docked anymore.</div>;
+  }
+  return (
+    <div className="docked-app">
+      <div className="docked-bar">
+        <AppIcon icon={dock.icon} />
+        <b>{dock.name}</b>
+        <span className="docked-title">{dock.state === 'pending' ? 'opening…' : dock.title}</span>
+        {dock.state === 'live' ? (
+          <>
+            <button className="chip-btn" title="Give it back as a normal window" onClick={() => store.releaseDock(dock.id, 'popout')}>
+              <Ic name="arrowOut" size={13} />
+              Pop out
+            </button>
+            <button className="chip-btn" title="Undock and minimize (the app keeps running)" onClick={() => store.releaseDock(dock.id, 'minimize')}>
+              <Ic name="minus" size={12} />
+            </button>
+          </>
+        ) : null}
+      </div>
+      <DockSlot dockId={dock.id} state={dock.state} name={dock.name} icon={dock.icon} onRemove={() => store.releaseDock(dock.id, 'minimize')} />
+    </div>
+  );
+}
+
 export function Tools() {
   const tab = useStore((s) => s.ui.tools.tab);
+  const wide = useStore((s) => Boolean(s.ui.tools.wide));
+  const appDocks = useStore((s) => s.ui.appDocks);
   const store = useStore.getState();
+  const dockId = tab.startsWith('app:') ? tab.slice(4) : null;
   return (
     <>
       <div className="tools-tabs">
@@ -212,11 +245,42 @@ export function Tools() {
           <Ic name="puzzle" className="ic-sm" />
           Plugins
         </button>
+        {appDocks.map((dock) => (
+          <button
+            key={dock.id}
+            className={`ttab ${tab === `app:${dock.id}` ? 'on' : ''}`}
+            title={dock.title}
+            onClick={() => {
+              store.openTools(`app:${dock.id}`);
+              if (dock.state === 'live') {
+                setTimeout(() => store.focusDock(dock.id), 150);
+              }
+            }}
+          >
+            <AppIcon icon={dock.icon} className="app" />
+            {dock.name}
+            <span
+              className="ttab-x"
+              role="button"
+              title="Undock (the app keeps running, minimized)"
+              onClick={(event) => {
+                event.stopPropagation();
+                store.releaseDock(dock.id, 'minimize');
+              }}
+            >
+              <Ic name="close" />
+            </span>
+          </button>
+        ))}
+        <span className="grow" />
+        <button className="icon-btn" title={wide ? 'Narrow' : 'Widen'} onClick={store.toggleToolsWide}>
+          <Ic name={wide ? 'collapse' : 'expand'} />
+        </button>
         <button className="icon-btn" title="Hide" onClick={store.closeTools}>
           <Ic name="close" />
         </button>
       </div>
-      <div className="tools-body">{tab === 'plugins' ? <Plugins /> : <Library />}</div>
+      <div className="tools-body">{dockId ? <DockedApp dockId={dockId} /> : tab === 'plugins' ? <Plugins /> : <Library />}</div>
     </>
   );
 }

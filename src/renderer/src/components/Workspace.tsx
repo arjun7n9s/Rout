@@ -224,7 +224,7 @@ function ToolsGutter() {
 export function Workspace() {
   const mode = useStore((s) => s.ui.mode);
   const toolsOpen = useStore((s) => s.ui.tools.open);
-  const toolsWidth = useStore((s) => s.ui.toolsWidth);
+  const toolsWidth = useStore((s) => (s.ui.tools.wide ? 72 : s.ui.toolsWidth));
   const browserMounted = useStore((s) => s.browserMounted);
   return (
     <div className="workspace" id="workspace">

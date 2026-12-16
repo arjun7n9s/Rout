@@ -1,5 +1,6 @@
 // Popovers (agent picker, menus, look), modals (settings, new file) and the toast.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { DockableWindow } from '@shared/types';
 import { ACCENTS, AGENTS, PRESET_NAMES, PRESETS, WALLPAPERS } from '../catalog';
 import { Brand, Ic } from '../icons';
 import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, useStore, type Rect } from '../store';
@@ -161,8 +162,15 @@ function CreateMenu({ anchor }: { anchor: Rect }) {
         New file
       </button>
     ),
+    dock: (
+      <button key="dock" className="menu-item" onClick={() => store.openOverlay({ kind: 'dock-picker' })}>
+        <Ic name="dock" />
+        Dock a window
+      </button>
+    ),
   };
-  const order = mode === 'browser' ? ['browser', 'folder', 'agents', 'ide'] : mode === 'ide' ? ['ide', 'folder', 'agents', 'browser'] : ['agents', 'folder', 'browser', 'ide'];
+  const base = mode === 'browser' ? ['browser', 'folder', 'agents', 'ide'] : mode === 'ide' ? ['ide', 'folder', 'agents', 'browser'] : ['agents', 'folder', 'browser', 'ide'];
+  const order = useStore.getState().dockAvailable ? [...base, 'dock'] : base;
   return (
     <Popover anchor={anchor} placement="above" className="menu">
       {order.map((key, index) => (
@@ -478,6 +486,48 @@ function NewFile({ folderId }: { folderId: string }) {
   );
 }
 
+
+function DockPicker() {
+  const store = useStore.getState();
+  const [windows, setWindows] = useState<DockableWindow[] | null>(null);
+  const load = () => {
+    setWindows(null);
+    window.rout.dock
+      .windows()
+      .then((list: DockableWindow[]) => setWindows(list))
+      .catch(() => setWindows([]));
+  };
+  useEffect(load, []);
+  return (
+    <div className="modal-back" onMouseDown={() => store.closeOverlay()}>
+      <div className="modal dock-picker glass-strong" role="dialog" aria-label="Dock a window" onMouseDown={(event) => event.stopPropagation()}>
+        <h3>Dock a window</h3>
+        <p>Pick any open window. It moves inside Rout, follows it around, and goes back to normal when you pop it out or close Rout.</p>
+        <div className="window-list">
+          {windows === null ? <div className="muted">Looking…</div> : null}
+          {windows && !windows.length ? <div className="muted">No other windows are open.</div> : null}
+          {(windows ?? []).map((item) => (
+            <button key={item.hwnd} className="window-row" onClick={() => void store.dockWindow(item.hwnd, item.title)}>
+              <Ic name="window" />
+              <span className="window-title">{item.title}</span>
+              <small>{item.exe}</small>
+            </button>
+          ))}
+        </div>
+        <div className="modal-actions">
+          <button className="btn" onClick={load}>
+            <Ic name="reload" size={14} />
+            Refresh
+          </button>
+          <button className="btn" onClick={() => store.closeOverlay()}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Overlays() {
   const overlay = useStore((s) => s.overlay);
   const closeOverlay = useStore((s) => s.closeOverlay);
@@ -489,6 +539,9 @@ export function Overlays() {
   }
   if (overlay.kind === 'new-file') {
     return <NewFile folderId={overlay.folderId} />;
+  }
+  if (overlay.kind === 'dock-picker') {
+    return <DockPicker />;
   }
   return (
     <>

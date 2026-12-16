@@ -9,6 +9,8 @@ export function Topbar() {
   const apps = useStore((s) => s.apps);
   const overlay = useStore((s) => s.overlay);
   const maximized = useStore((s) => s.maximized);
+  const appDocks = useStore((s) => s.ui.appDocks);
+  const dockAvailable = useStore((s) => s.dockAvailable);
   const store = useStore.getState();
   const mode = MODE[ui.mode];
 
@@ -80,13 +82,23 @@ export function Topbar() {
         >
           <Ic name="palette" />
         </button>
-        {visibleApps.length ? (
+        {visibleApps.length || dockAvailable ? (
           <div className="tray glass" title="Desktop apps">
             {visibleApps.map((app) => (
-              <button key={app.id} className="tray-btn" title={`Open ${app.name}`} onClick={() => store.launchApp(app.id)}>
+              <button
+                key={app.id}
+                className={`tray-btn ${appDocks.some((dock) => dock.appKey === app.id) ? 'on' : ''}`}
+                title={dockAvailable ? `${app.name} · opens docked inside Rout` : `Open ${app.name}`}
+                onClick={() => void store.openApp(app.id)}
+              >
                 <Brand name={app.icon} className="" />
               </button>
             ))}
+            {dockAvailable ? (
+              <button className="tray-btn tray-add" title="Dock any open window into Rout" onClick={() => store.openOverlay({ kind: 'dock-picker' })}>
+                <Ic name="dock" size={17} />
+              </button>
+            ) : null}
           </div>
         ) : null}
         <div className="win">
