@@ -1,0 +1,85 @@
+// The only bridge between the UI and the system. The renderer has no Node access.
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type { AgentEvent, AgentId, AimlEvent, Chat, PromptArgs } from '../shared/types';
+
+function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
+const api = {
+  state: {
+    load: () => ipcRenderer.invoke('state:load'),
+    save: (state: unknown) => ipcRenderer.send('state:save', state),
+  },
+  secrets: {
+    set: (name: string, value: string) => ipcRenderer.invoke('secrets:set', name, value),
+    has: (name: string) => ipcRenderer.invoke('secrets:has', name),
+  },
+  wallpaper: {
+    set: (dataUrl: string | null) => ipcRenderer.invoke('wallpaper:set', dataUrl),
+    get: () => ipcRenderer.invoke('wallpaper:get'),
+  },
+  folders: {
+    pick: () => ipcRenderer.invoke('folders:pick'),
+    open: (path: string) => ipcRenderer.invoke('folders:open', path),
+    exists: (path: string) => ipcRenderer.invoke('folders:exists', path),
+    saveChats: (path: string, chats: Chat[]) => ipcRenderer.invoke('folders:save-chats', path, chats),
+    appendLog: (path: string, line: string) => ipcRenderer.invoke('folders:append-log', path, line),
+    setupBrief: (path: string, name: string) => ipcRenderer.invoke('folders:setup-brief', path, name),
+    list: (path: string, rel: string) => ipcRenderer.invoke('folders:list', path, rel),
+    read: (path: string, rel: string) => ipcRenderer.invoke('folders:read', path, rel),
+    find: (path: string, query: string) => ipcRenderer.invoke('folders:find', path, query),
+    reveal: (path: string, rel?: string) => ipcRenderer.invoke('folders:reveal', path, rel),
+    write: (path: string, rel: string, text: string) => ipcRenderer.invoke('folders:write', path, rel, text),
+    createFile: (path: string, rel: string) => ipcRenderer.invoke('folders:create-file', path, rel),
+    saveChatsSync: (path: string, chats: Chat[]) => ipcRenderer.sendSync('folders:save-chats-sync', path, chats) as boolean,
+  },
+  agents: {
+    availability: () => ipcRenderer.invoke('agents:availability'),
+    warm: (args: { folderId: string; agentId: AgentId; cwd: string }) => ipcRenderer.invoke('agents:warm', args),
+    prompt: (args: PromptArgs) => ipcRenderer.invoke('agents:prompt', args),
+    cancel: (args: { folderId: string; agentId: AgentId; chatId: string }) => ipcRenderer.invoke('agents:cancel', args),
+    permission: (requestId: string, optionId: string | null) => ipcRenderer.invoke('agents:permission', requestId, optionId),
+    authenticate: (args: { folderId: string; agentId: AgentId; chatId: string; methodId: string }) => ipcRenderer.invoke('agents:authenticate', args),
+    retry: (args: { folderId: string; agentId: AgentId; chatId: string }) => ipcRenderer.invoke('agents:retry', args),
+    loginTerminal: (agentId: AgentId) => ipcRenderer.invoke('agents:login-terminal', agentId),
+    updateTerminal: (agentId: AgentId) => ipcRenderer.invoke('agents:update-terminal', agentId),
+    stop: (args: { folderId: string; agentId: AgentId }) => ipcRenderer.invoke('agents:stop', args),
+    onEvent: (callback: (event: AgentEvent) => void) => subscribe<AgentEvent>('agent:event', callback),
+  },
+  aiml: {
+    models: () => ipcRenderer.invoke('aiml:models'),
+    chat: (args: { requestId: string; model: string; messages: Array<{ role: string; content: string }> }) => ipcRenderer.invoke('aiml:chat', args),
+    cancel: (requestId: string) => ipcRenderer.send('aiml:cancel', requestId),
+    onEvent: (callback: (event: AimlEvent) => void) => subscribe<AimlEvent>('aiml:event', callback),
+  },
+  browser: {
+    bookmarks: () => ipcRenderer.invoke('browser:bookmarks'),
+    available: () => ipcRenderer.invoke('browser:available'),
+    openIn: (browser: 'chrome' | 'brave' | 'edge', url: string) => ipcRenderer.invoke('browser:open-in', browser, url),
+    shields: () => ipcRenderer.invoke('browser:shields'),
+    setShields: (enabled: boolean) => ipcRenderer.invoke('browser:set-shields', enabled),
+    onOpenUrl: (callback: (url: string) => void) => subscribe<string>('browser:open-url', callback),
+    onBlocked: (callback: (event: { webContentsId: number; count: number }) => void) =>
+      subscribe<{ webContentsId: number; count: number }>('browser:blocked', callback),
+  },
+  apps: {
+    list: () => ipcRenderer.invoke('apps:list'),
+    launch: (appId: string) => ipcRenderer.invoke('apps:launch', appId),
+  },
+  win: {
+    minimize: () => ipcRenderer.send('win:minimize'),
+    toggleMaximize: () => ipcRenderer.send('win:toggle-maximize'),
+    close: () => ipcRenderer.send('win:close'),
+    isMaximized: () => ipcRenderer.invoke('win:is-maximized'),
+    onMaximized: (callback: (maximized: boolean) => void) => subscribe<boolean>('win:maximized', callback),
+  },
+  openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),
+  testMode: process.env.ROUT_TEST === '1',
+};
+
+contextBridge.exposeInMainWorld('rout', api);
+
+export type RoutApi = typeof api;
