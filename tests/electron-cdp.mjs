@@ -123,6 +123,12 @@ export async function launchApp({ port = 9341, fresh = true, profile = 'userdata
     }
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     await sleep(800);
+    // Make sure no test instance survives (it would sit off-screen holding the single-instance lock).
+    spawnSync(
+      'powershell.exe',
+      ['-NoProfile', '-Command', `Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${electronExe.replace(/'/g, "''")}' } | Stop-Process -Force`],
+      { stdio: 'ignore' },
+    );
   };
   await send('Runtime.enable');
   await send('Page.enable');

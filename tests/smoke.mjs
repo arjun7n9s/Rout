@@ -158,9 +158,11 @@ try {
     await app.evaluate("document.getElementById('theme-btn').click()");
     await app.waitFor("document.querySelector('.theme-panel') !== null", 3000);
     await app.shot('app-09-theme.png');
-    await app.evaluate(`${S}.setPreset('zen')`);
-    await sleep(400);
-    await app.shot('app-09b-zen.png');
+    for (const preset of ['ronin', 'lapis', 'kintsugi', 'sakura', 'obsidian', 'amethyst']) {
+      await app.evaluate(`${S}.setPreset('${preset}')`);
+      await sleep(450);
+      await app.shot(`app-09-theme-${preset}.png`);
+    }
     await app.evaluate(`${S}.setPreset('katana'); ${S}.closeOverlay()`);
     await sleep(800);
   }
