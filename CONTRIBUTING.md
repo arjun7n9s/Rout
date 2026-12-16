@@ -10,12 +10,23 @@ Thanks for looking. Rout is young and things still move around, so:
 ## Adding an agent
 
 1. Add how to start it to `LAUNCH` in `src/main/agents.ts`. It has to speak ACP over stdio.
-2. Add it to `AGENTS` in `src/renderer/src/catalog.ts` and give it an icon in `src/renderer/src/icons.tsx`.
+2. Add it to `AGENTS` in `src/renderer/src/catalog.ts` and give it a mark in `src/renderer/src/brand-marks.ts` (Lobe Icons has most AI brands). Desktop apps don't need one: Rout shows their real icon.
 3. Open it in a folder and check that it says Ready, answers, and resumes after a restart.
 
 ## Docking
 
 Window embedding lives in `src/main/dock.ts` (and the Win32 calls in `src/main/win32.ts`); the UI side that measures slots is `src/renderer/src/docks.ts`. Be careful with other people's windows: remember their original styles, and always give them back. `node tests/dock-test.mjs` should pass, and `node tests/dock-visual.mjs` shows you what it looks like.
+
+## Releases
+
+Versions stay 0.x while things settle: minor for features, patch for fixes. To ship one, bump `version` in `package.json`, commit, and push a matching tag:
+
+```
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+The release workflow builds the installer and publishes the GitHub release. Installed copies pick it up on their own. `npm run dist` and `node tests/packaged.mjs` check a build locally first.
 
 ## Reporting bugs
 

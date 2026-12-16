@@ -11,6 +11,19 @@ I got tired of opening five agent terminals, a couple of chat tabs and a browser
 
 Windows first. It's early, expect rough edges.
 
+## Download
+
+<a href="https://github.com/arjun7n9s/Rout/releases/latest"><img src="build/icon.png" width="56" align="left" alt="Rout icon"></a>
+
+**[Download Rout for Windows](https://github.com/arjun7n9s/Rout/releases/latest)**<br>
+Windows 10 or 11, 64-bit. Versions are 0.x for now: an early preview.
+
+<br clear="left">
+
+Rout keeps itself up to date. It checks for a new release every few hours, downloads it in the background and installs it when you restart (or the next time you quit).
+
+The installer isn't code-signed yet, so Windows SmartScreen may say it doesn't recognise the app. Click **More info**, then **Run anyway**.
+
 ## What it does
 
 - **Agents.** The sidebar is folders → agents → chats. Each agent is its own CLI talking the [Agent Client Protocol](https://agentclientprotocol.com), one process per folder, so a folder only shows the agents you opened in it. Drag an agent from another folder into the work area to have both side by side.
@@ -62,7 +75,7 @@ npm run build
 npm start
 ```
 
-`npm run dev` for hot reload, `npm run typecheck` for TypeScript.
+`npm run dev` for hot reload, `npm run typecheck` for TypeScript, `npm run dist` to build the installer into `dist/`.
 
 There's a smoke test that starts the built app off-screen with a throwaway profile and goes through the main flows:
 
@@ -71,6 +84,7 @@ node tests/smoke.mjs        # UI
 node tests/smoke.mjs acp    # also starts the agents (handshake only, no prompts)
 node tests/dock-test.mjs    # embeds a test window and checks it (add `chrome` to try a real Chrome window)
 node tests/dock-visual.mjs  # same, but puts Rout on screen for ~2 s and saves a screenshot
+node tests/packaged.mjs     # starts the build from `npm run dist` and checks it
 ```
 
 The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) if you want to tweak or add one.
@@ -97,7 +111,7 @@ tests          smoke tests
 - DRM video (Netflix, Hotstar and co.) doesn't play in Rout's own tabs. Switch the tab to Edge or Chrome and a real browser plays it, docked in place.
 - Docked apps are native windows inside Rout's window, so they step aside while a Rout menu or dialog is open.
 - A shared-memory MCP server so agents can read and write `.rout/` directly.
-- An installer.
+- Code signing for the installer.
 
 ## License
 
