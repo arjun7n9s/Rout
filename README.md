@@ -1,6 +1,11 @@
-# Rout
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark.png">
+    <img alt="Rout" src="docs/wordmark-ink.png" width="420">
+  </picture>
+</p>
 
-One window for your coding agents, your AI chats and your browsing.
+One window for your coding agents, your AI chats, your browsing and the desktop apps you live in.
 
 I got tired of opening five agent terminals, a couple of chat tabs and a browser every time I sat down to work, then picking the same folder in each one. Rout puts it all in one place. You add a folder once, and every agent you open in it starts right there, with the chats it already had.
 
@@ -38,7 +43,12 @@ The tray knows about ChatGPT, Claude, Gemini, Grok, Cursor, Kiro, Antigravity, I
 
 ## How docking works
 
-Rout doesn't embed other apps or re-parent their windows (a crash on our side would take your window down with it). It keeps the app's own window lined up with a slot in Rout's layout: moved there with the invisible resize border accounted for, stacked just above Rout, hidden while its tab isn't showing, and handed back as a normal window when you pop it out or quit. Drag a docked window out by its title bar and it pops free. If Rout ever crashes, the next start brings back anything it had hidden. It's the same idea tiling window managers on Windows use.
+A docked app really lives inside Rout's window: Rout makes the app's own window a child of its window (and swaps its frame styles for child ones). It leaves the taskbar and Alt+Tab, moves with Rout without any lag, gets clipped to its slot, and clicking into it keeps Rout the active window. When its tab isn't showing it's parked out of view; when you pop it out, undock it or quit Rout, it gets its original styles back and is a normal window again.
+
+Two honest caveats:
+
+- Rout turns off Chromium's DirectComposition for its own window (GPU acceleration stays on). Without that, classic Win32 apps would be invisible once docked; Chromium-based ones show either way.
+- If Rout itself crashed, Windows would close the docked windows with it (Chrome restores its tabs). A normal quit always hands them back first.
 
 ## Running it
 
@@ -57,7 +67,8 @@ There's a smoke test that starts the built app off-screen with a throwaway profi
 ```
 node tests/smoke.mjs        # UI
 node tests/smoke.mjs acp    # also starts the agents (handshake only, no prompts)
-node tests/dock-test.mjs    # docks a throwaway window and checks it lines up (add `chrome` to try a real Chrome window)
+node tests/dock-test.mjs    # embeds a test window and checks it (add `chrome` to try a real Chrome window)
+node tests/dock-visual.mjs  # same, but puts Rout on screen for ~2 s and saves a screenshot
 ```
 
 The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) if you want to tweak or add one.
@@ -82,7 +93,7 @@ tests          smoke tests
 ## Not done yet
 
 - DRM video (Netflix, Hotstar and co.) doesn't play in Rout's own tabs. "Open in" Edge or Chrome docks a real browser that plays it.
-- Docked windows are real windows layered over Rout, so they step aside while a Rout menu or dialog is open.
+- Docked apps are native windows inside Rout's window, so they step aside while a Rout menu or dialog is open.
 - A shared-memory MCP server so agents can read and write `.rout/` directly.
 - An installer.
 

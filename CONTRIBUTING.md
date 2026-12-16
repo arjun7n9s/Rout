@@ -15,7 +15,7 @@ Thanks for looking. Rout is young and things still move around, so:
 
 ## Docking
 
-Window management lives in `src/main/dock.ts` (and the Win32 calls in `src/main/win32.ts`); the UI side that measures slots is `src/renderer/src/docks.ts`. Keep it gentle with other people's windows: no re-parenting, no style changes, and always give windows back. `node tests/dock-test.mjs` should pass.
+Window embedding lives in `src/main/dock.ts` (and the Win32 calls in `src/main/win32.ts`); the UI side that measures slots is `src/renderer/src/docks.ts`. Be careful with other people's windows: remember their original styles, and always give them back. `node tests/dock-test.mjs` should pass, and `node tests/dock-visual.mjs` shows you what it looks like.
 
 ## Reporting bugs
 
