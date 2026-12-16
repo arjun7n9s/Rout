@@ -1,6 +1,12 @@
 // What Rout knows about: modes, agents, desktop apps, essentials and looks.
 import type { AgentId } from '@shared/types';
 import katanaWallpaper from './assets/wallpaper-katana.jpg';
+import roninWallpaper from './assets/wallpaper-ronin.jpg';
+import lapisWallpaper from './assets/wallpaper-lapis.jpg';
+import kintsugiWallpaper from './assets/wallpaper-kintsugi.jpg';
+import sakuraWallpaper from './assets/wallpaper-sakura.jpg';
+import obsidianWallpaper from './assets/wallpaper-obsidian.jpg';
+import amethystWallpaper from './assets/wallpaper-amethyst.jpg';
 
 export type Mode = 'agents' | 'ide' | 'browser';
 
@@ -91,6 +97,12 @@ export function pickModel(models: string[], family: string): string | null {
 
 export const WALLPAPERS: Record<string, { name: string; css: string }> = {
   katana: { name: 'Katana', css: `url("${katanaWallpaper}")` },
+  ronin: { name: 'Ronin', css: `url("${roninWallpaper}")` },
+  lapis: { name: 'Lapis', css: `url("${lapisWallpaper}")` },
+  kintsugi: { name: 'Kintsugi', css: `url("${kintsugiWallpaper}")` },
+  sakura: { name: 'Sakura', css: `url("${sakuraWallpaper}")` },
+  obsidian: { name: 'Obsidian', css: `url("${obsidianWallpaper}")` },
+  amethyst: { name: 'Amethyst', css: `url("${amethystWallpaper}")` },
   zen: {
     name: 'Zen',
     css: 'radial-gradient(1200px 900px at 0% 0%, #8a2326 0%, transparent 65%), radial-gradient(1100px 900px at 100% 0%, #4d5e66 0%, transparent 60%), radial-gradient(1000px 800px at 25% 100%, #7c2025 0%, transparent 60%), linear-gradient(120deg, #5b1c22 0%, #3c4a52 100%)',
@@ -123,13 +135,32 @@ export interface Theme {
 
 export const PRESETS: Record<string, Omit<Theme, 'preset'>> = {
   katana: { wallpaper: 'katana', tint: '6, 26, 24', glass: 0.56, blur: 24, edge: '255, 255, 255', accent: '#7ce3c3', text: '#eef5f2', dim: 0.1 },
+  ronin: { wallpaper: 'ronin', tint: '24, 5, 8', glass: 0.6, blur: 24, edge: '255, 232, 228', accent: '#f0bd57', text: '#f8eeec', dim: 0.12 },
+  lapis: { wallpaper: 'lapis', tint: '5, 10, 32', glass: 0.58, blur: 24, edge: '225, 232, 255', accent: '#e8be5a', text: '#eef2ff', dim: 0.1 },
+  kintsugi: { wallpaper: 'kintsugi', tint: '12, 12, 14', glass: 0.6, blur: 22, edge: '255, 250, 240', accent: '#f5b335', text: '#f4f1ea', dim: 0.06 },
+  sakura: { wallpaper: 'sakura', tint: '30, 9, 22', glass: 0.58, blur: 24, edge: '255, 226, 238', accent: '#f6a8c8', text: '#fbeff4', dim: 0.08 },
+  obsidian: { wallpaper: 'obsidian', tint: '9, 8, 16', glass: 0.6, blur: 26, edge: '228, 230, 255', accent: '#a6e3ff', text: '#eff0f8', dim: 0.04 },
+  amethyst: { wallpaper: 'amethyst', tint: '18, 9, 32', glass: 0.56, blur: 26, edge: '240, 230, 255', accent: '#ffd9a0', text: '#f5f0ff', dim: 0.08 },
   zen: { wallpaper: 'zen', tint: '12, 10, 22', glass: 0.86, blur: 18, edge: '255, 255, 255', accent: '#f08a7e', text: '#ecebf2', dim: 0 },
   plum: { wallpaper: 'plum', tint: '40, 20, 30', glass: 0.68, blur: 20, edge: '255, 205, 222', accent: '#f2a7c3', text: '#f6eaee', dim: 0 },
   graphite: { wallpaper: 'graphite', tint: '24, 24, 27', glass: 0.74, blur: 18, edge: '255, 255, 255', accent: '#8ab4ff', text: '#ececef', dim: 0 },
   aurora: { wallpaper: 'aurora', tint: '14, 16, 36', glass: 0.52, blur: 28, edge: '220, 225, 255', accent: '#b39dff', text: '#eef0ff', dim: 0 },
 };
-export const PRESET_NAMES: Record<string, string> = { katana: 'Katana', zen: 'Zen', plum: 'Plum', graphite: 'Graphite', aurora: 'Aurora', custom: 'Custom' };
-export const ACCENTS = ['#7ce3c3', '#ffffff', '#f08a7e', '#f2a7c3', '#f3b24a', '#8ab4ff', '#b39dff'];
+export const PRESET_NAMES: Record<string, string> = {
+  katana: 'Katana',
+  ronin: 'Ronin',
+  lapis: 'Lapis',
+  kintsugi: 'Kintsugi',
+  sakura: 'Sakura',
+  obsidian: 'Obsidian',
+  amethyst: 'Amethyst',
+  zen: 'Zen',
+  plum: 'Plum',
+  graphite: 'Graphite',
+  aurora: 'Aurora',
+  custom: 'Custom',
+};
+export const ACCENTS = ['#7ce3c3', '#ffffff', '#f08a7e', '#f2a7c3', '#f3b24a', '#e8be5a', '#8ab4ff', '#a6e3ff', '#b39dff'];
 
 export const START_PAGE = 'https://www.google.com/';
 
