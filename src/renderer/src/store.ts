@@ -11,6 +11,8 @@ import type {
   AuthMethodInfo,
   Chat,
   ChatMessage,
+  DockEvent,
+  DockInfo,
   FileContent,
   FileEntry,
   FolderData,
@@ -46,11 +48,29 @@ export interface Pin {
   index: number;
 }
 
+export type BrowserApp = 'chrome' | 'brave' | 'edge';
+
+/** A real window docked in Rout. 'pending' while it launches, 'detached' when it is gone after a restart. */
+export interface DockedWindow {
+  id: string;
+  hwnd: number;
+  exe: string;
+  state: 'pending' | 'live' | 'detached';
+}
+
 export interface BrowserTab {
   id: string;
   url: string;
   title: string;
   favicon?: string;
+  dock?: DockedWindow & { browser: BrowserApp };
+}
+
+export interface AppDock extends DockedWindow {
+  appKey: string;
+  name: string;
+  icon: string;
+  title: string;
 }
 
 export interface BookmarkItem {
@@ -94,7 +114,8 @@ export interface UiState {
   compact: boolean;
   theme: Theme;
   chat: { open: boolean; tab: ChatTab; model: string; family: string; messages: AimlMessage[] };
-  tools: { open: boolean; tab: 'library' | 'plugins' };
+  tools: { open: boolean; tab: string; wide?: boolean };
+  appDocks: AppDock[];
   toolsWidth: number;
   ide: { dockWidth: number; dockAgent: Record<string, AgentId>; openFiles: OpenFile[]; activeFile: string | null; expanded: Record<string, boolean> };
   browser: { tabs: BrowserTab[]; active: string | null; nextId: number; bookmarks: BookmarkGroup[]; openGroups: Record<string, boolean>; shields: boolean };
@@ -114,7 +135,8 @@ export type Overlay =
   | { kind: 'menu'; anchor: Rect }
   | { kind: 'theme'; anchor: Rect }
   | { kind: 'settings' }
-  | { kind: 'new-file'; folderId: string };
+  | { kind: 'new-file'; folderId: string }
+  | { kind: 'dock-picker' };
 
 export interface PermissionRequest {
   requestId: string;
@@ -186,6 +208,7 @@ export interface Store {
   tabState: Record<string, { loading: boolean; canBack: boolean; canForward: boolean; blocked: number; webContentsId?: number }>;
   chatWebMounted: Record<string, boolean>;
   browsersAvailable: { chrome: boolean; brave: boolean; edge: boolean };
+  dockAvailable: boolean;
   overlay: Overlay | null;
   omni: string;
   omniOpen: boolean;
@@ -277,13 +300,23 @@ export interface Store {
   reload: () => void;
   launchApp: (id: string) => void;
   togglePlugin: (kind: 'agents' | 'apps', id: string) => void;
-  openTools: (tab: 'library' | 'plugins') => void;
+  openTools: (tab: string) => void;
+  toggleToolsWide: () => void;
+  openInBrowser: (browser: BrowserApp, url?: string) => Promise<void>;
+  openApp: (id: string) => Promise<void>;
+  dockWindow: (hwnd: number, title: string) => Promise<void>;
+  releaseDock: (dockId: string, mode: 'close' | 'popout' | 'minimize') => void;
+  focusDock: (dockId: string) => void;
+  handleDockEvent: (event: DockEvent) => void;
+  reattachDocks: () => Promise<void>;
   closeTools: () => void;
   setMaximized: (value: boolean) => void;
   flushAll: () => void;
 }
 
 // ------------------------------------------------------------------ helpers
+
+export const BROWSER_NAMES: Record<BrowserApp, string> = { chrome: 'Chrome', brave: 'Brave', edge: 'Edge' };
 
 export const sk = (folderId: string, agentId: string) => `${folderId}|${agentId}`;
 export const fileKey = (folderId: string, path: string) => `${folderId}:${path}`;
@@ -487,7 +520,8 @@ function defaultUi(): UiState {
     compact: false,
     theme: { preset: 'katana', ...PRESETS.katana },
     chat: { open: false, tab: 'aiml', model: '', family: 'GPT', messages: [] },
-    tools: { open: false, tab: 'library' },
+    tools: { open: false, tab: 'library', wide: false },
+    appDocks: [],
     toolsWidth: 30,
     ide: { dockWidth: 380, dockAgent: {}, openFiles: [], activeFile: null, expanded: {} },
     browser: { tabs: [], active: null, nextId: 1, bookmarks: [], openGroups: {}, shields: true },
@@ -508,6 +542,7 @@ function mergeUi(saved: unknown): UiState {
     theme: { ...base.theme, ...(value.theme ?? {}) },
     chat: { ...base.chat, ...(value.chat ?? {}) },
     tools: { ...base.tools, ...(value.tools ?? {}) },
+    appDocks: Array.isArray(value.appDocks) ? value.appDocks : [],
     ide: { ...base.ide, ...(value.ide ?? {}) },
     browser: { ...base.browser, ...(value.browser ?? {}) },
     plugins: { ...base.plugins, ...(value.plugins ?? {}) },
@@ -697,6 +732,7 @@ export const useStore = create<Store>()(
       tabState: {},
       chatWebMounted: {},
       browsersAvailable: { chrome: false, brave: false, edge: false },
+      dockAvailable: false,
       overlay: null,
       omni: '',
       omniOpen: false,
@@ -804,6 +840,15 @@ export const useStore = create<Store>()(
         if (get().hasAimlKey) {
           void get().loadModels();
         }
+        window.rout.dock
+          .available()
+          .then((available: boolean) => {
+            set((s) => {
+              s.dockAvailable = available;
+            });
+            return get().reattachDocks();
+          })
+          .catch(() => undefined);
       },
 
       setMode: (mode) => {
@@ -1789,6 +1834,10 @@ export const useStore = create<Store>()(
 
       closeTab: (id) => {
         webviews.delete(id);
+        const closing = get().ui.browser.tabs.find((tab) => tab.id === id);
+        if (closing?.dock?.state === 'live') {
+          window.rout.dock.release(closing.dock.id, 'close').catch(() => undefined);
+        }
         set((s) => {
           const tabs = s.ui.browser.tabs;
           const index = tabs.findIndex((tab) => tab.id === id);
@@ -2212,7 +2261,7 @@ export const useStore = create<Store>()(
 
       openTools: (tab) => {
         set((s) => {
-          s.ui.tools = { open: true, tab };
+          s.ui.tools = { ...s.ui.tools, open: true, tab };
           s.overlay = null;
         });
         const active = get().ui.active;
@@ -2228,6 +2277,212 @@ export const useStore = create<Store>()(
         set((s) => {
           s.ui.tools.open = false;
         }),
+
+      toggleToolsWide: () =>
+        set((s) => {
+          s.ui.tools.wide = !s.ui.tools.wide;
+        }),
+
+      // -------------------------------------------------------------- docked windows
+
+      openInBrowser: async (browser, url) => {
+        const state = get();
+        if (!state.dockAvailable) {
+          state.openIn(browser, url);
+          return;
+        }
+        const active = state.ui.browser.tabs.find((tab) => tab.id === state.ui.browser.active);
+        const target = url ?? (active && !active.dock ? active.url : START_PAGE);
+        const name = BROWSER_NAMES[browser];
+        let tabId = '';
+        set((s) => {
+          tabId = `t${s.ui.browser.nextId++}`;
+          s.ui.browser.tabs.push({ id: tabId, url: target, title: `${name} · opening…`, dock: { id: '', hwnd: 0, exe: '', state: 'pending', browser } });
+          s.ui.browser.active = tabId;
+          s.browserMounted = true;
+          s.ui.mode = 'browser';
+        });
+        const result = (await window.rout.dock.launch({ appKey: browser, url: target }).catch((error: unknown) => ({
+          ok: false,
+          reason: String((error as Error)?.message ?? error),
+        }))) as { ok: boolean; dock?: DockInfo; reason?: string };
+        if (!result.ok || !result.dock) {
+          set((s) => {
+            s.ui.browser.tabs = s.ui.browser.tabs.filter((tab) => tab.id !== tabId);
+            if (s.ui.browser.active === tabId) {
+              s.ui.browser.active = s.ui.browser.tabs[s.ui.browser.tabs.length - 1]?.id ?? null;
+            }
+          });
+          toast(`${name}: ${result.reason ?? "couldn't open"}`);
+          return;
+        }
+        const dock = result.dock;
+        set((s) => {
+          const tab = s.ui.browser.tabs.find((item) => item.id === tabId);
+          if (tab) {
+            tab.dock = { id: dock.id, hwnd: dock.hwnd, exe: dock.exe, state: 'live', browser };
+            tab.title = dock.title || name;
+          }
+        });
+      },
+
+      openApp: async (id) => {
+        const state = get();
+        const app = state.apps.find((item) => item.id === id);
+        if (!app) {
+          return;
+        }
+        if (!state.dockAvailable) {
+          state.launchApp(id);
+          return;
+        }
+        const existing = state.ui.appDocks.find((dock) => dock.appKey === id && dock.state !== 'detached');
+        if (existing) {
+          set((s) => {
+            s.ui.tools.open = true;
+            s.ui.tools.tab = `app:${existing.id}`;
+          });
+          if (existing.state === 'live') {
+            setTimeout(() => get().focusDock(existing.id), 150);
+          }
+          return;
+        }
+        const pendingId = `pending-${id}`;
+        set((s) => {
+          s.ui.appDocks = s.ui.appDocks.filter((dock) => !(dock.appKey === id && dock.state === 'detached'));
+          s.ui.appDocks.push({ id: pendingId, appKey: id, name: app.name, icon: app.icon, hwnd: 0, exe: '', title: app.name, state: 'pending' });
+          s.ui.tools.open = true;
+          s.ui.tools.tab = `app:${pendingId}`;
+        });
+        const result = (await window.rout.dock.launch({ appKey: id, appId: app.appId }).catch((error: unknown) => ({
+          ok: false,
+          reason: String((error as Error)?.message ?? error),
+        }))) as { ok: boolean; dock?: DockInfo; reason?: string };
+        if (!result.ok || !result.dock) {
+          set((s) => {
+            s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== pendingId);
+            if (s.ui.tools.tab === `app:${pendingId}`) {
+              s.ui.tools.tab = 'library';
+            }
+          });
+          toast(`${app.name}: ${result.reason ?? "couldn't open"}`);
+          return;
+        }
+        const dock = result.dock;
+        set((s) => {
+          const entry = s.ui.appDocks.find((item) => item.id === pendingId);
+          if (entry) {
+            Object.assign(entry, { id: dock.id, hwnd: dock.hwnd, exe: dock.exe, title: dock.title || app.name, state: 'live' });
+          }
+          if (s.ui.tools.tab === `app:${pendingId}`) {
+            s.ui.tools.tab = `app:${dock.id}`;
+          }
+        });
+      },
+
+      dockWindow: async (hwnd, title) => {
+        const dock = (await window.rout.dock.attach(hwnd, 'window').catch(() => null)) as DockInfo | null;
+        if (!dock) {
+          toast("That window couldn't be docked (it may have closed)");
+          return;
+        }
+        set((s) => {
+          s.overlay = null;
+          s.ui.appDocks.push({
+            id: dock.id,
+            appKey: 'window',
+            name: (dock.title || title).split(' - ').pop()?.slice(0, 28) || 'Window',
+            icon: 'window',
+            hwnd: dock.hwnd,
+            exe: dock.exe,
+            title: dock.title || title,
+            state: 'live',
+          });
+          s.ui.tools.open = true;
+          s.ui.tools.tab = `app:${dock.id}`;
+        });
+      },
+
+      releaseDock: (dockId, mode) => {
+        window.rout.dock.release(dockId, mode).catch(() => undefined);
+        set((s) => {
+          const tab = s.ui.browser.tabs.find((item) => item.dock?.id === dockId);
+          if (tab) {
+            const index = s.ui.browser.tabs.indexOf(tab);
+            s.ui.browser.tabs.splice(index, 1);
+            if (s.ui.browser.active === tab.id) {
+              const next = s.ui.browser.tabs[index] ?? s.ui.browser.tabs[index - 1];
+              s.ui.browser.active = next?.id ?? null;
+              if (next) {
+                s.mountedTabs[next.id] = true;
+              }
+            }
+          }
+          s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== dockId);
+          if (s.ui.tools.tab === `app:${dockId}`) {
+            s.ui.tools.tab = s.ui.appDocks.length ? `app:${s.ui.appDocks[s.ui.appDocks.length - 1].id}` : 'library';
+          }
+        });
+      },
+
+      focusDock: (dockId) => {
+        window.rout.dock.focus(dockId).catch(() => undefined);
+      },
+
+      handleDockEvent: (event) => {
+        const state = get();
+        const tab = state.ui.browser.tabs.find((item) => item.dock?.id === event.id);
+        const app = state.ui.appDocks.find((dock) => dock.id === event.id);
+        if (event.type === 'title') {
+          set((s) => {
+            const targetTab = s.ui.browser.tabs.find((item) => item.dock?.id === event.id);
+            if (targetTab) {
+              targetTab.title = event.title;
+            }
+            const targetApp = s.ui.appDocks.find((dock) => dock.id === event.id);
+            if (targetApp) {
+              targetApp.title = event.title;
+            }
+          });
+          return;
+        }
+        const label = tab ? BROWSER_NAMES[tab.dock?.browser ?? 'chrome'] : app?.name ?? 'The window';
+        set((s) => {
+          s.ui.browser.tabs = s.ui.browser.tabs.filter((item) => item.dock?.id !== event.id);
+          if (tab && s.ui.browser.active === tab.id) {
+            s.ui.browser.active = s.ui.browser.tabs[s.ui.browser.tabs.length - 1]?.id ?? null;
+          }
+          s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== event.id);
+          if (s.ui.tools.tab === `app:${event.id}`) {
+            s.ui.tools.tab = s.ui.appDocks.length ? `app:${s.ui.appDocks[s.ui.appDocks.length - 1].id}` : 'library';
+          }
+        });
+        if (tab || app) {
+          toast(event.type === 'popped' ? `${label} popped out into its own window` : `${label} closed`);
+        }
+      },
+
+      reattachDocks: async () => {
+        const state = get();
+        const records = [
+          ...state.ui.browser.tabs
+            .filter((tab) => tab.dock && tab.dock.state === 'live')
+            .map((tab) => ({ id: tab.dock!.id, hwnd: tab.dock!.hwnd, exe: tab.dock!.exe, appKey: tab.dock!.browser })),
+          ...state.ui.appDocks.filter((dock) => dock.state === 'live').map((dock) => ({ id: dock.id, hwnd: dock.hwnd, exe: dock.exe, appKey: dock.appKey })),
+        ];
+        const results = (await window.rout.dock.reattach(records).catch(() => ({}))) as Record<string, boolean>;
+        set((s) => {
+          for (const tab of s.ui.browser.tabs) {
+            if (tab.dock && (tab.dock.state === 'pending' || (tab.dock.state === 'live' && !results[tab.dock.id]))) {
+              tab.dock.state = 'detached';
+            }
+          }
+          s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.state === 'live' && results[dock.id]);
+          if (s.ui.tools.tab.startsWith('app:') && !s.ui.appDocks.some((dock) => s.ui.tools.tab === `app:${dock.id}`)) {
+            s.ui.tools.tab = 'library';
+          }
+        });
+      },
 
       setMaximized: (value) =>
         set((s) => {

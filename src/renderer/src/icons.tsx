@@ -55,6 +55,10 @@ const LINE: Record<string, [string, number, number]> = {
   check: ['<path d="M5 12.5l4.5 4.5L19 7.5"/>', 14, 2],
   key: ['<circle cx="8" cy="14" r="3.5"/><path d="M10.5 11.5L19 3M15.5 6.5l2.5 2.5M13.5 8.5l2 2"/>', 16, 1.6],
   explorer: ['<path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 11v5M9.5 13.5L12 16l2.5-2.5"/>', 16, 1.6],
+  window: ['<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 8.5h17M6.5 6.5h.01M8.8 6.5h.01"/>', 16, 1.6],
+  expand: ['<path d="M14.5 4.5h5v5M9.5 19.5h-5v-5M19.5 4.5L13.5 10.5M4.5 19.5l6-6"/>', 15, 1.7],
+  collapse: ['<path d="M13.5 10.5h5M13.5 10.5v-5M10.5 13.5h-5M10.5 13.5v5M13.5 10.5l6-6M10.5 13.5l-6 6"/>', 15, 1.7],
+  dock: ['<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M12.5 8.5v7M12.5 15.5l-2.6-2.6M12.5 15.5l2.6-2.6"/>', 16, 1.6],
 };
 
 export type IconName = keyof typeof LINE;
@@ -117,6 +121,8 @@ function buildSprite(): string {
       <linearGradient id="g-anti" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4f8cff"/><stop offset=".5" stop-color="#9b6bff"/><stop offset="1" stop-color="#ff6fb1"/></linearGradient>
       <linearGradient id="g-hermes" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef4f8"/><stop offset="1" stop-color="#93b6cc"/></linearGradient>
       <linearGradient id="g-rout" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7ce3c3"/><stop offset=".6" stop-color="#3fb98d"/><stop offset="1" stop-color="#f3b24a"/></linearGradient>
+      <linearGradient id="g-brave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset="1" stop-color="#f1460f"/></linearGradient>
+      <linearGradient id="g-edge" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0b57b0"/><stop offset=".55" stop-color="#1d9bd8"/><stop offset="1" stop-color="#4fd18b"/></linearGradient>
     </defs>
     <symbol id="ic-claude" viewBox="0 0 24 24"><g stroke="#d97757" stroke-width="2.2" stroke-linecap="round">${rays.join('')}</g></symbol>
     <symbol id="ic-codex" viewBox="0 0 24 24"><g fill="none" stroke="#f1f3f2" stroke-width="1.5">${atom(1)}</g><circle cx="12" cy="12" r="1.6" fill="#f1f3f2"/></symbol>
@@ -136,6 +142,9 @@ function buildSprite(): string {
     <symbol id="ic-kiro" viewBox="0 0 24 24"><path d="M5.5 20.5V11a6.5 6.5 0 0 1 13 0v9.5l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z" fill="#9b6bff"/><ellipse cx="9.8" cy="11.2" rx="1.1" ry="1.6" fill="#fff"/><ellipse cx="14.2" cy="11.2" rx="1.1" ry="1.6" fill="#fff"/></symbol>
     <symbol id="ic-bob" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#4589ff"/><path d="M9 6.5v11M9 12.2c.6-1.3 1.8-2 3.2-2 2 0 3.5 1.5 3.5 3.6s-1.5 3.7-3.5 3.7c-1.4 0-2.6-.7-3.2-2" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></symbol>
     <symbol id="ic-vector" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#ff7a3d"/><path d="M7.2 7.5l4.8 9.5 4.8-9.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="ic-chrome" viewBox="0 0 24 24"><path d="M12 12L2.9 6.75A10.5 10.5 0 0 1 21.1 6.75z" fill="#ea4335"/><path d="M12 12L21.1 6.75A10.5 10.5 0 0 1 12 22.5z" fill="#fbbc04"/><path d="M12 12L12 22.5A10.5 10.5 0 0 1 2.9 6.75z" fill="#34a853"/><circle cx="12" cy="12" r="5" fill="#fff"/><circle cx="12" cy="12" r="3.9" fill="#4285f4"/></symbol>
+    <symbol id="ic-brave" viewBox="0 0 24 24"><path d="M12 2.2l6.6 2.1 1.6 3.5-.9 4.7-3 6.3L12 21.8l-4.3-3-3-6.3-.9-4.7 1.6-3.5z" fill="url(#g-brave)"/><path d="M8.2 9.6l2.4.6L12 9l1.4 1.2 2.4-.6-1.2 3.1-1.3.5.9 1.9L12 16.6l-2.2-1.5.9-1.9-1.3-.5z" fill="#fff"/></symbol>
+    <symbol id="ic-edge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.3" fill="url(#g-edge)"/><path d="M6.6 14.2c0-3.4 2.7-5.9 6.1-5.9 2.9 0 5.3 1.7 5.3 4 0 1.4-1.1 2.3-2.6 2.3H9.6c.3 2.2 2.4 3.6 4.9 3.6 1.7 0 3.1-.5 4.2-1.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="ic-cursor" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#17181c"/><path d="M12 5.6l5.6 3.2v6.4L12 18.4l-5.6-3.2V8.8z" fill="none" stroke="#e9e9ee" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 12l5.6-3.2M12 12v6.4M12 12L6.4 8.8" stroke="#e9e9ee" stroke-width="1.1"/></symbol>
     <symbol id="ic-rout" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#g-rout)"/><path d="M8.5 16.5v-9h4a2.6 2.6 0 0 1 0 5.2h-4m4 0l3.5 3.8" fill="none" stroke="#06231b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>`;
 }
@@ -190,4 +199,12 @@ export function Favicon({ url, icon, size }: { url: string; icon?: string; size?
       {(host[0] ?? '?').toUpperCase()}
     </span>
   );
+}
+
+/** An app's brand icon, or a plain window glyph for windows Rout knows nothing about. */
+export function AppIcon({ icon, className = '' }: { icon: string; className?: string }) {
+  if (icon === 'window') {
+    return <Ic name="window" className={className || 'ic'} />;
+  }
+  return <Brand name={icon} className={className} />;
 }
