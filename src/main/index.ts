@@ -15,6 +15,12 @@ if (process.env.ROUT_USER_DATA) {
 if (process.env.ROUT_DEBUG_PORT) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env.ROUT_DEBUG_PORT);
 }
+// Docked apps are embedded as child windows. Chromium normally draws through DirectComposition with no GDI surface
+// (WS_EX_NOREDIRECTIONBITMAP), and classic child windows can't show up on such a window, so Rout opts out.
+// GPU acceleration stays on.
+if (process.platform === 'win32' && process.env.ROUT_DIRECT_COMPOSITION !== '1') {
+  app.commandLine.appendSwitch('disable-direct-composition');
+}
 // Automated checks run the window off-screen and unfocused, so they never get in the user's way.
 const testMode = process.env.ROUT_TEST === '1';
 if (testMode) {

@@ -1,5 +1,6 @@
 // The few Win32 calls Rout needs to manage other apps' windows, through koffi (prebuilt FFI, no compiler).
-// Everything here is read-only or positioning/visibility; Rout never re-parents or restyles other windows.
+// Docked windows are embedded as child windows of Rout's window: re-parented, restyled as children, and
+// restored exactly when they are given back.
 import koffi from 'koffi';
 
 export interface WinRect {
@@ -30,6 +31,22 @@ const SWP_ASYNCWINDOWPOS = 0x4000;
 const GW_OWNER = 4;
 const GW_HWNDPREV = 3;
 const GWL_EXSTYLE = -20;
+const GWL_STYLE = -16;
+const WS_POPUP = 0x80000000;
+const WS_CHILD = 0x40000000;
+const WS_CAPTION = 0x00c00000;
+const WS_THICKFRAME = 0x00040000;
+const WS_SYSMENU = 0x00080000;
+const WS_MINIMIZEBOX = 0x00020000;
+const WS_MAXIMIZEBOX = 0x00010000;
+const WS_CLIPSIBLINGS = 0x04000000;
+const WS_EX_APPWINDOW = 0x00040000;
+const WS_EX_WINDOWEDGE = 0x00000100;
+const WS_EX_CLIENTEDGE = 0x00000200;
+const WS_EX_DLGMODALFRAME = 0x00000001;
+const WS_EX_TOPMOST = 0x00000008;
+const SWP_FRAMECHANGED = 0x0020;
+const SWP_SHOWWINDOW = 0x0040;
 const WS_EX_TOOLWINDOW = 0x80;
 const WS_EX_NOACTIVATE = 0x08000000;
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
@@ -60,11 +77,16 @@ function bind() {
     GetWindowRect: user32.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ RECT *rect)'),
     GetWindow: user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)'),
     GetWindowLongPtrW: user32.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)'),
+    SetWindowLongPtrW: user32.func('intptr_t __stdcall SetWindowLongPtrW(intptr_t hwnd, int index, intptr_t value)'),
+    GetParent: user32.func('intptr_t __stdcall GetParent(intptr_t hwnd)'),
+    SetParent: user32.func('intptr_t __stdcall SetParent(intptr_t child, intptr_t parent)'),
+    GetAncestor: user32.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint32_t flags)'),
     GetForegroundWindow: user32.func('intptr_t __stdcall GetForegroundWindow()'),
     GetAsyncKeyState: user32.func('int16_t __stdcall GetAsyncKeyState(int key)'),
     SetWindowPos: user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)'),
     ShowWindowAsync: user32.func('bool __stdcall ShowWindowAsync(intptr_t hwnd, int cmd)'),
     SetForegroundWindow: user32.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)'),
+    SetFocus: user32.func('intptr_t __stdcall SetFocus(intptr_t hwnd)'),
     PostMessageW: user32.func('bool __stdcall PostMessageW(intptr_t hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam)'),
     OpenProcess: kernel32.func('intptr_t __stdcall OpenProcess(uint32_t access, bool inherit, uint32_t pid)'),
     QueryFullProcessImageNameW: kernel32.func('bool __stdcall QueryFullProcessImageNameW(intptr_t process, uint32_t flags, void *buffer, _Inout_ uint32_t *size)'),
@@ -294,4 +316,72 @@ export function clientOrigin(hwnd: number): { x: number; y: number } {
   const point = { x: 0, y: 0 };
   win().ClientToScreen(hwnd, point);
   return point;
+}
+
+function u32(value: number | bigint): number {
+  return typeof value === 'bigint' ? Number(BigInt.asUintN(32, value)) : value >>> 0;
+}
+
+export interface EmbedState {
+  style: number;
+  exStyle: number;
+}
+
+/**
+ * Makes another app's top-level window a child of `parent`. The window leaves the taskbar and Alt+Tab, moves and
+ * clips with the parent, and keeps working normally inside it. Returns its original styles for unembedWindow.
+ */
+export function embedWindow(hwnd: number, parent: number): EmbedState {
+  const w = win();
+  const style = u32(w.GetWindowLongPtrW(hwnd, GWL_STYLE));
+  const exStyle = u32(w.GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+  const childStyle = ((style & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_CLIPSIBLINGS) >>> 0;
+  const childExStyle = (exStyle & ~(WS_EX_APPWINDOW | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_DLGMODALFRAME | WS_EX_TOPMOST)) >>> 0;
+  // Styles first, then the parent (that's the order SetParent's documentation asks for).
+  w.SetWindowLongPtrW(hwnd, GWL_STYLE, childStyle);
+  w.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, childExStyle);
+  w.SetParent(hwnd, parent);
+  w.SetWindowPos(hwnd, 0, -30000, -30000, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  return { style, exStyle };
+}
+
+/** Gives an embedded window back as a normal top-level window with its original styles, at `rect` (screen px). */
+export function unembedWindow(hwnd: number, original: EmbedState, rect: WinRect): void {
+  const w = win();
+  w.SetParent(hwnd, 0);
+  w.SetWindowLongPtrW(hwnd, GWL_STYLE, original.style);
+  w.SetWindowLongPtrW(hwnd, GWL_EXSTYLE, original.exStyle);
+  w.SetWindowPos(hwnd, 0, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+
+/** Positions an embedded window inside its parent (client pixels), on top of its siblings. */
+export function placeChild(hwnd: number, rect: WinRect): void {
+  win().SetWindowPos(hwnd, 0, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_SHOWWINDOW);
+}
+
+/** Moves an embedded window far outside its parent's client area, so it is clipped away without being hidden. */
+export function parkChild(hwnd: number): void {
+  win().SetWindowPos(hwnd, 0, -30000, -30000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+}
+
+export function parentOf(hwnd: number): number {
+  return Number(win().GetParent(hwnd));
+}
+
+const WS_CLIPCHILDREN = 0x02000000;
+
+/** Makes a window (Rout's own) leave its children's area alone when it draws, so embedded windows show. */
+export function clipChildren(hwnd: number): void {
+  const w = win();
+  const style = u32(w.GetWindowLongPtrW(hwnd, GWL_STYLE));
+  if (!(style & WS_CLIPCHILDREN)) {
+    w.SetWindowLongPtrW(hwnd, GWL_STYLE, (style | WS_CLIPCHILDREN) >>> 0);
+  }
+}
+
+/** Gives keyboard focus to an embedded window (Rout's window is brought forward first). */
+export function focusChild(parent: number, hwnd: number): void {
+  const w = win();
+  w.SetForegroundWindow(parent);
+  w.SetFocus(hwnd);
 }

@@ -1,13 +1,11 @@
-// Docked windows: real app windows (browsers, desktop AI apps, any window) kept inside slots in Rout's layout.
+// Docked windows: real app windows (browsers, desktop AI apps, any window) embedded into Rout's own window.
 //
-// Rout never re-parents or restyles another app's window, and never becomes its owner: an owner's crash would
-// take the docked window down with it. Instead, like tiling window managers do, Rout positions the window over
-// its slot, keeps it stacked just above Rout, hides it while its slot is off screen, and gives it back when Rout
-// quits. A small journal lets the next start recover any window Rout had hidden if it ever crashed.
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+// A docked window becomes a child of Rout's window. It leaves the taskbar and Alt+Tab, moves and clips with Rout,
+// and clicking into it keeps Rout the active window. When it is popped out, undocked, or Rout quits, the window gets
+// its original styles back and is a normal window again. (If Rout itself crashed, Windows would close embedded
+// windows along with it, so normal quits always hand them back first.)
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as w32 from './win32';
 import { findBrowser, type BrowserId } from './browser';
@@ -28,34 +26,13 @@ export interface DockInfo {
 }
 
 interface Dock extends DockInfo {
+  /** Where the UI wants it, in CSS pixels of Rout's window; null while its tab isn't showing. */
   target: DockRect | null;
-  hidden: boolean;
+  /** Where Rout last put it, in client pixels of Rout's window. */
   placed: w32.WinRect | null;
-  insets: w32.WinRect;
-  original: w32.WinRect | null;
-  /** When Rout last asked Windows to show it (showing is asynchronous). */
-  shownAt: number;
-  /** Known apps are hidden; unknown windows are only parked off-screen (hiding can close some, like dialogs). */
-  hideMode: 'hide' | 'park';
-}
-
-function putAway(dock: Dock): void {
-  if (dock.hideMode === 'hide') {
-    w32.hideWindow(dock.hwnd);
-  } else {
-    w32.parkWindow(dock.hwnd);
-  }
-  dock.hidden = true;
-  dock.placed = null;
-}
-
-function bringBack(dock: Dock): void {
-  if (dock.hideMode === 'hide') {
-    w32.showWindow(dock.hwnd);
-  }
-  dock.hidden = false;
-  dock.placed = null;
-  dock.shownAt = Date.now();
+  parked: boolean;
+  original: w32.EmbedState;
+  originalRect: w32.WinRect | null;
 }
 
 type DockEvent = { type: 'closed' | 'popped'; id: string } | { type: 'title'; id: string; title: string };
@@ -88,28 +65,6 @@ let pollTimer: NodeJS.Timeout | null = null;
 let pollTick = 0;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function journalPath(): string {
-  return join(app.getPath('userData'), 'docked-windows.json');
-}
-
-function saveJournal(): void {
-  try {
-    mkdirSync(app.getPath('userData'), { recursive: true });
-    writeFileSync(journalPath(), JSON.stringify([...docks.values()].map((dock) => ({ hwnd: dock.hwnd, exe: dock.exe }))));
-  } catch (error) {
-    console.error('Could not write the dock journal', error);
-  }
-}
-
-function readJournal(): Array<{ hwnd: number; exe: string }> {
-  try {
-    const parsed = JSON.parse(readFileSync(journalPath(), 'utf8'));
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 function emit(event: DockEvent): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -151,7 +106,6 @@ function scheduleApply(): void {
 
 function drop(dock: Dock, reason: 'closed' | 'popped' | null): void {
   docks.delete(dock.id);
-  saveJournal();
   if (reason) {
     emit({ type: reason, id: dock.id });
   }
@@ -161,24 +115,42 @@ function drop(dock: Dock, reason: 'closed' | 'popped' | null): void {
   }
 }
 
-/** Places every docked window over its slot (or hides it), then keeps visible ones above Rout. */
+/** Rout's window rect in screen pixels, centred and scaled, for windows that are handed back. */
+function handBackRect(scale = 0.7): w32.WinRect | null {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) {
+    return null;
+  }
+  const bounds = screen.dipToScreenRect(win, win.getBounds());
+  const width = Math.round(bounds.width * scale);
+  const height = Math.round(bounds.height * scale);
+  const left = bounds.x + Math.round((bounds.width - width) / 2);
+  const top = bounds.y + Math.round((bounds.height - height) / 2);
+  return { left, top, right: left + width, bottom: top + height };
+}
+
+/** Puts every docked window over its slot inside Rout's window, or parks it out of view. */
 function apply(): void {
   const win = mainWindow;
   if (!win || win.isDestroyed() || !docks.size) {
     return;
   }
-  const hiddenHost = win.isMinimized() || !win.isVisible();
   const content = win.getContentBounds();
   const zoom = win.webContents.getZoomFactor();
-  const routInFront = w32.foregroundWindow() === routHwnd;
+  const origin = w32.clientOrigin(routHwnd);
+  let refocusRout = false;
   for (const dock of [...docks.values()]) {
     if (!w32.isWindow(dock.hwnd)) {
       drop(dock, 'closed');
       continue;
     }
-    if (hiddenHost || !dock.target) {
-      if (!dock.hidden) {
-        putAway(dock);
+    if (!dock.target) {
+      if (!dock.parked) {
+        w32.parkChild(dock.hwnd);
+        dock.parked = true;
+        dock.placed = null;
+        // Keystrokes should never go to a window nobody can see.
+        refocusRout = true;
       }
       continue;
     }
@@ -188,28 +160,27 @@ function apply(): void {
       width: Math.max(1, Math.round(dock.target.width * zoom)),
       height: Math.max(1, Math.round(dock.target.height * zoom)),
     });
-    const slot = { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height };
-    if (dock.hidden) {
-      bringBack(dock);
-    }
-    const wanted = {
-      left: slot.left - dock.insets.left,
-      top: slot.top - dock.insets.top,
-      right: slot.right + dock.insets.right,
-      bottom: slot.bottom + dock.insets.bottom,
+    const rect = {
+      left: physical.x - origin.x,
+      top: physical.y - origin.y,
+      right: physical.x - origin.x + physical.width,
+      bottom: physical.y - origin.y + physical.height,
     };
-    if (!dock.placed || !near(dock.placed, wanted, 0)) {
-      dock.placed = w32.placeWindow(dock.hwnd, slot, dock.insets);
+    if (!dock.placed || !near(dock.placed, rect, 0)) {
+      w32.placeChild(dock.hwnd, rect);
+      dock.placed = rect;
+      dock.parked = false;
     }
-    if (routInFront && !w32.isAbove(dock.hwnd, routHwnd)) {
-      w32.raiseWindow(dock.hwnd);
-    }
+  }
+  if (refocusRout && win.isFocused()) {
+    win.webContents.focus();
   }
 }
 
-/** Notices windows that closed, retitled, got maximized/minimized, or were dragged out by the user. */
+/** Notices windows that closed, retitled, maximized or minimized themselves, or were taken back by their app. */
 function poll(): void {
   pollTick += 1;
+  const origin = routHwnd ? w32.clientOrigin(routHwnd) : { x: 0, y: 0 };
   for (const dock of [...docks.values()]) {
     if (!w32.isWindow(dock.hwnd)) {
       drop(dock, 'closed');
@@ -222,46 +193,27 @@ function poll(): void {
         emit({ type: 'title', id: dock.id, title });
       }
     }
-    if (dock.hidden || !dock.placed) {
+    if (w32.parentOf(dock.hwnd) !== routHwnd) {
+      // The app pulled its window back out (or rebuilt it): it is not ours any more.
+      drop(dock, 'popped');
       continue;
     }
-    if (!w32.isVisible(dock.hwnd)) {
-      // The app hid its own window (closed to the tray, for example). Showing is asynchronous, so allow a moment.
-      if (Date.now() - dock.shownAt > 2500) {
-        drop(dock, 'closed');
-      }
+    if (dock.parked || !dock.placed) {
       continue;
     }
     if (w32.isMinimized(dock.hwnd) || w32.isMaximized(dock.hwnd)) {
+      // Its own minimize/maximize buttons: keep it in its slot.
       w32.restoreWindow(dock.hwnd);
       dock.placed = null;
       scheduleApply();
       continue;
     }
-    const now = w32.windowRect(dock.hwnd);
-    if (!near(now, dock.placed, 3)) {
-      if (w32.mouseButtonDown() && w32.foregroundWindow() === dock.hwnd) {
-        // Dragged out by its own title bar: let it go.
-        drop(dock, 'popped');
-        continue;
-      }
-      dock.insets = w32.frameInsets(dock.hwnd);
+    const screenRect = w32.windowRect(dock.hwnd);
+    const now = { left: screenRect.left - origin.x, top: screenRect.top - origin.y, right: screenRect.right - origin.x, bottom: screenRect.bottom - origin.y };
+    if (!near(now, dock.placed, 2)) {
+      // Dragged by its own title area, or it resized itself: back into the slot.
       dock.placed = null;
       scheduleApply();
-    } else if (pollTick % 10 === 0) {
-      const insets = w32.frameInsets(dock.hwnd);
-      if (!near(insets, dock.insets, 0)) {
-        dock.insets = insets;
-        dock.placed = null;
-        scheduleApply();
-      }
-    }
-  }
-  if (docks.size && w32.foregroundWindow() === routHwnd) {
-    for (const dock of docks.values()) {
-      if (!dock.hidden && dock.placed && !w32.isAbove(dock.hwnd, routHwnd)) {
-        w32.raiseWindow(dock.hwnd);
-      }
     }
   }
 }
@@ -274,7 +226,7 @@ function ensurePolling(): void {
       } catch (error) {
         console.error('Dock poll failed', error);
       }
-    }, 200);
+    }, 250);
   }
 }
 
@@ -283,29 +235,27 @@ function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID(
   if (existing) {
     return existing;
   }
-  const before = w32.windowRect(window.hwnd);
+  if (!routHwnd) {
+    throw new Error('Rout has no window to dock into');
+  }
   if (w32.isMinimized(window.hwnd) || w32.isMaximized(window.hwnd)) {
     w32.restoreWindow(window.hwnd);
   }
+  const before = w32.windowRect(window.hwnd);
+  const original = w32.embedWindow(window.hwnd, routHwnd);
   const dock: Dock = {
     id,
     hwnd: window.hwnd,
     exe: window.exe,
     title: window.title,
     appKey,
-    target: null,
-    hidden: false,
+    target: lastLayout.get(id) ?? null,
     placed: null,
-    insets: w32.frameInsets(window.hwnd),
-    original: sane(before) ? before : null,
-    shownAt: 0,
-    hideMode: appKey === 'window' ? 'park' : 'hide',
+    parked: true,
+    original,
+    originalRect: sane(before) ? before : null,
   };
-  // Kept out of sight until the UI says where its slot is.
-  putAway(dock);
   docks.set(id, dock);
-  dock.target = lastLayout.get(id) ?? null;
-  saveJournal();
   ensurePolling();
   scheduleApply();
   return dock;
@@ -326,7 +276,6 @@ async function launch(request: { appKey: string; url?: string; appId?: string })
   const isBrowser = BROWSERS.has(request.appKey);
   const matches = matcherFor(request.appKey, request.appId);
   const before = new Set(w32.listWindows(process.pid).map((window) => window.hwnd));
-  const taken = () => new Set([...docks.values()].map((dock) => dock.hwnd));
   if (isBrowser) {
     const executable = findBrowser(request.appKey as BrowserId);
     if (!executable) {
@@ -342,8 +291,8 @@ async function launch(request: { appKey: string; url?: string; appId?: string })
   const started = Date.now();
   while (Date.now() - started < 20000) {
     await sleep(200);
-    const exclude = taken();
-    const candidates = w32.listWindows(process.pid).filter((window) => !exclude.has(window.hwnd) && matches(window));
+    // Docked windows are children now, so EnumWindows (top-level only) never offers them again.
+    const candidates = w32.listWindows(process.pid).filter((window) => matches(window));
     const fresh = candidates.find((window) => !before.has(window.hwnd));
     if (fresh) {
       return { ok: true, dock: info(attach(fresh, request.appKey)) };
@@ -362,38 +311,32 @@ function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
     return;
   }
   if (mode === 'close') {
-    if (dock.hidden && dock.hideMode === 'hide') {
-      w32.showWindow(dock.hwnd);
-    }
     w32.closeWindow(dock.hwnd);
+    // If it asks something first (unsaved work), don't leave it stuck inside Rout.
+    setTimeout(() => {
+      if (w32.isWindow(dock.hwnd) && w32.parentOf(dock.hwnd) === routHwnd) {
+        const rect = dock.originalRect ?? handBackRect();
+        if (rect) {
+          w32.unembedWindow(dock.hwnd, dock.original, rect);
+          w32.focusWindow(dock.hwnd);
+        }
+      }
+    }, 2500);
     return;
   }
+  const rect = mode === 'popout' ? handBackRect() ?? dock.originalRect : dock.originalRect ?? handBackRect();
+  if (!rect) {
+    return;
+  }
+  w32.unembedWindow(dock.hwnd, dock.original, rect);
   if (mode === 'minimize') {
-    if (dock.original) {
-      w32.moveWindow(dock.hwnd, dock.original);
-    }
     w32.minimizeWindow(dock.hwnd);
-    return;
+  } else {
+    w32.focusWindow(dock.hwnd);
   }
-  // Pop out: a normal window again, roughly where Rout is.
-  const win = mainWindow;
-  let rect = dock.original;
-  if (win && !win.isDestroyed()) {
-    const bounds = screen.dipToScreenRect(win, win.getBounds());
-    const width = Math.round(bounds.width * 0.7);
-    const height = Math.round(bounds.height * 0.75);
-    const left = bounds.x + Math.round((bounds.width - width) / 2);
-    const top = bounds.y + Math.round((bounds.height - height) / 2);
-    rect = { left, top, right: left + width, bottom: top + height };
-  }
-  if (rect) {
-    w32.moveWindow(dock.hwnd, rect);
-  }
-  w32.showWindow(dock.hwnd);
-  w32.focusWindow(dock.hwnd);
 }
 
-/** Gives every docked window back (minimized, at its old place) — called when Rout's window closes. */
+/** Hands every docked window back (minimized, at its old place). Runs before Rout's window goes away. */
 export function releaseAllDocks(): void {
   for (const dock of [...docks.values()]) {
     try {
@@ -404,7 +347,7 @@ export function releaseAllDocks(): void {
   }
 }
 
-/** Hooks the dock to Rout's window: it follows every move, resize, minimize and stacking change. */
+/** Connects the dock to Rout's window. Embedded windows move with it on their own; only DPI changes need work. */
 export function attachDockHost(win: BrowserWindow): void {
   mainWindow = win;
   if (!w32.dockingAvailable()) {
@@ -412,59 +355,54 @@ export function attachDockHost(win: BrowserWindow): void {
   }
   const handle = win.getNativeWindowHandle();
   routHwnd = Number(handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0)));
-  const events = ['move', 'resize', 'minimize', 'restore', 'maximize', 'unmaximize', 'show', 'hide', 'focus', 'enter-full-screen', 'leave-full-screen'] as const;
-  for (const name of events) {
-    win.on(name as 'move', scheduleApply);
+  w32.clipChildren(routHwnd);
+  for (const name of ['resize', 'move', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen'] as const) {
+    win.on(name as 'resize', scheduleApply);
   }
-  // WM_WINDOWPOSCHANGED: Rout was moved or brought to the front.
-  win.hookWindowMessage(0x0047, () => scheduleApply());
+  win.on('session-end', releaseAllDocks);
 }
 
 export function registerDockIpc(): void {
   ipcMain.handle('dock:available', () => w32.dockingAvailable());
-  // Read-only snapshot for diagnostics and tests: where each window should be and where it really is.
-  ipcMain.handle('dock:host', () => {
-    const win = mainWindow;
-    if (!win || win.isDestroyed() || !w32.dockingAvailable()) {
-      return null;
-    }
-    const content = screen.dipToScreenRect(win, win.getContentBounds());
-    return { computed: { x: content.x, y: content.y }, client: w32.clientOrigin(routHwnd) };
-  });
+  // Read-only snapshot for diagnostics and tests.
   ipcMain.handle('dock:debug', () =>
     [...docks.values()].map((dock) => ({
       id: dock.id,
       hwnd: dock.hwnd,
-      hidden: dock.hidden,
+      parked: dock.parked,
       target: dock.target,
       placed: dock.placed,
-      insets: dock.insets,
+      embedded: w32.isWindow(dock.hwnd) && w32.parentOf(dock.hwnd) === routHwnd,
       actual: w32.isWindow(dock.hwnd) ? w32.windowRect(dock.hwnd) : null,
-      visible: w32.isWindow(dock.hwnd) ? w32.isVisible(dock.hwnd) : false,
-      above: w32.isWindow(dock.hwnd) ? w32.isAbove(dock.hwnd, routHwnd) : false,
+      origin: routHwnd ? w32.clientOrigin(routHwnd) : null,
     })),
   );
   ipcMain.handle('dock:windows', () => {
     if (!w32.dockingAvailable()) {
       return [];
     }
-    const taken = new Set([...docks.values()].map((dock) => dock.hwnd));
     return w32
       .listWindows(process.pid)
-      .filter((window) => !taken.has(window.hwnd))
       .map((window) => ({ hwnd: window.hwnd, title: window.title, exe: window.exe.split('\\').pop() ?? '', className: window.className }));
   });
   ipcMain.handle('dock:launch', async (_event, request: { appKey: string; url?: string; appId?: string }) => {
     if (!w32.dockingAvailable()) {
       return { ok: false, reason: 'Docking needs Windows' };
     }
-    return launch(request);
+    try {
+      return await launch(request);
+    } catch (error) {
+      return { ok: false, reason: String((error as Error)?.message ?? error) };
+    }
   });
   ipcMain.handle('dock:attach', (_event, hwnd: number, appKey: string) => {
     if (!w32.dockingAvailable() || !w32.isWindow(hwnd)) {
       return null;
     }
     const owner = w32.processOf(hwnd);
+    if (owner.pid === process.pid) {
+      return null;
+    }
     return info(attach({ hwnd, title: w32.titleOf(hwnd), className: '', pid: owner.pid, exe: owner.exe }, appKey || 'window'));
   });
   ipcMain.on('dock:layout', (_event, items: Array<{ id: string; rect: DockRect | null }>) => {
@@ -484,26 +422,24 @@ export function registerDockIpc(): void {
   });
   ipcMain.handle('dock:focus', (_event, id: string) => {
     const dock = docks.get(id);
-    if (dock && !dock.hidden) {
-      w32.focusWindow(dock.hwnd);
+    if (dock && !dock.parked) {
+      w32.focusChild(routHwnd, dock.hwnd);
     }
     return true;
   });
-  // After a restart: take back windows that are still open, and recover any the journal says were hidden.
+  // After a restart: embed again the windows that are still open (Rout handed them back when it quit).
   ipcMain.handle('dock:reattach', (_event, records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => {
     const results: Record<string, boolean> = {};
     if (!w32.dockingAvailable()) {
       return results;
     }
-    const reattached = new Set<number>();
     for (const record of records) {
       let ok = false;
       try {
-        if (record.hwnd && w32.isWindow(record.hwnd)) {
+        if (record.hwnd && w32.isWindow(record.hwnd) && w32.parentOf(record.hwnd) === 0) {
           const owner = w32.processOf(record.hwnd);
           if (owner.exe && owner.exe.toLowerCase() === String(record.exe).toLowerCase()) {
             attach({ hwnd: record.hwnd, title: w32.titleOf(record.hwnd), className: '', pid: owner.pid, exe: owner.exe }, record.appKey, record.id);
-            reattached.add(record.hwnd);
             ok = true;
           }
         }
@@ -512,25 +448,6 @@ export function registerDockIpc(): void {
       }
       results[record.id] = ok;
     }
-    for (const entry of readJournal()) {
-      try {
-        if (reattached.has(entry.hwnd) || !w32.isWindow(entry.hwnd) || w32.processOf(entry.hwnd).exe.toLowerCase() !== String(entry.exe).toLowerCase()) {
-          continue;
-        }
-        const rect = w32.windowRect(entry.hwnd);
-        if (rect.left < -10000 || rect.top < -10000) {
-          const area = screen.getPrimaryDisplay().workArea;
-          const physical = screen.dipToScreenRect(null, { x: area.x + 80, y: area.y + 60, width: Math.round(area.width * 0.6), height: Math.round(area.height * 0.7) });
-          w32.moveWindow(entry.hwnd, { left: physical.x, top: physical.y, right: physical.x + physical.width, bottom: physical.y + physical.height });
-        }
-        if (!w32.isVisible(entry.hwnd) || rect.left < -10000) {
-          w32.minimizeWindow(entry.hwnd);
-        }
-      } catch {
-        // the window is gone
-      }
-    }
-    saveJournal();
     return results;
   });
 }

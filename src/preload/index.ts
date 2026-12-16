@@ -68,7 +68,6 @@ const api = {
   dock: {
     available: () => ipcRenderer.invoke('dock:available'),
     debug: () => ipcRenderer.invoke('dock:debug'),
-    host: () => ipcRenderer.invoke('dock:host'),
     windows: () => ipcRenderer.invoke('dock:windows'),
     launch: (request: { appKey: string; url?: string; appId?: string }) => ipcRenderer.invoke('dock:launch', request),
     attach: (hwnd: number, appKey: string) => ipcRenderer.invoke('dock:attach', hwnd, appKey),
