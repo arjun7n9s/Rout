@@ -132,23 +132,28 @@ try {
 
   // Compact sidebar: the strip at the left edge stays free, and the docked window steps aside for the sidebar.
   const paneDock = async () => (await debug()).find((item) => item.id === paneDockId);
+  const placedLeft = (condition) =>
+    app
+      .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(paneDockId)}); return d && d.placed && (${condition})(d.placed.left) ? d.placed.left : null; })`, 4000, 150)
+      .catch(() => null);
   await app.evaluate(`${S}.toggleCompact()`);
-  await sleep(700);
-  let compactInfo = await paneDock();
-  check('compact mode keeps the left edge free for the sidebar', compactInfo.placed.left >= 12 * scale - 1, JSON.stringify(compactInfo.placed));
+  const edgeLeft = await placedLeft(`(left) => left >= ${12 * scale - 1}`);
+  check('compact mode keeps the left edge free for the sidebar', edgeLeft !== null, JSON.stringify((await paneDock())?.placed));
   await app.evaluate(`${S}.setSidebarPeek(true)`);
-  await sleep(500);
   const sidebarRight = await app.evaluate(
     "(() => { const s = document.getElementById('sidebar'); const t = getComputedStyle(s).transform; const m = new DOMMatrixReadOnly(t === 'none' ? undefined : t); return Math.round(s.getBoundingClientRect().right - m.m41); })()",
   );
-  compactInfo = await paneDock();
-  check('the docked window steps aside while the sidebar is out', compactInfo.placed.left >= (sidebarRight + 8) * scale - 2, `sidebar ends at ${sidebarRight}, window at ${compactInfo.placed.left / scale}`);
+  const asideLeft = await placedLeft(`(left) => left >= ${(sidebarRight + 8) * scale - 2}`);
+  check('the docked window steps aside while the sidebar is out', asideLeft !== null, `sidebar ends at ${sidebarRight}, window at ${((await paneDock())?.placed.left ?? 0) / scale}`);
   await app.evaluate(`${S}.setSidebarPeek(false)`);
-  await sleep(500);
-  compactInfo = await paneDock();
-  check('and comes back when it slides away', compactInfo.placed.left < sidebarRight * scale, JSON.stringify(compactInfo.placed));
+  const backLeft = await placedLeft(`(left) => left < ${sidebarRight * scale}`);
+  const peekState = await app.evaluate(
+    `(() => { const s = document.getElementById('sidebar'); return { peek: ${S}.sidebarPeek, active: document.activeElement?.id || document.activeElement?.tagName, inside: s.contains(document.activeElement) }; })()`,
+  );
+  check('and comes back when it slides away', backLeft !== null, JSON.stringify({ placed: (await paneDock())?.placed, ...peekState }));
   await app.evaluate(`${S}.toggleCompact()`);
-  await sleep(600);
+  await placedLeft(`(left) => left > ${100 * scale}`);
+  await sleep(300);
 
   // A window the docked app opens while you work in it comes into the same pane, with a switcher.
   const inPaneDock = await paneDock();

@@ -99,6 +99,8 @@ let wasForeground = false;
 const seenWindows = new Set<number>();
 let lastPressIn: { pid: number; at: number } | null = null;
 let routFrontAt = 0;
+/** Tests: Rout counts as in front until then (a test click stands in for someone working in Rout). */
+let testFrontUntil = 0;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -404,7 +406,7 @@ function adoptNewWindows(): void {
   }
   const now = Date.now();
   // You were in Rout a moment ago (the new window usually takes the foreground as it opens).
-  const fromRout = now - routFrontAt < 3000;
+  const fromRout = now - routFrontAt < 3000 || now < testFrontUntil;
   for (const hwnd of w32.topLevelWindows()) {
     if (seenWindows.has(hwnd)) {
       continue;
@@ -872,6 +874,7 @@ export function registerDockIpc(): void {
     // whatever has focus.
     ipcMain.handle('dock:test-press', async (_event, point: { x: number; y: number }) => {
       routFrontAt = Date.now();
+      testFrontUntil = Date.now() + 10000;
       if (dockOfWindow(w32.windowAt(point))) {
         w32.postClick(point);
         await sleep(120);
