@@ -19,6 +19,7 @@ import {
   type Store,
 } from '../store';
 import { OmniResults, runOmni } from './Omni';
+import { scheduleDockLayout } from '../docks';
 
 function startDrag(event: DragEvent, folderId: string, agentId: AgentId, chatId?: string) {
   event.dataTransfer.setData('text/rout-item', JSON.stringify({ folderId, agentId, chatId }));
@@ -285,7 +286,7 @@ function BrowserTree() {
     <>
       {browser.tabs.map((tab) => (
         <div key={tab.id} className={`tab-row ${tab.id === browser.active ? 'on' : ''}`} onClick={() => selectTab(tab.id)} title={tab.url}>
-          {tabState[tab.id]?.loading ? <span className="st working mini" /> : <Favicon url={tab.url} icon={tab.favicon} />}
+          {tab.dock ? <Brand name={tab.dock.browser} className="fav-brand" /> : tabState[tab.id]?.loading ? <span className="st working mini" /> : <Favicon url={tab.url} icon={tab.favicon} />}
           <span className="title">{tab.title || tab.url}</span>
           <button
             className="row-btn hover"
@@ -388,7 +389,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="sidebar" id="sidebar">
+    <aside className="sidebar" id="sidebar" onMouseEnter={scheduleDockLayout} onMouseLeave={scheduleDockLayout}>
       <div className="side-top">
         <button className="icon-btn" title="Menu" onClick={(event) => store.openOverlay({ kind: 'menu', anchor: anchorRect(event.currentTarget) })}>
           <Ic name="dots" />

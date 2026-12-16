@@ -1,15 +1,17 @@
-// Browser mode: real Chromium tabs (<webview>) on one shared session, Shields, and hand-off to Chrome/Brave/Edge.
+// Browser mode: Rout's own tabs (<webview>, one shared session with Shields) and real Chrome, Brave or Edge
+// windows docked in as tabs, with your own profiles, extensions and DRM.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { WebviewTag } from 'electron';
 import { hostOf, isDrmSite } from '../catalog';
-import { Favicon, Ic } from '../icons';
-import { useStore, type BrowserTab } from '../store';
+import { Brand, Favicon, Ic } from '../icons';
+import { BROWSER_NAMES, useStore, type BrowserApp, type BrowserTab } from '../store';
 import { webviews } from '../webviews';
+import { DockSlot } from './DockSlot';
 
 export const WEB_PARTITION = 'persist:rout';
 // React's types say boolean, but React only writes string values for this attribute.
 const POPUPS = 'true' as unknown as boolean;
-
+const BROWSER_ORDER: BrowserApp[] = ['chrome', 'brave', 'edge'];
 
 /** Wires a <webview> to the store: title, address, favicon, loading state and history buttons. */
 export function useWebviewEvents(id: string, ref: RefObject<HTMLElement | null>, onTab = true) {
@@ -95,6 +97,32 @@ function WebTab({ tab, visible }: { tab: BrowserTab; visible: boolean }) {
   return <webview ref={ref} src={initialSrc} partition={WEB_PARTITION} allowpopups={POPUPS} className={visible ? '' : 'wv-hidden'} />;
 }
 
+/** "Open in" — sends the page to a real browser, docked right here as a tab. */
+function OpenWith({ url }: { url: string }) {
+  const available = useStore((s) => s.browsersAvailable);
+  const dockAvailable = useStore((s) => s.dockAvailable);
+  const store = useStore.getState();
+  const browsers = BROWSER_ORDER.filter((id) => available[id]);
+  if (!browsers.length) {
+    return null;
+  }
+  return (
+    <div className="open-with" role="group" aria-label="Open in another browser">
+      <span className="open-with-label">Open in</span>
+      {browsers.map((id) => (
+        <button
+          key={id}
+          className="ow-btn"
+          title={dockAvailable ? `Open this page in ${BROWSER_NAMES[id]}, docked right here (your own profile)` : `Open this page in ${BROWSER_NAMES[id]}`}
+          onClick={() => void store.openInBrowser(id, url)}
+        >
+          <Brand name={id} className="" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function BrowserArea({ hidden }: { hidden: boolean }) {
   const browser = useStore((s) => s.ui.browser);
   const mountedTabs = useStore((s) => s.mountedTabs);
@@ -103,70 +131,94 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
   const store = useStore.getState();
   const active = browser.tabs.find((tab) => tab.id === browser.active) ?? null;
   const state = active ? tabState[active.id] : undefined;
-  const drm = active ? isDrmSite(active.url) : false;
+  const dock = active?.dock;
+  const drm = active && !dock ? isDrmSite(active.url) : false;
   const prettyUrl = active ? active.url.replace(/^https:\/\//, '').replace(/\/$/, '') : '';
 
   const editUrl = () => {
-    if (!active) {
-      return;
-    }
-    store.setOmni(active.url, true);
+    store.setOmni(active && !dock ? active.url : '', true);
     const input = document.getElementById('omni') as HTMLInputElement | null;
     input?.focus();
     input?.select();
+  };
+  const newTab = () => {
+    store.newTab();
+    setTimeout(() => document.getElementById('omni')?.focus(), 50);
   };
 
   return (
     <div className={`page glass ${hidden ? 'mode-hidden' : ''}`}>
       <div className="page-bar">
-        {active ? (
-          state?.loading ? (
-            <span className="st working" />
-          ) : (
-            <Favicon url={active.url} icon={active.favicon} />
-          )
-        ) : null}
-        <button className="page-url" onClick={editUrl} title="Edit the address (Ctrl+L)">
-          <Ic name="lock" />
-          <span>{prettyUrl || 'New tab'}</span>
-        </button>
-        <button
-          className={`badge-pill ${browser.shields ? 'shield' : ''}`}
-          title={browser.shields ? "Shields: Brave-style ad and tracker blocking (Ghostery engine). Click to turn off." : 'Shields are off. Click to turn on.'}
-          onClick={() => void store.toggleShields()}
-        >
-          <Ic name="shield" />
-          {browser.shields ? `Shields${state?.blocked ? ` · ${state.blocked}` : ''}` : 'Shields off'}
-        </button>
-        {drm ? (
-          <span className="badge-pill theater" title="Protected video (DRM)">
-            <Ic name="film" />
-            DRM
-          </span>
-        ) : null}
-        {(['edge', 'chrome', 'brave'] as const)
-          .filter((id) => available[id])
-          .map((id) => (
-            <button key={id} className="open-in" title={`Open this page in ${id[0].toUpperCase()}${id.slice(1)}`} onClick={() => store.openIn(id)}>
-              {id[0].toUpperCase()}
-              {id.slice(1)} <Ic name="arrowOut" size={12} />
-            </button>
-          ))}
+        <div className="nav-group">
+          <button title="Back (Alt+←)" disabled={Boolean(dock) || !state?.canBack} onClick={store.navBack}>
+            <Ic name="back" size={16} />
+          </button>
+          <button title="Forward (Alt+→)" disabled={Boolean(dock) || !state?.canForward} onClick={store.navForward}>
+            <Ic name="forward" size={16} />
+          </button>
+          <button title="Reload (Ctrl+R)" disabled={Boolean(dock) || !active} onClick={store.reload}>
+            <Ic name="reload" size={16} />
+          </button>
+          <button className="newtab" title="New tab (Ctrl+T)" onClick={newTab}>
+            <Ic name="plus" size={16} />
+          </button>
+        </div>
+        {dock ? (
+          <div className="page-url docked">
+            <Brand name={dock.browser} className="" />
+            <span className="docked-name">{BROWSER_NAMES[dock.browser]}</span>
+            <span className="docked-title">{dock.state === 'pending' ? 'opening…' : active?.title}</span>
+          </div>
+        ) : (
+          <button className="page-url" onClick={editUrl} title="Edit the address (Ctrl+L)">
+            {active ? state?.loading ? <span className="st working" /> : <Favicon url={active.url} icon={active.favicon} /> : null}
+            <span className="url-text">{prettyUrl || 'Search Google or type a URL'}</span>
+            <span
+              className={`shield-chip ${browser.shields ? 'on' : ''}`}
+              role="button"
+              title={browser.shields ? 'Shields: ads and trackers blocked. Click to turn off.' : 'Shields are off. Click to turn on.'}
+              onClick={(event) => {
+                event.stopPropagation();
+                void store.toggleShields();
+              }}
+            >
+              <Ic name="shield" />
+              {browser.shields ? (state?.blocked ? state.blocked : '') : 'off'}
+            </span>
+          </button>
+        )}
+        {dock ? (
+          dock.state === 'live' ? (
+            <div className="dock-actions">
+              <button className="chip-btn" title="Give the window back as a normal window" onClick={() => store.releaseDock(dock.id, 'popout')}>
+                <Ic name="arrowOut" size={13} />
+                Pop out
+              </button>
+              <button className="chip-btn" title="Close this window" onClick={() => store.closeTab(active!.id)}>
+                <Ic name="close" size={12} />
+              </button>
+            </div>
+          ) : null
+        ) : (
+          <OpenWith url={active?.url ?? ''} />
+        )}
       </div>
       {drm && active ? (
         <div className="drm-note">
           <Ic name="film" />
           <span>
-            <b>{hostOf(active.url)}</b> streams protected (DRM) video. Rout's built-in engine can't play it yet. For the best picture open it in{' '}
-            <b>Edge</b> (hardware PlayReady, up to 4K on a 4K HDCP screen) or Chrome.
+            <b>{hostOf(active.url)}</b> streams protected video, which Rout's own tabs can't play yet. Open it in a real browser, docked right here:
+            Edge plays up to 4K.
           </span>
           {available.edge ? (
-            <button className="btn small primary" onClick={() => store.openIn('edge')}>
-              Open in Edge
+            <button className="btn small primary" onClick={() => void store.openInBrowser('edge', active.url)}>
+              <Brand name="edge" className="btn-brand" />
+              Watch in Edge
             </button>
           ) : null}
           {available.chrome ? (
-            <button className="btn small" onClick={() => store.openIn('chrome')}>
+            <button className="btn small" onClick={() => void store.openInBrowser('chrome', active.url)}>
+              <Brand name="chrome" className="btn-brand" />
               Chrome
             </button>
           ) : null}
@@ -174,15 +226,30 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
       ) : null}
       <div className="wv-host">
         {browser.tabs
-          .filter((tab) => mountedTabs[tab.id])
+          .filter((tab) => !tab.dock && mountedTabs[tab.id])
           .map((tab) => (
             <WebTab key={tab.id} tab={tab} visible={tab.id === browser.active} />
           ))}
+        {dock && active ? (
+          <DockSlot
+            key={active.id}
+            dockId={dock.id}
+            state={dock.state}
+            name={BROWSER_NAMES[dock.browser]}
+            icon={dock.browser}
+            onRelaunch={() => {
+              const url = active.url;
+              store.closeTab(active.id);
+              void store.openInBrowser(dock.browser, url);
+            }}
+            onRemove={() => store.closeTab(active.id)}
+          />
+        ) : null}
         {!browser.tabs.length ? (
           <div className="site">
             <h2>No tabs</h2>
             <p>
-              <button className="btn primary" onClick={() => store.newTab()}>
+              <button className="btn primary" onClick={newTab}>
                 <Ic name="plus" />
                 New tab
               </button>
