@@ -614,3 +614,11 @@ button.badge-pill { cursor: pointer; background: none; }
 .theme-panel { width: 372px; }
 .presets { grid-template-columns: repeat(4, 1fr); }
 .preset { height: 58px; }
+
+/* the wordmark */
+.boot { display: grid; place-items: center; }
+.boot-mark { width: min(300px, 40vw); opacity: .92; animation: boot-in .9s ease both; }
+@keyframes boot-in { from { opacity: 0; transform: translateY(6px); filter: blur(4px); } to { opacity: .92; transform: none; filter: none; } }
+.welcome { padding-top: 34px; }
+.welcome-mark { display: block; width: 230px; margin: 0 auto 18px; filter: drop-shadow(0 6px 18px rgba(0, 0, 0, .35)); }
+.menu-mark { display: block; height: 22px; margin: 2px 0 6px -2px; }

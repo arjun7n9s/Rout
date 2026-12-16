@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { DockableWindow } from '@shared/types';
 import { ACCENTS, AGENTS, PRESET_NAMES, PRESETS, WALLPAPERS } from '../catalog';
 import { Brand, Ic } from '../icons';
+import wordmark from '../assets/rout-wordmark.png';
 import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, useStore, type Rect } from '../store';
 
 type Placement = 'right' | 'above' | 'below';
@@ -190,7 +191,8 @@ function AppMenu({ anchor }: { anchor: Rect }) {
   return (
     <Popover anchor={anchor} placement="right" className="menu">
       <div className="menu-usage">
-        <b>Rout</b> 0.1 · {hasKey ? 'AIML key added' : 'no AIML key yet'}
+        <img className="menu-mark" src={wordmark} alt="Rout" />
+        0.1 · {hasKey ? 'AIML key added' : 'no AIML key yet'}
         <br />
         {apps.length} desktop apps found
       </div>

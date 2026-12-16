@@ -4,6 +4,7 @@ import { Ic } from '../icons';
 import { folderById, paneList, useStore, type Pane } from '../store';
 import { readDropItem } from '../drag';
 import { PaneView } from './Pane';
+import wordmark from '../assets/rout-wordmark.png';
 import { BrowserArea } from './BrowserArea';
 import { Tools } from './Tools';
 
@@ -114,10 +115,8 @@ function AgentsArea() {
   let content;
   if (!ui.folderList.length) {
     content = (
-      <div className="empty glass">
-        <div className="big">
-          <Ic name="folder" />
-        </div>
+      <div className="empty glass welcome">
+        <img className="welcome-mark" src={wordmark} alt="Rout" />
         <h2>Add your first folder</h2>
         <p>Add it once. Every agent you open in it starts right there, with its previous chats.</p>
         <button className="btn primary" onClick={() => void store.addFolder()}>

@@ -2,6 +2,7 @@ import { useEffect, type CSSProperties } from 'react';
 import { useStore } from '../store';
 import { WALLPAPERS } from '../catalog';
 import { Sprite } from '../icons';
+import wordmark from '../assets/rout-wordmark.png';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Workspace } from './Workspace';
@@ -166,7 +167,9 @@ export function App() {
           <Toast />
         </div>
       ) : (
-        <div className="boot">Starting Rout…</div>
+        <div className="boot">
+          <img className="boot-mark" src={wordmark} alt="Rout" />
+        </div>
       )}
     </>
   );
