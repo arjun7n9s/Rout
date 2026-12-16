@@ -1,5 +1,6 @@
 // A plain Electron window used as something to dock in tests: bright magenta, created off-screen, no focus.
-// With --state=<file> it also reports what's typed into its text box, so tests can see where keys end up.
+// With --state=<file> it also reports what's typed into its text box, so tests can see where keys end up, and typing
+// "open-window" makes it open a second window, the way an app opens another window of its own.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -22,11 +23,25 @@ app.whenReady().then(() => {
   win.loadURL(`data:text/html,${encodeURIComponent(page)}`);
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => win.showInactive());
+  let second = null;
   if (statePath) {
     setInterval(() => {
       win.webContents
         .executeJavaScript('({ value: document.getElementById("box").value, hasFocus: document.hasFocus() })')
-        .then((state) => fs.writeFileSync(statePath, JSON.stringify({ ...state, focused: win.isFocused() })))
+        .then((state) => {
+          if (state.value.endsWith('open-window') && !second) {
+            second = new BrowserWindow({ x: -2600, y: 160, width: 600, height: 420, title: `${title} (second)`, backgroundColor: '#2878c8', show: false });
+            second.loadURL('data:text/html,<body style="margin:0;background:%232878c8"></body>');
+            second.on('page-title-updated', (event) => event.preventDefault());
+            second.once('ready-to-show', () => second.showInactive());
+            second.on('closed', () => {
+              second = null;
+            });
+            win.webContents.executeJavaScript("box.value = box.value.replace(/open-window$/, '')").catch(() => undefined);
+            state.value = state.value.replace(/open-window$/, '');
+          }
+          fs.writeFileSync(statePath, JSON.stringify({ ...state, focused: win.isFocused() }));
+        })
         .catch(() => undefined);
     }, 150);
   }

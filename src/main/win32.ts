@@ -182,44 +182,63 @@ export function processOf(hwnd: number): { pid: number; exe: string } {
   }
 }
 
+/** A visible, un-owned, normal-sized window with a title that isn't a tool window: what a person calls "a window". */
+export function isAppWindow(hwnd: number, minWidth = 120, minHeight = 80): boolean {
+  const w = win();
+  if (!w.IsWindowVisible(hwnd) || Number(w.GetWindow(hwnd, GW_OWNER))) {
+    return false;
+  }
+  const exStyle = Number(w.GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+  if (exStyle & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) {
+    return false;
+  }
+  const cloaked = [0];
+  w.DwmGetInt(hwnd, DWMWA_CLOAKED, cloaked, 4);
+  if (cloaked[0] || !titleOf(hwnd).trim()) {
+    return false;
+  }
+  const rect = windowRect(hwnd);
+  if (!w.IsIconic(hwnd) && (rect.right - rect.left < minWidth || rect.bottom - rect.top < minHeight)) {
+    return false;
+  }
+  const className = readText(w.GetClassNameW, hwnd);
+  return className !== 'Progman' && className !== 'WorkerW' && className !== 'Shell_TrayWnd';
+}
+
 /** Visible, top-level, un-owned app windows with a title: the ones a person would call "a window". */
 export function listWindows(excludePid: number): WindowInfo[] {
   const w = win();
   const found: WindowInfo[] = [];
   w.EnumWindows((raw: number | bigint) => {
     const hwnd = Number(raw);
-    if (!w.IsWindowVisible(hwnd) || Number(w.GetWindow(hwnd, GW_OWNER))) {
-      return true;
-    }
-    const exStyle = Number(w.GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
-    if (exStyle & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE)) {
-      return true;
-    }
-    const cloaked = [0];
-    w.DwmGetInt(hwnd, DWMWA_CLOAKED, cloaked, 4);
-    if (cloaked[0]) {
-      return true;
-    }
-    const title = titleOf(hwnd);
-    if (!title.trim()) {
-      return true;
-    }
-    const rect = windowRect(hwnd);
-    if (!w.IsIconic(hwnd) && (rect.right - rect.left < 120 || rect.bottom - rect.top < 80)) {
+    if (!isAppWindow(hwnd)) {
       return true;
     }
     const owner = processOf(hwnd);
     if (owner.pid === excludePid) {
       return true;
     }
-    const className = readText(w.GetClassNameW, hwnd);
-    if (className === 'Progman' || className === 'WorkerW' || className === 'Shell_TrayWnd') {
-      return true;
-    }
-    found.push({ hwnd, title, className, pid: owner.pid, exe: owner.exe });
+    found.push({ hwnd, title: titleOf(hwnd), className: readText(w.GetClassNameW, hwnd), pid: owner.pid, exe: owner.exe });
     return true;
   }, 0);
   return found;
+}
+
+/** Every top-level window handle, cheaply (no per-window queries). */
+export function topLevelWindows(): number[] {
+  const found: number[] = [];
+  win().EnumWindows((raw: number | bigint) => {
+    found.push(Number(raw));
+    return true;
+  }, 0);
+  return found;
+}
+
+/** The process that owns a window (cheap: no process handle is opened). */
+export function pidOf(hwnd: number): number {
+  const pid = [0];
+  win().GetWindowThreadProcessId(hwnd, pid);
+  return pid[0];
 }
 
 export function isWindow(hwnd: number): boolean {

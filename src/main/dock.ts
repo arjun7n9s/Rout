@@ -28,6 +28,8 @@ export interface DockInfo {
 }
 
 interface Dock extends DockInfo {
+  /** The app's process: new windows from it, opened while you work in this one, are brought in too. */
+  pid: number;
   /** Where the UI wants it, in CSS pixels of Rout's window; null while its tab isn't showing. */
   target: DockRect | null;
   /** Where Rout last put it, in client pixels of Rout's window. */
@@ -37,7 +39,10 @@ interface Dock extends DockInfo {
   originalRect: w32.WinRect | null;
 }
 
-type DockEvent = { type: 'closed' | 'popped'; id: string } | { type: 'title'; id: string; title: string };
+type DockEvent =
+  | { type: 'closed' | 'popped'; id: string }
+  | { type: 'title'; id: string; title: string }
+  | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 
 const BROWSERS = new Set<string>(['chrome', 'brave', 'edge']);
 
@@ -88,6 +93,12 @@ let buttonWasDown = false;
 let pressPendingSince = 0;
 let lastPressAt = 0;
 let wasForeground = false;
+
+// Apps open more windows (Cursor's agent window, a browser's new window). One that opens right after you worked in a
+// docked window of the same app is docked next to it instead of landing on the desktop.
+const seenWindows = new Set<number>();
+let lastPressIn: { pid: number; at: number } | null = null;
+let routFrontAt = 0;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -243,6 +254,7 @@ function handlePress(point: { x: number; y: number }): void {
   }
   const dock = dockOfWindow(hit);
   if (dock) {
+    lastPressIn = { pid: dock.pid, at: Date.now() };
     if (!dock.parked && (focusTarget !== dock.id || focusedPlace() !== dock)) {
       activate(dock);
     }
@@ -291,6 +303,7 @@ function watchInput(): void {
   if (!inFront) {
     return;
   }
+  routFrontAt = Date.now();
   // The click that brought Rout forward can be seen a tick before Rout is in front, so presses wait briefly.
   if (pressPendingSince && Date.now() - pressPendingSince < 400) {
     pressPendingSince = 0;
@@ -369,9 +382,64 @@ function apply(): void {
   }
 }
 
+/** Windows already on screen when something was docked aren't new: they're never pulled in. */
+function rememberOpenWindows(): void {
+  for (const hwnd of w32.topLevelWindows()) {
+    if (w32.isVisible(hwnd)) {
+      seenWindows.add(hwnd);
+    }
+  }
+}
+
+/** Docks a new window that a docked app just opened, next to the window you were working in. */
+function adoptNewWindows(): void {
+  const byPid = new Map<number, Dock>();
+  for (const dock of docks.values()) {
+    if (!byPid.has(dock.pid) || dock.id === focusTarget) {
+      byPid.set(dock.pid, dock);
+    }
+  }
+  const now = Date.now();
+  // You were in Rout a moment ago (the new window usually takes the foreground as it opens).
+  const fromRout = now - routFrontAt < 3000;
+  for (const hwnd of w32.topLevelWindows()) {
+    if (seenWindows.has(hwnd)) {
+      continue;
+    }
+    const pid = w32.pidOf(hwnd);
+    const parent = byPid.get(pid);
+    if (!parent) {
+      seenWindows.add(hwnd);
+      continue;
+    }
+    if (!w32.isVisible(hwnd)) {
+      // Apps often create a window hidden and show it a moment later.
+      continue;
+    }
+    seenWindows.add(hwnd);
+    const workingInIt = (focusTarget !== null && docks.get(focusTarget)?.pid === pid) || (lastPressIn?.pid === pid && now - lastPressIn.at < 8000);
+    if (!fromRout || !workingInIt || !w32.isAppWindow(hwnd, 320, 240)) {
+      continue;
+    }
+    const owner = w32.processOf(hwnd);
+    const dock = attach({ hwnd, title: w32.titleOf(hwnd), className: '', pid: owner.pid, exe: owner.exe }, parent.appKey, randomUUID(), true);
+    emit({ type: 'adopted', id: dock.id, parent: parent.id, appKey: dock.appKey, hwnd: dock.hwnd, exe: dock.exe, title: dock.title });
+  }
+  if (seenWindows.size > 4000) {
+    for (const hwnd of seenWindows) {
+      if (!w32.isWindow(hwnd)) {
+        seenWindows.delete(hwnd);
+      }
+    }
+  }
+}
+
 /** Notices windows that closed, retitled, maximized or minimized themselves, or were taken back by their app. */
 function poll(): void {
   pollTick += 1;
+  if (pollTick % 2 === 0) {
+    adoptNewWindows();
+  }
   const origin = routHwnd ? w32.clientOrigin(routHwnd) : { x: 0, y: 0 };
   for (const dock of [...docks.values()]) {
     if (!w32.isWindow(dock.hwnd)) {
@@ -447,9 +515,11 @@ function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID(
   }
   const before = w32.windowRect(window.hwnd);
   const original = w32.embedWindow(window.hwnd, routHwnd);
+  rememberOpenWindows();
   const dock: Dock = {
     id,
     hwnd: window.hwnd,
+    pid: window.pid || w32.pidOf(window.hwnd),
     exe: window.exe,
     title: window.title,
     appKey,
@@ -757,6 +827,7 @@ export function registerDockIpc(): void {
     // Test hooks: a click at a screen point (the app gets the click, Rout's watcher sees it), and keys typed into
     // whatever has focus.
     ipcMain.handle('dock:test-press', async (_event, point: { x: number; y: number }) => {
+      routFrontAt = Date.now();
       if (dockOfWindow(w32.windowAt(point))) {
         w32.postClick(point);
         await sleep(120);

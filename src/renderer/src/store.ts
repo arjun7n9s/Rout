@@ -127,6 +127,8 @@ export interface UiState {
   tools: { open: boolean; tab: string; wide?: boolean };
   appDocks: AppDock[];
   paneMode: Record<string, PaneMode>;
+  /** Which of a pane's desktop windows is showing, when its app has opened more than one. */
+  paneWindow: Record<string, string>;
   toolsWidth: number;
   ide: { dockWidth: number; dockAgent: Record<string, AgentId>; openFiles: OpenFile[]; activeFile: string | null; expanded: Record<string, boolean> };
   browser: { tabs: BrowserTab[]; active: string | null; nextId: number; bookmarks: BookmarkGroup[]; openGroups: Record<string, boolean>; shields: boolean };
@@ -321,6 +323,7 @@ export interface Store {
   openInBrowser: (browser: BrowserApp, url?: string) => Promise<void>;
   switchEngine: (tabId: string | null, engine: BrowserEngine) => Promise<void>;
   setPaneMode: (folderId: string, agentId: AgentId, mode: PaneMode) => Promise<void>;
+  selectPaneWindow: (paneKey: string, dockId: string) => void;
   openApp: (id: string) => Promise<void>;
   dockWindow: (hwnd: number, title: string) => Promise<void>;
   releaseDock: (dockId: string, mode: 'close' | 'popout' | 'minimize') => void;
@@ -340,10 +343,17 @@ export const BROWSER_NAMES: Record<BrowserApp, string> = { chrome: 'Chrome', bra
 
 export const sk = (folderId: string, agentId: string) => `${folderId}|${agentId}`;
 
-/** The desktop app window docked into a folder's agent pane, if any. */
-export function paneDock(state: Pick<Store, 'ui'>, folderId: string, agentId: string): AppDock | undefined {
+/** Every desktop app window docked into a folder's agent pane (an app can open more than one). */
+export function paneDocks(state: Pick<Store, 'ui'>, folderId: string, agentId: string): AppDock[] {
   const key = sk(folderId, agentId);
-  return state.ui.appDocks.find((dock) => dock.pane === key);
+  return state.ui.appDocks.filter((dock) => dock.pane === key);
+}
+
+/** The desktop window a pane shows: the one picked in its switcher, else the newest. */
+export function paneDock(state: Pick<Store, 'ui'>, folderId: string, agentId: string): AppDock | undefined {
+  const all = paneDocks(state, folderId, agentId);
+  const picked = state.ui.paneWindow[sk(folderId, agentId)];
+  return all.find((dock) => dock.id === picked) ?? all[all.length - 1];
 }
 export const fileKey = (folderId: string, path: string) => `${folderId}:${path}`;
 
@@ -549,6 +559,7 @@ function defaultUi(): UiState {
     tools: { open: false, tab: 'library', wide: false },
     appDocks: [],
     paneMode: {},
+    paneWindow: {},
     toolsWidth: 30,
     ide: { dockWidth: 380, dockAgent: {}, openFiles: [], activeFile: null, expanded: {} },
     browser: { tabs: [], active: null, nextId: 1, bookmarks: [], openGroups: {}, shields: true },
@@ -571,6 +582,7 @@ function mergeUi(saved: unknown): UiState {
     tools: { ...base.tools, ...(value.tools ?? {}) },
     appDocks: Array.isArray(value.appDocks) ? value.appDocks : [],
     paneMode: value.paneMode && typeof value.paneMode === 'object' ? { ...value.paneMode } : {},
+    paneWindow: value.paneWindow && typeof value.paneWindow === 'object' ? { ...value.paneWindow } : {},
     ide: { ...base.ide, ...(value.ide ?? {}) },
     browser: { ...base.browser, ...(value.browser ?? {}) },
     plugins: { ...base.plugins, ...(value.plugins ?? {}) },
@@ -600,6 +612,20 @@ function sanitizeChats(chats: Chat[]): Chat[] {
       status: chat.status === 'working' || chat.status === 'needs' ? 'idle' : chat.status,
       messages: chat.messages.map((message) => ({ ...message, streaming: false })),
     }));
+}
+
+/** A pane's desktop window is going away: show another of its windows, or go back to the terminal if none is left. */
+function forgetPaneWindow(s: { ui: UiState }, dockId: string): void {
+  const pane = s.ui.appDocks.find((dock) => dock.id === dockId)?.pane;
+  if (!pane) {
+    return;
+  }
+  if (s.ui.paneWindow[pane] === dockId) {
+    delete s.ui.paneWindow[pane];
+  }
+  if (!s.ui.appDocks.some((dock) => dock.pane === pane && dock.id !== dockId)) {
+    s.ui.paneMode[pane] = 'terminal';
+  }
 }
 
 /** The tools tab to show after an app tab closes: the newest docked app that has a tab, else the library. */
@@ -1083,13 +1109,13 @@ export const useStore = create<Store>()(
 
       closeAgent: (folderId, agentId) => {
         window.rout.agents.stop({ folderId, agentId }).catch(() => undefined);
-        const desktop = paneDock(get(), folderId, agentId);
-        if (desktop) {
+        for (const desktop of paneDocks(get(), folderId, agentId)) {
           // A window opened for this folder closes with it; an app's only window goes back to being a normal window.
           get().releaseDock(desktop.id, EDITOR_APPS.has(desktop.appKey) ? 'close' : 'minimize');
         }
         set((s) => {
           delete s.ui.paneMode[sk(folderId, agentId)];
+          delete s.ui.paneWindow[sk(folderId, agentId)];
           s.ui.open[folderId] = (s.ui.open[folderId] ?? []).filter((id) => id !== agentId);
           s.ui.pins = s.ui.pins.filter((pin) => !(pin.folderId === folderId && pin.agentId === agentId));
           if (s.ui.maxKey === `a:${folderId}:${agentId}`) {
@@ -2569,6 +2595,13 @@ export const useStore = create<Store>()(
         });
       },
 
+      selectPaneWindow: (paneKey, dockId) => {
+        set((s) => {
+          s.ui.paneWindow[paneKey] = dockId;
+        });
+        setTimeout(() => get().focusDock(dockId), 150);
+      },
+
       openApp: async (id) => {
         const state = get();
         const app = state.apps.find((item) => item.id === id);
@@ -2673,10 +2706,7 @@ export const useStore = create<Store>()(
               }
             }
           }
-          const bound = s.ui.appDocks.find((dock) => dock.id === dockId)?.pane;
-          if (bound) {
-            s.ui.paneMode[bound] = 'terminal';
-          }
+          forgetPaneWindow(s, dockId);
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== dockId);
           if (s.ui.tools.tab === `app:${dockId}`) {
             s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
@@ -2690,6 +2720,48 @@ export const useStore = create<Store>()(
 
       handleDockEvent: (event) => {
         const state = get();
+        if (event.type === 'adopted') {
+          const parentTab = state.ui.browser.tabs.find((item) => item.dock?.id === event.parent);
+          const parentApp = state.ui.appDocks.find((dock) => dock.id === event.parent);
+          const meta = APPS.find((app) => app.id === event.appKey);
+          set((s) => {
+            if (parentTab?.dock) {
+              // A new window from a docked browser: the next tab over.
+              const id = `t${s.ui.browser.nextId++}`;
+              const index = s.ui.browser.tabs.findIndex((item) => item.id === parentTab.id);
+              s.ui.browser.tabs.splice(index + 1, 0, {
+                id,
+                url: '',
+                title: event.title || BROWSER_NAMES[parentTab.dock.browser],
+                dock: { id: event.id, hwnd: event.hwnd, exe: event.exe, state: 'live', browser: parentTab.dock.browser },
+              });
+              s.ui.browser.active = id;
+              s.browserMounted = true;
+              s.ui.mode = 'browser';
+              return;
+            }
+            s.ui.appDocks.push({
+              id: event.id,
+              appKey: event.appKey,
+              name: parentApp?.name ?? meta?.name ?? (event.title.split(' - ').pop()?.slice(0, 28) || 'Window'),
+              icon: parentApp?.icon ?? meta?.icon ?? 'window',
+              hwnd: event.hwnd,
+              exe: event.exe,
+              title: event.title,
+              state: 'live',
+              pane: parentApp?.pane,
+            });
+            if (parentApp?.pane) {
+              // Same pane as the window it came from; the pane switches to it.
+              s.ui.paneWindow[parentApp.pane] = event.id;
+              s.ui.paneMode[parentApp.pane] = 'desktop';
+            } else {
+              s.ui.tools.open = true;
+              s.ui.tools.tab = `app:${event.id}`;
+            }
+          });
+          return;
+        }
         const tab = state.ui.browser.tabs.find((item) => item.dock?.id === event.id);
         const app = state.ui.appDocks.find((dock) => dock.id === event.id);
         if (event.type === 'title') {
@@ -2711,10 +2783,7 @@ export const useStore = create<Store>()(
           if (tab && s.ui.browser.active === tab.id) {
             s.ui.browser.active = s.ui.browser.tabs[s.ui.browser.tabs.length - 1]?.id ?? null;
           }
-          const bound = s.ui.appDocks.find((dock) => dock.id === event.id)?.pane;
-          if (bound) {
-            s.ui.paneMode[bound] = 'terminal';
-          }
+          forgetPaneWindow(s, event.id);
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== event.id);
           if (s.ui.tools.tab === `app:${event.id}`) {
             s.ui.tools.tab = lastToolsTab(s.ui.appDocks);

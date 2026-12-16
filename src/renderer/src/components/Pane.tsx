@@ -4,11 +4,17 @@ import type { AgentId, Chat, ChatMessage } from '@shared/types';
 import { AGENT, AGENT_DESKTOP, APPS } from '../catalog';
 import { Brand, Ic, StopGlyph } from '../icons';
 import { Markdown } from '../markdown';
-import { agoLong, findChat, folderById, paneDock, sk, useStore, type Pane, type PermissionRequest } from '../store';
+import { agoLong, findChat, folderById, sk, useStore, type AppDock, type Pane, type PermissionRequest } from '../store';
 import { readDropItem } from '../drag';
 import { DockSlot } from './DockSlot';
 
 const EMPTY_PERMISSIONS: PermissionRequest[] = [];
+const NO_WINDOWS: AppDock[] = [];
+
+/** "main.ts - AutonomousNDT - Cursor" → "main.ts": enough to tell an app's windows apart. */
+function shortWindowTitle(title: string, index: number): string {
+  return title.split(/\s+[-—|]\s+/)[0]?.trim() || `Window ${index + 1}`;
+}
 const drafts = new Map<string, string>();
 
 const INSTALL_HINTS: Partial<Record<AgentId, string>> = {
@@ -232,7 +238,10 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
   const maxKey = useStore((s) => s.ui.maxKey);
   const flex = useStore((s) => s.ui.sizes[pane.key] ?? 1);
   const dragging = useStore((s) => Boolean(s.drag));
-  const bound = useStore((s) => (pane.pinned ? undefined : paneDock(s, pane.folderId, pane.agentId)));
+  const appDocks = useStore((s) => s.ui.appDocks);
+  const pickedWindow = useStore((s) => s.ui.paneWindow[sk(pane.folderId, pane.agentId)]);
+  const windows = pane.pinned ? NO_WINDOWS : appDocks.filter((dock) => dock.pane === sk(pane.folderId, pane.agentId));
+  const bound = windows.find((dock) => dock.id === pickedWindow) ?? windows[windows.length - 1];
   const wantsDesktop = useStore((s) => s.ui.paneMode[sk(pane.folderId, pane.agentId)] === 'desktop');
   const desktop = !pane.pinned && wantsDesktop && Boolean(bound);
   const store = useStore.getState();
@@ -315,6 +324,28 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
         <Ic name="arrowOut" />
       </button>
     ) : null;
+  // An app that opened more windows (Cursor's agent window, say) gets a switcher in place of the title.
+  const titleArea =
+    desktop && windows.length > 1 ? (
+      <div className="win-switch" role="tablist" aria-label={`${agent.name} windows`}>
+        {windows.map((dock, windowIndex) => (
+          <button
+            key={dock.id}
+            role="tab"
+            aria-selected={dock.id === bound?.id}
+            className={dock.id === bound?.id ? 'on' : ''}
+            title={dock.title}
+            onClick={() => store.selectPaneWindow(sk(pane.folderId, pane.agentId), dock.id)}
+          >
+            {shortWindowTitle(dock.title, windowIndex)}
+          </button>
+        ))}
+      </div>
+    ) : (
+      <span className="pane-chat" title={subtitle}>
+        {subtitle}
+      </span>
+    );
   const newChatButton = desktop ? null : (
     <button title="New chat" onClick={() => store.newChat(pane.folderId, pane.agentId)}>
       <Ic name="plus" size={15} />
@@ -324,9 +355,7 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
     <header className="pane-head">
       <Brand name={agent.icon} className="pane-icon" />
       <span className="pane-title">{agent.name}</span>
-      <span className="pane-chat" title={subtitle}>
-        {subtitle}
-      </span>
+      {titleArea}
       <ModeSwitch pane={pane} desktop={desktop} />
       <div className="pane-actions">
         {newChatButton}
@@ -350,9 +379,7 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
         <Ic name={pane.pinned ? 'pin' : 'folderSm'} />
         {folder.name}
       </span>
-      <span className="pane-chat" title={subtitle}>
-        {subtitle}
-      </span>
+      {titleArea}
       <ModeSwitch pane={pane} desktop={desktop} />
       <div className="pane-actions">
         {newChatButton}

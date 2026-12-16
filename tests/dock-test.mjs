@@ -149,6 +149,27 @@ try {
   check('and comes back when it slides away', compactInfo.placed.left < sidebarRight * scale, JSON.stringify(compactInfo.placed));
   await app.evaluate(`${S}.toggleCompact()`);
   await sleep(600);
+
+  // A window the docked app opens while you work in it comes into the same pane, with a switcher.
+  const inPaneDock = await paneDock();
+  const paneClick = { x: Math.round(inPaneDock.origin.x + (inPaneDock.placed.left + inPaneDock.placed.right) / 2), y: Math.round(inPaneDock.origin.y + inPaneDock.placed.top + 60) };
+  await app.evaluate(`window.rout.dock.testPress(${JSON.stringify(paneClick)})`);
+  await app.evaluate("window.rout.dock.testType('open-window')");
+  const adopted = await app
+    .waitFor(`(() => { const list = ${S}.ui.appDocks.filter((d) => d.pane === ${JSON.stringify(paneKey)}); return list.length === 2 ? list[1] : null; })()`, 10000, 200)
+    .catch(() => null);
+  check('a window the app opens itself comes into the same pane', Boolean(adopted), adopted ? adopted.title : 'stayed outside');
+  if (adopted) {
+    const shown = await app
+      .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(adopted.id)}); return d && d.embedded && !d.parked ? d : null; })`, 5000, 200)
+      .catch(() => null);
+    check('it is docked and showing', Boolean(shown));
+    const switcher = await app.evaluate("document.querySelectorAll('.region-agents .pane .win-switch button').length");
+    check('the pane has a switcher between its windows', switcher === 2, `buttons=${switcher}`);
+    await app.evaluate(`${S}.releaseDock(${JSON.stringify(adopted.id)}, 'close')`);
+    await app.waitFor(`${S}.ui.appDocks.length === 1`, 4000).catch(() => undefined);
+    await sleep(500);
+  }
   await app.evaluate(`${S}.setPaneMode(${JSON.stringify(folderId)}, 'kiro', 'terminal')`);
   const parkedInTerminal = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && list[0].parked ? true : null)`, 4000, 150).catch(() => false);
   const composer = await app.evaluate("document.querySelector('.region-agents .pane textarea[data-composer]')?.offsetParent != null");

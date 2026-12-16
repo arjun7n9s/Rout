@@ -661,11 +661,16 @@ button.badge-pill { cursor: pointer; background: none; }
 @container (max-width: 480px) {
   .pane-head { gap: 6px; }
   .pane-head .pane-chat { display: none; }
+  .win-switch button { max-width: 76px; padding: 0 7px; }
 }
 @container (max-width: 340px) {
   .pane-head .pane-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 .pane-desktop { position: relative; flex: 1; min-height: 0; }
+.win-switch { flex: 1 1 auto; min-width: 0; display: flex; gap: 2px; overflow: hidden; }
+.win-switch button { min-width: 0; max-width: 150px; height: 24px; padding: 0 9px; border-radius: 7px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.win-switch button:hover:not(.on) { color: var(--text); background: rgba(var(--edge), .07); }
+.win-switch button.on { color: var(--text); background: rgba(var(--edge), .12); }
 .pane.desktop-mode > .pane-body, .pane.desktop-mode > .pane-foot { display: none; }
 
 /* ---------- browser engine switch ---------- */

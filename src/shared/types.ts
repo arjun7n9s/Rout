@@ -129,7 +129,11 @@ export interface DockRect {
   height: number;
 }
 
-export type DockEvent = { type: 'closed' | 'popped'; id: string } | { type: 'title'; id: string; title: string };
+export type DockEvent =
+  | { type: 'closed' | 'popped'; id: string }
+  | { type: 'title'; id: string; title: string }
+  /** A docked app opened another window while you worked in it; it was docked too, next to `parent`. */
+  | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 
 export interface DockableWindow {
   hwnd: number;
