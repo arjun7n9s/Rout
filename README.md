@@ -1,4 +1,5 @@
 <p align="center">
+  <img alt="" src="docs/icon.png" width="96"><br>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark.png">
     <img alt="Rout" src="docs/wordmark-ink.png" width="420">
