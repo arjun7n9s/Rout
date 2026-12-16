@@ -112,3 +112,28 @@ export interface StartApp {
   Name: string;
   AppID: string;
 }
+
+/** A real app window docked inside Rout. */
+export interface DockInfo {
+  id: string;
+  hwnd: number;
+  exe: string;
+  title: string;
+  appKey: string;
+}
+
+export interface DockRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type DockEvent = { type: 'closed' | 'popped'; id: string } | { type: 'title'; id: string; title: string };
+
+export interface DockableWindow {
+  hwnd: number;
+  title: string;
+  exe: string;
+  className: string;
+}

@@ -7,6 +7,7 @@ import { AcpHost } from './agents';
 import { registerChatIpc } from './chat';
 import { registerAppsIpc } from './apps';
 import { handleWebContents, prepareWebSession, registerBrowserIpc } from './browser';
+import { attachDockHost, registerDockIpc, releaseAllDocks } from './dock';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -53,10 +54,13 @@ function createWindow(): void {
   mainWindow.on('maximize', () => mainWindow?.webContents.send('win:maximized', true));
   mainWindow.on('unmaximize', () => mainWindow?.webContents.send('win:maximized', false));
   mainWindow.on('close', () => {
+    // Docked windows go back to being normal windows before Rout's window goes away.
+    releaseAllDocks();
     if (!testMode) {
       saveWindowBounds(mainWindow);
     }
   });
+  attachDockHost(mainWindow);
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -112,6 +116,7 @@ if (!singleInstance) {
     Menu.setApplicationMenu(null);
     registerStoreIpc();
     registerBrowserIpc(() => mainWindow);
+    registerDockIpc();
     prepareWebSession(() => mainWindow, process.env.ROUT_NO_SHIELDS !== '1');
     app.on('web-contents-created', (_event, contents) => handleWebContents(contents, () => mainWindow));
     registerFolderIpc(() => mainWindow);
@@ -147,5 +152,8 @@ if (!singleInstance) {
     app.quit();
   });
 
-  app.on('before-quit', () => host.disposeAll());
+  app.on('before-quit', () => {
+    releaseAllDocks();
+    host.disposeAll();
+  });
 }

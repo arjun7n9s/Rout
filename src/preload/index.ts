@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, PromptArgs } from '../shared/types';
+import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockRect, PromptArgs } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -64,6 +64,19 @@ const api = {
     onOpenUrl: (callback: (url: string) => void) => subscribe<string>('browser:open-url', callback),
     onBlocked: (callback: (event: { webContentsId: number; count: number }) => void) =>
       subscribe<{ webContentsId: number; count: number }>('browser:blocked', callback),
+  },
+  dock: {
+    available: () => ipcRenderer.invoke('dock:available'),
+    debug: () => ipcRenderer.invoke('dock:debug'),
+    host: () => ipcRenderer.invoke('dock:host'),
+    windows: () => ipcRenderer.invoke('dock:windows'),
+    launch: (request: { appKey: string; url?: string; appId?: string }) => ipcRenderer.invoke('dock:launch', request),
+    attach: (hwnd: number, appKey: string) => ipcRenderer.invoke('dock:attach', hwnd, appKey),
+    layout: (items: Array<{ id: string; rect: DockRect | null }>) => ipcRenderer.send('dock:layout', items),
+    release: (id: string, mode: 'close' | 'popout' | 'minimize') => ipcRenderer.invoke('dock:release', id, mode),
+    focus: (id: string) => ipcRenderer.invoke('dock:focus', id),
+    reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
+    onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
   },
   apps: {
     list: () => ipcRenderer.invoke('apps:list'),

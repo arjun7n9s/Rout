@@ -8,7 +8,7 @@ import { ElectronBlocker } from '@ghostery/adblocker-electron';
 
 export const WEB_PARTITION = 'persist:rout';
 
-type BrowserId = 'chrome' | 'brave' | 'edge';
+export type BrowserId = 'chrome' | 'brave' | 'edge';
 
 const localAppData = process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local');
 const programFiles = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], localAppData].filter(Boolean) as string[];
@@ -50,7 +50,7 @@ export interface ImportedGroup {
   items: Array<{ title: string; url: string; folder: string }>;
 }
 
-function findExecutable(browser: BrowserId): string | null {
+export function findBrowser(browser: BrowserId): string | null {
   return EXECUTABLES[browser].find((candidate) => existsSync(candidate)) ?? null;
 }
 
@@ -199,15 +199,15 @@ export function handleWebContents(contents: WebContents, getWindow: () => Browse
 export function registerBrowserIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('browser:bookmarks', () => importBookmarks());
   ipcMain.handle('browser:available', () => ({
-    chrome: Boolean(findExecutable('chrome')),
-    brave: Boolean(findExecutable('brave')),
-    edge: Boolean(findExecutable('edge')),
+    chrome: Boolean(findBrowser('chrome')),
+    brave: Boolean(findBrowser('brave')),
+    edge: Boolean(findBrowser('edge')),
   }));
   ipcMain.handle('browser:open-in', (_event, browser: BrowserId, url: string) => {
     if (!/^https?:\/\//i.test(url)) {
       return false;
     }
-    const executable = findExecutable(browser);
+    const executable = findBrowser(browser);
     if (!executable) {
       return false;
     }
