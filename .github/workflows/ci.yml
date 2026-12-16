@@ -17,6 +17,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
+      # npm versions disagree about a few optional wasm packages in the lockfile, so plain install is safer here
+      - run: npm install --no-audit --no-fund
       - run: npm run typecheck
       - run: npm run build
