@@ -1,0 +1,187 @@
+﻿// End-to-end smoke test of the built app: folders, agents over ACP, IDE, browser, chat drawer, look.
+// Usage: node tests/smoke.mjs [ui|acp|prompt]
+import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { checkDir, launchApp, sleep } from './electron-cdp.mjs';
+
+const phase = process.argv[2] ?? 'ui';
+const foldersRoot = path.join(checkDir, 'folders');
+const demo = path.join(foldersRoot, 'rout-demo');
+const notes = path.join(foldersRoot, 'notes-app');
+
+function makeFolders() {
+  // Start from clean folders: a folder's own .rout history would otherwise bring its agents back.
+  rmSync(foldersRoot, { recursive: true, force: true });
+  mkdirSync(path.join(demo, 'src'), { recursive: true });
+  mkdirSync(path.join(notes, 'docs'), { recursive: true });
+  if (!existsSync(path.join(demo, 'README.md'))) {
+    writeFileSync(path.join(demo, 'README.md'), '# Rout demo\n\nA tiny project to check Rout end to end.\n\n- Agents open here with their chats\n- The IDE edits these files\n');
+    writeFileSync(
+      path.join(demo, 'src', 'index.ts'),
+      "// Entry point\nexport function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet('Rout'));\n",
+    );
+    writeFileSync(path.join(demo, 'package.json'), JSON.stringify({ name: 'rout-demo', version: '0.0.1', type: 'module' }, null, 2));
+    writeFileSync(path.join(notes, 'docs', 'ideas.md'), '# Ideas\n\n- Offline sync\n- Voice notes\n');
+  }
+}
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push({ name, ok: Boolean(ok), detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  · ${detail}` : ''}`);
+}
+
+const app = await launchApp({ fresh: phase !== 'resume', profile: 'userdata' });
+const S = '__rout.getState()';
+try {
+  await app.waitFor("document.querySelector('.app') !== null", 20000);
+  check('window renders', true);
+
+  if (phase === 'resume') {
+    // Second launch on the same profile: folders, agents and chats come back.
+    await app.waitFor(`${S}.ui.folderList.length >= 1 && Object.keys(${S}.loaded).length >= 1`, 15000);
+    const state = await app.evaluate(`(() => { const s = ${S}; return { folders: s.ui.folderList.length, open: s.ui.open, chats: Object.fromEntries(Object.entries(s.chats).map(([k, v]) => [k, v.length])), catchup: Object.keys(s.catchup).length }; })()`);
+    check('folders restored after restart', state.folders === 2, JSON.stringify(state));
+    check('catch-up cards ready for resumed chats', state.catchup >= 1, `catchup=${state.catchup}`);
+    await app.shot('app-10-after-restart.png');
+  } else {
+    await app.shot('app-01-first-run.png');
+    makeFolders();
+    await app.evaluate(`${S}.addFolderPath(${JSON.stringify(demo)})`);
+    await app.evaluate(`${S}.addFolderPath(${JSON.stringify(notes)})`);
+    const folderCount = await app.waitFor("document.querySelectorAll('.folder-row').length", 8000);
+    check('two folders listed', folderCount === 2, `rows=${folderCount}`);
+    check('.rout memory created', existsSync(path.join(demo, '.rout', 'memory', 'brief.md')));
+
+    const ids = await app.evaluate(`${S}.ui.folderList`);
+    const [demoId, notesId] = ids;
+    await app.waitFor(`${S}.availability !== null`, 20000);
+    const availability = await app.evaluate(`${S}.availability`);
+    check('agent availability detected', Object.keys(availability).length === 8, Object.entries(availability).map(([id, info]) => `${id}:${info.available ? 'yes' : 'no'}`).join(' '));
+
+    // Picker for the demo folder.
+    await app.evaluate(`${S}.selectFolder(${JSON.stringify(demoId)})`);
+    await app.evaluate("document.getElementById('new-btn').click()");
+    await app.waitFor("document.querySelector('.popover.picker') !== null", 4000);
+    await app.shot('app-02-picker.png');
+    await app.evaluate(`${S}.closeOverlay()`);
+
+    // Open agents: Codex + Claude in the demo folder, Grok Build + Kiro in notes.
+    await app.evaluate(`${S}.openAgent(${JSON.stringify(demoId)}, 'codex')`);
+    await app.evaluate(`${S}.openAgent(${JSON.stringify(demoId)}, 'claude-code')`);
+    await app.evaluate(`${S}.openAgent(${JSON.stringify(notesId)}, 'grok-build')`);
+    await app.evaluate(`${S}.openAgent(${JSON.stringify(notesId)}, 'kiro')`);
+    await app.evaluate(`${S}.selectFolder(${JSON.stringify(demoId)})`);
+    const panes = await app.waitFor("document.querySelectorAll('.region-agents .pane').length", 5000);
+    check('demo folder shows only its 2 agents', panes === 2, `panes=${panes}`);
+    await app.evaluate(`${S}.selectFolder(${JSON.stringify(notesId)})`);
+    const notesPanes = await app.waitFor("document.querySelectorAll('.region-agents .pane').length", 5000);
+    const notesTitles = await app.evaluate("[...document.querySelectorAll('.region-agents .pane .pane-title')].map((e) => e.textContent).join(',')");
+    check('notes folder shows only its agents', notesPanes === 2 && !/Codex/.test(notesTitles), notesTitles);
+
+    // Pin the demo folder's Codex beside the notes panes (drag & drop equivalent).
+    await app.evaluate(`${S}.dropOnPanes({ folderId: ${JSON.stringify(demoId)}, agentId: 'codex' }, 0)`);
+    const pinned = await app.waitFor("document.querySelectorAll('.region-agents .pane').length === 3 && document.querySelector('.chip.pin') !== null", 4000);
+    check('another folder’s agent can be pinned beside', pinned);
+
+    if (phase === 'acp' || phase === 'prompt') {
+      const expected = phase === 'acp' ? 6 : 4;
+      if (phase === 'acp') {
+        await app.evaluate(`${S}.openAgent(${JSON.stringify(notesId)}, 'antigravity')`);
+        await app.evaluate(`${S}.openAgent(${JSON.stringify(notesId)}, 'hermes')`);
+      }
+      // Wait for the ACP handshakes (initialize) of the warmed agents.
+      const deadline = Date.now() + 200000;
+      let statuses = {};
+      while (Date.now() < deadline) {
+        statuses = await app.evaluate(`${S}.agentStatus`);
+        const settled = Object.values(statuses).filter((value) => value.status !== 'starting').length;
+        if (Object.keys(statuses).length >= expected && settled >= expected) {
+          break;
+        }
+        await sleep(2000);
+      }
+      for (const [key, value] of Object.entries(statuses)) {
+        check(`ACP handshake ${key.split('|')[1]}`, value.status === 'ready', `${value.status}${value.detail ? ` · ${value.detail}` : ''}`);
+      }
+    }
+    await app.shot('app-03-two-folders-pinned.png');
+
+    if (phase === 'prompt') {
+      await app.evaluate(`${S}.selectFolder(${JSON.stringify(demoId)})`);
+      const chatId = await app.evaluate(`${S}.ui.current[${JSON.stringify(demoId + '|codex')}]`);
+      await app.evaluate(`${S}.sendPrompt(${JSON.stringify(demoId)}, 'codex', ${JSON.stringify(chatId)}, 'Reply with exactly the words: ROUT OK. Do not run any tools.')`);
+      const outcome = await app.waitFor(
+        `(() => { const s = ${S}; const c = s.chats[${JSON.stringify(demoId)}].find((x) => x.id === ${JSON.stringify(chatId)}); if (s.auth[${JSON.stringify(chatId)}]) return 'auth'; if (s.errors[${JSON.stringify(chatId)}]) return 'error: ' + s.errors[${JSON.stringify(chatId)}].message; return c && (c.status === 'done' || c.status === 'idle') && c.messages.length > 1 ? 'done' : null; })()`,
+        180000,
+        1000,
+      );
+      const reply = await app.evaluate(`${S}.chats[${JSON.stringify(demoId)}].find((x) => x.id === ${JSON.stringify(chatId)}).messages.filter((m) => m.role === 'agent').map((m) => m.text).join(' ')`);
+      check('Codex answered a real prompt over ACP', outcome === 'done' && /ROUT OK/i.test(reply), `${outcome} · ${reply.slice(0, 120)}`);
+      await sleep(1500);
+      await app.shot('app-04-codex-reply.png');
+      const saved = existsSync(path.join(demo, '.rout', 'chats.json')) ? JSON.parse(readFileSync(path.join(demo, '.rout', 'chats.json'), 'utf8')) : [];
+      check('chat saved to <folder>\\.rout\\chats.json', saved.some((chat) => chat.id === chatId && chat.messages.length >= 2), `${saved.length} chats on disk`);
+      const log = existsSync(path.join(demo, '.rout', 'memory', 'log.md')) ? readFileSync(path.join(demo, '.rout', 'memory', 'log.md'), 'utf8') : '';
+      check('turn logged to .rout/memory/log.md', /Codex/.test(log));
+    }
+
+    // IDE mode with Monaco.
+    await app.evaluate(`${S}.selectFolder(${JSON.stringify(demoId)})`);
+    await app.evaluate(`${S}.setMode('ide')`);
+    await app.evaluate(`${S}.openFile(${JSON.stringify(demoId)}, 'src/index.ts')`);
+    const monaco = await app.waitFor("document.querySelector('.monaco-editor .view-lines') !== null && document.querySelector('.monaco-editor .view-lines').textContent.includes('greet')", 20000);
+    check('IDE opens a file in Monaco', monaco);
+    const docked = await app.evaluate("document.querySelectorAll('.dock .dock-tab').length");
+    check('agents docked left in IDE', docked === 2, `dock tabs=${docked}`);
+    await app.shot('app-05-ide.png');
+
+    // Browser mode with a real page.
+    await app.evaluate(`${S}.setMode('browser')`);
+    await app.waitFor(`${S}.ui.browser.tabs.length >= 1`, 4000);
+    const title = await app.waitFor(`(() => { const s = ${S}; const t = s.ui.browser.tabs.find((x) => x.id === s.ui.browser.active); return t && t.title && t.title !== 'Google' ? t.title : (t && s.tabState[t.id] && !s.tabState[t.id].loading && s.tabState[t.id].webContentsId ? t.title : null); })()`, 30000, 500).catch(() => null);
+    check('browser tab loads Google', Boolean(title), String(title));
+    await sleep(1500);
+    await app.shot('app-06-browser.png');
+
+    // Chat drawer: Rout Chat (no key yet) and ChatGPT web.
+    await app.evaluate(`${S}.setMode('agents')`);
+    await app.evaluate(`${S}.toggleDrawer('aiml')`);
+    await sleep(500);
+    await app.shot('app-07-rout-chat.png');
+    await app.evaluate(`${S}.toggleDrawer('chatgpt')`);
+    await sleep(6000);
+    await app.shot('app-08-chatgpt.png');
+    await app.evaluate(`${S}.toggleDrawer()`);
+
+    // Look: theme panel + a preset.
+    await app.evaluate("document.getElementById('theme-btn').click()");
+    await app.waitFor("document.querySelector('.theme-panel') !== null", 3000);
+    await app.shot('app-09-theme.png');
+    await app.evaluate(`${S}.setPreset('zen')`);
+    await sleep(400);
+    await app.shot('app-09b-zen.png');
+    await app.evaluate(`${S}.setPreset('katana'); ${S}.closeOverlay()`);
+    await sleep(800);
+  }
+
+  const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));
+  check('no renderer errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+} catch (error) {
+  check('smoke run', false, String(error?.stack ?? error));
+  try {
+    await app.shot('app-failure.png');
+  } catch {
+    // ignore
+  }
+} finally {
+  await app.evaluate(`${S}.flushAll()`).catch(() => undefined);
+  await sleep(500);
+  await app.close();
+  const failed = results.filter((result) => !result.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+  if (failed.length) {
+    console.log('Main-process log tail:\n' + app.logs.join('').split(/\r?\n/).slice(-25).join('\n'));
+    console.log('Console:\n' + app.consoleLines.slice(-25).join('\n'));
+  }
+}
