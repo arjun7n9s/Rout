@@ -1,6 +1,7 @@
 // Rout main process: window, IPC wiring and lifecycle.
 import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { loadWindowBounds, registerStoreIpc, saveWindowBounds } from './store';
 import { registerFolderIpc } from './folders';
 import { AcpHost } from './agents';
@@ -30,6 +31,12 @@ if (testMode) {
 let mainWindow: BrowserWindow | null = null;
 const host = new AcpHost(() => mainWindow);
 
+// Packaged builds take the icon from the executable; running from source, use the one in build/.
+function windowIcon(): string | undefined {
+  const icon = join(app.getAppPath(), 'build', 'icon.ico');
+  return existsSync(icon) ? icon : undefined;
+}
+
 function createWindow(): void {
   const bounds = loadWindowBounds();
   mainWindow = new BrowserWindow({
@@ -42,6 +49,7 @@ function createWindow(): void {
     frame: false,
     show: false,
     title: 'Rout',
+    icon: windowIcon(),
     backgroundColor: '#040807',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

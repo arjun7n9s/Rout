@@ -1,5 +1,6 @@
 // Line icons, brand icons (an SVG sprite) and file-type icons. All markup here is static and trusted.
 import type { CSSProperties } from 'react';
+import routIcon from './assets/rout-icon.png';
 
 const P = {
   bot: '<rect x="4.5" y="8" width="15" height="11" rx="3.2"/><path d="M12 4.5V8M9.3 13.2h.01M14.7 13.2h.01M9.8 16.3h4.4"/>',
@@ -120,7 +121,6 @@ function buildSprite(): string {
       <linearGradient id="g-gemini" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset=".55" stop-color="#9b72ff"/><stop offset="1" stop-color="#f08bd3"/></linearGradient>
       <linearGradient id="g-anti" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4f8cff"/><stop offset=".5" stop-color="#9b6bff"/><stop offset="1" stop-color="#ff6fb1"/></linearGradient>
       <linearGradient id="g-hermes" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef4f8"/><stop offset="1" stop-color="#93b6cc"/></linearGradient>
-      <linearGradient id="g-rout" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7ce3c3"/><stop offset=".6" stop-color="#3fb98d"/><stop offset="1" stop-color="#f3b24a"/></linearGradient>
       <linearGradient id="g-brave" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff7a3d"/><stop offset="1" stop-color="#f1460f"/></linearGradient>
       <linearGradient id="g-edge" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0b57b0"/><stop offset=".55" stop-color="#1d9bd8"/><stop offset="1" stop-color="#4fd18b"/></linearGradient>
     </defs>
@@ -146,7 +146,7 @@ function buildSprite(): string {
     <symbol id="ic-brave" viewBox="0 0 24 24"><path d="M12 2.2l6.6 2.1 1.6 3.5-.9 4.7-3 6.3L12 21.8l-4.3-3-3-6.3-.9-4.7 1.6-3.5z" fill="url(#g-brave)"/><path d="M8.2 9.6l2.4.6L12 9l1.4 1.2 2.4-.6-1.2 3.1-1.3.5.9 1.9L12 16.6l-2.2-1.5.9-1.9-1.3-.5z" fill="#fff"/></symbol>
     <symbol id="ic-edge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.3" fill="url(#g-edge)"/><path d="M6.6 14.2c0-3.4 2.7-5.9 6.1-5.9 2.9 0 5.3 1.7 5.3 4 0 1.4-1.1 2.3-2.6 2.3H9.6c.3 2.2 2.4 3.6 4.9 3.6 1.7 0 3.1-.5 4.2-1.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="ic-cursor" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="#17181c"/><path d="M12 5.6l5.6 3.2v6.4L12 18.4l-5.6-3.2V8.8z" fill="none" stroke="#e9e9ee" stroke-width="1.4" stroke-linejoin="round"/><path d="M12 12l5.6-3.2M12 12v6.4M12 12L6.4 8.8" stroke="#e9e9ee" stroke-width="1.1"/></symbol>
-    <symbol id="ic-rout" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="url(#g-rout)"/><path d="M8.5 16.5v-9h4a2.6 2.6 0 0 1 0 5.2h-4m4 0l3.5 3.8" fill="none" stroke="#06231b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>`;
+    <symbol id="ic-rout" viewBox="0 0 24 24"><image href="${routIcon}" x="0" y="0" width="24" height="24"/></symbol>`;
 }
 
 const SPRITE = buildSprite();
