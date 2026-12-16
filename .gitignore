@@ -1,0 +1,17 @@
+node_modules/
+out/
+dist/
+
+# local test runs (profiles, cookies, sample folders, screenshots)
+.check/
+shots/
+
+*.log
+.env
+.env.*
+
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
