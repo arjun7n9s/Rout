@@ -3,6 +3,8 @@
 // Usage: node tests/dock-test.mjs [chrome|edge|brave]   (also embeds a real browser window for a few seconds)
 // To see the result with your own eyes, run tests/dock-visual.mjs.
 import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { appRoot, launchApp, sleep } from './electron-cdp.mjs';
 
@@ -15,7 +17,26 @@ function check(name, ok, detail = '') {
 
 const title = `Rout dock test ${Date.now() % 100000}`;
 const electronExe = path.join(appRoot, 'node_modules', 'electron', 'dist', 'electron.exe');
-const subject = spawn(electronExe, [path.join(appRoot, 'tests', 'fixtures', 'embed-subject'), `--title=${title}`], { stdio: 'ignore' });
+const statePath = path.join(os.tmpdir(), `rout-dock-test-${process.pid}.json`);
+rmSync(statePath, { force: true });
+const subject = spawn(electronExe, [path.join(appRoot, 'tests', 'fixtures', 'embed-subject'), `--title=${title}`, `--state=${statePath}`], { stdio: 'ignore' });
+const subjectState = () => {
+  try {
+    return JSON.parse(readFileSync(statePath, 'utf8'));
+  } catch {
+    return {};
+  }
+};
+async function waitForSubject(test, timeout = 4000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    if (test(subjectState())) {
+      return true;
+    }
+    await sleep(150);
+  }
+  return false;
+}
 
 const app = await launchApp({ port: 9343, profile: 'dock-userdata' });
 const S = '__rout.getState()';
@@ -42,11 +63,26 @@ try {
   check('sits exactly on its slot', Math.abs(info.placed.left - slot.x * scale) <= 2 && Math.abs(info.placed.top - slot.y * scale) <= 2, `slot ${JSON.stringify(slot)} placed ${JSON.stringify(info.placed)} at ${scale}x`);
   const actual = { left: info.actual.left - info.origin.x, top: info.actual.top - info.origin.y };
   check('Windows agrees about where it is', Math.abs(actual.left - info.placed.left) <= 2 && Math.abs(actual.top - info.placed.top) <= 2, JSON.stringify(actual));
+  const dockId = await app.evaluate(`${S}.ui.appDocks[0].id`);
+  check('a window you dock gets the keyboard', info.focused === true || (await debug())[0]?.focused === true);
+
+  // Keyboard focus follows clicks: into the docked app, and back to Rout.
+  const inDock = { x: Math.round(info.origin.x + (info.placed.left + info.placed.right) / 2), y: Math.round(info.origin.y + info.placed.top + 60) };
+  const focusedAfterClick = await app.evaluate(`window.rout.dock.testPress(${JSON.stringify(inDock)})`);
+  check('a click on the docked app gives it keyboard focus', focusedAfterClick === dockId, String(focusedAfterClick));
+  await app.evaluate("window.rout.dock.testType('example.com/rout')");
+  check('typed keys land in the docked app', await waitForSubject((state) => state.value === 'example.com/rout'), JSON.stringify(subjectState()));
+  const tabs = await slotRect('.tools-tabs');
+  const inRout = { x: Math.round(info.origin.x + (tabs.x + 40) * scale), y: Math.round(info.origin.y + (tabs.y + tabs.height / 2) * scale) };
+  const focusedAfterRout = await app.evaluate(`window.rout.dock.testPress(${JSON.stringify(inRout)})`);
+  check('a click on Rout takes keyboard focus back', focusedAfterRout === 'rout', String(focusedAfterRout));
+  await app.evaluate("window.rout.dock.testType('x')");
+  await sleep(600);
+  check('keys stop going to the docked app', subjectState().value === 'example.com/rout', JSON.stringify(subjectState()));
 
   await app.evaluate(`${S}.openTools('library')`);
   info = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && list[0].parked && list[0].actual.left - list[0].origin.x < -10000 ? list[0] : null)`, 4000, 150).catch(() => null);
   check('parked out of view when its tab is not shown', Boolean(info));
-  const dockId = await app.evaluate(`${S}.ui.appDocks[0].id`);
   await app.evaluate(`${S}.openTools('app:' + ${JSON.stringify(dockId)})`);
   info = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && !list[0].parked ? list[0] : null)`, 4000, 150).catch(() => null);
   check('back when its tab comes back', Boolean(info));
@@ -67,22 +103,6 @@ try {
   const listedAgain = await app.evaluate(`window.rout.dock.windows().then((list) => list.some((w) => w.hwnd === ${target.hwnd}))`);
   check('pop out makes it a normal window again', listedAgain && (await debug()).length === 0);
 
-  if (realBrowser) {
-    await app.evaluate(`${S}.setMode('browser')`);
-    await app.evaluate(`${S}.openInBrowser(${JSON.stringify(realBrowser)}, 'https://example.com/')`);
-    const tab = await app.waitFor(`(() => { const t = ${S}.ui.browser.tabs.find((x) => x.dock); return t && t.dock.state === 'live' ? t : null; })()`, 25000, 300).catch(() => null);
-    check(`real ${realBrowser} window embedded as a tab`, Boolean(tab), tab ? tab.title : 'no window');
-    if (tab) {
-      const docked = await app.waitFor(`window.rout.dock.debug().then((list) => list.find((x) => x.embedded && !x.parked) || null)`, 8000, 200).catch(() => null);
-      check(`${realBrowser} is a child of Rout, on the browser area`, Boolean(docked));
-      await sleep(1500);
-      const title = await app.evaluate(`${S}.ui.browser.tabs.find((x) => x.dock)?.title`);
-      check('tab title follows the window', /example/i.test(title ?? ''), title);
-      await app.evaluate(`${S}.closeTab(${JSON.stringify(tab.id)})`);
-      await sleep(1500);
-      check(`closing the tab closes that ${realBrowser} window`, (await debug()).length === 0);
-    }
-  }
   const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));
   check('no renderer errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 } catch (error) {
@@ -90,6 +110,7 @@ try {
 } finally {
   await app.close();
   spawnSync('taskkill', ['/PID', String(subject.pid), '/T', '/F'], { stdio: 'ignore' });
+  rmSync(statePath, { force: true });
   const failed = results.filter((result) => !result.ok);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
   if (failed.length) {

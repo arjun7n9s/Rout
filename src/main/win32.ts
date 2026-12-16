@@ -52,6 +52,19 @@ const WS_EX_NOACTIVATE = 0x08000000;
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 const DWMWA_CLOAKED = 14;
 const WM_CLOSE = 0x0010;
+const WM_ACTIVATE = 0x0006;
+const WM_CHAR = 0x0102;
+const WM_LBUTTONDOWN = 0x0201;
+const WM_LBUTTONUP = 0x0202;
+const MK_LBUTTON = 0x0001;
+const WM_NCACTIVATE = 0x0086;
+const WA_INACTIVE = 0;
+const WA_CLICKACTIVE = 2;
+const GA_PARENT = 1;
+const GA_ROOT = 2;
+const VK_LBUTTON = 0x01;
+const VK_RBUTTON = 0x02;
+const VK_MBUTTON = 0x04;
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
 type Bindings = ReturnType<typeof bind>;
@@ -65,6 +78,17 @@ function bind() {
   koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
   koffi.proto('bool __stdcall EnumWindowsProc(intptr_t hwnd, intptr_t lParam)');
   koffi.struct('POINT', { x: 'long', y: 'long' });
+  koffi.struct('GUITHREADINFO', {
+    cbSize: 'uint32_t',
+    flags: 'uint32_t',
+    hwndActive: 'intptr_t',
+    hwndFocus: 'intptr_t',
+    hwndCapture: 'intptr_t',
+    hwndMenuOwner: 'intptr_t',
+    hwndMoveSize: 'intptr_t',
+    hwndCaret: 'intptr_t',
+    rcCaret: 'RECT',
+  });
   return {
     EnumWindows: user32.func('bool __stdcall EnumWindows(EnumWindowsProc *callback, intptr_t lParam)'),
     IsWindow: user32.func('bool __stdcall IsWindow(intptr_t hwnd)'),
@@ -92,6 +116,11 @@ function bind() {
     QueryFullProcessImageNameW: kernel32.func('bool __stdcall QueryFullProcessImageNameW(intptr_t process, uint32_t flags, void *buffer, _Inout_ uint32_t *size)'),
     CloseHandle: kernel32.func('bool __stdcall CloseHandle(intptr_t handle)'),
     ClientToScreen: user32.func('bool __stdcall ClientToScreen(intptr_t hwnd, _Inout_ POINT *point)'),
+    GetCursorPos: user32.func('bool __stdcall GetCursorPos(_Out_ POINT *point)'),
+    WindowFromPoint: user32.func('intptr_t __stdcall WindowFromPoint(POINT point)'),
+    GetGUIThreadInfo: user32.func('bool __stdcall GetGUIThreadInfo(uint32_t thread, _Inout_ GUITHREADINFO *info)'),
+    IsHungAppWindow: user32.func('bool __stdcall IsHungAppWindow(intptr_t hwnd)'),
+    GetDesktopWindow: user32.func('intptr_t __stdcall GetDesktopWindow()'),
     DwmGetRect: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ RECT *value, uint32_t size)'),
     DwmGetInt: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
   };
@@ -303,7 +332,93 @@ export function foregroundWindow(): number {
 }
 
 export function mouseButtonDown(): boolean {
-  return (win().GetAsyncKeyState(0x01) & 0x8000) !== 0;
+  return (win().GetAsyncKeyState(VK_LBUTTON) & 0x8000) !== 0;
+}
+
+/** Whether any mouse button is held now, and whether one went down since the last look (a quick click between polls). */
+export function mouseButtons(): { down: boolean; clicked: boolean } {
+  const w = win();
+  let down = false;
+  let clicked = false;
+  for (const key of [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]) {
+    const state = w.GetAsyncKeyState(key);
+    down ||= (state & 0x8000) !== 0;
+    clicked ||= (state & 1) !== 0;
+  }
+  return { down, clicked };
+}
+
+export function cursorPos(): { x: number; y: number } {
+  const point = { x: 0, y: 0 };
+  win().GetCursorPos(point);
+  return point;
+}
+
+/** The deepest visible window under a screen point. */
+export function windowAt(point: { x: number; y: number }): number {
+  return Number(win().WindowFromPoint(point));
+}
+
+/** The real parent of a child window (never its owner); 0 for top-level windows. */
+export function containerOf(hwnd: number): number {
+  const w = win();
+  const parent = Number(w.GetAncestor(hwnd, GA_PARENT));
+  return parent && parent !== Number(w.GetDesktopWindow()) ? parent : 0;
+}
+
+export function rootOf(hwnd: number): number {
+  return Number(win().GetAncestor(hwnd, GA_ROOT));
+}
+
+export function threadOf(hwnd: number): number {
+  return win().GetWindowThreadProcessId(hwnd, [0]);
+}
+
+/** The window holding keyboard focus in a thread's (shared) input queue. */
+export function focusIn(thread: number): number {
+  const info = {
+    cbSize: koffi.sizeof('GUITHREADINFO'),
+    flags: 0,
+    hwndActive: 0,
+    hwndFocus: 0,
+    hwndCapture: 0,
+    hwndMenuOwner: 0,
+    hwndMoveSize: 0,
+    hwndCaret: 0,
+    rcCaret: { left: 0, top: 0, right: 0, bottom: 0 },
+  };
+  return win().GetGUIThreadInfo(thread, info) ? Number(info.hwndFocus) : 0;
+}
+
+/** True when a window's app has stopped answering messages (so nothing should wait on it). */
+export function isHung(hwnd: number): boolean {
+  return Boolean(win().IsHungAppWindow(hwnd));
+}
+
+export function setFocus(hwnd: number): void {
+  win().SetFocus(hwnd);
+}
+
+/** Posts a left click at a screen point to the window under it (tests use it in place of a real mouse). */
+export function postClick(point: { x: number; y: number }): number {
+  const w = win();
+  const hwnd = Number(w.WindowFromPoint(point));
+  if (!hwnd) {
+    return 0;
+  }
+  const origin = clientOrigin(hwnd);
+  const lParam = ((point.y - origin.y) & 0xffff) * 0x10000 + ((point.x - origin.x) & 0xffff);
+  w.PostMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lParam);
+  w.PostMessageW(hwnd, WM_LBUTTONUP, 0, lParam);
+  return hwnd;
+}
+
+/** Posts typed characters to a window (tests use it to see where keys end up). */
+export function postChars(hwnd: number, text: string): void {
+  const w = win();
+  for (const char of text) {
+    w.PostMessageW(hwnd, WM_CHAR, char.codePointAt(0) ?? 0, 1);
+  }
 }
 
 /** Moves a window without changing visibility or activation (used to put windows back). */
@@ -379,9 +494,23 @@ export function clipChildren(hwnd: number): void {
   }
 }
 
-/** Gives keyboard focus to an embedded window (Rout's window is brought forward first). */
-export function focusChild(parent: number, hwnd: number): void {
+/**
+ * Makes an embedded window the one you're typing in. Windows never activates child windows, and most apps only take
+ * keyboard focus when they're activated, so it's told it was clicked active and is given focus. The messages are
+ * posted, never sent, so a frozen app can't freeze Rout.
+ */
+export function activateChild(hwnd: number, previous: number): void {
   const w = win();
-  w.SetForegroundWindow(parent);
-  w.SetFocus(hwnd);
+  w.PostMessageW(hwnd, WM_NCACTIVATE, 1, 0);
+  w.PostMessageW(hwnd, WM_ACTIVATE, WA_CLICKACTIVE, previous);
+  if (!w.IsHungAppWindow(hwnd)) {
+    w.SetFocus(hwnd);
+  }
+}
+
+/** Tells an embedded window it isn't the active one anymore (it stops drawing a caret and taking keys). */
+export function deactivateChild(hwnd: number, next: number): void {
+  const w = win();
+  w.PostMessageW(hwnd, WM_NCACTIVATE, 0, 0);
+  w.PostMessageW(hwnd, WM_ACTIVATE, WA_INACTIVE, next);
 }

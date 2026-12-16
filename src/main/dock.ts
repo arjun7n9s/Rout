@@ -64,6 +64,21 @@ let applyQueued = false;
 let pollTimer: NodeJS.Timeout | null = null;
 let pollTick = 0;
 
+// Keyboard focus. Embedded windows share one input queue with Rout, so the last window that took focus gets every
+// key, and clicking a docked app doesn't move focus by itself (Windows only does that when it activates a top-level
+// window). Rout watches for clicks and moves focus to whatever you clicked, and takes it back from a docked app that
+// grabs it on its own.
+let routThread = 0;
+/** The docked window you're working in; null means Rout itself. */
+let focusTarget: string | null = null;
+/** A docked window to focus as soon as it is on screen. */
+let pendingFocus: string | null = null;
+let inputTimer: NodeJS.Timeout | null = null;
+let buttonWasDown = false;
+let pressPendingSince = 0;
+let lastPressAt = 0;
+let wasForeground = false;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function emit(event: DockEvent): void {
@@ -106,12 +121,24 @@ function scheduleApply(): void {
 
 function drop(dock: Dock, reason: 'closed' | 'popped' | null): void {
   docks.delete(dock.id);
+  if (focusTarget === dock.id) {
+    focusTarget = null;
+  }
+  if (pendingFocus === dock.id) {
+    pendingFocus = null;
+  }
   if (reason) {
     emit({ type: reason, id: dock.id });
   }
-  if (!docks.size && pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
+  if (!docks.size) {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    if (inputTimer) {
+      clearInterval(inputTimer);
+      inputTimer = null;
+    }
   }
 }
 
@@ -129,6 +156,152 @@ function handBackRect(scale = 0.7): w32.WinRect | null {
   return { left, top, right: left + width, bottom: top + height };
 }
 
+/** The docked window that contains `hwnd` (the window itself or one of its children), if any. */
+function dockOfWindow(hwnd: number): Dock | null {
+  let current = hwnd;
+  for (let steps = 0; current && steps < 64; steps++) {
+    if (current === routHwnd) {
+      return null;
+    }
+    for (const dock of docks.values()) {
+      if (dock.hwnd === current) {
+        return dock;
+      }
+    }
+    current = w32.containerOf(current);
+  }
+  return null;
+}
+
+/** Where keyboard focus is now: a docked window, Rout's own UI, or somewhere else (a popup, another app). */
+function focusedPlace(): Dock | 'rout' | null {
+  if (!routThread) {
+    return null;
+  }
+  const hwnd = w32.focusIn(routThread);
+  if (!hwnd) {
+    return null;
+  }
+  const dock = dockOfWindow(hwnd);
+  if (dock) {
+    return dock;
+  }
+  return w32.rootOf(hwnd) === routHwnd ? 'rout' : null;
+}
+
+function routInFront(): boolean {
+  return Boolean(routHwnd) && w32.foregroundWindow() === routHwnd;
+}
+
+/** Makes a docked window the one you type into, and tells the one before it that it lost focus. */
+function activate(dock: Dock): void {
+  const holder = focusedPlace();
+  for (const other of new Set([focusTarget ? docks.get(focusTarget) : undefined, holder && holder !== 'rout' ? holder : undefined])) {
+    if (other && other.id !== dock.id && w32.isWindow(other.hwnd)) {
+      w32.deactivateChild(other.hwnd, dock.hwnd);
+    }
+  }
+  focusTarget = dock.id;
+  pendingFocus = null;
+  w32.activateChild(dock.hwnd, routHwnd);
+}
+
+/** Gives keyboard focus back to Rout's own UI. */
+function focusRout(): void {
+  const previous = focusTarget ? docks.get(focusTarget) : undefined;
+  focusTarget = null;
+  pendingFocus = null;
+  const holder = focusedPlace();
+  for (const other of new Set([previous, holder && holder !== 'rout' ? holder : undefined])) {
+    if (other && w32.isWindow(other.hwnd)) {
+      w32.deactivateChild(other.hwnd, routHwnd);
+    }
+  }
+  if (holder && holder !== 'rout' && !w32.isHung(holder.hwnd)) {
+    w32.setFocus(routHwnd);
+  }
+  if (routInFront()) {
+    mainWindow?.webContents.focus();
+  }
+}
+
+/** A click landed at `point` (screen pixels): focus follows it. */
+function handlePress(point: { x: number; y: number }): void {
+  const hit = w32.windowAt(point);
+  if (!hit) {
+    return;
+  }
+  const dock = dockOfWindow(hit);
+  if (dock) {
+    if (!dock.parked && (focusTarget !== dock.id || focusedPlace() !== dock)) {
+      activate(dock);
+    }
+    return;
+  }
+  if (w32.rootOf(hit) !== routHwnd) {
+    // A docked app's own popup or dialog, or something else entirely: not ours to move.
+    return;
+  }
+  const holder = focusedPlace();
+  if (focusTarget !== null || (holder && holder !== 'rout')) {
+    focusRout();
+  }
+}
+
+/** Keeps focus where you put it when a docked app grabs it on its own (some do whenever their content changes). */
+function guardFocus(): void {
+  const holder = focusedPlace();
+  if (!holder) {
+    return;
+  }
+  if (holder === 'rout') {
+    return;
+  }
+  if (holder.id === focusTarget) {
+    return;
+  }
+  const wanted = focusTarget ? docks.get(focusTarget) : undefined;
+  if (wanted && !wanted.parked && w32.isWindow(wanted.hwnd)) {
+    activate(wanted);
+  } else {
+    focusRout();
+  }
+}
+
+/** Runs every 30 ms while anything is docked: cheap reads of the mouse buttons and the focused window. */
+function watchInput(): void {
+  const buttons = w32.mouseButtons();
+  if ((buttons.down && !buttonWasDown) || (buttons.clicked && !buttons.down && !buttonWasDown)) {
+    pressPendingSince = Date.now();
+  }
+  buttonWasDown = buttons.down;
+  const inFront = routInFront();
+  const cameToFront = inFront && !wasForeground;
+  wasForeground = inFront;
+  if (!inFront) {
+    return;
+  }
+  // The click that brought Rout forward can be seen a tick before Rout is in front, so presses wait briefly.
+  if (pressPendingSince && Date.now() - pressPendingSince < 400) {
+    pressPendingSince = 0;
+    lastPressAt = Date.now();
+    handlePress(w32.cursorPos());
+    return;
+  }
+  pressPendingSince = 0;
+  if (cameToFront) {
+    // Back from another app (Alt+Tab, a closed dialog): Windows focuses Rout's frame, so return to the docked app.
+    const wanted = focusTarget ? docks.get(focusTarget) : undefined;
+    if (wanted && !wanted.parked && w32.isWindow(wanted.hwnd)) {
+      activate(wanted);
+    }
+    return;
+  }
+  if (!buttons.down && Date.now() - lastPressAt > 350) {
+    guardFocus();
+  }
+}
+
 /** Puts every docked window over its slot inside Rout's window, or parks it out of view. */
 function apply(): void {
   const win = mainWindow;
@@ -139,6 +312,7 @@ function apply(): void {
   const zoom = win.webContents.getZoomFactor();
   const origin = w32.clientOrigin(routHwnd);
   let refocusRout = false;
+  const newlyPlaced: Dock[] = [];
   for (const dock of [...docks.values()]) {
     if (!w32.isWindow(dock.hwnd)) {
       drop(dock, 'closed');
@@ -150,7 +324,9 @@ function apply(): void {
         dock.parked = true;
         dock.placed = null;
         // Keystrokes should never go to a window nobody can see.
-        refocusRout = true;
+        if (focusTarget === dock.id || focusedPlace() === dock) {
+          refocusRout = true;
+        }
       }
       continue;
     }
@@ -169,11 +345,17 @@ function apply(): void {
     if (!dock.placed || !near(dock.placed, rect, 0)) {
       w32.placeChild(dock.hwnd, rect);
       dock.placed = rect;
+      if (dock.parked) {
+        newlyPlaced.push(dock);
+      }
       dock.parked = false;
     }
   }
-  if (refocusRout && win.isFocused()) {
-    win.webContents.focus();
+  const focusNext = newlyPlaced.find((dock) => dock.id === pendingFocus);
+  if (focusNext) {
+    activate(focusNext);
+  } else if (refocusRout) {
+    focusRout();
   }
 }
 
@@ -219,6 +401,18 @@ function poll(): void {
 }
 
 function ensurePolling(): void {
+  if (!inputTimer && docks.size) {
+    // Reading the buttons once also clears their "clicked since last time" bits, so an old click isn't replayed.
+    buttonWasDown = w32.mouseButtons().down;
+    wasForeground = routInFront();
+    inputTimer = setInterval(() => {
+      try {
+        watchInput();
+      } catch (error) {
+        console.error('Dock focus watch failed', error);
+      }
+    }, 30);
+  }
   if (!pollTimer && docks.size) {
     pollTimer = setInterval(() => {
       try {
@@ -230,7 +424,7 @@ function ensurePolling(): void {
   }
 }
 
-function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID()): Dock {
+function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID(), takeFocus = false): Dock {
   const existing = [...docks.values()].find((dock) => dock.hwnd === window.hwnd);
   if (existing) {
     return existing;
@@ -256,6 +450,10 @@ function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID(
     originalRect: sane(before) ? before : null,
   };
   docks.set(id, dock);
+  if (takeFocus) {
+    // Something you just opened is what you'll type into next.
+    pendingFocus = id;
+  }
   ensurePolling();
   scheduleApply();
   return dock;
@@ -295,17 +493,22 @@ async function launch(request: { appKey: string; url?: string; appId?: string })
     const candidates = w32.listWindows(process.pid).filter((window) => matches(window));
     const fresh = candidates.find((window) => !before.has(window.hwnd));
     if (fresh) {
-      return { ok: true, dock: info(attach(fresh, request.appKey)) };
+      return { ok: true, dock: info(attach(fresh, request.appKey, undefined, true)) };
     }
     // Apps that were already open just come to the front instead of opening a new window.
     if (!isBrowser && Date.now() - started > 3500 && candidates.length) {
-      return { ok: true, dock: info(attach(candidates[0], request.appKey)) };
+      return { ok: true, dock: info(attach(candidates[0], request.appKey, undefined, true)) };
     }
   }
   return { ok: false, reason: "Its window didn't show up. Try \"Dock a window\" and pick it." };
 }
 
 function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
+  const hadFocus = focusTarget === dock.id || (w32.isWindow(dock.hwnd) && focusedPlace() === dock);
+  if (hadFocus && mode !== 'popout') {
+    // While it's still known as docked, so Rout can take focus back from it.
+    focusRout();
+  }
   drop(dock, null);
   if (!w32.isWindow(dock.hwnd)) {
     return;
@@ -356,6 +559,7 @@ export function attachDockHost(win: BrowserWindow): void {
   const handle = win.getNativeWindowHandle();
   routHwnd = Number(handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0)));
   w32.clipChildren(routHwnd);
+  routThread = w32.threadOf(routHwnd);
   for (const name of ['resize', 'move', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen'] as const) {
     win.on(name as 'resize', scheduleApply);
   }
@@ -373,6 +577,8 @@ export function registerDockIpc(): void {
       target: dock.target,
       placed: dock.placed,
       embedded: w32.isWindow(dock.hwnd) && w32.parentOf(dock.hwnd) === routHwnd,
+      focused: focusedPlace() === dock,
+      focusTarget: focusTarget === dock.id,
       actual: w32.isWindow(dock.hwnd) ? w32.windowRect(dock.hwnd) : null,
       origin: routHwnd ? w32.clientOrigin(routHwnd) : null,
     })),
@@ -403,7 +609,7 @@ export function registerDockIpc(): void {
     if (owner.pid === process.pid) {
       return null;
     }
-    return info(attach({ hwnd, title: w32.titleOf(hwnd), className: '', pid: owner.pid, exe: owner.exe }, appKey || 'window'));
+    return info(attach({ hwnd, title: w32.titleOf(hwnd), className: '', pid: owner.pid, exe: owner.exe }, appKey || 'window', undefined, true));
   });
   ipcMain.on('dock:layout', (_event, items: Array<{ id: string; rect: DockRect | null }>) => {
     const wanted = new Map(items.map((item) => [item.id, item.rect]));
@@ -422,11 +628,38 @@ export function registerDockIpc(): void {
   });
   ipcMain.handle('dock:focus', (_event, id: string) => {
     const dock = docks.get(id);
-    if (dock && !dock.parked) {
-      w32.focusChild(routHwnd, dock.hwnd);
+    if (!dock) {
+      return false;
+    }
+    if (dock.parked || !dock.placed) {
+      // Its slot is about to show: focus it once it's there.
+      focusTarget = id;
+      pendingFocus = id;
+    } else {
+      activate(dock);
     }
     return true;
   });
+  if (process.env.ROUT_TEST === '1') {
+    // Test hooks: a click at a screen point (the app gets the click, Rout's watcher sees it), and keys typed into
+    // whatever has focus.
+    ipcMain.handle('dock:test-press', async (_event, point: { x: number; y: number }) => {
+      if (dockOfWindow(w32.windowAt(point))) {
+        w32.postClick(point);
+        await sleep(120);
+      }
+      handlePress(point);
+      const place = focusedPlace();
+      return place === 'rout' ? 'rout' : place?.id ?? null;
+    });
+    ipcMain.handle('dock:test-type', (_event, text: string) => {
+      const hwnd = routThread ? w32.focusIn(routThread) : 0;
+      if (hwnd) {
+        w32.postChars(hwnd, String(text));
+      }
+      return hwnd;
+    });
+  }
   // After a restart: embed again the windows that are still open (Rout handed them back when it quit).
   ipcMain.handle('dock:reattach', (_event, records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => {
     const results: Record<string, boolean> = {};

@@ -74,6 +74,8 @@ const api = {
     layout: (items: Array<{ id: string; rect: DockRect | null }>) => ipcRenderer.send('dock:layout', items),
     release: (id: string, mode: 'close' | 'popout' | 'minimize') => ipcRenderer.invoke('dock:release', id, mode),
     focus: (id: string) => ipcRenderer.invoke('dock:focus', id),
+    testPress: (point: { x: number; y: number }) => ipcRenderer.invoke('dock:test-press', point),
+    testType: (text: string) => ipcRenderer.invoke('dock:test-type', text),
     reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
     onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
   },
