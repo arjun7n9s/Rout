@@ -1,0 +1,247 @@
+// Folders: the native picker, the per-folder .rout\ memory, chat transcripts, the shared brief and file browsing.
+import { BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { existsSync, mkdirSync, promises as fs, renameSync, writeFileSync } from 'node:fs';
+import { basename, join, relative, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import type { Chat, FileContent, FileEntry, FolderData } from '../shared/types';
+
+const IGNORED = new Set(['node_modules', '.git', '.next', 'dist', 'out', 'build', '.venv', 'venv', '__pycache__', '.turbo', '.cache']);
+const MAX_READ_BYTES = 512 * 1024;
+
+export function folderIdFor(path: string): string {
+  return 'f-' + createHash('sha1').update(path.toLowerCase()).digest('hex').slice(0, 12);
+}
+
+function insideFolder(root: string, rel: string): string {
+  const full = resolve(root, rel || '.');
+  const rootNorm = resolve(root).toLowerCase();
+  const fullNorm = full.toLowerCase();
+  if (fullNorm !== rootNorm && !fullNorm.startsWith(rootNorm.endsWith(sep) ? rootNorm : rootNorm + sep)) {
+    throw new Error('That path is outside the folder');
+  }
+  return full;
+}
+
+async function writeAtomic(target: string, content: string): Promise<void> {
+  const temp = `${target}.tmp`;
+  await fs.writeFile(temp, content, 'utf8');
+  await fs.rename(temp, target);
+}
+
+const MEMORY_FILES: Array<[string, string]> = [
+  ['brief.md', '# Brief\n\nWhat this folder is, in a few lines. Every agent opened here can read this.\n'],
+  ['decisions.md', '# Decisions\n\nDecisions any agent or you made in this folder.\n'],
+  ['tasks.md', '# Tasks\n\n- [ ] \n'],
+  ['log.md', '# Activity log\n\nRout adds one line here after every agent turn.\n\n'],
+];
+
+async function ensureRoutFolder(root: string): Promise<void> {
+  const memory = join(root, '.rout', 'memory');
+  await fs.mkdir(memory, { recursive: true });
+  for (const [name, content] of MEMORY_FILES) {
+    const target = join(memory, name);
+    if (!existsSync(target)) {
+      await fs.writeFile(target, content, 'utf8');
+    }
+  }
+  // Keep .rout out of git without touching the user's .gitignore.
+  const gitDir = join(root, '.git');
+  if (existsSync(gitDir) && (await fs.stat(gitDir)).isDirectory()) {
+    const infoDir = join(gitDir, 'info');
+    const excludeFile = join(infoDir, 'exclude');
+    await fs.mkdir(infoDir, { recursive: true });
+    const current = existsSync(excludeFile) ? await fs.readFile(excludeFile, 'utf8') : '';
+    if (!current.split(/\r?\n/).some((line) => line.trim() === '.rout/')) {
+      const prefix = current && !current.endsWith('\n') ? '\n' : '';
+      await fs.appendFile(excludeFile, `${prefix}.rout/\n`, 'utf8');
+    }
+  }
+}
+
+export async function openFolder(path: string): Promise<FolderData> {
+  const stat = await fs.stat(path);
+  if (!stat.isDirectory()) {
+    throw new Error('Not a folder');
+  }
+  await ensureRoutFolder(path);
+  let chats: Chat[] = [];
+  try {
+    const parsed = JSON.parse(await fs.readFile(join(path, '.rout', 'chats.json'), 'utf8'));
+    if (Array.isArray(parsed)) {
+      chats = parsed as Chat[];
+    }
+  } catch {
+    chats = [];
+  }
+  // A turn that was running when Rout closed cannot still be running.
+  for (const chat of chats) {
+    if (chat.status === 'working') {
+      chat.status = 'idle';
+    }
+  }
+  return {
+    folder: { id: folderIdFor(path), name: basename(path) || path, path },
+    chats,
+    hasBrief: existsSync(join(path, 'AGENTS.md')),
+    git: existsSync(join(path, '.git')),
+  };
+}
+
+function briefTemplate(name: string): string {
+  return [
+    `# ${name}`,
+    '',
+    'Shared brief: every agent opened in this folder reads this file.',
+    '',
+    '## Project',
+    '- What this folder is, in two lines.',
+    '',
+    '## How to work here',
+    '- Read `.rout/memory/brief.md` and `.rout/memory/decisions.md` before big changes.',
+    '- `.rout/memory/log.md` lists what the other agents did here, newest last.',
+    '- Write decisions you make into `.rout/memory/decisions.md`.',
+    '- Run the tests before you say you are done.',
+    '',
+  ].join('\n');
+}
+
+async function setupBrief(root: string, name: string): Promise<string[]> {
+  const created: string[] = [];
+  const agentsFile = join(root, 'AGENTS.md');
+  if (!existsSync(agentsFile)) {
+    await fs.writeFile(agentsFile, briefTemplate(name), 'utf8');
+    created.push('AGENTS.md');
+  }
+  const claudeFile = join(root, 'CLAUDE.md');
+  if (!existsSync(claudeFile)) {
+    await fs.writeFile(claudeFile, '@AGENTS.md\n', 'utf8');
+    created.push('CLAUDE.md');
+  } else {
+    const current = await fs.readFile(claudeFile, 'utf8');
+    if (!current.includes('@AGENTS.md')) {
+      await fs.appendFile(claudeFile, `${current.endsWith('\n') ? '' : '\n'}\n@AGENTS.md\n`, 'utf8');
+      created.push('CLAUDE.md (import added)');
+    }
+  }
+  return created;
+}
+
+async function listDir(root: string, rel: string): Promise<FileEntry[]> {
+  const dir = insideFolder(root, rel);
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  return entries
+    .filter((entry) => !(entry.isDirectory() && IGNORED.has(entry.name)))
+    .map((entry) => ({
+      name: entry.name,
+      rel: rel ? `${rel}/${entry.name}` : entry.name,
+      dir: entry.isDirectory(),
+    }))
+    .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) : a.dir ? -1 : 1));
+}
+
+async function readText(root: string, rel: string): Promise<FileContent> {
+  const target = insideFolder(root, rel);
+  const stat = await fs.stat(target);
+  const handle = await fs.open(target, 'r');
+  try {
+    const length = Math.min(stat.size, MAX_READ_BYTES);
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, 0);
+    const binary = buffer.subarray(0, Math.min(length, 8000)).includes(0);
+    return { text: binary ? '' : buffer.toString('utf8'), binary, truncated: stat.size > MAX_READ_BYTES, size: stat.size };
+  } finally {
+    await handle.close();
+  }
+}
+
+async function findFiles(root: string, query: string, limit = 40): Promise<string[]> {
+  const needle = query.toLowerCase();
+  const found: string[] = [];
+  const queue: string[] = [''];
+  let visited = 0;
+  while (queue.length && found.length < limit && visited < 6000) {
+    const rel = queue.shift() as string;
+    let entries: FileEntry[] = [];
+    try {
+      entries = await listDir(root, rel);
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      visited += 1;
+      if (entry.dir) {
+        queue.push(entry.rel);
+      } else if (entry.rel.toLowerCase().includes(needle)) {
+        found.push(entry.rel);
+        if (found.length >= limit) {
+          break;
+        }
+      }
+    }
+  }
+  return found;
+}
+
+export function registerFolderIpc(getWindow: () => BrowserWindow | null): void {
+  ipcMain.handle('folders:pick', async () => {
+    const win = getWindow();
+    const options: Electron.OpenDialogOptions = { title: 'Add a folder to Rout', properties: ['openDirectory', 'createDirectory'] };
+    const result = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+  });
+  ipcMain.handle('folders:open', (_event, path: string) => openFolder(path));
+  ipcMain.handle('folders:save-chats', async (_event, path: string, chats: Chat[]) => {
+    await fs.mkdir(join(path, '.rout'), { recursive: true });
+    await writeAtomic(join(path, '.rout', 'chats.json'), JSON.stringify(chats, null, 1));
+    return true;
+  });
+  ipcMain.handle('folders:append-log', async (_event, path: string, line: string) => {
+    await fs.mkdir(join(path, '.rout', 'memory'), { recursive: true });
+    await fs.appendFile(join(path, '.rout', 'memory', 'log.md'), `${line.replace(/\r?\n/g, ' ')}\n`, 'utf8');
+    return true;
+  });
+  ipcMain.handle('folders:setup-brief', (_event, path: string, name: string) => setupBrief(path, name));
+  ipcMain.handle('folders:list', (_event, path: string, rel: string) => listDir(path, rel));
+  ipcMain.handle('folders:read', (_event, path: string, rel: string) => readText(path, rel));
+  ipcMain.handle('folders:find', (_event, path: string, query: string) => findFiles(path, query));
+  ipcMain.handle('folders:reveal', (_event, path: string, rel?: string) => {
+    if (rel) {
+      shell.showItemInFolder(insideFolder(path, rel));
+      return true;
+    }
+    return shell.openPath(path);
+  });
+  ipcMain.handle('folders:exists', (_event, path: string) => existsSync(path));
+  ipcMain.handle('folders:write', async (_event, path: string, rel: string, text: string) => {
+    const target = insideFolder(path, rel);
+    await writeAtomic(target, text);
+    return true;
+  });
+  ipcMain.handle('folders:create-file', async (_event, path: string, rel: string) => {
+    const clean = rel.replace(/\\/g, '/').replace(/^\/+/, '').trim();
+    if (!clean) {
+      throw new Error('Give the file a name');
+    }
+    const target = insideFolder(path, clean);
+    if (existsSync(target)) {
+      return clean;
+    }
+    await fs.mkdir(resolve(target, '..'), { recursive: true });
+    await fs.writeFile(target, '', 'utf8');
+    return clean;
+  });
+  // Used while the window closes, so the last chat changes are on disk before Rout quits.
+  ipcMain.on('folders:save-chats-sync', (event, path: string, chats: Chat[]) => {
+    try {
+      mkdirSync(join(path, '.rout'), { recursive: true });
+      const target = join(path, '.rout', 'chats.json');
+      writeFileSync(`${target}.tmp`, JSON.stringify(chats, null, 1), 'utf8');
+      renameSync(`${target}.tmp`, target);
+      event.returnValue = true;
+    } catch (error) {
+      console.error('Could not save chats', error);
+      event.returnValue = false;
+    }
+  });
+  ipcMain.handle('folders:relative', (_event, root: string, full: string) => relative(root, full));
+}
