@@ -19,10 +19,10 @@ Window embedding lives in `src/main/dock.ts` (and the Win32 calls in `src/main/w
 
 ## Releases
 
-Versions stay 0.x while things settle: minor for features, patch for fixes. To ship one, bump `version` in `package.json`, commit, and push a matching tag:
+Versions stay 0.x while things settle: minor for features, patch for fixes. To ship one, bump `version` in `package.json`, commit, and push a matching tag. The tag's message becomes the release notes:
 
 ```
-git tag v0.1.1
+git tag -a v0.1.1 -m "Fixes docked windows losing focus after Alt+Tab"
 git push origin v0.1.1
 ```
 

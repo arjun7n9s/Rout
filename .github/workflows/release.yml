@@ -1,9 +1,9 @@
 name: release
 
 # Push a version tag to ship it: bump "version" in package.json, commit, then
-#   git tag v0.1.1 && git push origin v0.1.1
-# This builds the Windows installer and publishes it as a GitHub release. Installed copies of Rout find the release
-# there and update themselves.
+#   git tag -a v0.1.1 -m "what changed" && git push origin v0.1.1
+# This builds the Windows installer and publishes it as a GitHub release, with the tag's message as the notes.
+# Installed copies of Rout find the release there and update themselves.
 on:
   push:
     tags: ['v*']
@@ -29,7 +29,20 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - run: npm run typecheck
       - run: npm run build
-      - name: Build the installer and publish the release
+      # electron-builder uploads into this draft; left to create the release itself, it can create it twice.
+      - name: Draft the release
+        shell: bash
+        run: |
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Rout ${GITHUB_REF_NAME#v}" --notes-from-tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build the installer and upload it
         run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the release
+        shell: bash
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
