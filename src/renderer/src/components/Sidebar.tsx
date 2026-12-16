@@ -19,7 +19,6 @@ import {
   type Store,
 } from '../store';
 import { OmniResults, runOmni } from './Omni';
-import { scheduleDockLayout } from '../docks';
 
 function startDrag(event: DragEvent, folderId: string, agentId: AgentId, chatId?: string) {
   event.dataTransfer.setData('text/rout-item', JSON.stringify({ folderId, agentId, chatId }));
@@ -355,6 +354,33 @@ function canGo(state: Pick<Store, 'ui' | 'nav' | 'tabState'>, delta: number): bo
   return Boolean(state.nav.stack[state.nav.index + delta]);
 }
 
+// Compact mode: the sidebar slides out while the pointer (or focus) is on it. An explicit state rather than CSS :hover,
+// because docked windows are native windows that sit above the page and would steal the hover mid-slide.
+let peekTimer: ReturnType<typeof setTimeout> | null = null;
+
+export function openPeek(): void {
+  if (peekTimer) {
+    clearTimeout(peekTimer);
+    peekTimer = null;
+  }
+  useStore.getState().setSidebarPeek(true);
+}
+
+export function closePeekSoon(): void {
+  if (peekTimer) {
+    clearTimeout(peekTimer);
+  }
+  peekTimer = setTimeout(() => {
+    peekTimer = null;
+    const sidebar = document.getElementById('sidebar');
+    const typing = sidebar?.contains(document.activeElement) && document.activeElement?.matches('input, textarea');
+    if (sidebar?.matches(':hover') || typing) {
+      return;
+    }
+    useStore.getState().setSidebarPeek(false);
+  }, 220);
+}
+
 export function Sidebar() {
   const ui = useStore((s) => s.ui);
   const chats = useStore((s) => s.chats);
@@ -389,7 +415,7 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="sidebar" id="sidebar" onMouseEnter={scheduleDockLayout} onMouseLeave={scheduleDockLayout}>
+    <aside className="sidebar" id="sidebar" onMouseEnter={openPeek} onMouseLeave={closePeekSoon} onFocus={openPeek} onBlur={closePeekSoon}>
       <div className="side-top">
         <button className="icon-btn" title="Menu" onClick={(event) => store.openOverlay({ kind: 'menu', anchor: anchorRect(event.currentTarget) })}>
           <Ic name="dots" />

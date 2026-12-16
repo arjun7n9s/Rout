@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { WALLPAPERS } from '../catalog';
 import { Sprite } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
-import { Sidebar } from './Sidebar';
+import { closePeekSoon, openPeek, Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Workspace } from './Workspace';
 import { ChatDrawer } from './ChatDrawer';
@@ -135,6 +135,7 @@ export function App() {
   const ready = useStore((s) => s.ready);
   const theme = useStore((s) => s.ui.theme);
   const compact = useStore((s) => s.ui.compact);
+  const peek = useStore((s) => s.sidebarPeek);
   const customWallpaper = useStore((s) => s.customWallpaper);
 
   useEffect(() => {
@@ -157,8 +158,8 @@ export function App() {
       <Sprite />
       <div className="wallpaper" style={wallpaperStyle} />
       {ready ? (
-        <div className={`app ${compact ? 'compact' : ''}`} onDragEnd={() => useStore.getState().setDrag(null)}>
-          <div className="edge-zone" />
+        <div className={`app ${compact ? 'compact' : ''} ${compact && peek ? 'peek' : ''}`} onDragEnd={() => useStore.getState().setDrag(null)}>
+          <div className="edge-zone" onMouseEnter={openPeek} onMouseLeave={closePeekSoon} />
           <Sidebar />
           <main className="main">
             <Topbar />

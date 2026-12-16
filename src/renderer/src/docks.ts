@@ -50,17 +50,47 @@ function shown(element: HTMLElement): boolean {
   return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0;
 }
 
-/** Things that slide over the work area: the chat drawer and the compact sidebar. */
-function covers(): DOMRect[] {
-  const state = useStore.getState();
-  const list: DOMRect[] = [];
-  const drawer = document.querySelector('.drawer.open');
-  if (state.ui.chat.open && drawer) {
-    list.push(drawer.getBoundingClientRect());
+// Width of the strip at the left edge that slides the compact sidebar out (.edge-zone in styles.css).
+const EDGE_ZONE = 12;
+
+interface Cover {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  /** Space to leave between the cover and a docked window. */
+  gap: number;
+}
+
+/** Where an element ends up once its slide-in transform is done: its box without the transform. */
+function settledRect(element: Element): Omit<Cover, 'gap'> {
+  const box = element.getBoundingClientRect();
+  const transform = getComputedStyle(element).transform;
+  if (!transform || transform === 'none') {
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
   }
-  const sidebar = document.getElementById('sidebar');
-  if (state.ui.compact && sidebar && (sidebar.matches(':hover') || sidebar.matches(':focus-within'))) {
-    list.push(sidebar.getBoundingClientRect());
+  const matrix = new DOMMatrixReadOnly(transform);
+  return { left: box.left - matrix.m41, right: box.right - matrix.m41, top: box.top - matrix.m42, bottom: box.bottom - matrix.m42 };
+}
+
+/**
+ * Things that slide over the work area: the chat drawer and the compact sidebar. Docked windows are native windows
+ * above the page, so they move out of the way of where these end up, right away rather than following the animation.
+ */
+function covers(): Cover[] {
+  const state = useStore.getState();
+  const list: Cover[] = [];
+  const drawer = document.querySelector('.drawer');
+  if (state.ui.chat.open && drawer) {
+    list.push({ ...settledRect(drawer), gap: 8 });
+  }
+  if (state.ui.compact) {
+    // The strip that opens the sidebar stays uncovered, or a docked window would swallow the hover.
+    list.push({ left: 0, right: EDGE_ZONE, top: 0, bottom: window.innerHeight, gap: 0 });
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar && state.sidebarPeek) {
+      list.push({ ...settledRect(sidebar), gap: 8 });
+    }
   }
   return list;
 }
@@ -79,9 +109,9 @@ function send(): void {
       for (const cover of covering) {
         if (cover.left < right && cover.right > left && cover.top < box.bottom && cover.bottom > box.top) {
           if (cover.left > left + 80) {
-            right = Math.min(right, cover.left - 8);
+            right = Math.min(right, cover.left - cover.gap);
           } else if (cover.right < right - 80) {
-            left = Math.max(left, cover.right + 8);
+            left = Math.max(left, cover.right + cover.gap);
           } else {
             right = left;
           }
@@ -107,6 +137,7 @@ useStore.subscribe((state, previous) => {
     state.ui !== previous.ui ||
     state.overlay !== previous.overlay ||
     state.omniOpen !== previous.omniOpen ||
+    state.sidebarPeek !== previous.sidebarPeek ||
     state.browserMounted !== previous.browserMounted
   ) {
     scheduleDockLayout();

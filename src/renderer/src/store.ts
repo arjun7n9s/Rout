@@ -232,6 +232,8 @@ export interface Store {
   drag: DragItem | null;
   lastPrompt: Record<string, string>;
   maximized: boolean;
+  /** The compact sidebar is slid out over the work area. */
+  sidebarPeek: boolean;
 
   init: () => Promise<void>;
   setMode: (mode: Mode) => void;
@@ -328,6 +330,7 @@ export interface Store {
   closeTools: () => void;
   setMaximized: (value: boolean) => void;
   setUpdate: (update: UpdateState) => void;
+  setSidebarPeek: (open: boolean) => void;
   flushAll: () => void;
 }
 
@@ -775,6 +778,7 @@ export const useStore = create<Store>()(
       drag: null,
       lastPrompt: {},
       maximized: false,
+      sidebarPeek: false,
 
       // -------------------------------------------------------------- startup
 
@@ -2757,6 +2761,14 @@ export const useStore = create<Store>()(
         set((s) => {
           s.update = update;
         }),
+
+      setSidebarPeek: (open) => {
+        if (get().sidebarPeek !== open) {
+          set((s) => {
+            s.sidebarPeek = open;
+          });
+        }
+      },
 
       flushAll: () => {
         flushChunks();

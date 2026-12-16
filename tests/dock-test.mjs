@@ -129,6 +129,26 @@ try {
     inPane && !inPane.parked && Math.abs(inPane.placed.left - paneSlot.x * scale) <= 2 && Math.abs(inPane.placed.top - paneSlot.y * scale) <= 2,
     JSON.stringify({ paneSlot, placed: inPane?.placed }),
   );
+
+  // Compact sidebar: the strip at the left edge stays free, and the docked window steps aside for the sidebar.
+  const paneDock = async () => (await debug()).find((item) => item.id === paneDockId);
+  await app.evaluate(`${S}.toggleCompact()`);
+  await sleep(700);
+  let compactInfo = await paneDock();
+  check('compact mode keeps the left edge free for the sidebar', compactInfo.placed.left >= 12 * scale - 1, JSON.stringify(compactInfo.placed));
+  await app.evaluate(`${S}.setSidebarPeek(true)`);
+  await sleep(500);
+  const sidebarRight = await app.evaluate(
+    "(() => { const s = document.getElementById('sidebar'); const t = getComputedStyle(s).transform; const m = new DOMMatrixReadOnly(t === 'none' ? undefined : t); return Math.round(s.getBoundingClientRect().right - m.m41); })()",
+  );
+  compactInfo = await paneDock();
+  check('the docked window steps aside while the sidebar is out', compactInfo.placed.left >= (sidebarRight + 8) * scale - 2, `sidebar ends at ${sidebarRight}, window at ${compactInfo.placed.left / scale}`);
+  await app.evaluate(`${S}.setSidebarPeek(false)`);
+  await sleep(500);
+  compactInfo = await paneDock();
+  check('and comes back when it slides away', compactInfo.placed.left < sidebarRight * scale, JSON.stringify(compactInfo.placed));
+  await app.evaluate(`${S}.toggleCompact()`);
+  await sleep(600);
   await app.evaluate(`${S}.setPaneMode(${JSON.stringify(folderId)}, 'kiro', 'terminal')`);
   const parkedInTerminal = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && list[0].parked ? true : null)`, 4000, 150).catch(() => false);
   const composer = await app.evaluate("document.querySelector('.region-agents .pane textarea[data-composer]')?.offsetParent != null");
