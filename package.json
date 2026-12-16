@@ -5,6 +5,7 @@
   "description": "Every agent, app, chat and tab, routed through one window.",
   "private": true,
   "license": "MIT",
+  "author": "Rout contributors",
   "repository": {
     "type": "git",
     "url": "https://github.com/arjun7n9s/Rout.git"
@@ -18,29 +19,32 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node tests/smoke.mjs"
+    "test": "node tests/smoke.mjs",
+    "dist": "electron-vite build && electron-builder --win"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "^2.15.0",
     "@ghostery/adblocker-electron": "^2.20.3",
+    "electron-updater": "^6.8.11",
+    "koffi": "^3.5.0"
+  },
+  "devDependencies": {
+    "@agentclientprotocol/sdk": "^2.15.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
     "immer": "^11.2.14",
-    "koffi": "^3.5.0",
     "monaco-editor": "^0.58.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "remark-breaks": "^4.0.0",
     "remark-gfm": "^4.0.1",
-    "zustand": "^5.1.0"
-  },
-  "devDependencies": {
-    "@types/node": "^24.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "electron": "^45.7.0",
-    "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "zustand": "^5.1.0"
   }
 }

@@ -1,0 +1,32 @@
+# Windows installer and the update feed. `npm run dist` builds the installer locally; pushing a `v*` tag builds it on
+# GitHub and publishes a release (.github/workflows/release.yml), which installed copies update themselves from.
+appId: app.rout.desktop
+productName: Rout
+copyright: Copyright © 2026 Rout contributors
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+# Native modules (koffi's binary) can't be loaded from inside the asar archive.
+asarUnpack:
+  - '**/*.node'
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Rout-Setup-${version}.${ext}
+  shortcutName: Rout
+  uninstallDisplayName: Rout
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: arjun7n9s
+  repo: Rout
+  releaseType: release

@@ -27,14 +27,15 @@ async function getJson(url, attempts = 120) {
   throw new Error(`DevTools endpoint not reachable: ${url}`);
 }
 
-export async function launchApp({ port = 9341, fresh = true, profile = 'userdata' } = {}) {
+/** Starts Rout from source, or a packaged build when `executable` is given (e.g. dist/win-unpacked/Rout.exe). */
+export async function launchApp({ port = 9341, fresh = true, profile = 'userdata', executable = null } = {}) {
   const userData = path.join(checkDir, profile);
   mkdirSync(shotsDir, { recursive: true });
   if (fresh) {
     rmSync(userData, { recursive: true, force: true });
   }
   mkdirSync(userData, { recursive: true });
-  const child = spawn(electronExe, [appRoot], {
+  const child = spawn(executable ?? electronExe, executable ? [] : [appRoot], {
     cwd: appRoot,
     env: { ...process.env, ROUT_TEST: '1', ROUT_DEBUG_PORT: String(port), ROUT_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
