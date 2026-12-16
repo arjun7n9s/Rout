@@ -1,0 +1,107 @@
+// Breadcrumbs, the live "running now" pill, the look button, the desktop-app tray and window controls.
+import { AGENT, MODE } from '../catalog';
+import { Brand, Ic, StopGlyph } from '../icons';
+import { allWorking, anchorRect, folderById, paneList, splitFileKey, useStore } from '../store';
+
+export function Topbar() {
+  const ui = useStore((s) => s.ui);
+  const chats = useStore((s) => s.chats);
+  const apps = useStore((s) => s.apps);
+  const overlay = useStore((s) => s.overlay);
+  const maximized = useStore((s) => s.maximized);
+  const store = useStore.getState();
+  const mode = MODE[ui.mode];
+
+  const crumbs: Array<{ text: string; bold?: boolean }> = [];
+  if (ui.mode === 'agents') {
+    const folder = folderById({ ui }, ui.active);
+    if (folder) {
+      const panes = paneList({ ui, chats }, ui.active).length;
+      crumbs.push({ text: folder.name, bold: true }, { text: `${panes} ${panes === 1 ? 'pane' : 'panes'}` });
+    }
+  } else if (ui.mode === 'ide') {
+    const active = ui.ide.activeFile ? splitFileKey(ui.ide.activeFile) : null;
+    const folder = folderById({ ui }, active?.folderId ?? ui.active);
+    if (folder) {
+      crumbs.push({ text: folder.name, bold: true });
+    }
+    if (active) {
+      crumbs.push({ text: active.path });
+    }
+  } else {
+    const tab = ui.browser.tabs.find((item) => item.id === ui.browser.active);
+    if (tab) {
+      crumbs.push({ text: tab.title || tab.url, bold: true });
+    }
+  }
+
+  const running = allWorking({ ui, chats });
+  const first = running[0];
+  const visibleApps = apps.filter((app) => ui.plugins.apps[app.id] !== false);
+
+  return (
+    <header className="topbar" id="topbar">
+      <div className="crumbs">
+        <Ic name={ui.mode === 'agents' ? 'botLg' : ui.mode === 'ide' ? 'codeLg' : 'globeLg'} />
+        <span>{mode.name}</span>
+        {crumbs.map((crumb, index) => (
+          <span key={index} className="crumb">
+            <span>›</span>
+            {crumb.bold ? <b>{crumb.text}</b> : <span>{crumb.text}</span>}
+          </span>
+        ))}
+      </div>
+      {first ? (
+        <div className="live-pill glass" title={running.length > 1 ? `${running.length} agents running or waiting` : 'Running now'}>
+          <span className={`st ${first.chat.status === 'needs' ? 'needs' : 'working'}`} />
+          <button
+            className="pill-text"
+            onClick={() => {
+              store.setMode('agents');
+              store.openChat(first.folderId, first.agentId, first.chat.id);
+            }}
+          >
+            {AGENT[first.agentId].name} · {first.chat.status === 'needs' ? 'needs you' : first.chat.title}
+          </button>
+          {running.length > 1 ? <span className="pill-more">+{running.length - 1}</span> : null}
+          <button className="stop" title="Stop" onClick={() => store.cancelTurn(first.folderId, first.agentId, first.chat.id)}>
+            <StopGlyph />
+          </button>
+        </div>
+      ) : (
+        <span className="grow" />
+      )}
+      <div className="top-actions">
+        <button
+          className={`top-btn glass icon-only ${overlay?.kind === 'theme' ? 'on' : ''}`}
+          id="theme-btn"
+          title="Customize the look"
+          onClick={(event) => (overlay?.kind === 'theme' ? store.closeOverlay() : store.openOverlay({ kind: 'theme', anchor: anchorRect(event.currentTarget) }))}
+        >
+          <Ic name="palette" />
+        </button>
+        {visibleApps.length ? (
+          <div className="tray glass" title="Desktop apps">
+            {visibleApps.map((app) => (
+              <button key={app.id} className="tray-btn" title={`Open ${app.name}`} onClick={() => store.launchApp(app.id)}>
+                <Brand name={app.icon} className="" />
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="win">
+          <button title="Minimize" onClick={() => window.rout.win.minimize()}>
+            <Ic name="minus" />
+          </button>
+          <button title={maximized ? 'Restore' : 'Maximize'} onClick={() => window.rout.win.toggleMaximize()}>
+            <Ic name={maximized ? 'restore' : 'max'} />
+          </button>
+          <button className="close" title="Close" onClick={() => window.rout.win.close()}>
+            <Ic name="close" />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
