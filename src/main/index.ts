@@ -1,6 +1,6 @@
 // Rout main process: window, IPC wiring and lifecycle.
 import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { loadWindowBounds, registerStoreIpc, saveWindowBounds } from './store';
 import { registerFolderIpc } from './folders';
@@ -152,10 +152,18 @@ if (!singleInstance) {
     ipcMain.on('win:close', () => mainWindow?.close());
     ipcMain.handle('win:is-maximized', () => Boolean(mainWindow?.isMaximized()));
     ipcMain.handle('shell:open-external', (_event, url: string) => {
-      if (/^https?:\/\//.test(url)) {
+      if (/^(https?:\/\/|mailto:)/i.test(url)) {
         return shell.openExternal(url);
       }
       return false;
+    });
+    // Links in agent replies to files outside any open folder: shown in Explorer, never run.
+    ipcMain.handle('shell:show-item', (_event, target: string) => {
+      if (typeof target !== 'string' || !isAbsolute(target) || !existsSync(target)) {
+        return false;
+      }
+      shell.showItemInFolder(target);
+      return true;
     });
 
     createWindow();

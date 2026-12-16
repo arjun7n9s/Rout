@@ -31,14 +31,14 @@ function ThoughtView({ message }: { message: ChatMessage }) {
   );
 }
 
-const MessageView = memo(function MessageView({ message }: { message: ChatMessage }) {
+const MessageView = memo(function MessageView({ message, folderId }: { message: ChatMessage; folderId: string }) {
   switch (message.role) {
     case 'user':
       return <div className="msg-user">{message.text}</div>;
     case 'agent':
       return (
         <div className="msg-agent">
-          <Markdown text={message.text} />
+          <Markdown text={message.text} folderId={folderId} />
           {message.streaming ? <span className="type-caret" /> : null}
         </div>
       );
@@ -381,7 +381,7 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
           ) : null}
           {chat && catchup ? <Catchup chat={chat} onDismiss={() => store.dismissCatchup(chat.id)} /> : null}
           {chat && chat.messages.length ? (
-            chat.messages.map((message) => <MessageView key={message.id} message={message} />)
+            chat.messages.map((message) => <MessageView key={message.id} message={message} folderId={pane.folderId} />)
           ) : (
             <div className="empty-chat">
               New chat · {agent.name} works in <b>{folder.name}</b>. It can read AGENTS.md and the shared memory in .rout.

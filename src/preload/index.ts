@@ -91,6 +91,7 @@ const api = {
     onMaximized: (callback: (maximized: boolean) => void) => subscribe<boolean>('win:maximized', callback),
   },
   openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),
+  showItem: (path: string) => ipcRenderer.invoke('shell:show-item', path),
   testMode: process.env.ROUT_TEST === '1',
 };
 

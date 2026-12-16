@@ -1,140 +1,184 @@
-// A small, safe Markdown renderer for agent replies: React elements only, never raw HTML.
-import { Fragment, memo, type ReactNode } from 'react';
+// Agent replies as Markdown (GitHub flavour: headings, nested lists, tables, task lists, code). Only React elements
+// are rendered; raw HTML in a reply stays text. Links stay inside Rout: web pages open in a browser tab, files open in
+// the IDE, and files outside your folders are shown in Explorer (never run).
+import { isValidElement, memo, useMemo, useState, type ReactNode } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
+import remarkGfm from 'remark-gfm';
+import { useStore } from './store';
 
-function openLink(url: string): void {
-  if (/^https?:\/\//i.test(url)) {
-    window.rout.openExternal(url).catch(() => undefined);
+const PLUGINS = [remarkGfm, remarkBreaks];
+
+/** Keeps the kinds of links Rout knows how to open; anything else (javascript:, data:) loses its target. */
+function safeUrl(url: string): string {
+  const value = url.trim();
+  if (/^(https?:|mailto:|file:)/i.test(value) || /^[a-z]:[\\/]/i.test(value)) {
+    return value;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+    return '';
+  }
+  return value;
+}
+
+function fileUrlToPath(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = decodeURIComponent(parsed.pathname);
+    if (parsed.host) {
+      return `\\\\${parsed.host}${path}`;
+    }
+    return /^\/[a-z]:/i.test(path) ? path.slice(1) : path;
+  } catch {
+    return '';
   }
 }
 
-function inline(text: string, keyBase: string): ReactNode[] {
-  const out: ReactNode[] = [];
-  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\((https?:\/\/[^)\s]+)\))|(https?:\/\/[^\s)]+)/g;
-  let last = 0;
-  let index = 0;
-  for (const match of text.matchAll(pattern)) {
-    const start = match.index ?? 0;
-    if (start > last) {
-      out.push(text.slice(last, start));
+/** Backslashes, no #fragment or :line:column suffix, and no . or .. segments. */
+function normalizePath(raw: string): string {
+  const path = raw
+    .replace(/\//g, '\\')
+    .replace(/#.*$/, '')
+    .replace(/(\.[\w-]+):\d+(:\d+)?$/, '$1');
+  const unc = path.startsWith('\\\\');
+  const trailing = /\\$/.test(path);
+  const parts: string[] = [];
+  for (const part of path.split('\\')) {
+    if (!part || part === '.') {
+      continue;
     }
-    const token = match[0];
-    const key = `${keyBase}-${index++}`;
-    if (match[1]) {
-      out.push(<code key={key}>{token.slice(1, -1)}</code>);
-    } else if (match[2] || match[3]) {
-      out.push(<b key={key}>{token.slice(2, -2)}</b>);
-    } else if (match[4]) {
-      out.push(<i key={key}>{token.slice(1, -1)}</i>);
-    } else if (match[5]) {
-      const label = token.slice(1, token.indexOf(']'));
-      const url = match[6];
-      out.push(
-        <a key={key} href={url} onClick={(event) => {
-          event.preventDefault();
-          openLink(url);
-        }}>
-          {label}
-        </a>,
-      );
-    } else if (match[7]) {
-      out.push(
-        <a key={key} href={token} onClick={(event) => {
-          event.preventDefault();
-          openLink(token);
-        }}>
-          {token}
-        </a>,
-      );
+    if (part === '..') {
+      if (parts.length > 1) {
+        parts.pop();
+      }
+      continue;
     }
-    last = start + token.length;
+    parts.push(part);
   }
-  if (last < text.length) {
-    out.push(text.slice(last));
-  }
-  return out;
+  return `${unc ? '\\\\' : ''}${parts.join('\\')}${trailing ? '\\' : ''}`;
 }
 
-function MarkdownView({ text }: { text: string }) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const blocks: ReactNode[] = [];
-  let paragraph: string[] = [];
-  let list: { ordered: boolean; items: string[] } | null = null;
-  let key = 0;
+function insideFolder(path: string, root: string): boolean {
+  const base = `${root.replace(/[\\/]+$/, '')}\\`.toLowerCase();
+  return path.toLowerCase().startsWith(base);
+}
 
-  const flushParagraph = () => {
-    if (paragraph.length) {
-      const content = paragraph.join('\n');
-      blocks.push(<p key={`p${key++}`}>{inline(content, `p${key}`)}</p>);
-      paragraph = [];
-    }
-  };
-  const flushList = () => {
-    if (list) {
-      const items = list.items.map((item, itemIndex) => <li key={itemIndex}>{inline(item, `l${key}-${itemIndex}`)}</li>);
-      blocks.push(list.ordered ? <ol key={`l${key++}`}>{items}</ol> : <ul key={`l${key++}`}>{items}</ul>);
-      list = null;
-    }
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const fence = line.match(/^\s*```(\S*)/);
-    if (fence) {
-      flushParagraph();
-      flushList();
-      const code: string[] = [];
-      i += 1;
-      while (i < lines.length && !/^\s*```/.test(lines[i])) {
-        code.push(lines[i]);
-        i += 1;
-      }
-      blocks.push(
-        <pre key={`c${key++}`}>
-          <code>{code.join('\n')}</code>
-        </pre>,
-      );
-      continue;
-    }
-    const heading = line.match(/^(#{1,4})\s+(.*)$/);
-    if (heading) {
-      flushParagraph();
-      flushList();
-      blocks.push(<h4 key={`h${key++}`}>{inline(heading[2], `h${key}`)}</h4>);
-      continue;
-    }
-    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
-    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
-    if (bullet || numbered) {
-      flushParagraph();
-      const ordered = Boolean(numbered);
-      if (!list || list.ordered !== ordered) {
-        flushList();
-        list = { ordered, items: [] };
-      }
-      list.items.push((bullet ?? numbered)![1]);
-      continue;
-    }
-    if (/^\s*>\s?/.test(line)) {
-      flushParagraph();
-      flushList();
-      blocks.push(<blockquote key={`q${key++}`}>{inline(line.replace(/^\s*>\s?/, ''), `q${key}`)}</blockquote>);
-      continue;
-    }
-    if (!line.trim()) {
-      flushParagraph();
-      flushList();
-      continue;
-    }
-    if (list && /^\s{2,}\S/.test(line)) {
-      list.items[list.items.length - 1] += ` ${line.trim()}`;
-      continue;
-    }
-    flushList();
-    paragraph.push(line);
+/** Opens a link from an agent reply, relative links resolved against the reply's folder. */
+export function openLink(href: string, folderId?: string): void {
+  const state = useStore.getState();
+  if (/^https?:/i.test(href)) {
+    state.newTab(href);
+    return;
   }
-  flushParagraph();
-  flushList();
-  return <Fragment>{blocks}</Fragment>;
+  if (/^mailto:/i.test(href)) {
+    window.rout.openExternal(href).catch(() => undefined);
+    return;
+  }
+  let raw = '';
+  if (/^file:/i.test(href)) {
+    raw = fileUrlToPath(href);
+  } else if (/^[a-z]:[\\/]/i.test(href)) {
+    raw = href;
+  } else if (href && !href.startsWith('#')) {
+    const folder = state.ui.folders.find((item) => item.id === folderId);
+    if (!folder) {
+      return;
+    }
+    raw = `${folder.path}\\${href}`;
+  }
+  if (!raw) {
+    return;
+  }
+  const path = normalizePath(raw);
+  const owner = state.ui.folders
+    .filter((folder) => insideFolder(path, folder.path))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  if (owner && !path.endsWith('\\')) {
+    const rel = path.slice(owner.path.replace(/[\\/]+$/, '').length + 1).replace(/\\/g, '/');
+    state.openFile(owner.id, rel);
+    return;
+  }
+  window.rout
+    .showItem(path.replace(/\\+$/, ''))
+    .then((found: boolean) => {
+      if (!found) {
+        state.showToast(`Couldn't find ${path}`);
+      }
+    })
+    .catch(() => undefined);
+}
+
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(textOf).join('');
+  }
+  if (isValidElement(node)) {
+    return textOf((node.props as { children?: ReactNode }).children);
+  }
+  return '';
+}
+
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const [copied, setCopied] = useState(false);
+  const className = isValidElement(children) ? ((children.props as { className?: string }).className ?? '') : '';
+  const language = /language-([\w+#.-]+)/.exec(className)?.[1] ?? '';
+  const copy = () => {
+    navigator.clipboard
+      .writeText(textOf(children).replace(/\n$/, ''))
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1200);
+      })
+      .catch(() => undefined);
+  };
+  return (
+    <div className="md-code">
+      <div className="md-code-bar">
+        <span>{language || 'code'}</span>
+        <button onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+      </div>
+      <pre>{children}</pre>
+    </div>
+  );
+}
+
+function componentsFor(folderId?: string): Components {
+  return {
+    a: ({ href, children }) => (
+      <a
+        href={href || undefined}
+        title={href}
+        onClick={(event) => {
+          event.preventDefault();
+          if (href) {
+            openLink(href, folderId);
+          }
+        }}
+      >
+        {children}
+      </a>
+    ),
+    pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+    table: ({ children }) => (
+      <div className="md-table">
+        <table>{children}</table>
+      </div>
+    ),
+    img: ({ src, alt }) =>
+      typeof src === 'string' && /^https?:/i.test(src) ? <img src={src} alt={alt ?? ''} loading="lazy" /> : <span className="md-img">{alt || 'image'}</span>,
+  };
+}
+
+function MarkdownView({ text, folderId }: { text: string; folderId?: string }) {
+  const components = useMemo(() => componentsFor(folderId), [folderId]);
+  return (
+    <ReactMarkdown remarkPlugins={PLUGINS} components={components} urlTransform={safeUrl}>
+      {text}
+    </ReactMarkdown>
+  );
 }
 
 export const Markdown = memo(MarkdownView);

@@ -84,6 +84,50 @@ try {
     const pinned = await app.waitFor("document.querySelectorAll('.region-agents .pane').length === 3 && document.querySelector('.chip.pin') !== null", 4000);
     check('another folder’s agent can be pinned beside', pinned);
 
+    // Agent replies render as Markdown, and file links open in the IDE.
+    await app.evaluate(`${S}.selectFolder(${JSON.stringify(demoId)})`);
+    const sample = [
+      '## Workspace rules',
+      '',
+      `Per [README.md](file:///${demo.replace(/\\/g, '/')}/README.md) and [the docs](https://example.com/docs):`,
+      '',
+      '- Every folder follows the convention:',
+      '  - `_archive` for superseded versions',
+      '  - `_scripts` for generators',
+      '- **Important**: keep it simple',
+      '',
+      '---',
+      '',
+      '| Folder | Use |',
+      '| --- | --- |',
+      '| src | code |',
+      '',
+      '```ts',
+      'const answer = 42;',
+      '```',
+      '',
+      '- [x] done',
+      '- [ ] next',
+    ].join('\n');
+    await app.evaluate(
+      `__rout.setState((s) => { const id = s.ui.current[${JSON.stringify(demoId + '|codex')}]; const chat = s.chats[${JSON.stringify(demoId)}].find((c) => c.id === id); chat.messages.push({ id: 'md-sample', role: 'agent', text: ${JSON.stringify(sample)}, at: Date.now() }); })`,
+    );
+    const rendered = await app.waitFor(
+      `(() => { const pane = [...document.querySelectorAll('.region-agents .pane')].find((p) => p.querySelector('.pane-title')?.textContent === 'Codex' && !p.querySelector('.chip.pin')); const m = pane && [...pane.querySelectorAll('.msg-agent')].pop(); if (!m || !m.querySelector('h2')) return null; return { h2: !!m.querySelector('h2'), nested: !!m.querySelector('ul ul'), hr: !!m.querySelector('hr'), table: !!m.querySelector('.md-table table'), code: !!m.querySelector('.md-code pre code'), tasks: m.querySelectorAll('.task-list-item input[type=checkbox]').length, fileLink: !!m.querySelector('a[title^="file:"]'), raw: m.textContent.includes('](') }; })()`,
+      5000,
+    ).catch(() => null);
+    check(
+      'agent reply renders as Markdown',
+      rendered && rendered.h2 && rendered.nested && rendered.hr && rendered.table && rendered.code && rendered.tasks === 2 && rendered.fileLink && !rendered.raw,
+      JSON.stringify(rendered),
+    );
+    await app.shot('app-03b-markdown.png');
+    await app.evaluate(`(() => { const pane = [...document.querySelectorAll('.region-agents .pane')].find((p) => p.querySelector('.pane-title')?.textContent === 'Codex' && !p.querySelector('.chip.pin')); [...pane.querySelectorAll('.msg-agent a')].find((a) => a.title.startsWith('file:')).click(); })()`);
+    const opened = await app.waitFor(`${S}.ui.mode === 'ide' && ${S}.ui.ide.activeFile && ${S}.ui.ide.activeFile.endsWith(':README.md') ? ${S}.ui.ide.activeFile : null`, 4000).catch(() => null);
+    check('a file link in a reply opens the file in the IDE', Boolean(opened), String(opened));
+    await app.evaluate(`${S}.setMode('agents')`);
+    await app.evaluate(`${S}.selectFolder(${JSON.stringify(notesId)})`);
+
     if (phase === 'acp' || phase === 'prompt') {
       const expected = phase === 'acp' ? 6 : 4;
       if (phase === 'acp') {
