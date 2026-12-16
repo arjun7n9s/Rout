@@ -1,0 +1,18 @@
+# Contributing
+
+Thanks for looking. Rout is young and things still move around, so:
+
+- For anything bigger than a small fix, open an issue first so we can talk about it.
+- Keep pull requests focused, one fix or feature each.
+- Before pushing: `npm run typecheck` and `npm run build`. If you touched the UI, `node tests/smoke.mjs` should still pass.
+- Match the style around you: TypeScript, 2 spaces, single quotes, descriptive names. No new dependencies without a reason.
+
+## Adding an agent
+
+1. Add how to start it to `LAUNCH` in `src/main/agents.ts`. It has to speak ACP over stdio.
+2. Add it to `AGENTS` in `src/renderer/src/catalog.ts` and give it an icon in `src/renderer/src/icons.tsx`.
+3. Open it in a folder and check that it says Ready, answers, and resumes after a restart.
+
+## Reporting bugs
+
+Say what you did, what you expected and what happened. For agent problems, the "Show log" button on the error card has the agent's own output, which usually explains it.
