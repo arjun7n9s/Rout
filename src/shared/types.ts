@@ -137,3 +137,13 @@ export interface DockableWindow {
   exe: string;
   className: string;
 }
+
+/** Where updating stands. 'off' when running from source or in tests. */
+export interface UpdateState {
+  status: 'off' | 'idle' | 'checking' | 'downloading' | 'ready' | 'error';
+  /** The version running now. */
+  version: string;
+  /** The newer version being downloaded or ready to install. */
+  next?: string;
+  error?: string;
+}

@@ -19,6 +19,7 @@ import type {
   FolderRecord,
   PermissionOptionInfo,
   StartApp,
+  UpdateState,
 } from '@shared/types';
 import {
   AGENT,
@@ -205,6 +206,7 @@ export interface Store {
   apps: TrayApp[];
   /** Real icons of installed apps and browsers (PNG data URLs), keyed by app id. */
   realIcons: Record<string, string>;
+  update: UpdateState | null;
   folderMeta: Record<string, { hasBrief: boolean; git: boolean; missing?: boolean }>;
   tree: Record<string, TreeState>;
   files: Record<string, FileState>;
@@ -325,6 +327,7 @@ export interface Store {
   reattachDocks: () => Promise<void>;
   closeTools: () => void;
   setMaximized: (value: boolean) => void;
+  setUpdate: (update: UpdateState) => void;
   flushAll: () => void;
 }
 
@@ -746,6 +749,7 @@ export const useStore = create<Store>()(
       availability: null,
       apps: [],
       realIcons: {},
+      update: null,
       folderMeta: {},
       tree: {},
       files: {},
@@ -839,6 +843,10 @@ export const useStore = create<Store>()(
           }
         }
         // Background lookups.
+        window.rout.updates
+          .state()
+          .then((update) => get().setUpdate(update))
+          .catch(() => undefined);
         void get().refreshAvailability();
         window.rout.apps
           .list()
@@ -2743,6 +2751,11 @@ export const useStore = create<Store>()(
       setMaximized: (value) =>
         set((s) => {
           s.maximized = value;
+        }),
+
+      setUpdate: (update) =>
+        set((s) => {
+          s.update = update;
         }),
 
       flushAll: () => {

@@ -677,3 +677,7 @@ button.badge-pill { cursor: pointer; background: none; }
 .engine-switch .eng:disabled { cursor: default; }
 .engine-switch .eng:disabled:not(.on) { opacity: .4; }
 .chip-btn.icon { width: 30px; padding: 0; justify-content: center; }
+
+/* ---------- updates ---------- */
+.update-btn { font-size: 12px; color: var(--accent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+.update-btn .ic { color: var(--accent); }

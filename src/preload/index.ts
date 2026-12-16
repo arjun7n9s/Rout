@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockRect, PromptArgs } from '../shared/types';
+import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockRect, PromptArgs, UpdateState } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -79,6 +79,12 @@ const api = {
     testType: (text: string) => ipcRenderer.invoke('dock:test-type', text),
     reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
     onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
+  },
+  updates: {
+    state: () => ipcRenderer.invoke('update:state') as Promise<UpdateState>,
+    check: () => ipcRenderer.invoke('update:check') as Promise<UpdateState>,
+    install: () => ipcRenderer.invoke('update:install'),
+    onState: (callback: (state: UpdateState) => void) => subscribe<UpdateState>('update:state', callback),
   },
   icons: {
     get: (apps: Array<{ key: string; appId: string }>) => ipcRenderer.invoke('icons:get', apps),

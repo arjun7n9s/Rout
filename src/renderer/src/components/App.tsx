@@ -105,6 +105,7 @@ function useBridges() {
     const offMax = window.rout.win.onMaximized((value) => useStore.getState().setMaximized(value));
     const offOpen = window.rout.browser.onOpenUrl((url) => useStore.getState().newTab(url));
     const offDock = window.rout.dock.onEvent((event) => useStore.getState().handleDockEvent(event));
+    const offUpdate = window.rout.updates.onState((update) => useStore.getState().setUpdate(update));
     const offBlocked = window.rout.browser.onBlocked(({ webContentsId, count }) => {
       const current = useStore.getState();
       for (const [tabId, tabState] of Object.entries(current.tabState)) {
@@ -121,6 +122,7 @@ function useBridges() {
       offMax();
       offOpen();
       offDock();
+      offUpdate();
       offBlocked();
       window.removeEventListener('beforeunload', onUnload);
     };

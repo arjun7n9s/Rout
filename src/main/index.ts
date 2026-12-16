@@ -10,6 +10,7 @@ import { registerAppsIpc } from './apps';
 import { handleWebContents, prepareWebSession, registerBrowserIpc } from './browser';
 import { attachDockHost, registerDockIpc, releaseAllDocks } from './dock';
 import { registerIconIpc } from './icons';
+import { setupUpdates } from './updates';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -139,6 +140,7 @@ if (!singleInstance) {
     registerChatIpc(() => mainWindow);
     registerAppsIpc();
     registerIconIpc();
+    setupUpdates(() => mainWindow, releaseAllDocks);
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {

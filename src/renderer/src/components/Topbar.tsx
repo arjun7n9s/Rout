@@ -11,6 +11,7 @@ export function Topbar() {
   const maximized = useStore((s) => s.maximized);
   const appDocks = useStore((s) => s.ui.appDocks);
   const dockAvailable = useStore((s) => s.dockAvailable);
+  const update = useStore((s) => s.update);
   const store = useStore.getState();
   const mode = MODE[ui.mode];
 
@@ -74,6 +75,16 @@ export function Topbar() {
         <span className="grow" />
       )}
       <div className="top-actions">
+        {update?.status === 'ready' ? (
+          <button
+            className="top-btn glass update-btn"
+            title={`Rout ${update.next ?? ''} is downloaded · restart to install it`}
+            onClick={() => void window.rout.updates.install()}
+          >
+            <Ic name="download" size={15} />
+            Restart to update
+          </button>
+        ) : null}
         <button
           className={`top-btn glass icon-only ${overlay?.kind === 'theme' ? 'on' : ''}`}
           id="theme-btn"
