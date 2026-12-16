@@ -85,6 +85,7 @@ node tests/smoke.mjs acp    # also starts the agents (handshake only, no prompts
 node tests/dock-test.mjs    # embeds a test window and checks it (add `chrome` to try a real Chrome window)
 node tests/dock-visual.mjs  # same, but puts Rout on screen for ~2 s and saves a screenshot
 node tests/packaged.mjs     # starts the build from `npm run dist` and checks it
+node tests/console-test.mjs # agents' tools must never open a console window
 ```
 
 The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) if you want to tweak or add one.

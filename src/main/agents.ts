@@ -7,6 +7,7 @@ import { Readable, Writable } from 'node:stream';
 import { randomUUID } from 'node:crypto';
 import * as acp from '@agentclientprotocol/sdk';
 import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo, PromptArgs } from '../shared/types';
+import { hideChildConsole } from './console';
 
 interface LaunchSpec {
   label: string;
@@ -215,17 +216,18 @@ class AgentProcess {
   /** Spawns the agent and completes the ACP initialize handshake. */
   private async launch(spec: LaunchSpec, resolved: string): Promise<void> {
     // npx is a .cmd script, which Windows only runs through a shell; its arguments are fixed strings.
+    // Agents share Rout's windowless console (see console.ts), so the tools they run never pop up a terminal.
     const child = spec.shell
       ? spawn(`${spec.command} ${spec.args.join(' ')}`, {
           cwd: this.cwd,
           shell: true,
-          windowsHide: true,
+          windowsHide: hideChildConsole(),
           env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
           stdio: ['pipe', 'pipe', 'pipe'],
         })
       : spawn(resolved, spec.args, {
           cwd: this.cwd,
-          windowsHide: true,
+          windowsHide: hideChildConsole(),
           env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
           stdio: ['pipe', 'pipe', 'pipe'],
         });

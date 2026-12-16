@@ -399,6 +399,24 @@ export function setFocus(hwnd: number): void {
   win().SetFocus(hwnd);
 }
 
+/**
+ * Gives this process a console that has no window (Windows 11 24H2 and later). Console programs started without a
+ * console of their own share it, and so does everything they start, so none of them can open a terminal window.
+ * Returns false where Windows doesn't support it.
+ */
+export function allocWindowlessConsole(): boolean {
+  try {
+    const kernel32 = koffi.load('kernel32.dll');
+    koffi.struct('ALLOC_CONSOLE_OPTIONS', { mode: 'int', useShowWindow: 'int', showWindow: 'uint16_t' });
+    const allocConsole = kernel32.func('long __stdcall AllocConsoleWithOptions(ALLOC_CONSOLE_OPTIONS *options, _Out_ int *result)');
+    const result = [0];
+    // ALLOC_CONSOLE_MODE_NO_WINDOW = 2; result 1 = a new console, 2 = this process already had one.
+    return allocConsole({ mode: 2, useShowWindow: 0, showWindow: 0 }, result) >= 0 && result[0] > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** Posts a left click at a screen point to the window under it (tests use it in place of a real mouse). */
 export function postClick(point: { x: number; y: number }): number {
   const w = win();

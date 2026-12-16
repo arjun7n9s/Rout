@@ -102,6 +102,7 @@ const api = {
   },
   openExternal: (url: string) => ipcRenderer.invoke('shell:open-external', url),
   showItem: (path: string) => ipcRenderer.invoke('shell:show-item', path),
+  testSpawn: (script: string) => ipcRenderer.invoke('console:test-spawn', script),
   testMode: process.env.ROUT_TEST === '1',
 };
 

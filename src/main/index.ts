@@ -11,6 +11,7 @@ import { handleWebContents, prepareWebSession, registerBrowserIpc } from './brow
 import { attachDockHost, registerDockIpc, releaseAllDocks } from './dock';
 import { registerIconIpc } from './icons';
 import { setupUpdates } from './updates';
+import { prepareConsole, registerConsoleTestIpc } from './console';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -24,6 +25,8 @@ if (process.env.ROUT_DEBUG_PORT) {
 if (process.platform === 'win32' && process.env.ROUT_DIRECT_COMPOSITION !== '1') {
   app.commandLine.appendSwitch('disable-direct-composition');
 }
+// Before anything is spawned: a windowless console for agents to share, so their tools never pop up terminals.
+prepareConsole();
 // Automated checks run the window off-screen and unfocused, so they never get in the user's way.
 const testMode = process.env.ROUT_TEST === '1';
 if (testMode) {
@@ -141,6 +144,7 @@ if (!singleInstance) {
     registerAppsIpc();
     registerIconIpc();
     setupUpdates(() => mainWindow, releaseAllDocks);
+    registerConsoleTestIpc();
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {
