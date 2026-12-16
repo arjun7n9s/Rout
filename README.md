@@ -17,9 +17,9 @@ Windows first. It's early, expect rough edges.
 - **Shared context per folder.** Rout keeps a small `.rout/` folder next to your code: notes, a log of what each agent did, and the chat history. It can also set up an `AGENTS.md` that the agents read when they start. `.rout/` is added to `.git/info/exclude` so it never ends up in your commits.
 - **Picks up where you left off.** Close Rout, come back tomorrow: folders, panes and chats are restored, and agents that support it resume their own session.
 - **IDE mode.** Your agents docked on the left, a Monaco editor on the right. Files an agent changes reload in the editor.
-- **Browser mode.** Real tabs with Google as the search engine, an ad/tracker blocker and bookmark import from Chrome and Brave. "Open in" puts the page in a real Chrome, Brave or Edge window docked right there as a tab, with your own profile, extensions and DRM, so streaming sites work too.
+- **Browser mode.** Real tabs with Google as the search engine, an ad/tracker blocker and bookmark import from Chrome and Brave. Each tab can switch between Rout's own engine and a real Chrome, Brave or Edge window docked right there, with your own profile, extensions and DRM, so streaming sites work too. The page comes along when you switch.
 - **Chat drawer.** A chat that works with any model on your AIML API key, plus the ChatGPT and Gemini web apps signed in with your own accounts.
-- **Desktop apps, docked.** Click an app in the tray (ChatGPT, Claude, Cursor...) and its actual window opens inside Rout's side panel. Any other open window can be docked the same way.
+- **Desktop apps, docked.** Click an app in the tray (ChatGPT, Claude, Cursor...) and its actual window opens inside Rout's side panel. Any other open window can be docked the same way. Agent panes have a Terminal / Desktop switch too: the chat with the agent's CLI, or the agent's own desktop app docked in the pane (Kiro, Cursor, Antigravity and Bob open the pane's folder).
 - **Looks.** Glass over marble wallpapers (Katana, Ronin, Lapis, Kintsugi, Sakura, Obsidian, Amethyst) and a few gradients. Your own wallpaper, accent colour and blur work too.
 
 ## Agents
@@ -44,6 +44,8 @@ The tray knows about ChatGPT, Claude, Gemini, Grok, Cursor, Kiro, Antigravity, I
 ## How docking works
 
 A docked app really lives inside Rout's window: Rout makes the app's own window a child of its window (and swaps its frame styles for child ones). It leaves the taskbar and Alt+Tab, moves with Rout without any lag, gets clipped to its slot, and clicking into it keeps Rout the active window. When its tab isn't showing it's parked out of view; when you pop it out, undock it or quit Rout, it gets its original styles back and is a normal window again.
+
+Docked windows share Rout's keyboard input, and Windows never hands focus to a child window by itself, so Rout does it: whatever you click (a docked app or Rout's own UI) is what you type into.
 
 Two honest caveats:
 
@@ -92,7 +94,7 @@ tests          smoke tests
 
 ## Not done yet
 
-- DRM video (Netflix, Hotstar and co.) doesn't play in Rout's own tabs. "Open in" Edge or Chrome docks a real browser that plays it.
+- DRM video (Netflix, Hotstar and co.) doesn't play in Rout's own tabs. Switch the tab to Edge or Chrome and a real browser plays it, docked in place.
 - Docked apps are native windows inside Rout's window, so they step aside while a Rout menu or dialog is open.
 - A shared-memory MCP server so agents can read and write `.rout/` directly.
 - An installer.
