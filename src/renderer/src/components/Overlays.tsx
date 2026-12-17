@@ -477,38 +477,42 @@ function BookmarkImport() {
           {browsers.map((browserName) => (
             <section key={browserName}>
               <h4>{browserName}</h4>
-              {(profiles ?? [])
-                .filter((profile) => profile.browserName === browserName)
-                // Profiles with bookmarks first, in the browser's own order.
-                .sort((a, b) => Number(b.count > 0) - Number(a.count > 0))
-                .map((profile) => {
-                  const empty = profile.count === 0;
-                  const on = picked.has(profile.id) && !empty;
-                  return (
-                    <button
-                      key={profile.id}
-                      className={`profile-row ${on ? 'on' : ''} ${empty ? 'empty' : ''}`}
-                      role="checkbox"
-                      aria-checked={on}
-                      disabled={empty}
-                      onClick={() => toggle(profile.id)}
-                    >
-                      <span className="check">{on ? <Ic name="check" size={12} /> : null}</span>
-                      {profile.avatar ? (
-                        <img className="avatar" src={profile.avatar} alt="" />
-                      ) : (
-                        <span className="avatar initial" style={{ background: profile.color ?? undefined }}>
-                          {profile.name.slice(0, 1).toUpperCase()}
+              <div className="profile-group">
+                {(profiles ?? [])
+                  .filter((profile) => profile.browserName === browserName)
+                  // Profiles with bookmarks first, in the browser's own order.
+                  .sort((a, b) => Number(b.count > 0) - Number(a.count > 0))
+                  .map((profile) => {
+                    const empty = profile.count === 0;
+                    const on = picked.has(profile.id) && !empty;
+                    return (
+                      <button
+                        key={profile.id}
+                        className={`profile-row ${on ? 'on' : ''} ${empty ? 'no-marks' : ''}`}
+                        role="checkbox"
+                        aria-checked={on}
+                        disabled={empty}
+                        onClick={() => toggle(profile.id)}
+                      >
+                        <span className="check">
+                          <Ic name="check" size={13} />
                         </span>
-                      )}
-                      <span className="who">
-                        <b>{profile.name}</b>
-                        {profile.email ? <small>{profile.email}</small> : null}
-                      </span>
-                      <span className="count">{empty ? 'no bookmarks' : `${profile.count} bookmarks`}</span>
-                    </button>
-                  );
-                })}
+                        {profile.avatar ? (
+                          <img className="avatar" src={profile.avatar} alt="" />
+                        ) : (
+                          <span className="avatar initial" style={{ background: profile.color ?? undefined }}>
+                            {profile.name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <span className="who">
+                          <b>{profile.name}</b>
+                          {profile.email ? <small>{profile.email}</small> : null}
+                        </span>
+                        <span className="count">{empty ? 'no bookmarks' : `${profile.count} bookmarks`}</span>
+                      </button>
+                    );
+                  })}
+              </div>
             </section>
           ))}
         </div>
