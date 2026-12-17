@@ -3,8 +3,8 @@
 // dialog (a native window can't be dimmed with the rest of the page).
 //
 // Docked windows sit above the page, so whatever of Rout's floats over the work area (the compact sidebar, the chat
-// drawer, menus, toasts) is cut out of the windows under it. The window stays where it is, at its size, and the
-// floating thing shows and takes clicks through the hole.
+// drawer, menus, toasts) is cut out of the windows under it, where it is right now, frame by frame while it slides.
+// The window stays where it is, at its size, and the floating thing shows and takes clicks through the hole.
 import type { DockCut, DockLayoutItem } from '@shared/types';
 import { DIALOG_KINDS, useStore } from './store';
 
@@ -58,9 +58,6 @@ function shown(element: HTMLElement): boolean {
   return style.visibility !== 'hidden' && style.display !== 'none' && element.getClientRects().length > 0;
 }
 
-// Width of the strip at the left edge that slides the compact sidebar out (.edge-zone in styles.css).
-const EDGE_ZONE = 12;
-
 interface Box {
   left: number;
   top: number;
@@ -69,19 +66,10 @@ interface Box {
   radius: number;
 }
 
-/**
- * An element's box once its slide is done: its transform taken out along one axis. The sidebar and the drawer slide
- * sideways, the toast rises (and is always shifted left by half its width, which stays).
- */
-function settledBox(element: Element, axis: 'x' | 'y'): Box {
+/** Where an element is right now, mid-slide included, with its corner radius. */
+function boxOf(element: Element): Box {
   const box = element.getBoundingClientRect();
-  const style = getComputedStyle(element);
-  const radius = parseFloat(style.borderTopLeftRadius) || 0;
-  const transform = style.transform;
-  const matrix = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform) : null;
-  const dx = matrix && axis === 'x' ? matrix.m41 : 0;
-  const dy = matrix && axis === 'y' ? matrix.m42 : 0;
-  return { left: box.left - dx, right: box.right - dx, top: box.top - dy, bottom: box.bottom - dy, radius };
+  return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, radius: parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0 };
 }
 
 function overlaps(a: Box | DOMRect, b: Box | DOMRect): boolean {
@@ -104,43 +92,60 @@ function forgetGoneCovers(): void {
   }
 }
 
-/** What floats over the work area right now. A panel that slides in is cut where it ends up, from the start. */
+/**
+ * What floats over the work area right now, where it is this frame: the chat drawer (off to the side when closed),
+ * the stashed or open compact sidebar, menus and toasts.
+ */
 function covers(): Box[] {
   const state = useStore.getState();
   const list: Box[] = [];
   const drawer = document.querySelector('.drawer');
-  if (state.ui.chat.open && drawer) {
-    list.push(settledBox(drawer, 'x'));
+  if (drawer) {
+    list.push(boxOf(drawer));
   }
-  if (state.ui.compact) {
-    // The strip that opens the sidebar stays Rout's, or a docked window would swallow the hover.
-    list.push({ left: 0, right: EDGE_ZONE, top: 0, bottom: window.innerHeight, radius: 0 });
-    const sidebar = document.getElementById('sidebar');
-    if (sidebar && state.sidebarPeek) {
-      list.push(settledBox(sidebar, 'x'));
-    }
+  const sidebar = state.ui.compact ? document.getElementById('sidebar') : null;
+  if (sidebar) {
+    list.push(boxOf(sidebar));
   }
   for (const element of document.querySelectorAll('.popover, .toast.show')) {
     watchCover(element);
-    list.push(settledBox(element, 'y'));
+    list.push(boxOf(element));
   }
   return list;
 }
 
-/**
- * Over a docked window the sidebar and the drawer appear at once and leave a moment after their hole closes
- * (styles.css): the hole is cut where they end up, so anything sliding would show the page through it on the way.
- */
-function markPanelsOverDocks(boxes: DOMRect[]): void {
-  const state = useStore.getState();
-  const sidebar = state.ui.compact ? document.getElementById('sidebar') : null;
-  const drawer = document.querySelector('.drawer');
-  const sidebarArea = sidebar ? settledBox(sidebar, 'x') : null;
-  const drawerArea = drawer ? settledBox(drawer, 'x') : null;
-  const root = document.documentElement.classList;
-  root.toggle('docks-under-sidebar', Boolean(sidebarArea && boxes.some((box) => overlaps(box, sidebarArea))));
-  root.toggle('docks-under-drawer', Boolean(drawerArea && boxes.some((box) => overlaps(box, drawerArea))));
+// While something slides over docked windows, their holes follow it every frame, so it glides over them like over
+// the rest of the page. Each transition keeps the loop going a little past its usual length.
+const SLIDING = '.sidebar, .drawer, .toast, .popover';
+let followUntil = 0;
+let following = false;
+
+function followSlides(): void {
+  if (following) {
+    return;
+  }
+  following = true;
+  const tick = () => {
+    send();
+    if (performance.now() < followUntil) {
+      requestAnimationFrame(tick);
+    } else {
+      following = false;
+    }
+  };
+  requestAnimationFrame(tick);
 }
+
+document.addEventListener(
+  'transitionrun',
+  (event) => {
+    if (event.target instanceof Element && event.target.matches(SLIDING)) {
+      followUntil = Math.max(followUntil, performance.now() + 750);
+      followSlides();
+    }
+  },
+  true,
+);
 
 function send(): void {
   const state = useStore.getState();
@@ -149,7 +154,6 @@ function send(): void {
   forgetGoneCovers();
   const floating = dialog ? [] : covers();
   const items: DockLayoutItem[] = [];
-  const visible: DOMRect[] = [];
   for (const [id, element] of slots) {
     const item: DockLayoutItem = { id, rect: null, cuts: [] };
     items.push(item);
@@ -160,7 +164,6 @@ function send(): void {
     if (box.width <= 80 || box.height <= 80) {
       continue;
     }
-    visible.push(box);
     if (dialog) {
       continue;
     }
@@ -188,7 +191,6 @@ function send(): void {
       item.cuts = cuts;
     }
   }
-  markPanelsOverDocks(visible);
   const key = JSON.stringify(items);
   if (key === lastSent) {
     return;

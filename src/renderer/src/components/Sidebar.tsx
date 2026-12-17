@@ -354,12 +354,13 @@ function canGo(state: Pick<Store, 'ui' | 'nav' | 'tabState'>, delta: number): bo
   return Boolean(state.nav.stack[state.nav.index + delta]);
 }
 
-// Compact mode: the sidebar slides out while the pointer (or focus) is on it. An explicit state rather than CSS :hover,
-// because docked windows are native windows that sit above the page and would steal the hover mid-slide.
+// Compact mode: the sidebar is stashed at the left edge with a sliver of it in view, and slides out while the pointer
+// (or focus) is on it. An explicit state rather than CSS :hover, because docked windows are native windows that sit
+// above the page and would steal the hover mid-slide.
 let peekTimer: ReturnType<typeof setTimeout> | null = null;
 
-// How long the pointer rests on the left edge before the sidebar comes out, so passing over the edge doesn't open it.
-const EDGE_DWELL = 120;
+// How long the pointer rests on the stashed sidebar before it comes out, so passing over the edge doesn't open it.
+const EDGE_DWELL = 110;
 
 function clearPeekTimer(): void {
   if (peekTimer) {
@@ -373,7 +374,7 @@ export function openPeek(): void {
   useStore.getState().setSidebarPeek(true);
 }
 
-/** The pointer reached the left edge. */
+/** The pointer reached the stashed sidebar (or is back on the open one). */
 export function openPeekSoon(): void {
   clearPeekTimer();
   if (useStore.getState().sidebarPeek) {
@@ -430,7 +431,19 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="sidebar" id="sidebar" onMouseEnter={openPeek} onMouseLeave={closePeekSoon} onFocus={openPeek} onBlur={closePeekSoon}>
+    <aside
+      className="sidebar"
+      id="sidebar"
+      onMouseEnter={openPeekSoon}
+      onMouseLeave={closePeekSoon}
+      onFocus={openPeek}
+      onBlur={closePeekSoon}
+      onClick={() => {
+        if (useStore.getState().ui.compact && !useStore.getState().sidebarPeek) {
+          openPeek();
+        }
+      }}
+    >
       <div className="side-top">
         <button className="icon-btn" title="Menu" onClick={(event) => store.openOverlay({ kind: 'menu', anchor: anchorRect(event.currentTarget) })}>
           <Ic name="dots" />

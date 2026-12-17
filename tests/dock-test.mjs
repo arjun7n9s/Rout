@@ -210,14 +210,16 @@ try {
   );
 
   await app.evaluate(`${S}.toggleCompact()`);
-  const compactDock = await dockWhen(`(d) => d.placed.left < ${40 * scale} && d.holes.length === 1`);
+  // Stashed, a sliver of the sidebar stays at the left edge (top to three quarters down), over the docked window too.
+  const compactDock = await dockWhen(`(d) => d.placed.left < ${40 * scale} && d.holes.length === 1 && d.holes[0].right < ${24 * scale}`);
   check(
-    'compact mode keeps the left edge strip for the sidebar',
+    'compact mode keeps a sliver of the sidebar in view at the left edge',
     compactDock && (await hitAt(compactDock, 10.5, midY(compactDock))) === 'rout' && (await hitAt(compactDock, 60, midY(compactDock))) === paneDockId,
     JSON.stringify({ placed: compactDock?.placed, holes: compactDock?.holes }),
   );
   await app.evaluate(`${S}.setSidebarPeek(true)`);
-  const peeking = await dockWhen('(d) => d.holes.length === 2');
+  await sleep(800); // the slide out, which the hole follows
+  const peeking = await dockWhen(`(d) => d.holes.length === 1 && d.holes[0].right > ${200 * scale}`);
   const sidebarRight = await app.evaluate(
     "(() => { const s = document.getElementById('sidebar'); const t = getComputedStyle(s).transform; const m = new DOMMatrixReadOnly(t === 'none' ? undefined : t); return Math.round(s.getBoundingClientRect().right - m.m41); })()",
   );
@@ -256,7 +258,7 @@ try {
     JSON.stringify({ recut: recut?.recut ?? (await paneDock())?.recut, region: (await paneDock())?.region }),
   );
   const drawerBox = await app.evaluate("(() => { const r = document.querySelector('.drawer').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()");
-  const underDrawer = await dockWhen('(d) => d.holes.length === 3');
+  const underDrawer = await dockWhen('(d) => d.holes.length === 2');
   check(
     'the chat drawer is cut out too',
     underDrawer &&
@@ -267,7 +269,8 @@ try {
   await app.evaluate(`${S}.openTools('library')`);
   await app.evaluate(`${S}.toggleDrawer()`);
   await app.evaluate(`${S}.setSidebarPeek(false)`);
-  const slidAway = await dockWhen('(d) => d.holes.length === 1');
+  await sleep(600);
+  const slidAway = await dockWhen(`(d) => d.holes.length === 1 && d.holes[0].right < ${24 * scale}`);
   check(
     'when the sidebar slides away the window is whole there again',
     slidAway && (await hitAt(slidAway, sidebarRight - 60, midY(slidAway))) === paneDockId && samePlace(slidAway.placed, compactDock?.placed),
