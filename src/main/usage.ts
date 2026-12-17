@@ -374,6 +374,20 @@ async function signOut(id: string): Promise<string | null> {
 let cached: { report: UsageReport; at: number } | null = null;
 
 async function report(force: boolean): Promise<UsageReport> {
+  // Tests can show the page with a fixed report (tests/fixtures/usage-report.json).
+  if (process.env.ROUT_TEST === '1' && process.env.ROUT_USAGE_FIXTURE) {
+    const fixture = await readJson<UsageReport>(process.env.ROUT_USAGE_FIXTURE);
+    if (fixture) {
+      for (const account of fixture.accounts) {
+        for (const window of account.windows as Array<UsageReport['accounts'][number]['windows'][number] & { resetsInMinutes?: number }>) {
+          if (window.resetsInMinutes !== undefined) {
+            window.resetsAt = Date.now() + window.resetsInMinutes * 60000;
+          }
+        }
+      }
+      return { ...fixture, updatedAt: Date.now() };
+    }
+  }
   // The limit endpoints don't like being asked often: answers are reused for half a minute.
   if (cached && !force && Date.now() - cached.at < 30000) {
     return cached.report;

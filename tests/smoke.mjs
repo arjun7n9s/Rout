@@ -222,7 +222,7 @@ try {
 
     // Usage & accounts: from the top bar, one card per account, whatever is signed in on this PC.
     await app.evaluate("document.getElementById('usage-btn').click()");
-    const usageCards = await app.waitFor("document.querySelectorAll('.usage-card:not(.skeleton)').length || null", 20000).catch(() => 0);
+    const usageCards = await app.waitFor("document.querySelectorAll('.acct-row:not(.skeleton)').length || null", 20000).catch(() => 0);
     check('usage page opens with a card per account', usageCards === 6, `cards=${usageCards}`);
     await app.shot('app-09c-usage.png');
     await app.evaluate(`${S}.closeOverlay()`);

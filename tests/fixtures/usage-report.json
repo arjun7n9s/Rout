@@ -1,0 +1,108 @@
+{
+ "updatedAt": 0,
+ "accounts": [
+  {
+   "id": "claude",
+   "name": "Claude",
+   "icon": "claude",
+   "covers": "Claude Code, the Claude app and claude.ai share these limits",
+   "signedIn": true,
+   "email": "you@example.com",
+   "plan": "Max 5\u00d7",
+   "windows": [
+    {
+     "label": "5-hour",
+     "usedPercent": 72.4,
+     "resetsAt": null,
+     "resetsInMinutes": 134
+    },
+    {
+     "label": "Weekly",
+     "usedPercent": 38.0,
+     "resetsAt": null,
+     "resetsInMinutes": 6060
+    },
+    {
+     "label": "Weekly \u00b7 Opus",
+     "usedPercent": 91.0,
+     "resetsAt": null,
+     "resetsInMinutes": 6060
+    }
+   ],
+   "dashboard": "https://claude.ai/settings/usage",
+   "signIn": "terminal",
+   "signOut": true
+  },
+  {
+   "id": "codex",
+   "name": "Codex",
+   "icon": "codex",
+   "covers": "Codex limits of your ChatGPT plan",
+   "signedIn": true,
+   "email": "you@example.com",
+   "plan": "Plus",
+   "windows": [
+    {
+     "label": "5-hour",
+     "usedPercent": 12.0,
+     "resetsAt": null,
+     "resetsInMinutes": 251
+    },
+    {
+     "label": "Weekly",
+     "usedPercent": 4.5,
+     "resetsAt": null,
+     "resetsInMinutes": 10020
+    }
+   ],
+   "dashboard": "https://chatgpt.com/codex/settings/usage",
+   "signIn": "terminal",
+   "signOut": true
+  },
+  {
+   "id": "aiml",
+   "name": "AIML API",
+   "icon": "rout",
+   "covers": "Rout Chat on one key",
+   "signedIn": true,
+   "plan": "Pay as you go",
+   "windows": [],
+   "balance": {
+    "amount": 18.42,
+    "currency": "USD"
+   },
+   "signIn": "key",
+   "signOut": true
+  },
+  {
+   "id": "gemini",
+   "name": "Gemini CLI",
+   "icon": "geminicli",
+   "covers": "Gemini CLI signed in with Google",
+   "signedIn": true,
+   "email": "you@gmail.com",
+   "windows": [],
+   "note": "Signed in. The limits show after it refreshes its sign-in: use it once.",
+   "signIn": "terminal",
+   "signOut": true
+  },
+  {
+   "id": "chatgpt-web",
+   "name": "ChatGPT",
+   "icon": "openai",
+   "covers": "The ChatGPT web app in the chat drawer",
+   "signedIn": false,
+   "windows": [],
+   "signIn": "web"
+  },
+  {
+   "id": "google-web",
+   "name": "Gemini",
+   "icon": "gemini",
+   "covers": "Gemini in the chat drawer, and Google in Rout's browser",
+   "signedIn": false,
+   "windows": [],
+   "signIn": "web"
+  }
+ ]
+}
