@@ -190,6 +190,7 @@ function AppMenu({ anchor }: { anchor: Rect }) {
   const store = useStore.getState();
   const hasKey = useStore((s) => s.hasAimlKey);
   const apps = useStore((s) => s.apps);
+  const compact = useStore((s) => s.ui.compact);
   return (
     <Popover anchor={anchor} placement="right" className="menu">
       <div className="menu-usage">
@@ -246,6 +247,18 @@ function AppMenu({ anchor }: { anchor: Rect }) {
         <Ic name="sidebar" />
         Compact sidebar<kbd>Ctrl B</kbd>
       </button>
+      {compact ? (
+        <button
+          className="menu-item"
+          onClick={() => {
+            store.closeOverlay();
+            store.resetSlideOver();
+          }}
+        >
+          <Ic name="reload" />
+          Put the sidebar back
+        </button>
+      ) : null}
     </Popover>
   );
 }

@@ -276,6 +276,22 @@ try {
     slidAway && (await hitAt(slidAway, sidebarRight - 60, midY(slidAway))) === paneDockId && samePlace(slidAway.placed, compactDock?.placed),
     JSON.stringify({ placed: slidAway?.placed, holes: slidAway?.holes }),
   );
+  // Brought out by the pointer over a docked app, it doesn't chase its hole while it slides: a picture of the app goes
+  // under where it's headed and the hole is cut once, at its full size. Both go once it has slid back.
+  const pointerAt = (x, y) => app.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
+  await pointerAt(4, midY(slidAway));
+  await app.waitFor(`${S}.sidebarPeek === true`, 3000, 10);
+  const pictures = await app.evaluate("document.querySelectorAll('#veil-layer canvas').length");
+  const atFullSize = await app
+    .waitFor(`window.rout.dock.testHit(${JSON.stringify({ x: Math.round(slidAway.origin.x + (sidebarRight - 30) * scale), y: Math.round(slidAway.origin.y + midY(slidAway) * scale) })}).then((hit) => (hit === 'rout' ? true : null))`, 300, 20)
+    .catch(() => false);
+  check('over a docked app it slides out over a picture of the app, through one full-size hole', pictures > 0 && atFullSize, JSON.stringify({ pictures, atFullSize }));
+  await pointerAt(sidebarRight + 200, midY(slidAway));
+  await app.waitFor(`${S}.sidebarPeek === false`, 3000, 20);
+  const settled = await app
+    .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(paneDockId)}); return d && d.holes.length === 1 && d.holes[0].right < ${24 * scale} && document.querySelectorAll('#veil-layer canvas').length === 0 ? d : null; })`, 3000, 50)
+    .catch(() => null);
+  check('once it is back, the picture goes and the app is whole again', settled && (await hitAt(settled, sidebarRight - 60, midY(settled))) === paneDockId);
   await app.evaluate(`${S}.toggleCompact()`);
   await dockWhen(`(d) => d.placed.left > ${100 * scale} && d.holes.length === 0`);
   await sleep(300);

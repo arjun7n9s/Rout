@@ -19,6 +19,8 @@ import {
   type Store,
 } from '../store';
 import { OmniResults, runOmni } from './Omni';
+import { SlideGrip, SlideHandles } from './SlideOver';
+import { beginMove, decide, openPanel, panelStyle, placeOf, useViewport } from '../slideover';
 
 function startDrag(event: DragEvent, folderId: string, agentId: AgentId, chatId?: string) {
   event.dataTransfer.setData('text/rout-item', JSON.stringify({ folderId, agentId, chatId }));
@@ -354,49 +356,6 @@ function canGo(state: Pick<Store, 'ui' | 'nav' | 'tabState'>, delta: number): bo
   return Boolean(state.nav.stack[state.nav.index + delta]);
 }
 
-// Compact mode: the sidebar is stashed at the left edge with a sliver of it in view, and slides out while the pointer
-// (or focus) is on it. An explicit state rather than CSS :hover, because docked windows are native windows that sit
-// above the page and would steal the hover mid-slide.
-let peekTimer: ReturnType<typeof setTimeout> | null = null;
-
-// How long the pointer rests on the stashed sidebar before it comes out, so passing over the edge doesn't open it.
-const EDGE_DWELL = 110;
-
-function clearPeekTimer(): void {
-  if (peekTimer) {
-    clearTimeout(peekTimer);
-    peekTimer = null;
-  }
-}
-
-export function openPeek(): void {
-  clearPeekTimer();
-  useStore.getState().setSidebarPeek(true);
-}
-
-/** The pointer reached the stashed sidebar (or is back on the open one). */
-export function openPeekSoon(): void {
-  clearPeekTimer();
-  if (useStore.getState().sidebarPeek) {
-    return;
-  }
-  peekTimer = setTimeout(openPeek, EDGE_DWELL);
-}
-
-export function closePeekSoon(): void {
-  clearPeekTimer();
-  peekTimer = setTimeout(() => {
-    peekTimer = null;
-    const sidebar = document.getElementById('sidebar');
-    // Typing in the sidebar's search keeps it out, unless the keyboard went to a docked app.
-    const typing = document.hasFocus() && sidebar?.contains(document.activeElement) && document.activeElement?.matches('input, textarea');
-    if (sidebar?.matches(':hover') || typing) {
-      return;
-    }
-    useStore.getState().setSidebarPeek(false);
-  }, 220);
-}
-
 export function Sidebar() {
   const ui = useStore((s) => s.ui);
   const chats = useStore((s) => s.chats);
@@ -430,21 +389,42 @@ export function Sidebar() {
     }
   };
 
+  const compact = ui.compact;
+  const place = placeOf();
+  const view = useViewport();
+  const peek = useStore((s) => s.sidebarPeek);
+  const dragging = useStore((s) => s.slideDragging);
+  // Floating and stashed (or on its way somewhere new), the panel is folded into its dot and takes no room.
+  const tucked = compact && ((place.dock === 'float' && !peek) || dragging);
+
   return (
     <aside
-      className="sidebar"
+      className={`sidebar ${tucked ? 'tucked' : ''}`}
       id="sidebar"
-      onMouseEnter={openPeekSoon}
-      onMouseLeave={closePeekSoon}
-      onFocus={openPeek}
-      onBlur={closePeekSoon}
-      onClick={() => {
-        if (useStore.getState().ui.compact && !useStore.getState().sidebarPeek) {
-          openPeek();
+      data-dock={compact ? place.dock : undefined}
+      style={compact ? panelStyle(place, view) : undefined}
+      onPointerDown={(event) => {
+        // Stashed on an edge, the sliver is a handle: click it to bring the panel out, drag it to move it.
+        if (compact && !peek && place.dock !== 'float') {
+          beginMove(event, 'sliver');
         }
       }}
+      onFocus={() => {
+        if (compact) {
+          void openPanel();
+        }
+      }}
+      onBlur={() => decide()}
     >
-      <div className="side-top">
+      {compact ? <SlideGrip /> : null}
+      <div
+        className="side-top"
+        onPointerDown={(event) => {
+          if (compact && peek && !(event.target as Element).closest('button')) {
+            beginMove(event, 'panel');
+          }
+        }}
+      >
         <button className="icon-btn" title="Menu" onClick={(event) => store.openOverlay({ kind: 'menu', anchor: anchorRect(event.currentTarget) })}>
           <Ic name="dots" />
         </button>
@@ -537,6 +517,7 @@ export function Sidebar() {
           <Ic name="plus" />
         </button>
       </div>
+      {compact ? <SlideHandles /> : null}
     </aside>
   );
 }

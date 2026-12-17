@@ -108,6 +108,38 @@ export interface AimlMessage {
   text: string;
 }
 
+/**
+ * Where the compact sidebar rests and how big it is when it's out. On an edge it's a sliver there; floating, it's a
+ * dot at (x, y). Null sizes and top are the defaults (292 wide, top to three quarters down), so Reset is just that.
+ */
+export interface SlideOverPlace {
+  dock: 'left' | 'right' | 'float';
+  top: number | null;
+  x: number;
+  y: number;
+  width: number | null;
+  height: number | null;
+}
+
+export const DEFAULT_SLIDE_OVER: SlideOverPlace = { dock: 'left', top: null, x: 0, y: 0, width: null, height: null };
+
+function sanitizeSlideOver(value: unknown): SlideOverPlace {
+  if (!value || typeof value !== 'object') {
+    return { ...DEFAULT_SLIDE_OVER };
+  }
+  const place = value as Partial<SlideOverPlace>;
+  const number = (item: unknown, fallback: number) => (typeof item === 'number' && Number.isFinite(item) ? item : fallback);
+  const optional = (item: unknown) => (typeof item === 'number' && Number.isFinite(item) ? item : null);
+  return {
+    dock: place.dock === 'right' || place.dock === 'float' ? place.dock : 'left',
+    top: optional(place.top),
+    x: number(place.x, 0),
+    y: number(place.y, 0),
+    width: optional(place.width),
+    height: optional(place.height),
+  };
+}
+
 export interface UiState {
   version: 1;
   mode: Mode;
@@ -125,6 +157,7 @@ export interface UiState {
   rowSizes: Record<string, number>;
   maxKey: string | null;
   compact: boolean;
+  slideOver: SlideOverPlace;
   theme: Theme;
   chat: { open: boolean; tab: ChatTab; model: string; family: string; messages: AimlMessage[] };
   tools: { open: boolean; tab: string; wide?: boolean };
@@ -254,6 +287,13 @@ export interface Store {
   init: () => Promise<void>;
   setMode: (mode: Mode) => void;
   toggleCompact: () => void;
+  /** Moves or resizes the compact sidebar. */
+  setSlideOver: (place: Partial<SlideOverPlace>) => void;
+  /** Puts the compact sidebar back on the left edge at its first size. */
+  resetSlideOver: () => void;
+  /** The compact sidebar is being dragged somewhere new. */
+  slideDragging: boolean;
+  setSlideDragging: (dragging: boolean) => void;
   addFolder: () => Promise<void>;
   addFolderPath: (path: string) => Promise<void>;
   removeFolder: (folderId: string) => void;
@@ -577,6 +617,7 @@ function defaultUi(): UiState {
     rowSizes: {},
     maxKey: null,
     compact: false,
+    slideOver: { ...DEFAULT_SLIDE_OVER },
     theme: { preset: 'katana', ...PRESETS.katana },
     chat: { open: false, tab: 'aiml', model: '', family: 'GPT', messages: [] },
     tools: { open: false, tab: 'library', wide: false },
@@ -602,6 +643,7 @@ function mergeUi(saved: unknown): UiState {
     ...value,
     version: 1,
     theme: { ...base.theme, ...(value.theme ?? {}) },
+    slideOver: sanitizeSlideOver(value.slideOver),
     chat: { ...base.chat, ...(value.chat ?? {}) },
     // The side panel starts closed: it opens when asked for, or when an app docks into it.
     tools: { ...base.tools, ...(value.tools ?? {}), open: false },
@@ -867,6 +909,7 @@ export const useStore = create<Store>()(
       lastPrompt: {},
       maximized: false,
       sidebarPeek: false,
+    slideDragging: false,
       dockChrome: {},
       fileView: {},
 
@@ -1025,7 +1068,26 @@ export const useStore = create<Store>()(
       toggleCompact: () =>
         set((s) => {
           s.ui.compact = !s.ui.compact;
+          s.sidebarPeek = false;
         }),
+
+      setSlideOver: (place) =>
+        set((s) => {
+          s.ui.slideOver = { ...s.ui.slideOver, ...place };
+        }),
+
+      resetSlideOver: () =>
+        set((s) => {
+          s.ui.slideOver = { ...DEFAULT_SLIDE_OVER };
+        }),
+
+      setSlideDragging: (dragging) => {
+        if (get().slideDragging !== dragging) {
+          set((s) => {
+            s.slideDragging = dragging;
+          });
+        }
+      },
 
       // -------------------------------------------------------------- folders
 

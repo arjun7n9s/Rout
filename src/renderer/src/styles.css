@@ -158,29 +158,86 @@
   .mode-btn.primary .ic { width: 20px; height: 20px; }
   .mode-dot { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 
-  /* compact mode: the sidebar is stashed at the left edge, Slide Over style. A frosted sliver of it stays in view (top
-     to three quarters down); resting the pointer on it springs the panel out. */
+  /* compact mode: the sidebar rests on an edge as a frosted sliver, Slide Over style, or floats as a dot. slideover.ts
+     sets the --so-* variables from where it was put. Resting the pointer on it springs the panel out. */
   .app.compact { grid-template-columns: 1fr; }
   .app.compact .sidebar {
-    position: fixed; left: 8px; top: 8px; height: calc(75vh - 8px); width: 292px; z-index: 40;
+    position: fixed; left: var(--so-left, 8px); top: var(--so-top, 8px); width: var(--so-width, 292px); height: var(--so-height, calc(75vh - 8px)); z-index: 40;
     background: rgba(var(--tint), .84);
     -webkit-backdrop-filter: blur(30px) saturate(170%);
     backdrop-filter: blur(30px) saturate(170%);
     border: 1px solid rgba(var(--edge), .14);
     border-radius: 18px;
     box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
-    transform: translateX(calc(-100% + 6px));
-    transition: transform .34s cubic-bezier(.32, .72, 0, 1);
+    transform: translateX(var(--so-shift, calc(-100% + 6px)));
+    transition: transform .34s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
   }
-  .app.compact.peek .sidebar { transform: none; transition: transform .52s cubic-bezier(.22, 1, .36, 1); }
+  .app.compact.peek .sidebar { transform: none; transition: transform .52s cubic-bezier(.22, 1, .36, 1), opacity .2s ease; }
+  /* Floating, it folds into its dot and grows back out of it. */
+  .app.compact .sidebar[data-dock="float"] { transform: scale(.12); transform-origin: var(--so-origin); opacity: 0; pointer-events: none; transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .22s ease; }
+  .app.compact.peek .sidebar[data-dock="float"] { transform: none; opacity: 1; pointer-events: auto; transition: transform .46s cubic-bezier(.22, 1, .36, 1), opacity .14s ease; }
+  /* While it's dragged somewhere new, it's just the dot under the pointer. */
+  .app.compact.slide-dragging .sidebar { opacity: 0; pointer-events: none; transition: opacity .1s ease; }
   /* Stashed, only the glass edge and a grabber show; the content fades out of the way and back in. */
   .app.compact .sidebar > * { transition: opacity .16s ease; }
   .app.compact:not(.peek) .sidebar { cursor: pointer; }
   .app.compact:not(.peek) .sidebar > * { opacity: 0; pointer-events: none; }
-  .app.compact.peek .sidebar > * { opacity: 1; transition: opacity .3s ease .08s; }
+  .app.compact.peek .sidebar > * { opacity: 1; transition: opacity .22s ease .04s; }
   .app.compact .sidebar::after { content: ""; position: absolute; top: 50%; right: 4px; width: 3px; height: 44px; margin-top: -22px; border-radius: 3px; background: rgba(var(--edge), .42); transition: opacity .2s ease, transform .25s cubic-bezier(.22, 1, .36, 1), background-color .2s ease; }
-  .app.compact:not(.peek) .sidebar:hover::after { background: rgba(var(--edge), .8); transform: scaleY(1.2); }
+  .app.compact .sidebar[data-dock="right"]::after { right: auto; left: 4px; }
+  .app.compact .sidebar[data-dock="float"]::after { display: none; }
+  .slide-near .app.compact:not(.peek) .sidebar::after, .app.compact:not(.peek) .sidebar:hover::after { background: rgba(var(--edge), .8); transform: scaleY(1.2); }
   .app.compact.peek .sidebar::after { opacity: 0; transform: scaleY(.5); }
+  /* Its top bar and grip move it; its far sides resize it. */
+  .app.compact .side-top { -webkit-app-region: no-drag; cursor: grab; }
+  .app.compact .side-top button { cursor: default; }
+  .slide-grip { position: absolute; top: 3px; left: 50%; z-index: 2; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: rgba(var(--edge), .2); cursor: grab; transition: background-color .15s ease, width .2s ease, margin-left .2s ease; }
+  .slide-grip::before { content: ""; position: absolute; inset: -5px -14px -4px; }
+  .slide-grip:hover { width: 46px; margin-left: -23px; background: rgba(var(--edge), .46); }
+  .slide-resize { position: absolute; z-index: 3; }
+  .slide-resize.side { top: 22px; bottom: 22px; width: 10px; cursor: ew-resize; }
+  .slide-resize.side.right { right: 0; }
+  .slide-resize.side.left { left: 0; }
+  .slide-resize.cap { left: 22px; right: 22px; height: 10px; cursor: ns-resize; }
+  .slide-resize.cap.bottom { bottom: 0; }
+  .slide-resize.cap.top { top: 0; }
+  .slide-resize.corner { width: 18px; height: 18px; }
+  .slide-resize.corner.bottom.right, .slide-resize.corner.top.left { cursor: nwse-resize; }
+  .slide-resize.corner.bottom.left, .slide-resize.corner.top.right { cursor: nesw-resize; }
+  .slide-resize.corner.bottom { bottom: 0; }
+  .slide-resize.corner.top { top: 0; }
+  .slide-resize.corner.right { right: 0; }
+  .slide-resize.corner.left { left: 0; }
+  .slide-resize.side::after, .slide-resize.cap::after { content: ""; position: absolute; border-radius: 3px; background: rgba(var(--edge), .5); opacity: 0; transition: opacity .15s ease; }
+  .slide-resize.side::after { top: 40%; bottom: 40%; width: 3px; }
+  .slide-resize.side.right::after { right: 2px; }
+  .slide-resize.side.left::after { left: 2px; }
+  .slide-resize.cap::after { left: 42%; right: 42%; height: 3px; }
+  .slide-resize.cap.bottom::after { bottom: 2px; }
+  .slide-resize.cap.top::after { top: 2px; }
+  .slide-resize:hover::after { opacity: 1; }
+  /* The dot it floats as (and that follows the pointer while it's dragged), and the glow on an edge it would tuck into. */
+  .slide-dot {
+    position: fixed; z-index: 42; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--text);
+    background: rgba(var(--tint), .84);
+    -webkit-backdrop-filter: blur(24px) saturate(170%);
+    backdrop-filter: blur(24px) saturate(170%);
+    border: 1px solid rgba(var(--edge), .18);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .08);
+    opacity: 0; transform: scale(.6); pointer-events: none; cursor: pointer;
+    transition: opacity .2s ease, transform .32s cubic-bezier(.22, 1, .36, 1), border-color .15s ease;
+  }
+  .slide-dot.shown { opacity: 1; transform: none; pointer-events: auto; }
+  .slide-dot.shown:hover { border-color: rgba(var(--edge), .34); transform: scale(1.06); }
+  .slide-dot.dragging { transition: opacity .12s ease; cursor: grabbing; box-shadow: 0 20px 48px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08); }
+  .slide-dot svg { width: 20px; height: 20px; }
+  .slide-dot .mode-dot { top: 7px; right: 7px; }
+  .slide-preview { position: fixed; z-index: 41; width: 6px; border-radius: 4px; background: var(--accent); box-shadow: 0 0 22px var(--accent); opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+  .slide-preview.shown { opacity: .85; }
+  .slide-zone { position: fixed; pointer-events: none; -webkit-app-region: no-drag; }
+  /* Pictures of docked apps, laid under a panel that slides out over them (see liftVeil in docks.ts). */
+  .veil-layer { position: fixed; inset: 0; z-index: 39; pointer-events: none; }
+  .veil-layer canvas { position: absolute; }
 
   /* ---------- main column ---------- */
   .main { display: grid; grid-template-rows: 40px 1fr; gap: 8px; min-width: 0; min-height: 0; }
@@ -955,3 +1012,10 @@ button.badge-pill { cursor: pointer; background: none; }
 :hover::-webkit-scrollbar-thumb { background-color: rgba(var(--edge), .18); }
 ::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--edge), .32); }
 ::-webkit-scrollbar-thumb:active { background-color: rgba(var(--edge), .42); }
+
+/* While something moves over docked apps, the page under them is redrawn every frame (repaintDocks in docks.ts). */
+.repainting .dock-slot::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .01); pointer-events: none; animation: rout-repaint .4s linear infinite alternate; }
+@keyframes rout-repaint {
+  from { opacity: .5; }
+  to { opacity: 1; }
+}

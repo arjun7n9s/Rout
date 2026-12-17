@@ -8,6 +8,7 @@ import { Topbar } from './Topbar';
 import { Workspace } from './Workspace';
 import { ChatDrawer } from './ChatDrawer';
 import { Overlays, Toast } from './Overlays';
+import { SlideDot, SlideZone } from './SlideOver';
 
 function useGlobalShortcuts() {
   useEffect(() => {
@@ -154,6 +155,7 @@ export function App() {
   const theme = useStore((s) => s.ui.theme);
   const compact = useStore((s) => s.ui.compact);
   const peek = useStore((s) => s.sidebarPeek);
+  const slideDragging = useStore((s) => s.slideDragging);
   const customWallpaper = useStore((s) => s.customWallpaper);
 
   useEffect(() => {
@@ -176,7 +178,10 @@ export function App() {
       <Sprite />
       <div className="wallpaper" style={wallpaperStyle} />
       {ready ? (
-        <div className={`app ${compact ? 'compact' : ''} ${compact && peek ? 'peek' : ''}`} onDragEnd={() => useStore.getState().setDrag(null)}>
+        <div
+          className={`app ${compact ? 'compact' : ''} ${compact && peek ? 'peek' : ''} ${compact && slideDragging ? 'slide-dragging' : ''}`}
+          onDragEnd={() => useStore.getState().setDrag(null)}
+        >
           <Sidebar />
           <main className="main">
             <Topbar />
@@ -185,6 +190,10 @@ export function App() {
           <ChatDrawer />
           <Overlays />
           <Toast />
+          <div className="veil-layer" id="veil-layer" />
+          <SlideDot />
+          {/* Last on purpose: see SlideZone. */}
+          <SlideZone />
         </div>
       ) : (
         <div className="boot">

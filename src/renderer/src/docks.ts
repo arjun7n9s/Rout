@@ -3,8 +3,14 @@
 // dialog (a native window can't be dimmed with the rest of the page).
 //
 // Docked windows sit above the page, so whatever of Rout's floats over the work area (the compact sidebar, the chat
-// drawer, menus, toasts) is cut out of the windows under it, where it is right now, frame by frame while it slides.
+// drawer, menus, toasts) is cut out of the windows under it, where it is right now, frame by frame while it moves.
 // The window stays where it is, at its size, and the floating thing shows and takes clicks through the hole.
+//
+// The part of Rout's window under a docked app is never drawn while the app covers it, so whatever a hole uncovers
+// is blank until the page draws it again. Two things keep that from showing: while something moves over docked apps
+// the page under them is redrawn every frame, and before a panel slides out over one, a picture of the app is laid
+// under it (a veil) and the hole is cut once, at the panel's final size, so the panel glides over the app's picture
+// (frosted, like over the rest of Rout) instead of chasing a hole that's a frame ahead of it.
 import type { DockCut, DockLayoutItem } from '@shared/types';
 import { DIALOG_KINDS, useStore } from './store';
 
@@ -20,6 +26,7 @@ const watchedCovers = new Set<Element>();
 export function registerSlot(id: string, element: HTMLElement): void {
   slots.set(id, element);
   observer.observe(element);
+  warmPictures();
   if (!timer) {
     // Catches what moves without resizing anything.
     timer = setInterval(scheduleDockLayout, 400);
@@ -69,7 +76,9 @@ interface Box {
 /** Where an element is right now, mid-slide included, with its corner radius. */
 function boxOf(element: Element): Box {
   const box = element.getBoundingClientRect();
-  return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, radius: parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0 };
+  const corner = getComputedStyle(element).borderTopLeftRadius;
+  const radius = corner.endsWith('%') ? (Math.min(box.width, box.height) * parseFloat(corner)) / 100 : parseFloat(corner) || 0;
+  return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, radius: Math.min(radius, Math.min(box.width, box.height) / 2) };
 }
 
 function overlaps(a: Box | DOMRect, b: Box | DOMRect): boolean {
@@ -103,9 +112,17 @@ function covers(): Box[] {
   if (drawer) {
     list.push(boxOf(drawer));
   }
-  const sidebar = state.ui.compact ? document.getElementById('sidebar') : null;
-  if (sidebar) {
-    list.push(boxOf(sidebar));
+  if (state.ui.compact) {
+    const veil = veils.get('sidebar');
+    const sidebar = document.getElementById('sidebar');
+    if (veil) {
+      list.push(veil.box);
+    } else if (sidebar && !sidebar.classList.contains('tucked')) {
+      list.push(boxOf(sidebar));
+    }
+    for (const element of document.querySelectorAll('.slide-dot.shown, .slide-preview.shown')) {
+      list.push(boxOf(element));
+    }
   }
   for (const element of document.querySelectorAll('.popover, .toast.show')) {
     watchCover(element);
@@ -114,9 +131,187 @@ function covers(): Box[] {
   return list;
 }
 
+// ---------------------------------------------------------------- redrawing what holes uncover
+
+let repaintUntil = 0;
+let repaintTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Has the page under docked apps redrawn every frame for a while, so a hole never shows it undrawn. */
+export function repaintDocks(ms = 600): void {
+  repaintUntil = Math.max(repaintUntil, performance.now() + ms);
+  document.documentElement.classList.add('repainting');
+  if (repaintTimer) {
+    clearTimeout(repaintTimer);
+  }
+  const stop = () => {
+    const left = repaintUntil - performance.now();
+    if (left > 0) {
+      repaintTimer = setTimeout(stop, left);
+    } else {
+      repaintTimer = null;
+      document.documentElement.classList.remove('repainting');
+    }
+  };
+  repaintTimer = setTimeout(stop, ms);
+}
+
+// ---------------------------------------------------------------- veils
+
+interface Veil {
+  box: Box;
+  canvases: HTMLCanvasElement[];
+}
+
+const veils = new Map<string, Veil>();
+const veilDrops = new Map<string, ReturnType<typeof setTimeout>>();
+let warmed = false;
+
+/** The first picture of a window costs Windows a moment to set up: take one early, off the critical path. */
+function warmPictures(): void {
+  if (warmed) {
+    return;
+  }
+  warmed = true;
+  setTimeout(() => {
+    const dpr = window.devicePixelRatio;
+    void window.rout.dock.picture([{ x: 0, y: 0, width: Math.round(300 * dpr), height: Math.round(600 * dpr) }]).catch(() => null);
+  }, 1200);
+}
+
+function sameBox(a: Box, b: Box): boolean {
+  return Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1 && Math.abs(a.right - b.right) < 1 && Math.abs(a.bottom - b.bottom) < 1;
+}
+
+/** The parts of a box (CSS pixels) that docked apps cover right now. */
+function dockedPartsUnder(box: Box): Box[] {
+  const parts: Box[] = [];
+  for (const element of slots.values()) {
+    if (!shown(element)) {
+      continue;
+    }
+    const slot = element.getBoundingClientRect();
+    const part = {
+      left: Math.max(box.left, slot.left),
+      top: Math.max(box.top, slot.top),
+      right: Math.min(box.right, slot.right),
+      bottom: Math.min(box.bottom, slot.bottom),
+      radius: 0,
+    };
+    if (part.right - part.left >= 1 && part.bottom - part.top >= 1) {
+      parts.push(part);
+    }
+  }
+  return parts;
+}
+
+function frames(count: number): Promise<void> {
+  return new Promise((resolve) => {
+    const step = (left: number) => (left <= 0 ? resolve() : requestAnimationFrame(() => step(left - 1)));
+    step(count);
+  });
+}
+
+/**
+ * Lays a picture of the docked apps under `box` beneath them and cuts them once to the whole box, before something
+ * slides out there. Resolves when it's safe to start moving; without docked apps under the box there's nothing to do.
+ */
+export async function liftVeil(key: string, box: { left: number; top: number; width: number; height: number }, radius: number): Promise<void> {
+  const area: Box = { left: box.left, top: box.top, right: box.left + box.width, bottom: box.top + box.height, radius };
+  const pending = veilDrops.get(key);
+  if (pending) {
+    clearTimeout(pending);
+    veilDrops.delete(key);
+  }
+  const existing = veils.get(key);
+  if (existing && sameBox(existing.box, area)) {
+    return;
+  }
+  if (existing) {
+    dropVeil(key);
+  }
+  const parts = dockedPartsUnder(area);
+  const layer = document.getElementById('veil-layer');
+  if (!parts.length || !layer || (state().overlay && DIALOG_KINDS.has(state().overlay!.kind))) {
+    return;
+  }
+  const dpr = window.devicePixelRatio;
+  const device = parts.map((part) => {
+    const x = Math.floor(part.left * dpr);
+    const y = Math.floor(part.top * dpr);
+    return { x, y, width: Math.ceil(part.right * dpr) - x, height: Math.ceil(part.bottom * dpr) - y };
+  });
+  // Usually ~30 ms; the very first one can take Windows most of a second.
+  const pictures = await Promise.race([
+    window.rout.dock.picture(device).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
+  ]);
+  if (!pictures) {
+    return;
+  }
+  const canvases: HTMLCanvasElement[] = [];
+  pictures.forEach((picture, index) => {
+    if (!picture) {
+      return;
+    }
+    const rect = device[index];
+    const canvas = document.createElement('canvas');
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    canvas.style.left = `${rect.x / dpr}px`;
+    canvas.style.top = `${rect.y / dpr}px`;
+    canvas.style.width = `${picture.width / dpr}px`;
+    canvas.style.height = `${picture.height / dpr}px`;
+    const pixels = new Uint8ClampedArray(picture.data.buffer as ArrayBuffer, picture.data.byteOffset, picture.data.byteLength);
+    canvas.getContext('2d')?.putImageData(new ImageData(pixels, picture.width, picture.height), 0, 0);
+    layer.appendChild(canvas);
+    canvases.push(canvas);
+  });
+  if (!canvases.length) {
+    return;
+  }
+  veils.set(key, { box: area, canvases });
+  repaintDocks(700);
+  scheduleDockLayout();
+  // The hole goes in with the next layout; give the page a couple of frames to draw what it uncovers.
+  await frames(3);
+}
+
+/** Takes a veil away: the docked apps show whole again (after `delay` ms, so a closing slide can finish first). */
+export function dropVeil(key: string, delay = 0): void {
+  const pending = veilDrops.get(key);
+  if (pending) {
+    clearTimeout(pending);
+    veilDrops.delete(key);
+  }
+  const drop = () => {
+    veilDrops.delete(key);
+    const veil = veils.get(key);
+    if (!veil) {
+      return;
+    }
+    veils.delete(key);
+    scheduleDockLayout();
+    // The windows are whole again before the pictures go, so nothing blinks.
+    setTimeout(() => veil.canvases.forEach((canvas) => canvas.remove()), 120);
+  };
+  if (delay > 0) {
+    veilDrops.set(key, setTimeout(drop, delay));
+  } else {
+    drop();
+  }
+}
+
+export function hasVeil(key: string): boolean {
+  return veils.has(key);
+}
+
+function state() {
+  return useStore.getState();
+}
+
 // While something slides over docked windows, their holes follow it every frame, so it glides over them like over
 // the rest of the page. Each transition keeps the loop going a little past its usual length.
-const SLIDING = '.sidebar, .drawer, .toast, .popover';
+const SLIDING = '.sidebar, .drawer, .toast, .popover, .slide-dot, .slide-preview';
 let followUntil = 0;
 let following = false;
 
@@ -142,6 +337,9 @@ document.addEventListener(
     if (event.target instanceof Element && event.target.matches(SLIDING)) {
       followUntil = Math.max(followUntil, performance.now() + 750);
       followSlides();
+      if (slots.size) {
+        repaintDocks(800);
+      }
     }
   },
   true,

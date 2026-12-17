@@ -5,7 +5,7 @@ import type { SearchEngine, UpdateState } from '@shared/types';
 import { AGENTS, APPS, PRESET_NAMES, PRESETS, SEARCH_ENGINES } from '../catalog';
 import { Brand, Ic, type IconName } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
-import { anchorRect, useStore } from '../store';
+import { anchorRect, DEFAULT_SLIDE_OVER, useStore } from '../store';
 
 const SECTIONS: Array<{ id: string; name: string; icon: IconName }> = [
   { id: 'general', name: 'General', icon: 'gear' },
@@ -131,6 +131,8 @@ function Appearance() {
   const settings = useStore((s) => s.ui.settings);
   const theme = useStore((s) => s.ui.theme);
   const compact = useStore((s) => s.ui.compact);
+  const slideOver = useStore((s) => s.ui.slideOver);
+  const moved = JSON.stringify(slideOver) !== JSON.stringify(DEFAULT_SLIDE_OVER);
   const store = useStore.getState();
   return (
     <>
@@ -167,8 +169,17 @@ function Appearance() {
             onChange={(zoom) => store.setSetting({ zoom })}
           />
         </Row>
-        <Row title="Compact sidebar" detail="The sidebar hides, and slides out when you touch the left edge (Ctrl+B)">
+        <Row title="Compact sidebar" detail="The sidebar tucks away and slides out when the pointer rests on it (Ctrl+B)">
           <Toggle label="Compact sidebar" on={compact} onChange={() => store.toggleCompact()} />
+        </Row>
+        <Row
+          title="Compact sidebar position and size"
+          detail="Drag it by its top bar: onto the left or right edge to tuck it in there, anywhere else to keep it as a dot. Its far side and bottom resize it."
+        >
+          <button className="btn small" disabled={!moved} onClick={() => store.resetSlideOver()}>
+            <Ic name="reload" size={14} />
+            Reset
+          </button>
         </Row>
       </Group>
     </>
