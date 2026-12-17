@@ -79,6 +79,19 @@ function bind() {
   koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
   koffi.proto('bool __stdcall EnumWindowsProc(intptr_t hwnd, intptr_t lParam)');
   koffi.struct('POINT', { x: 'long', y: 'long' });
+  koffi.struct('BITMAPINFOHEADER', {
+    biSize: 'uint32_t',
+    biWidth: 'int32_t',
+    biHeight: 'int32_t',
+    biPlanes: 'uint16_t',
+    biBitCount: 'uint16_t',
+    biCompression: 'uint32_t',
+    biSizeImage: 'uint32_t',
+    biXPelsPerMeter: 'int32_t',
+    biYPelsPerMeter: 'int32_t',
+    biClrUsed: 'uint32_t',
+    biClrImportant: 'uint32_t',
+  });
   koffi.struct('GUITHREADINFO', {
     cbSize: 'uint32_t',
     flags: 'uint32_t',
@@ -134,6 +147,16 @@ function bind() {
     CreateRoundRectRgn: gdi32.func('intptr_t __stdcall CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height)'),
     CombineRgn: gdi32.func('int __stdcall CombineRgn(intptr_t dest, intptr_t first, intptr_t second, int mode)'),
     DeleteObject: gdi32.func('bool __stdcall DeleteObject(intptr_t object)'),
+    GetClientRect: user32.func('bool __stdcall GetClientRect(intptr_t hwnd, _Out_ RECT *rect)'),
+    PrintWindow: user32.func('bool __stdcall PrintWindow(intptr_t hwnd, intptr_t dc, uint32_t flags)'),
+    CreateCompatibleDC: gdi32.func('intptr_t __stdcall CreateCompatibleDC(intptr_t dc)'),
+    CreateCompatibleBitmap: gdi32.func('intptr_t __stdcall CreateCompatibleBitmap(intptr_t dc, int width, int height)'),
+    SelectObject: gdi32.func('intptr_t __stdcall SelectObject(intptr_t dc, intptr_t object)'),
+    DeleteDC: gdi32.func('bool __stdcall DeleteDC(intptr_t dc)'),
+    BitBlt: gdi32.func('bool __stdcall BitBlt(intptr_t dest, int x, int y, int width, int height, intptr_t source, int sx, int sy, uint32_t rop)'),
+    GetDIBits: gdi32.func(
+      'int __stdcall GetDIBits(intptr_t dc, intptr_t bitmap, uint32_t start, uint32_t lines, _Out_ uint8_t *bits, _Inout_ BITMAPINFOHEADER *info, uint32_t usage)',
+    ),
     DwmGetRect: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ RECT *value, uint32_t size)'),
     DwmGetInt: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
   };
@@ -691,4 +714,110 @@ export function deactivateChild(hwnd: number, next: number): void {
   const w = win();
   w.PostMessageW(hwnd, WM_NCACTIVATE, 0, 0);
   w.PostMessageW(hwnd, WM_ACTIVATE, WA_INACTIVE, next);
+}
+
+const PW_CLIENTONLY = 0x1;
+const PW_RENDERFULLCONTENT = 0x2;
+const SRCCOPY = 0x00cc0020;
+
+export interface PixelRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** RGBA pixels, top row first. */
+export interface Picture {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+/** Copies one part of a picture of a whole client area out as RGBA. */
+function cutOut(fullDc: number, screenDc: number, rect: PixelRect, clientWidth: number, clientHeight: number): Picture | null {
+  const w = win();
+  const left = Math.max(0, Math.round(rect.x));
+  const top = Math.max(0, Math.round(rect.y));
+  const width = Math.min(clientWidth, Math.round(rect.x + rect.width)) - left;
+  const height = Math.min(clientHeight, Math.round(rect.y + rect.height)) - top;
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+  const dc = Number(w.CreateCompatibleDC(screenDc));
+  const bitmap = Number(w.CreateCompatibleBitmap(screenDc, width, height));
+  try {
+    const previous = Number(w.SelectObject(dc, bitmap));
+    w.BitBlt(dc, 0, 0, width, height, fullDc, left, top, SRCCOPY);
+    // GetDIBits wants the bitmap out of every DC.
+    w.SelectObject(dc, previous);
+    const data = Buffer.alloc(width * height * 4);
+    const info = {
+      biSize: 40,
+      biWidth: width,
+      biHeight: -height,
+      biPlanes: 1,
+      biBitCount: 32,
+      biCompression: 0,
+      biSizeImage: 0,
+      biXPelsPerMeter: 0,
+      biYPelsPerMeter: 0,
+      biClrUsed: 0,
+      biClrImportant: 0,
+    };
+    if (!w.GetDIBits(dc, bitmap, 0, height, data, info, 0)) {
+      return null;
+    }
+    for (let i = 0; i < data.length; i += 4) {
+      const blue = data[i];
+      data[i] = data[i + 2];
+      data[i + 2] = blue;
+      data[i + 3] = 255;
+    }
+    return { width, height, data: new Uint8Array(data.buffer, data.byteOffset, data.length) };
+  } finally {
+    w.DeleteObject(bitmap);
+    w.DeleteDC(dc);
+  }
+}
+
+/**
+ * Pictures of parts of a window's client area as Windows composes it, child windows included, whether or not the
+ * window is on screen. Rects are device pixels from the client area's corner. The rendering runs on a worker thread.
+ */
+export function picture(hwnd: number, rects: PixelRect[], done: (pictures: Array<Picture | null> | null) => void): void {
+  const w = win();
+  const client = { left: 0, top: 0, right: 0, bottom: 0 };
+  if (!w.GetClientRect(hwnd, client)) {
+    done(null);
+    return;
+  }
+  const clientWidth = client.right - client.left;
+  const clientHeight = client.bottom - client.top;
+  if (clientWidth <= 0 || clientHeight <= 0) {
+    done(null);
+    return;
+  }
+  const screenDc = Number(w.GetDC(0));
+  const fullDc = Number(w.CreateCompatibleDC(screenDc));
+  const fullBitmap = Number(w.CreateCompatibleBitmap(screenDc, clientWidth, clientHeight));
+  const previous = Number(w.SelectObject(fullDc, fullBitmap));
+  const finish = (result: Array<Picture | null> | null) => {
+    w.SelectObject(fullDc, previous);
+    w.DeleteObject(fullBitmap);
+    w.DeleteDC(fullDc);
+    w.ReleaseDC(0, screenDc);
+    done(result);
+  };
+  w.PrintWindow.async(hwnd, fullDc, PW_CLIENTONLY | PW_RENDERFULLCONTENT, (error: unknown, ok: boolean) => {
+    if (error || !ok) {
+      finish(null);
+      return;
+    }
+    try {
+      finish(rects.map((rect) => cutOut(fullDc, screenDc, rect, clientWidth, clientHeight)));
+    } catch {
+      finish(null);
+    }
+  });
 }

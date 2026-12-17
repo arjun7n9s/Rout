@@ -1194,6 +1194,14 @@ export function registerDockIpc(): void {
     }
     return info(attach({ hwnd, title: w32.titleOf(hwnd), className: '', pid: owner.pid, exe: owner.exe }, appKey || 'window', undefined, true));
   });
+  // Pictures of parts of Rout's window as they look right now, docked apps included (device pixels from the
+  // client area's corner). Something that's about to float over a docked app lays these under it first.
+  ipcMain.handle('dock:picture', (_event, rects: w32.PixelRect[]) => {
+    if (!routHwnd || !w32.dockingAvailable() || !Array.isArray(rects) || rects.length === 0) {
+      return null;
+    }
+    return new Promise((resolve) => w32.picture(routHwnd, rects.slice(0, 8), resolve));
+  });
   ipcMain.on('dock:layout', (_event, items: DockLayoutItem[]) => {
     lastLayout = new Map(items.map((item) => [item.id, { id: item.id, rect: item.rect, cuts: Array.isArray(item.cuts) ? item.cuts : [] }]));
     for (const dock of docks.values()) {
@@ -1248,6 +1256,17 @@ export function registerDockIpc(): void {
         w32.postChars(hwnd, String(text));
       }
       return hwnd;
+    });
+    // What Windows makes of a point in Rout's own window, given in CSS pixels: 1 is the page, 2 a drag region.
+    ipcMain.handle('dock:test-nc-hit', (event, point: { x: number; y: number }) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win || !routHwnd) {
+        return null;
+      }
+      const zoom = event.sender.getZoomFactor();
+      const content = win.getContentBounds();
+      const at = screen.dipToScreenPoint({ x: content.x + point.x * zoom, y: content.y + point.y * zoom });
+      return new Promise((resolve) => w32.hitTest(routHwnd, { x: Math.round(at.x), y: Math.round(at.y) }, resolve));
     });
     // What a click at a screen point would land on: a docked window's id, 'rout', or null.
     ipcMain.handle('dock:test-hit', (_event, point: { x: number; y: number }) => {
