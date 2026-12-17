@@ -15,5 +15,7 @@ export default defineConfig({
       alias: { '@shared': resolve('src/shared') },
     },
     plugins: [react()],
+    // electron-vite leaves the renderer unminified by default, which roughly doubles the editor's share of the app.
+    build: { minify: true },
   },
 });
