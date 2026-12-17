@@ -165,6 +165,13 @@ function drop(dock: Dock, reason: 'closed' | 'popped' | null): void {
   }
 }
 
+/** A window that's handed back comes to the front. Test runs leave the foreground alone: they run while people work. */
+function bringToFront(hwnd: number): void {
+  if (process.env.ROUT_TEST !== '1') {
+    w32.focusWindow(hwnd);
+  }
+}
+
 /** Rout's window rect in screen pixels, centred and scaled, for windows that are handed back. */
 function handBackRect(scale = 0.7): w32.WinRect | null {
   const win = mainWindow;
@@ -705,7 +712,7 @@ function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
         const rect = dock.originalRect ?? handBackRect();
         if (rect) {
           w32.unembedWindow(dock.hwnd, dock.original, rect);
-          w32.focusWindow(dock.hwnd);
+          bringToFront(dock.hwnd);
         }
       }
     }, 2500);
@@ -719,7 +726,7 @@ function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
   if (mode === 'minimize') {
     w32.minimizeWindow(dock.hwnd);
   } else {
-    w32.focusWindow(dock.hwnd);
+    bringToFront(dock.hwnd);
   }
 }
 
@@ -759,7 +766,7 @@ export async function closeAllDocks(): Promise<void> {
     const rect = dock.originalRect ?? handBackRect();
     if (rect) {
       w32.unembedWindow(dock.hwnd, dock.original, rect);
-      w32.focusWindow(dock.hwnd);
+      bringToFront(dock.hwnd);
     }
   }
 }
