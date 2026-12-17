@@ -88,54 +88,61 @@ export function Topbar() {
             Restart to update
           </button>
         ) : null}
-        <button
-          className={`top-btn glass icon-only ${overlay?.kind === 'usage' ? 'on' : ''}`}
-          id="usage-btn"
-          title="Usage & accounts (Ctrl+Shift+U)"
-          onClick={() => (overlay?.kind === 'usage' ? store.closeOverlay() : store.openOverlay({ kind: 'usage' }))}
-        >
-          <Ic name="gauge" />
-        </button>
-        <button
-          className={`top-btn glass icon-only ${overlay?.kind === 'theme' ? 'on' : ''}`}
-          id="theme-btn"
-          title="Customize the look"
-          onClick={(event) => (overlay?.kind === 'theme' ? store.closeOverlay() : store.openOverlay({ kind: 'theme', anchor: anchorRect(event.currentTarget) }))}
-        >
-          <Ic name="palette" />
-        </button>
-        {visibleApps.length || dockAvailable ? (
-          <div className="tray glass" title="Desktop apps">
-            {visibleApps.map((app) => (
-              <button
-                key={app.id}
-                className={`tray-btn ${appDocks.some((dock) => dock.appKey === app.id) ? 'on' : ''}`}
-                title={dockAvailable ? `${app.name} · opens docked inside Rout` : `Open ${app.name}`}
-                onClick={() => void store.openApp(app.id)}
-              >
-                <Brand name={app.icon} app={app.id} className="" />
-              </button>
-            ))}
-            {dockAvailable ? (
-              <button className="tray-btn tray-add" title="Dock any open window into Rout" onClick={() => store.openOverlay({ kind: 'dock-picker' })}>
-                <Ic name="dock" size={17} />
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        <button
-          className={`top-btn glass icon-only panel-btn ${toolsOpen ? 'on' : ''} ${!toolsOpen && panelApps ? 'has-apps' : ''}`}
-          id="tools-btn"
-          title={
-            toolsOpen
-              ? 'Hide the side panel (Ctrl+Shift+B)'
-              : `Side panel: library, plugins${panelApps ? ` and ${panelApps === 1 ? 'a docked app' : `${panelApps} docked apps`}` : ''} (Ctrl+Shift+B)`
-          }
-          aria-pressed={toolsOpen}
-          onClick={store.toggleTools}
-        >
-          <Ic name="panelRight" />
-        </button>
+        {/* One capsule: usage and look, the desktop-app tray, and the side panel. */}
+        <div className="toolbar glass">
+          <button
+            className={`tool-btn ${overlay?.kind === 'usage' ? 'on' : ''}`}
+            id="usage-btn"
+            title="Usage & accounts (Ctrl+Shift+U)"
+            onClick={() => (overlay?.kind === 'usage' ? store.closeOverlay() : store.openOverlay({ kind: 'usage' }))}
+          >
+            <Ic name="gauge" />
+          </button>
+          <button
+            className={`tool-btn ${overlay?.kind === 'theme' ? 'on' : ''}`}
+            id="theme-btn"
+            title="Customize the look"
+            onClick={(event) => (overlay?.kind === 'theme' ? store.closeOverlay() : store.openOverlay({ kind: 'theme', anchor: anchorRect(event.currentTarget) }))}
+          >
+            <Ic name="palette" />
+          </button>
+          {visibleApps.length || dockAvailable ? (
+            <>
+              <span className="tool-sep" />
+              <div className="tray" title="Desktop apps">
+                {visibleApps.map((app) => (
+                  <button
+                    key={app.id}
+                    className={`tray-btn ${appDocks.some((dock) => dock.appKey === app.id) ? 'on' : ''}`}
+                    title={dockAvailable ? `${app.name} · opens docked inside Rout` : `Open ${app.name}`}
+                    onClick={() => void store.openApp(app.id)}
+                  >
+                    <Brand name={app.icon} app={app.id} className="" />
+                  </button>
+                ))}
+                {dockAvailable ? (
+                  <button className="tray-btn tray-add" title="Dock any open window into Rout" onClick={() => store.openOverlay({ kind: 'dock-picker' })}>
+                    <Ic name="dock" size={17} />
+                  </button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
+          <span className="tool-sep" />
+          <button
+            className={`tool-btn panel-btn ${toolsOpen ? 'on' : ''} ${!toolsOpen && panelApps ? 'has-apps' : ''}`}
+            id="tools-btn"
+            title={
+              toolsOpen
+                ? 'Hide the side panel (Ctrl+Shift+B)'
+                : `Side panel: library, plugins${panelApps ? ` and ${panelApps === 1 ? 'a docked app' : `${panelApps} docked apps`}` : ''} (Ctrl+Shift+B)`
+            }
+            aria-pressed={toolsOpen}
+            onClick={store.toggleTools}
+          >
+            <Ic name="panelRight" />
+          </button>
+        </div>
         <div className="win">
           <button title="Minimize" onClick={() => window.rout.win.minimize()}>
             <Ic name="minus" />

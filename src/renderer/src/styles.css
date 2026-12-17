@@ -199,11 +199,17 @@
   .top-btn:hover { background: rgba(var(--tint), .78); }
   .top-btn.on { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent); }
   .panel-btn { position: relative; }
-  .panel-btn.has-apps::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgba(var(--tint), .9); }
-  .tray { display: flex; align-items: center; gap: 3px; height: 34px; padding: 0 5px; border-radius: 11px; }
-  .tray-btn { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; }
+  .panel-btn.has-apps::after { content: ''; position: absolute; top: 3px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgba(var(--tint), .9); }
+  .toolbar { height: 36px; display: flex; align-items: center; gap: 2px; padding: 0 4px; border-radius: 12px; }
+  .tool-btn { position: relative; width: 30px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--text-2); transition: background-color .15s ease, color .15s ease; }
+  .tool-btn:hover { color: var(--text); background: rgba(var(--edge), .1); }
+  .tool-btn.on { color: var(--text); background: rgba(var(--edge), .14); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--accent) 80%, transparent); }
+  .tool-sep { width: 1px; height: 18px; flex: none; margin: 0 4px; background: rgba(var(--edge), .12); }
+  .tray { display: flex; align-items: center; gap: 2px; }
+  .tray-btn { position: relative; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; transition: background-color .15s ease, transform .2s cubic-bezier(.22, 1, .36, 1); }
+  .tray-btn:hover { transform: translateY(-1px); }
   .tray-btn:hover { background: rgba(var(--edge), .1); }
-  .tray-btn.on { box-shadow: 0 0 0 1.5px var(--accent); }
+  .tray-btn.on::after { content: ''; position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
   .tray-btn svg { width: 19px; height: 19px; }
   .win { display: flex; color: var(--text-2); }
   .win span { width: 32px; height: 32px; display: grid; place-items: center; }
@@ -471,7 +477,7 @@
 /* ================= app additions (real app) ================= */
 #root { height: 100%; }
 .topbar, .side-top { -webkit-app-region: drag; }
-.topbar button, .topbar input, .topbar .live-pill, .topbar .tray, .side-top button { -webkit-app-region: no-drag; }
+.topbar button, .topbar input, .topbar .live-pill, .topbar .toolbar, .side-top button { -webkit-app-region: no-drag; }
 .win button { width: 34px; height: 32px; display: grid; place-items: center; border-radius: 8px; color: var(--text-2); }
 .win button:hover { background: rgba(var(--edge), .1); color: var(--text); }
 .win button.close:hover { background: #e81123; color: #fff; }
@@ -686,7 +692,7 @@ button.badge-pill { cursor: pointer; background: none; }
 .tools-tabs .grow { flex: 1; }
 .tools-tabs .icon-btn { margin-left: 0; }
 .ttab .app, .ttab .ic.app { width: 16px; height: 16px; }
-.tray-btn.tray-add { margin-left: 3px; color: var(--text-2); box-shadow: inset 1px 0 0 rgba(var(--edge), .1); border-radius: 0 8px 8px 0; }
+.tray-btn.tray-add { color: var(--text-2); }
 .tray-btn.tray-add:hover { color: var(--text); }
 .fav-brand { width: 18px; height: 18px; flex: none; }
 .btn-brand { width: 15px; height: 15px; }
