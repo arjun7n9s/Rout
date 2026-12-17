@@ -131,7 +131,6 @@ function RoutChat() {
       </div>
       <div className="pane-foot">
         <div className="composer">
-          <span className="caret">›</span>
           <textarea
             ref={inputRef}
             rows={1}
@@ -150,8 +149,8 @@ function RoutChat() {
               <StopGlyph />
             </button>
           ) : (
-            <button className="mic send" title="Send" disabled={!text.trim()} onClick={send}>
-              <Ic name="forward" size={15} />
+            <button className="send-btn" title="Send (Enter)" disabled={!text.trim()} onClick={send}>
+              <Ic name="arrowUp" size={15} />
             </button>
           )}
         </div>

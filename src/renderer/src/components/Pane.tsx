@@ -1,5 +1,5 @@
 // One agent pane: header, the chat (messages, tool calls, plans, cards), status line and composer.
-import { memo, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { AgentId, Chat, ChatMessage } from '@shared/types';
 import { AGENT, AGENT_DESKTOP, APPS } from '../catalog';
 import { Brand, Ic, StopGlyph } from '../icons';
@@ -12,6 +12,9 @@ const EMPTY_PERMISSIONS: PermissionRequest[] = [];
 const NO_WINDOWS: AppDock[] = [];
 
 /** "main.ts - AutonomousNDT - Cursor" → "main.ts": enough to tell an app's windows apart. */
+// What a new chat offers to start with: they fill the composer, nothing is sent until you press Enter.
+const STARTERS = ['Give me a tour of this folder', 'What should I work on next?', 'Find TODOs and loose ends'];
+
 function shortWindowTitle(title: string, index: number): string {
   return title.split(/\s+[-—|]\s+/)[0]?.trim() || `Window ${index + 1}`;
 }
@@ -118,10 +121,39 @@ function Catchup({ chat, onDismiss }: { chat: Chat; onDismiss: () => void }) {
   );
 }
 
-function Composer({ pane, chat, agentName, working }: { pane: Pane; chat: Chat | null; agentName: string; working: boolean }) {
+interface ComposerStatus {
+  className: string;
+  text: string;
+  route: string;
+}
+
+/** Fills a pane's composer (the starter prompts of a new chat) without sending it. */
+export function prefillComposer(paneKey: string, text: string): void {
+  window.dispatchEvent(new CustomEvent('rout:compose', { detail: { paneKey, text } }));
+}
+
+function Composer({ pane, chat, agentName, working, status }: { pane: Pane; chat: Chat | null; agentName: string; working: boolean; status: ComposerStatus }) {
   const [text, setText] = useState(drafts.get(pane.key) ?? '');
   const ref = useRef<HTMLTextAreaElement>(null);
   const store = useStore.getState();
+
+  useEffect(() => {
+    const onCompose = (event: Event) => {
+      const detail = (event as CustomEvent<{ paneKey: string; text: string }>).detail;
+      if (detail.paneKey !== pane.key) {
+        return;
+      }
+      setText(detail.text);
+      drafts.set(pane.key, detail.text);
+      requestAnimationFrame(() => {
+        const element = ref.current;
+        element?.focus();
+        element?.setSelectionRange(detail.text.length, detail.text.length);
+      });
+    };
+    window.addEventListener('rout:compose', onCompose);
+    return () => window.removeEventListener('rout:compose', onCompose);
+  }, [pane.key]);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -156,8 +188,7 @@ function Composer({ pane, chat, agentName, working }: { pane: Pane; chat: Chat |
   };
 
   return (
-    <div className="composer">
-      <span className="caret">›</span>
+    <div className="composer stacked" onClick={() => ref.current?.focus()}>
       <textarea
         ref={ref}
         rows={1}
@@ -176,15 +207,22 @@ function Composer({ pane, chat, agentName, working }: { pane: Pane; chat: Chat |
           }
         }}
       />
-      {working && chat ? (
-        <button className="stop-btn" title="Stop" onClick={() => store.cancelTurn(pane.folderId, pane.agentId, chat.id)}>
-          <StopGlyph />
-        </button>
-      ) : (
-        <button className="mic send" title="Send (Enter)" disabled={!text.trim()} onClick={send}>
-          <Ic name="forward" size={15} />
-        </button>
-      )}
+      <div className="composer-bar">
+        <span className={`st ${status.className}`} />
+        <span className="composer-status">{status.text}</span>
+        <span className="composer-route" title={status.route}>
+          {status.route}
+        </span>
+        {working && chat ? (
+          <button className="stop-btn" title="Stop" onClick={() => store.cancelTurn(pane.folderId, pane.agentId, chat.id)}>
+            <StopGlyph />
+          </button>
+        ) : (
+          <button className="send-btn" title="Send (Enter)" disabled={!text.trim()} onClick={send}>
+            <Ic name="arrowUp" size={15} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -429,12 +467,6 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
         }}
       >
         <div className="col">
-          <div className="cwd" title={folder.path}>
-            <Ic name="folderSm" />
-            <span>{folder.path}</span>
-            <span>·</span>
-            <span>AGENTS.md + .rout/memory</span>
-          </div>
           {availability?.available === false ? (
             <div className="setup-card">
               <b>{agent.name} isn't installed on this PC.</b>
@@ -478,7 +510,23 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
             chat.messages.map((message) => <MessageView key={message.id} message={message} folderId={pane.folderId} />)
           ) : (
             <div className="empty-chat">
-              New chat · {agent.name} works in <b>{folder.name}</b>. It can read AGENTS.md and the shared memory in .rout.
+              <Brand name={agent.icon} className="empty-brand" />
+              <b>New chat with {agent.name}</b>
+              <span className="empty-where" title={folder.path}>
+                <span className="cwd-chip">
+                  <Ic name="folderSm" />
+                  {folder.name}
+                </span>
+                <span className="cwd-chip">AGENTS.md</span>
+                <span className="cwd-chip">.rout memory</span>
+              </span>
+              <div className="starters">
+                {STARTERS.map((starter) => (
+                  <button key={starter} onClick={() => prefillComposer(pane.key, starter)}>
+                    {starter}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
           {permissions.map((request) => (
@@ -558,14 +606,14 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
       </div>
       <div className="pane-foot">
         <div className="col">
-          <div className="status-line">
-            <span className={`st ${status === 'error' ? 'needs' : status}`} />
-            <span>{statusText}</span>
-            <span className="right" title={route}>
-              {agent.name} › <b>{route}</b>
-            </span>
-          </div>
-          <Composer key={pane.key} pane={pane} chat={chat} agentName={agent.name} working={working} />
+          <Composer
+            key={pane.key}
+            pane={pane}
+            chat={chat}
+            agentName={agent.name}
+            working={working}
+            status={{ className: status === 'error' ? 'needs' : status, text: statusText, route }}
+          />
         </div>
       </div>
     </section>
