@@ -153,10 +153,11 @@ export type Overlay =
   | { kind: 'theme'; anchor: Rect }
   | { kind: 'settings'; section?: string }
   | { kind: 'new-file'; folderId: string }
-  | { kind: 'dock-picker' };
+  | { kind: 'dock-picker' }
+  | { kind: 'bookmarks' };
 
 /** Overlays that dim the whole window, as opposed to menus that float. */
-export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker']);
+export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker', 'bookmarks']);
 
 export interface PermissionRequest {
   requestId: string;
@@ -301,7 +302,8 @@ export interface Store {
   navigate: (input: string, inNewTab?: boolean) => void;
   updateTab: (id: string, patch: Partial<BrowserTab>) => void;
   setTabState: (id: string, patch: Partial<Store['tabState'][string]>) => void;
-  importBookmarks: () => Promise<void>;
+  /** Imports the bookmarks of these Chrome / Brave profiles; profiles left out are removed. */
+  importBookmarks: (ids: string[]) => Promise<void>;
   toggleBookmarkGroup: (id: string) => void;
   openIn: (browser: 'chrome' | 'brave' | 'edge', url?: string) => void;
   toggleShields: () => Promise<void>;
@@ -2052,21 +2054,23 @@ export const useStore = create<Store>()(
           s.tabState[id] = { ...(s.tabState[id] ?? { loading: false, canBack: false, canForward: false, blocked: 0 }), ...patch };
         }),
 
-      importBookmarks: async () => {
+      importBookmarks: async (ids) => {
         try {
-          const groups = (await window.rout.browser.bookmarks()) as BookmarkGroup[];
-          if (!groups.length) {
-            toast("Didn't find Chrome or Brave bookmarks on this PC");
-            return;
-          }
+          const groups = (await window.rout.browser.bookmarks(ids)) as BookmarkGroup[];
           set((s) => {
             s.ui.browser.bookmarks = groups.map((group) => ({ ...group, items: group.items.slice(0, 1500) }));
             for (const group of groups) {
-              s.ui.browser.openGroups[group.id] = false;
+              s.ui.browser.openGroups[group.id] ??= false;
             }
           });
           const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-          toast(`Imported ${total} bookmarks from ${groups.map((group) => group.name).join(' and ')}`);
+          toast(
+            groups.length
+              ? `Imported ${total} bookmarks from ${groups.length === 1 ? groups[0].name : `${groups.length} profiles`}`
+              : ids.length
+                ? 'Those profiles have no bookmarks'
+                : 'Bookmarks removed',
+          );
         } catch (error) {
           toast(`Couldn't import bookmarks: ${String((error as Error)?.message ?? error)}`);
         }

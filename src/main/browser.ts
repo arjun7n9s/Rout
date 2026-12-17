@@ -1,10 +1,11 @@
 // The built-in browser: one shared web session (browser tabs, ChatGPT and Gemini), Shields ad-blocking,
 // popups, bookmark import from Chrome and Brave, and "open this tab in Chrome / Brave / Edge".
-import { app, BrowserWindow, ipcMain, session, type Session, type WebContents } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, session, type Session, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
-import { existsSync, promises as fs, readdirSync } from 'node:fs';
+import { existsSync, promises as fs, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ElectronBlocker } from '@ghostery/adblocker-electron';
+import type { BookmarkProfile } from '../shared/types';
 
 export const WEB_PARTITION = 'persist:rout';
 
@@ -50,6 +51,14 @@ export interface ImportedGroup {
   items: Array<{ title: string; url: string; folder: string }>;
 }
 
+interface ProfileInfo {
+  name?: string;
+  gaia_name?: string;
+  user_name?: string;
+  profile_highlight_color?: number;
+  default_avatar_fill_color?: number;
+}
+
 export function findBrowser(browser: BrowserId): string | null {
   return EXECUTABLES[browser].find((candidate) => existsSync(candidate)) ?? null;
 }
@@ -67,39 +76,117 @@ function flatten(node: BookmarkNode | undefined, folder: string, out: ImportedGr
   }
 }
 
-async function importBookmarks(): Promise<ImportedGroup[]> {
-  const groups: ImportedGroup[] = [];
+/** A browser's profiles as it lists them in Local State: folder name → name, account, colours. */
+function profileInfo(root: string): { order: string[]; info: Record<string, ProfileInfo> } {
+  try {
+    const state = JSON.parse(readFileSync(join(root, 'Local State'), 'utf8')) as { profile?: { info_cache?: Record<string, ProfileInfo>; profiles_order?: string[] } };
+    return { order: state.profile?.profiles_order ?? [], info: state.profile?.info_cache ?? {} };
+  } catch {
+    return { order: [], info: {} };
+  }
+}
+
+function profileDirs(root: string): string[] {
+  const { order } = profileInfo(root);
+  let dirs: string[] = [];
+  try {
+    dirs = readdirSync(root).filter((name) => name === 'Default' || /^Profile \d+$/.test(name));
+  } catch {
+    dirs = [];
+  }
+  // In the order the browser shows them; any it doesn't list go last.
+  return dirs.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999) || a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/**
+ * A profile's bookmarks. Chrome keeps the ones saved to your Google account in AccountBookmarks, apart from the
+ * local ones in Bookmarks, so both are read (and a bookmark that's in both counts once).
+ */
+async function readProfileBookmarks(dir: string): Promise<ImportedGroup['items']> {
+  const items: ImportedGroup['items'] = [];
+  for (const fileName of ['Bookmarks', 'AccountBookmarks']) {
+    const file = join(dir, fileName);
+    if (!existsSync(file)) {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(await fs.readFile(file, 'utf8')) as { roots?: Record<string, BookmarkNode> };
+      for (const [rootName, root] of Object.entries(parsed.roots ?? {})) {
+        const label = rootName === 'bookmark_bar' ? '' : rootName === 'other' ? 'Other' : rootName === 'synced' ? 'Mobile' : '';
+        flatten(root, label, items);
+      }
+    } catch (error) {
+      console.error('Could not read bookmarks', file, error);
+    }
+  }
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.url) && Boolean(seen.add(item.url)));
+}
+
+/** A profile picture as a small data URL: the Google account picture, else the avatar Chrome badges the profile with. */
+function profileAvatar(dir: string): string | null {
+  for (const fileName of ['Google Profile Picture.png', 'Google Profile.ico']) {
+    const file = join(dir, fileName);
+    if (!existsSync(file)) {
+      continue;
+    }
+    const image = nativeImage.createFromPath(file);
+    if (!image.isEmpty()) {
+      return image.resize({ width: 64, height: 64, quality: 'best' }).toDataURL();
+    }
+  }
+  return null;
+}
+
+/** Chrome stores colours as signed ARGB integers. */
+function cssColor(value: number | undefined): string | null {
+  if (typeof value !== 'number') {
+    return null;
+  }
+  const rgb = value >>> 0;
+  return `rgb(${(rgb >> 16) & 0xff}, ${(rgb >> 8) & 0xff}, ${rgb & 0xff})`;
+}
+
+/** Every Chrome and Brave profile on this PC, with its picture, name and how many bookmarks it has. */
+async function bookmarkProfiles(): Promise<BookmarkProfile[]> {
+  const profiles: BookmarkProfile[] = [];
   for (const source of PROFILE_ROOTS) {
     if (!existsSync(source.root)) {
       continue;
     }
-    let profiles: string[] = [];
-    try {
-      profiles = readdirSync(source.root).filter((name) => name === 'Default' || /^Profile \d+$/.test(name));
-    } catch {
-      profiles = [];
+    const { info } = profileInfo(source.root);
+    for (const dirName of profileDirs(source.root)) {
+      const dir = join(source.root, dirName);
+      const details = info[dirName] ?? {};
+      profiles.push({
+        id: `${source.id}:${dirName}`,
+        browser: source.id,
+        browserName: source.name,
+        name: details.name || details.gaia_name || dirName,
+        email: details.user_name ?? '',
+        avatar: profileAvatar(dir),
+        color: cssColor(details.profile_highlight_color ?? details.default_avatar_fill_color),
+        count: (await readProfileBookmarks(dir)).length,
+      });
     }
-    for (const profile of profiles) {
-      const file = join(source.root, profile, 'Bookmarks');
-      if (!existsSync(file)) {
+  }
+  return profiles;
+}
+
+/** The bookmarks of the profiles you picked (ids from bookmarkProfiles), one group per profile. */
+async function importBookmarks(ids: string[]): Promise<ImportedGroup[]> {
+  const groups: ImportedGroup[] = [];
+  for (const source of PROFILE_ROOTS) {
+    const { info } = profileInfo(source.root);
+    for (const dirName of profileDirs(source.root)) {
+      const id = `${source.id}:${dirName}`;
+      if (!ids.includes(id)) {
         continue;
       }
-      try {
-        const parsed = JSON.parse(await fs.readFile(file, 'utf8')) as { roots?: Record<string, BookmarkNode> };
-        const items: ImportedGroup['items'] = [];
-        for (const [rootName, root] of Object.entries(parsed.roots ?? {})) {
-          const label = rootName === 'bookmark_bar' ? '' : rootName === 'other' ? 'Other' : rootName === 'synced' ? 'Mobile' : '';
-          flatten(root, label, items);
-        }
-        if (items.length) {
-          groups.push({
-            id: `${source.id}:${profile}`,
-            name: profiles.length > 1 ? `${source.name} · ${profile}` : source.name,
-            items,
-          });
-        }
-      } catch (error) {
-        console.error('Could not read bookmarks', file, error);
+      const items = await readProfileBookmarks(join(source.root, dirName));
+      if (items.length) {
+        const details = info[dirName] ?? {};
+        groups.push({ id, name: `${source.name} · ${details.name || details.gaia_name || dirName}`, items });
       }
     }
   }
@@ -197,7 +284,8 @@ export function handleWebContents(contents: WebContents, getWindow: () => Browse
 }
 
 export function registerBrowserIpc(getWindow: () => BrowserWindow | null): void {
-  ipcMain.handle('browser:bookmarks', () => importBookmarks());
+  ipcMain.handle('browser:bookmark-profiles', () => bookmarkProfiles());
+  ipcMain.handle('browser:bookmarks', (_event, ids: unknown) => importBookmarks(Array.isArray(ids) ? ids.map(String) : []));
   ipcMain.handle('browser:available', () => ({
     chrome: Boolean(findBrowser('chrome')),
     brave: Boolean(findBrowser('brave')),

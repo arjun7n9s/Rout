@@ -1,6 +1,6 @@
 // Popovers (agent picker, menus, look), modals (settings, new file) and the toast.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { DockableWindow } from '@shared/types';
+import type { BookmarkProfile, DockableWindow } from '@shared/types';
 import { ACCENTS, AGENTS, PRESET_NAMES, PRESETS, WALLPAPERS } from '../catalog';
 import { Brand, Ic } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
@@ -226,10 +226,7 @@ function AppMenu({ anchor }: { anchor: Rect }) {
       </button>
       <button
         className="menu-item"
-        onClick={() => {
-          store.closeOverlay();
-          void store.importBookmarks();
-        }}
+        onClick={() => store.openOverlay({ kind: 'bookmarks' })}
       >
         <Ic name="bookmark" />
         Import Chrome & Brave bookmarks
@@ -437,6 +434,105 @@ function DockPicker() {
   );
 }
 
+/** Pick which Chrome / Brave profiles to take bookmarks from: each with its picture, name, account and count. */
+function BookmarkImport() {
+  const store = useStore.getState();
+  const imported = useStore((s) => s.ui.browser.bookmarks);
+  const [profiles, setProfiles] = useState<BookmarkProfile[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(imported.map((group) => group.id)));
+  useEffect(() => {
+    window.rout.browser
+      .bookmarkProfiles()
+      .then((list: BookmarkProfile[]) => {
+        setProfiles(list);
+        const withBookmarks = list.filter((profile) => profile.count > 0);
+        if (!imported.length && withBookmarks.length === 1) {
+          setPicked(new Set([withBookmarks[0].id]));
+        }
+      })
+      .catch(() => setProfiles([]));
+  }, []);
+  const toggle = (id: string) =>
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  const browsers = [...new Set((profiles ?? []).map((profile) => profile.browserName))];
+  const chosen = (profiles ?? []).filter((profile) => picked.has(profile.id) && profile.count > 0);
+  const total = chosen.reduce((sum, profile) => sum + profile.count, 0);
+  const removing = imported.length > 0 && !chosen.length;
+  return (
+    <div className="modal-back" onMouseDown={() => store.closeOverlay()}>
+      <div className="modal bookmark-import glass-strong" role="dialog" aria-label="Import bookmarks" onMouseDown={(event) => event.stopPropagation()}>
+        <h3>Import bookmarks</h3>
+        <p>Pick the profiles to bring bookmarks from. Import again any time to pick differently.</p>
+        <div className="profile-list">
+          {profiles === null ? <div className="muted">Looking for Chrome and Brave profiles…</div> : null}
+          {profiles && !profiles.length ? <div className="muted">No Chrome or Brave profiles on this PC.</div> : null}
+          {browsers.map((browserName) => (
+            <section key={browserName}>
+              <h4>{browserName}</h4>
+              {(profiles ?? [])
+                .filter((profile) => profile.browserName === browserName)
+                // Profiles with bookmarks first, in the browser's own order.
+                .sort((a, b) => Number(b.count > 0) - Number(a.count > 0))
+                .map((profile) => {
+                  const empty = profile.count === 0;
+                  const on = picked.has(profile.id) && !empty;
+                  return (
+                    <button
+                      key={profile.id}
+                      className={`profile-row ${on ? 'on' : ''} ${empty ? 'empty' : ''}`}
+                      role="checkbox"
+                      aria-checked={on}
+                      disabled={empty}
+                      onClick={() => toggle(profile.id)}
+                    >
+                      <span className="check">{on ? <Ic name="check" size={12} /> : null}</span>
+                      {profile.avatar ? (
+                        <img className="avatar" src={profile.avatar} alt="" />
+                      ) : (
+                        <span className="avatar initial" style={{ background: profile.color ?? undefined }}>
+                          {profile.name.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="who">
+                        <b>{profile.name}</b>
+                        {profile.email ? <small>{profile.email}</small> : null}
+                      </span>
+                      <span className="count">{empty ? 'no bookmarks' : `${profile.count} bookmarks`}</span>
+                    </button>
+                  );
+                })}
+            </section>
+          ))}
+        </div>
+        <div className="modal-actions">
+          <span className="muted small grow">{chosen.length ? `${total} bookmarks from ${chosen.length} ${chosen.length === 1 ? 'profile' : 'profiles'}` : ''}</span>
+          <button className="btn" onClick={() => store.closeOverlay()}>
+            Cancel
+          </button>
+          <button
+            className="btn primary"
+            disabled={!profiles || (!chosen.length && !removing)}
+            onClick={() => {
+              store.closeOverlay();
+              void store.importBookmarks(chosen.map((profile) => profile.id));
+            }}
+          >
+            {removing ? 'Remove bookmarks' : 'Import'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Overlays() {
   const overlay = useStore((s) => s.overlay);
   const closeOverlay = useStore((s) => s.closeOverlay);
@@ -451,6 +547,9 @@ export function Overlays() {
   }
   if (overlay.kind === 'dock-picker') {
     return <DockPicker />;
+  }
+  if (overlay.kind === 'bookmarks') {
+    return <BookmarkImport />;
   }
   return (
     <>

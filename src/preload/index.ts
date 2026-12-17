@@ -56,7 +56,8 @@ const api = {
     onEvent: (callback: (event: AimlEvent) => void) => subscribe<AimlEvent>('aiml:event', callback),
   },
   browser: {
-    bookmarks: () => ipcRenderer.invoke('browser:bookmarks'),
+    bookmarkProfiles: () => ipcRenderer.invoke('browser:bookmark-profiles'),
+    bookmarks: (ids: string[]) => ipcRenderer.invoke('browser:bookmarks', ids),
     available: () => ipcRenderer.invoke('browser:available'),
     openIn: (browser: 'chrome' | 'brave' | 'edge', url: string) => ipcRenderer.invoke('browser:open-in', browser, url),
     shields: () => ipcRenderer.invoke('browser:shields'),

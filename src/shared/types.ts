@@ -158,6 +158,20 @@ export type DockEvent =
   /** A docked app opened another window while you worked in it; it was docked too, next to `parent`. */
   | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 
+/** A Chrome or Brave profile whose bookmarks can be imported. */
+export interface BookmarkProfile {
+  /** browser:profile folder, e.g. chrome:Default */
+  id: string;
+  browser: 'chrome' | 'brave';
+  browserName: string;
+  name: string;
+  email: string;
+  /** Its picture as a data URL, when the browser has one. */
+  avatar: string | null;
+  color: string | null;
+  count: number;
+}
+
 export interface DockableWindow {
   hwnd: number;
   title: string;

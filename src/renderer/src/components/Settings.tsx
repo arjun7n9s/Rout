@@ -321,8 +321,8 @@ function Browser() {
         </Row>
       </Group>
       <Group title="Bookmarks">
-        <Row title="Import from Chrome and Brave" detail={count ? `${count} bookmarks imported, from every profile` : 'Copies the bookmarks of every profile'}>
-          <button className="btn small" onClick={() => void store.importBookmarks()}>
+        <Row title="Import from Chrome and Brave" detail={count ? `${count} bookmarks imported` : 'Pick which profiles to copy bookmarks from'}>
+          <button className="btn small" onClick={() => store.openOverlay({ kind: 'bookmarks' })}>
             <Ic name="bookmark" size={14} />
             {count ? 'Import again' : 'Import'}
           </button>

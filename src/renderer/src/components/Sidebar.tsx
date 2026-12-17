@@ -280,7 +280,7 @@ function IdeTree() {
 function BrowserTree() {
   const browser = useStore((s) => s.ui.browser);
   const tabState = useStore((s) => s.tabState);
-  const { selectTab, closeTab, toggleBookmarkGroup, navigate, importBookmarks } = useStore.getState();
+  const { selectTab, closeTab, toggleBookmarkGroup, navigate, openOverlay } = useStore.getState();
   return (
     <>
       {browser.tabs.map((tab) => (
@@ -301,8 +301,8 @@ function BrowserTree() {
       ))}
       <div className="section-label section-row">
         <span>Bookmarks</span>
-        <button className="link" onClick={() => void importBookmarks()} title="Read bookmarks from Chrome and Brave on this PC">
-          {browser.bookmarks.length ? 'Re-import' : 'Import from Chrome & Brave'}
+        <button className="link" onClick={() => openOverlay({ kind: 'bookmarks' })} title="Pick Chrome and Brave profiles to take bookmarks from">
+          {browser.bookmarks.length ? 'Change' : 'Import from Chrome & Brave'}
         </button>
       </div>
       {browser.bookmarks.map((group) => {
