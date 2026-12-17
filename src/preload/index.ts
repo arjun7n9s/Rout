@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, PromptArgs, Settings, UpdateState, UsageReport } from '../shared/types';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -36,6 +36,9 @@ const api = {
     readAsset: (url: string) => ipcRenderer.invoke('files:read-asset', url) as Promise<Uint8Array>,
     write: (path: string, rel: string, text: string) => ipcRenderer.invoke('folders:write', path, rel, text),
     createFile: (path: string, rel: string) => ipcRenderer.invoke('folders:create-file', path, rel),
+    /** Moves or copies files into a folder (rel inside the added folder `path`), never over anything. */
+    place: (path: string, rel: string, paths: string[], mode: 'move' | 'copy') =>
+      ipcRenderer.invoke('files:place', { root: path, rel, paths, mode }) as Promise<{ placed: string[]; error?: string }>,
     saveChatsSync: (path: string, chats: Chat[]) => ipcRenderer.sendSync('folders:save-chats-sync', path, chats) as boolean,
   },
   agents: {
@@ -90,6 +93,24 @@ const api = {
     testNcHit: (point: { x: number; y: number }) => ipcRenderer.invoke('dock:test-nc-hit', point),
     reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
     onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
+  },
+  shelf: {
+    /** Where a dropped file lives on disk ('' for one that has no file, like an image dragged off a web page). */
+    pathFor: (file: File) => webUtils.getPathForFile(file),
+    addPaths: (paths: string[]) => ipcRenderer.invoke('shelf:add-paths', paths) as Promise<ShelfItem[]>,
+    addData: (name: string, mime: string | null, data: Uint8Array) => ipcRenderer.invoke('shelf:add-data', { name, mime, data }) as Promise<ShelfItem | null>,
+    addUrl: (url: string, name?: string) => ipcRenderer.invoke('shelf:add-url', { url, name }) as Promise<ShelfItem | null>,
+    paste: () => ipcRenderer.invoke('shelf:paste') as Promise<ShelfItem[]>,
+    sweep: (keep: string[]) => ipcRenderer.invoke('shelf:sweep', keep),
+    thumbnail: (path: string, size: number) => ipcRenderer.invoke('shelf:thumbnail', path, size) as Promise<string | null>,
+    open: (path: string) => ipcRenderer.invoke('shelf:open', path),
+    reveal: (path: string) => ipcRenderer.invoke('shelf:reveal', path),
+    exists: (paths: string[]) => ipcRenderer.invoke('shelf:exists', paths) as Promise<boolean[]>,
+    trash: (path: string) => ipcRenderer.invoke('shelf:trash', path) as Promise<string | null>,
+    untrash: (trashed: string, original: string) => ipcRenderer.invoke('shelf:untrash', trashed, original) as Promise<boolean>,
+    copy: (item: ShelfItem) => ipcRenderer.invoke('shelf:copy', item) as Promise<'image' | 'text'>,
+    drag: (paths: string[], icon: string | undefined, zone: { x: number; y: number; width: number; height: number }) =>
+      ipcRenderer.invoke('shelf:drag', { paths, icon, zone }) as Promise<{ dropped: boolean }>,
   },
   settings: {
     apply: (settings: Settings) => ipcRenderer.invoke('settings:apply', settings),

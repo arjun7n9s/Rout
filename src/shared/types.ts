@@ -245,6 +245,8 @@ export interface Settings {
   openLinksIn: 'rout' | 'system';
   /** Interface size, as a zoom factor. */
   zoom: number;
+  /** The shelf: a place to drop files, images, links and text, and drag them out again. */
+  shelf: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -257,4 +259,21 @@ export const DEFAULT_SETTINGS: Settings = {
   searchEngine: 'google',
   openLinksIn: 'rout',
   zoom: 1,
+  shelf: true,
 };
+
+/** Something kept on the shelf: a file or folder (yours, or one the shelf saved), a link, or a bit of text. */
+export interface ShelfItem {
+  id: string;
+  kind: 'file' | 'folder' | 'link' | 'text';
+  /** What it's called on the shelf: the file's name, the page's title, the text's first line. */
+  name: string;
+  /** Files and folders. */
+  path?: string;
+  /** The shelf saved this file itself (an image dragged off a web page, say), so it goes when the item does. */
+  owned?: boolean;
+  size?: number;
+  url?: string;
+  text?: string;
+  addedAt: number;
+}

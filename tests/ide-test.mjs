@@ -1,7 +1,8 @@
 // The IDE's folder tree with two folders: only the open file's folder stays open, the other folds away, opening it by
-// hand lasts until the compact sidebar hides, and opening a file from the other folder swaps them.
+// hand lasts until the compact sidebar hides, and opening a file from the other folder swaps them. Files dragged onto
+// a folder (from Explorer, say) are copied in.
 // Usage: node tests/ide-test.mjs
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launchApp, sleep } from './electron-cdp.mjs';
@@ -20,6 +21,8 @@ mkdirSync(path.join(folderX, 'src'), { recursive: true });
 mkdirSync(folderY, { recursive: true });
 writeFileSync(path.join(folderX, 'src', 'main.ts'), 'export const alpha = 1;\n');
 writeFileSync(path.join(folderY, 'readme.md'), '# Beta\n');
+const outside = path.join(base, 'dropped.txt');
+writeFileSync(outside, 'dragged in from Explorer');
 
 const app = await launchApp({ port: 9385, profile: 'ide' });
 const expanded = (id, rel = '') => app.evaluate(`Boolean(${S}.ui.ide.expanded[${JSON.stringify(`${id}:${rel}`)}])`);
@@ -51,6 +54,18 @@ try {
   await app.evaluate(`${S}.openFile(${JSON.stringify(y)}, 'readme.md')`);
   await sleep(400);
   check('opening a file of the other folder swaps them', (await expanded(y)) && !(await expanded(x)));
+
+  // A file dragged onto a folder from outside Rout is copied into it.
+  await app.waitFor("document.querySelectorAll('.region-ide .folder-row, .sidebar .folder-row').length >= 2 ? true : null", 5000, 100);
+  const row = await app.evaluate(
+    `(() => { const rows = [...document.querySelectorAll('.sidebar .folder-row')]; const r = rows.find((el) => el.textContent.includes('Beta')).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`,
+  );
+  const data = { items: [], files: [outside], dragOperationsMask: 1 };
+  await app.send('Input.dispatchDragEvent', { type: 'dragEnter', x: row.x, y: row.y, data });
+  await app.send('Input.dispatchDragEvent', { type: 'dragOver', x: row.x, y: row.y, data });
+  await app.send('Input.dispatchDragEvent', { type: 'drop', x: row.x, y: row.y, data });
+  const copied = await app.waitFor(`${S}.toast?.text?.startsWith('Copied') ? true : null`, 4000, 100).catch(() => false);
+  check('a file dragged onto a folder is copied into it', copied && existsSync(path.join(folderY, 'dropped.txt')) && existsSync(outside));
 
   const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));
   check('no renderer errors', errors.length === 0, errors.slice(0, 3).join(' | '));

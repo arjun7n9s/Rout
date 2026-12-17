@@ -5,7 +5,7 @@ import type { SearchEngine, UpdateState } from '@shared/types';
 import { AGENTS, APPS, PRESET_NAMES, PRESETS, SEARCH_ENGINES } from '../catalog';
 import { Brand, Ic, type IconName } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
-import { anchorRect, DEFAULT_SLIDE_OVER, useStore } from '../store';
+import { anchorRect, DEFAULT_SHELF_PLACE, DEFAULT_SLIDE_OVER, useStore } from '../store';
 
 const SECTIONS: Array<{ id: string; name: string; icon: IconName }> = [
   { id: 'general', name: 'General', icon: 'gear' },
@@ -133,6 +133,8 @@ function Appearance() {
   const compact = useStore((s) => s.ui.compact);
   const slideOver = useStore((s) => s.ui.slideOver);
   const moved = JSON.stringify(slideOver) !== JSON.stringify(DEFAULT_SLIDE_OVER);
+  const shelfPlace = useStore((s) => s.ui.shelf.place);
+  const shelfMoved = JSON.stringify(shelfPlace) !== JSON.stringify(DEFAULT_SHELF_PLACE);
   const store = useStore.getState();
   return (
     <>
@@ -177,6 +179,15 @@ function Appearance() {
           detail="Drag it by its top bar: onto the left or right edge to tuck it in there, anywhere else to keep it as a dot. Its far side and bottom resize it."
         >
           <button className="btn small" disabled={!moved} onClick={() => store.resetSlideOver()}>
+            <Ic name="reload" size={14} />
+            Reset
+          </button>
+        </Row>
+        <Row title="Shelf" detail="A place on the right edge to drop files, images, links and text from anywhere, and drag them out again">
+          <Toggle label="Shelf" on={settings.shelf !== false} onChange={() => store.setSetting({ shelf: settings.shelf === false })} />
+        </Row>
+        <Row title="Shelf position and size" detail="It docks like the compact sidebar: drag it by its grip onto either edge, or anywhere to keep it as a dot.">
+          <button className="btn small" disabled={!shelfMoved} onClick={() => store.resetShelfPlace()}>
             <Ic name="reload" size={14} />
             Reset
           </button>

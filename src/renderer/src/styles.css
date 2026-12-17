@@ -158,10 +158,10 @@
   .mode-btn.primary .ic { width: 20px; height: 20px; }
   .mode-dot { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 
-  /* compact mode: the sidebar rests on an edge as a frosted sliver, Slide Over style, or floats as a dot. slideover.ts
-     sets the --so-* variables from where it was put. Resting the pointer on it springs the panel out. */
+  /* Slide Over panels (the compact sidebar, the shelf): they rest on an edge as a frosted sliver, or float as a dot.
+     slideover.ts sets the --so-* variables from where they were put. Resting the pointer on one springs it out. */
   .app.compact { grid-template-columns: 1fr; }
-  .app.compact .sidebar {
+  .slide-panel {
     position: fixed; left: var(--so-left, 8px); top: var(--so-top, 8px); width: var(--so-width, 292px); height: var(--so-height, calc(75vh - 8px)); z-index: 40;
     background: rgba(var(--tint), .84);
     -webkit-backdrop-filter: blur(30px) saturate(170%);
@@ -170,27 +170,31 @@
     border-radius: 18px;
     box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .06);
     transform: translateX(var(--so-shift, calc(-100% + 6px)));
-    transition: transform .34s cubic-bezier(.32, .72, 0, 1), opacity .2s ease;
+    transition: transform .34s cubic-bezier(.32, .72, 0, 1), opacity .2s ease, border-color .2s ease, box-shadow .2s ease;
   }
-  .app.compact.peek .sidebar { transform: none; transition: transform .52s cubic-bezier(.22, 1, .36, 1), opacity .2s ease; }
+  .slide-panel.out { transform: none; transition: transform .52s cubic-bezier(.22, 1, .36, 1), opacity .2s ease, border-color .2s ease, box-shadow .2s ease; }
+  /* Lifted off and carried away, it tucks in at once rather than sliding. */
+  .slide-panel.instant, .slide-panel.instant > * { transition: none !important; }
   /* Floating, it folds into its dot and grows back out of it. */
-  .app.compact .sidebar[data-dock="float"] { transform: scale(.12); transform-origin: var(--so-origin); opacity: 0; pointer-events: none; transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .22s ease; }
-  .app.compact.peek .sidebar[data-dock="float"] { transform: none; opacity: 1; pointer-events: auto; transition: transform .46s cubic-bezier(.22, 1, .36, 1), opacity .14s ease; }
+  .slide-panel[data-dock="float"] { transform: scale(.12); transform-origin: var(--so-origin); opacity: 0; pointer-events: none; transition: transform .3s cubic-bezier(.32, .72, 0, 1), opacity .22s ease; }
+  .slide-panel.out[data-dock="float"] { transform: none; opacity: 1; pointer-events: auto; transition: transform .46s cubic-bezier(.22, 1, .36, 1), opacity .14s ease; }
   /* While it's dragged somewhere new, it's just the dot under the pointer. */
-  .app.compact.slide-dragging .sidebar { opacity: 0; pointer-events: none; transition: opacity .1s ease; }
+  .slide-panel.dragging { opacity: 0; pointer-events: none; transition: opacity .1s ease; }
   /* Stashed, only the glass edge and a grabber show; the content fades out of the way and back in. */
-  .app.compact .sidebar > * { transition: opacity .16s ease; }
-  .app.compact:not(.peek) .sidebar { cursor: pointer; }
-  .app.compact:not(.peek) .sidebar > * { opacity: 0; pointer-events: none; }
-  .app.compact.peek .sidebar > * { opacity: 1; transition: opacity .22s ease .04s; }
-  .app.compact .sidebar::after { content: ""; position: absolute; top: 50%; right: 4px; width: 3px; height: 44px; margin-top: -22px; border-radius: 3px; background: rgba(var(--edge), .42); transition: opacity .2s ease, transform .25s cubic-bezier(.22, 1, .36, 1), background-color .2s ease; }
-  .app.compact .sidebar[data-dock="right"]::after { right: auto; left: 4px; }
-  .app.compact .sidebar[data-dock="float"]::after { display: none; }
-  .slide-near .app.compact:not(.peek) .sidebar::after, .app.compact:not(.peek) .sidebar:hover::after { background: rgba(var(--edge), .8); transform: scaleY(1.2); }
-  .app.compact.peek .sidebar::after { opacity: 0; transform: scaleY(.5); }
+  .slide-panel > * { transition: opacity .16s ease; }
+  .slide-panel:not(.out) { cursor: pointer; }
+  .slide-panel:not(.out) > * { opacity: 0; pointer-events: none; }
+  .slide-panel.out > * { opacity: 1; transition: opacity .22s ease .04s; }
+  .slide-panel::after { content: ""; position: absolute; top: 50%; right: 4px; width: 3px; height: 44px; margin-top: -22px; border-radius: 3px; background: rgba(var(--edge), .42); transition: opacity .2s ease, transform .25s cubic-bezier(.22, 1, .36, 1), background-color .2s ease; }
+  .slide-panel[data-dock="right"]::after { right: auto; left: 4px; }
+  .slide-panel[data-dock="float"]::after { display: none; }
+  .sidebar-near .slide-panel[data-panel="sidebar"]:not(.out)::after,
+  .shelf-near .slide-panel[data-panel="shelf"]:not(.out)::after,
+  .slide-panel:not(.out):hover::after { background: rgba(var(--edge), .8); transform: scaleY(1.2); }
+  .slide-panel.out::after { opacity: 0; transform: scaleY(.5); }
   /* Its top bar and grip move it; its far sides resize it. */
-  .app.compact .side-top { -webkit-app-region: no-drag; cursor: grab; }
-  .app.compact .side-top button { cursor: default; }
+  .slide-panel .side-top { -webkit-app-region: no-drag; cursor: grab; }
+  .slide-panel .side-top button { cursor: default; }
   .slide-grip { position: absolute; top: 3px; left: 50%; z-index: 2; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: rgba(var(--edge), .2); cursor: grab; transition: background-color .15s ease, width .2s ease, margin-left .2s ease; }
   .slide-grip::before { content: ""; position: absolute; inset: -5px -14px -4px; }
   .slide-grip:hover { width: 46px; margin-left: -23px; background: rgba(var(--edge), .46); }
@@ -595,7 +599,7 @@ webview { display: flex; flex: 1; border: 0; }
 
 /* ================= app additions, part 2 ================= */
 .sidebar { position: relative; }
-.app.compact .sidebar { position: fixed; }
+.sidebar.slide-panel, .slide-panel { position: fixed; }
 .omni-drop { position: absolute; left: 8px; right: 8px; top: 88px; z-index: 46; padding: 6px; max-height: 62vh; overflow-y: auto; }
 .omni-drop .pop-item > svg, .omni-drop .pop-item > .fav, .omni-drop .pop-item > .fi { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
 .omni-drop .pop-item small { max-width: 220px; }
@@ -1002,6 +1006,56 @@ button.badge-pill { cursor: pointer; background: none; }
 .about-head { display: flex; align-items: center; gap: 16px; padding: 6px 0 4px; }
 .about-head img { height: 34px; }
 .about-head span { font-size: 12.5px; color: var(--text-3); }
+
+/* A folder in the IDE that something is being dragged over. */
+.file-row.drop-into, .folder-row.drop-into { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); border-radius: 8px; }
+
+/* ================= shelf ================= */
+.shelf { display: flex; flex-direction: column; padding: 6px; overflow: hidden; outline: none; }
+.slide-panel[data-panel="shelf"] { z-index: 41; }
+.shelf.drop-over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 30px 80px rgba(0, 0, 0, .5), 0 0 40px color-mix(in srgb, var(--accent) 35%, transparent); }
+/* While something is dragged over Rout, a stashed shelf shows more of itself, glowing, so it's easy to drop onto. */
+.drag-active .slide-panel[data-panel="shelf"]:not(.out):not([data-dock="float"]) {
+  transform: translateX(var(--so-landing));
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+.drag-active .slide-panel[data-panel="shelf"]:not(.out)::after { background: var(--accent); transform: scaleY(1.4); }
+.drag-active .slide-dot[data-panel="shelf"].shown { transform: scale(1.22); border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent), 0 14px 36px rgba(0, 0, 0, .45); }
+.shelf-head { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 4px 2px 0 8px; color: var(--text-2); cursor: grab; }
+.shelf-head > svg { width: 16px; height: 16px; }
+.shelf-head .icon-btn { cursor: default; }
+.shelf-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.shelf-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; font-size: 10.5px; font-weight: 600; color: var(--text-2); background: rgba(var(--edge), .1); }
+.shelf-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 2px 8px; }
+.shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.shelf-tile { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 6px 6px 7px; border-radius: 13px; background: rgba(var(--edge), .055); border: 1px solid rgba(var(--edge), .07); cursor: grab; transition: background-color .15s ease, border-color .15s ease, transform .15s ease; }
+.shelf-tile:hover { background: rgba(var(--edge), .1); border-color: rgba(var(--edge), .15); }
+.shelf-tile:active { cursor: grabbing; transform: scale(.97); }
+.shelf-preview { height: 74px; border-radius: 9px; overflow: hidden; display: grid; place-items: center; color: var(--text-3); background: rgba(0, 0, 0, .2); }
+.shelf-preview img { max-width: 70%; max-height: 70%; object-fit: contain; pointer-events: none; }
+.shelf-preview.photo img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; }
+.shelf-preview.file svg { width: 28px; height: 28px; }
+.shelf-preview.link img, .shelf-preview.link svg { width: 28px; height: 28px; object-fit: contain; }
+.shelf-preview.text { place-items: start; padding: 7px 8px; font-size: 10.5px; line-height: 1.38; text-align: left; white-space: pre-wrap; word-break: break-word; color: var(--text-2); -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.shelf-name { padding: 2px 2px 0; font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-meta { padding: 0 2px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-actions { position: absolute; top: 10px; right: 10px; display: flex; gap: 3px; opacity: 0; transition: opacity .15s ease; }
+.shelf-tile:hover .shelf-actions { opacity: 1; }
+.shelf-actions button { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 7px; color: var(--text-2); background: rgba(var(--tint), .86); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); cursor: default; }
+.shelf-actions button:hover { color: var(--text); background: rgba(var(--tint), .98); }
+.shelf-actions svg { width: 12px; height: 12px; }
+.shelf-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 16px 18px 26px; text-align: center; font-size: 12px; line-height: 1.45; color: var(--text-3); }
+.shelf-empty b { font-size: 13.5px; color: var(--text); }
+.shelf-empty-ic { width: 50px; height: 50px; margin-bottom: 4px; display: grid; place-items: center; border-radius: 15px; color: var(--text-2); background: rgba(var(--edge), .07); border: 1px dashed rgba(var(--edge), .22); }
+.shelf-empty-ic svg { width: 24px; height: 24px; }
+.shelf-empty kbd { padding: 1px 5px; border-radius: 5px; font: inherit; font-size: 11px; color: var(--text-2); background: rgba(var(--edge), .1); }
+.shelf-drop-hint { position: absolute; left: 10px; right: 10px; bottom: 10px; padding: 10px; border-radius: 12px; text-align: center; font-size: 12px; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--accent) 26%, rgba(var(--tint), .9)); border: 1px dashed var(--accent); pointer-events: none; }
+.dot-count { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; font-size: 10px; font-weight: 700; color: #fff; background: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.toast.with-action { display: flex; align-items: center; gap: 12px; padding-right: 8px; }
+.toast.show.with-action { pointer-events: auto; }
+.toast-action { padding: 4px 11px; border-radius: 8px; font-weight: 600; color: var(--accent); background: rgba(var(--edge), .08); }
+.toast-action:hover { background: rgba(var(--edge), .15); }
 
 /* ================= scrollbars ================= */
 /* Thin pills on a clear track, no arrows; they show up when the pointer is over what scrolls. */

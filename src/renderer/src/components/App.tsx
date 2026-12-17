@@ -8,7 +8,8 @@ import { Topbar } from './Topbar';
 import { Workspace } from './Workspace';
 import { ChatDrawer } from './ChatDrawer';
 import { Overlays, Toast } from './Overlays';
-import { SlideDot, SlideZone } from './SlideOver';
+import { SlideDot, SlideZones } from './SlideOver';
+import { Shelf } from './Shelf';
 
 function useGlobalShortcuts() {
   useEffect(() => {
@@ -215,10 +216,11 @@ export function App() {
           <ChatDrawer />
           <Overlays />
           <Toast />
+          <Shelf />
           <div className="veil-layer" id="veil-layer" />
-          <SlideDot />
-          {/* Last on purpose: see SlideZone. */}
-          <SlideZone />
+          <SlideDot panel="sidebar" />
+          {/* Last on purpose: see SlideZones. */}
+          <SlideZones />
         </div>
       ) : (
         <div className="boot">

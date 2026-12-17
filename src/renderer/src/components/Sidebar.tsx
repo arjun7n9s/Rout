@@ -1,5 +1,5 @@
 // The Zen-style sidebar: top row, search, essentials, the mode's list and the mode switcher.
-import type { DragEvent, MouseEvent } from 'react';
+import { useState, type DragEvent, type MouseEvent } from 'react';
 import type { AgentId, Chat, FileEntry, FolderRecord } from '@shared/types';
 import { AGENT, ESSENTIALS, MODE, MODES, SEARCH_ENGINES } from '../catalog';
 import { Brand, Favicon, FileIcon, Ic } from '../icons';
@@ -21,6 +21,7 @@ import {
 import { OmniResults, runOmni } from './Omni';
 import { SlideGrip, SlideHandles } from './SlideOver';
 import { beginMove, decide, openPanel, panelStyle, placeOf, useViewport } from '../slideover';
+import { markShelfDragHandled, shelfDrag } from '../shelf';
 
 function startDrag(event: DragEvent, folderId: string, agentId: AgentId, chatId?: string) {
   event.dataTransfer.setData('text/rout-item', JSON.stringify({ folderId, agentId, chatId }));
@@ -193,15 +194,80 @@ function AgentsTree() {
   );
 }
 
+/**
+ * Makes a folder in the IDE a drop target for files: from Explorer they're copied in; off the shelf they're moved in
+ * (or copied, when the drag started with Alt held).
+ */
+function useFolderDrop(folderId: string, rel: string) {
+  const [over, setOver] = useState(false);
+  const isFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
+  return {
+    over,
+    props: {
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        if (!isFiles(event)) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const fromShelf = shelfDrag();
+        event.dataTransfer.dropEffect = fromShelf && !fromShelf.copy ? 'move' : 'copy';
+        setOver(true);
+      },
+      onDragLeave: (event: DragEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setOver(false);
+        }
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        const paths = Array.from(event.dataTransfer.files)
+          .map((file) => window.rout.shelf.pathFor(file))
+          .filter(Boolean);
+        setOver(false);
+        if (!paths.length) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        const fromShelf = shelfDrag();
+        const mode = fromShelf && !fromShelf.copy ? 'move' : 'copy';
+        if (mode === 'move') {
+          markShelfDragHandled();
+        }
+        const state = useStore.getState();
+        const folder = state.ui.folders.find((item) => item.id === folderId);
+        if (!folder) {
+          return;
+        }
+        void window.rout.folders.place(folder.path, rel, paths, mode).then((result) => {
+          const done = useStore.getState();
+          const where = rel ? rel.split('/').pop() : folder.name;
+          if (result.placed.length) {
+            done.showToast(`${mode === 'move' ? 'Moved' : 'Copied'} ${result.placed.length === 1 ? result.placed[0].split('/').pop() : `${result.placed.length} items`} into ${where}`);
+            if (!done.ui.ide.expanded[fileKey(folderId, rel)]) {
+              done.toggleDir(folderId, rel);
+            } else {
+              void done.loadDir(folderId, rel);
+            }
+          } else if (result.error) {
+            done.showToast(`Couldn't add that to ${where}: ${result.error}`);
+          }
+        });
+      },
+    },
+  };
+}
+
 function FileNode({ folderId, entry }: { folderId: string; entry: FileEntry }) {
   const expanded = useStore((s) => Boolean(s.ui.ide.expanded[fileKey(folderId, entry.rel)]));
   const active = useStore((s) => s.ui.ide.activeFile === fileKey(folderId, entry.rel));
   const dirty = useStore((s) => Boolean(s.dirtyFiles[fileKey(folderId, entry.rel)]));
   const { toggleDir, openFile } = useStore.getState();
+  const drop = useFolderDrop(folderId, entry.rel);
   if (entry.dir) {
     return (
       <div className={`dir ${expanded ? 'expanded' : ''}`}>
-        <div className="file-row" onClick={() => toggleDir(folderId, entry.rel)} title={entry.rel}>
+        <div className={`file-row ${drop.over ? 'drop-into' : ''}`} onClick={() => toggleDir(folderId, entry.rel)} title={entry.rel} {...drop.props}>
           <span className="tchev">
             <Ic name="chevronDown" />
           </span>
@@ -257,25 +323,29 @@ function IdeTree() {
   }
   return (
     <>
-      {folders.map((folder) => {
-        const expanded = Boolean(ui.ide.expanded[fileKey(folder.id, '')]);
-        return (
-          <div key={folder.id} className={`folder ${expanded ? 'expanded' : ''} ${folder.id === ui.active ? 'active' : ''}`}>
-            <div className="folder-row" onClick={() => toggleDir(folder.id, '')} title={folder.path}>
-              <button className="tchev">
-                <Ic name="chevronDown" />
-              </button>
-              <span className="folder-ic">
-                <Ic name={expanded ? 'folderOpen' : 'folder'} />
-              </span>
-              <span className="folder-name">{folder.name}</span>
-              <span className="count">{meta[folder.id]?.git ? 'git' : ''}</span>
-            </div>
-            <div className="folder-kids">{expanded ? <DirChildren folderId={folder.id} rel="" /> : null}</div>
-          </div>
-        );
-      })}
+      {folders.map((folder) => (
+        <IdeRoot key={folder.id} folder={folder} expanded={Boolean(ui.ide.expanded[fileKey(folder.id, '')])} active={folder.id === ui.active} git={Boolean(meta[folder.id]?.git)} onToggle={() => toggleDir(folder.id, '')} />
+      ))}
     </>
+  );
+}
+
+function IdeRoot({ folder, expanded, active, git, onToggle }: { folder: FolderRecord; expanded: boolean; active: boolean; git: boolean; onToggle: () => void }) {
+  const drop = useFolderDrop(folder.id, '');
+  return (
+    <div className={`folder ${expanded ? 'expanded' : ''} ${active ? 'active' : ''}`}>
+      <div className={`folder-row ${drop.over ? 'drop-into' : ''}`} onClick={onToggle} title={folder.path} {...drop.props}>
+        <button className="tchev">
+          <Ic name="chevronDown" />
+        </button>
+        <span className="folder-ic">
+          <Ic name={expanded ? 'folderOpen' : 'folder'} />
+        </span>
+        <span className="folder-name">{folder.name}</span>
+        <span className="count">{git ? 'git' : ''}</span>
+      </div>
+      <div className="folder-kids">{expanded ? <DirChildren folderId={folder.id} rel="" /> : null}</div>
+    </div>
   );
 }
 
@@ -390,7 +460,7 @@ export function Sidebar() {
   };
 
   const compact = ui.compact;
-  const place = placeOf();
+  const place = placeOf('sidebar');
   const view = useViewport();
   const peek = useStore((s) => s.sidebarPeek);
   const dragging = useStore((s) => s.slideDragging);
@@ -399,29 +469,30 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`sidebar ${tucked ? 'tucked' : ''}`}
+      className={`sidebar ${compact ? 'slide-panel' : ''} ${compact && peek ? 'out' : ''} ${compact && dragging ? 'dragging' : ''} ${tucked ? 'tucked' : ''}`}
       id="sidebar"
+      data-panel="sidebar"
       data-dock={compact ? place.dock : undefined}
-      style={compact ? panelStyle(place, view) : undefined}
+      style={compact ? panelStyle('sidebar', place, view) : undefined}
       onPointerDown={(event) => {
         // Stashed on an edge, the sliver is a handle: click it to bring the panel out, drag it to move it.
         if (compact && !peek && place.dock !== 'float') {
-          beginMove(event, 'sliver');
+          beginMove('sidebar', event, 'sliver');
         }
       }}
       onFocus={() => {
         if (compact) {
-          void openPanel();
+          void openPanel('sidebar');
         }
       }}
       onBlur={() => decide()}
     >
-      {compact ? <SlideGrip /> : null}
+      {compact ? <SlideGrip panel="sidebar" onReset={() => store.resetSlideOver()} /> : null}
       <div
         className="side-top"
         onPointerDown={(event) => {
           if (compact && peek && !(event.target as Element).closest('button')) {
-            beginMove(event, 'panel');
+            beginMove('sidebar', event, 'panel');
           }
         }}
       >
@@ -517,7 +588,7 @@ export function Sidebar() {
           <Ic name="plus" />
         </button>
       </div>
-      {compact ? <SlideHandles /> : null}
+      {compact ? <SlideHandles panel="sidebar" /> : null}
     </aside>
   );
 }

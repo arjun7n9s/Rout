@@ -3,7 +3,8 @@
 // can't reach it.
 import { app, ipcMain, net, protocol, shell } from 'electron';
 import { promises as fs } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { existsSync } from 'node:fs';
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { insideFolder, isKnownFolder } from './folders';
 
@@ -44,6 +45,19 @@ const CORS = {
 const PAGE_POLICY =
   "default-src 'self' data: blob: 'unsafe-inline'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'none'; form-action 'none'; frame-src 'none'";
 
+/** "name.ext" in `folder` if that's free, else "name (2).ext" and so on. */
+async function freeName(folder: string, name: string): Promise<string> {
+  const extension = extname(name);
+  const stem = name.slice(0, name.length - extension.length);
+  for (let index = 1; index < 1000; index++) {
+    const candidate = join(folder, index === 1 ? name : `${stem} (${index})${extension}`);
+    if (!existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error(`Too many files called ${name}`);
+}
+
 export function registerFileIpc(): void {
   protocol.handle(SCHEME, async (request) => {
     if (request.method === 'OPTIONS') {
@@ -63,6 +77,39 @@ export function registerFileIpc(): void {
       headers.set('Content-Security-Policy', PAGE_POLICY);
     }
     return new Response(file.body, { status: file.status, statusText: file.statusText, headers });
+  });
+  // Files dropped onto a folder in the IDE (from Explorer, or the shelf): moved or copied in, never over anything.
+  ipcMain.handle('files:place', async (_event, request: { root: string; rel: string; paths: string[]; mode: 'move' | 'copy' }) => {
+    if (!isKnownFolder(request.root)) {
+      return { placed: [], error: 'Not one of your folders' };
+    }
+    const target = insideFolder(request.root, request.rel);
+    const placed: string[] = [];
+    for (const source of (request.paths ?? []).map(String)) {
+      const name = basename(source);
+      if (!name || resolve(dirname(source)).toLowerCase() === target.toLowerCase()) {
+        continue;
+      }
+      const destination = await freeName(target, name);
+      try {
+        if (request.mode === 'move') {
+          await fs.rename(source, destination).catch(async (error: NodeJS.ErrnoException) => {
+            if (error.code !== 'EXDEV') {
+              throw error;
+            }
+            // Another drive: copy, then remove the original.
+            await fs.cp(source, destination, { recursive: true, errorOnExist: true, force: false });
+            await fs.rm(source, { recursive: true, force: true });
+          });
+        } else {
+          await fs.cp(source, destination, { recursive: true, errorOnExist: true, force: false });
+        }
+        placed.push(relative(request.root, destination).split(sep).join('/'));
+      } catch (error) {
+        return { placed, error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+    return { placed };
   });
   ipcMain.handle('files:open-default', async (_event, root: string, rel: string) => {
     if (!isKnownFolder(root)) {

@@ -187,6 +187,9 @@ try {
   const samePlace = (a, b) => Boolean(a && b) && ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(a[side] - b[side]) <= 1);
   const midY = (dock) => (dock.placed.top + dock.placed.bottom) / 2 / scale;
 
+  // A toast from a step before (folder added, say) would be cut out too: let it go first.
+  await app.evaluate('__rout.setState((s) => { s.toast = null; })');
+  await dockWhen('(d) => d.holes.length === 0');
   const beforeMenu = await paneDock();
   await app.evaluate(`${S}.openOverlay({ kind: 'menu', anchor: { left: ${paneSlot.x + 40}, top: ${paneSlot.y + 120}, right: ${paneSlot.x + 40}, bottom: ${paneSlot.y + 120} } })`);
   const menuBox = await app.waitFor("(() => { const r = document.querySelector('.popover')?.getBoundingClientRect(); return r && r.left > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; })()", 3000);
@@ -258,7 +261,8 @@ try {
     JSON.stringify({ recut: recut?.recut ?? (await paneDock())?.recut, region: (await paneDock())?.region }),
   );
   const drawerBox = await app.evaluate("(() => { const r = document.querySelector('.drawer').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()");
-  const underDrawer = await dockWhen('(d) => d.holes.length === 2');
+  // (With the pane reaching the right edge now, the shelf's sliver is cut out of it too.)
+  const underDrawer = await dockWhen('(d) => d.holes.length >= 2');
   check(
     'the chat drawer is cut out too',
     underDrawer &&
@@ -266,6 +270,16 @@ try {
       (await hitAt(underDrawer, drawerBox.x - 40, drawerBox.y + drawerBox.height / 2)) === paneDockId,
     JSON.stringify({ drawer: drawerBox, holes: (await paneDock())?.holes?.length }),
   );
+  await app.evaluate(`${S}.toggleDrawer()`);
+  const shelfSliver = await app.evaluate("(() => { const r = document.getElementById('shelf').getBoundingClientRect(); return { x: Math.round(innerWidth - 11), y: Math.round(r.top + r.height / 2) }; })()");
+  // Once the drawer has slid away: the open sidebar's hole and the shelf's.
+  const underShelf = await dockWhen(`(d) => d.placed.right > ${(shelfSliver.x - 20) * scale} && d.holes.length === 2`);
+  check(
+    "the shelf's sliver on the right edge is cut out of a docked window under it",
+    underShelf && (await hitAt(underShelf, shelfSliver.x, shelfSliver.y)) === 'rout' && (await hitAt(underShelf, shelfSliver.x - 40, shelfSliver.y)) === paneDockId,
+    JSON.stringify({ sliver: shelfSliver, holes: underShelf?.holes }),
+  );
+  await app.evaluate(`${S}.toggleDrawer()`);
   await app.evaluate(`${S}.openTools('library')`);
   await app.evaluate(`${S}.toggleDrawer()`);
   await app.evaluate(`${S}.setSidebarPeek(false)`);

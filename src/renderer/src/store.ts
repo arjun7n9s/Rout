@@ -20,6 +20,7 @@ import type {
   FolderRecord,
   PermissionOptionInfo,
   Settings,
+  ShelfItem,
   StartApp,
   UpdateState,
 } from '@shared/types';
@@ -122,16 +123,27 @@ export interface SlideOverPlace {
 }
 
 export const DEFAULT_SLIDE_OVER: SlideOverPlace = { dock: 'left', top: null, x: 0, y: 0, width: null, height: null };
+/** The shelf starts on the right edge, below the top bar. */
+export const DEFAULT_SHELF_PLACE: SlideOverPlace = { dock: 'right', top: null, x: 0, y: 0, width: null, height: null };
 
-function sanitizeSlideOver(value: unknown): SlideOverPlace {
+function sanitizeShelfItems(value: unknown): ShelfItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .filter((item): item is ShelfItem => Boolean(item) && typeof item.id === 'string' && ['file', 'folder', 'link', 'text'].includes(item.kind))
+    .slice(0, 500);
+}
+
+function sanitizeSlideOver(value: unknown, fallback: SlideOverPlace = DEFAULT_SLIDE_OVER): SlideOverPlace {
   if (!value || typeof value !== 'object') {
-    return { ...DEFAULT_SLIDE_OVER };
+    return { ...fallback };
   }
   const place = value as Partial<SlideOverPlace>;
   const number = (item: unknown, fallback: number) => (typeof item === 'number' && Number.isFinite(item) ? item : fallback);
   const optional = (item: unknown) => (typeof item === 'number' && Number.isFinite(item) ? item : null);
   return {
-    dock: place.dock === 'right' || place.dock === 'float' ? place.dock : 'left',
+    dock: place.dock === 'left' || place.dock === 'right' || place.dock === 'float' ? place.dock : fallback.dock,
     top: optional(place.top),
     x: number(place.x, 0),
     y: number(place.y, 0),
@@ -158,6 +170,8 @@ export interface UiState {
   maxKey: string | null;
   compact: boolean;
   slideOver: SlideOverPlace;
+  /** The shelf: where it rests and what's on it. */
+  shelf: { place: SlideOverPlace; items: ShelfItem[] };
   theme: Theme;
   chat: { open: boolean; tab: ChatTab; model: string; family: string; messages: AimlMessage[] };
   tools: { open: boolean; tab: string; wide?: boolean };
@@ -270,7 +284,7 @@ export interface Store {
   overlay: Overlay | null;
   omni: string;
   omniOpen: boolean;
-  toast: { text: string; id: number } | null;
+  toast: { text: string; id: number; action?: string } | null;
   flashKey: string | null;
   nav: { stack: NavEntry[]; index: number };
   drag: DragItem | null;
@@ -294,6 +308,17 @@ export interface Store {
   /** The compact sidebar is being dragged somewhere new. */
   slideDragging: boolean;
   setSlideDragging: (dragging: boolean) => void;
+  /** The shelf is out, or being dragged somewhere new. */
+  shelfPeek: boolean;
+  shelfDragging: boolean;
+  setShelfPeek: (open: boolean) => void;
+  setShelfDragging: (dragging: boolean) => void;
+  setShelfPlace: (place: Partial<SlideOverPlace>) => void;
+  resetShelfPlace: () => void;
+  /** Puts things on the shelf (newest first), or one back where it was. */
+  addShelfItems: (items: ShelfItem[], at?: number) => void;
+  removeShelfItem: (id: string) => void;
+  clearShelf: () => void;
   addFolder: () => Promise<void>;
   addFolderPath: (path: string) => Promise<void>;
   removeFolder: (folderId: string) => void;
@@ -368,7 +393,9 @@ export interface Store {
   openOverlay: (overlay: Overlay) => void;
   closeOverlay: () => void;
   setOmni: (value: string, open?: boolean) => void;
-  showToast: (text: string) => void;
+  /** A short note at the bottom; with an action (Undo, say), it shows a button and stays a little longer. */
+  showToast: (text: string, action?: { label: string; run: () => void }) => void;
+  runToastAction: () => void;
   flash: (key: string) => void;
   navBack: () => void;
   navForward: () => void;
@@ -620,6 +647,7 @@ function defaultUi(): UiState {
     maxKey: null,
     compact: false,
     slideOver: { ...DEFAULT_SLIDE_OVER },
+    shelf: { place: { ...DEFAULT_SHELF_PLACE }, items: [] },
     theme: { preset: 'katana', ...PRESETS.katana },
     chat: { open: false, tab: 'aiml', model: '', family: 'GPT', messages: [] },
     tools: { open: false, tab: 'library', wide: false },
@@ -646,6 +674,10 @@ function mergeUi(saved: unknown): UiState {
     version: 1,
     theme: { ...base.theme, ...(value.theme ?? {}) },
     slideOver: sanitizeSlideOver(value.slideOver),
+    shelf: {
+      place: sanitizeSlideOver(value.shelf?.place, DEFAULT_SHELF_PLACE),
+      items: sanitizeShelfItems(value.shelf?.items),
+    },
     chat: { ...base.chat, ...(value.chat ?? {}) },
     // The side panel starts closed: it opens when asked for, or when an app docks into it.
     tools: { ...base.tools, ...(value.tools ?? {}), open: false },
@@ -731,6 +763,8 @@ export function anchorRect(element: Element | null): Rect {
 let pendingChunks: Array<Extract<AgentEvent, { type: 'chunk' }>> = [];
 let chunkTimer: ReturnType<typeof setTimeout> | null = null;
 let toastCounter = 0;
+/** What the toast's button does, kept out of the store (functions don't belong in saved state). */
+let toastAction: { id: number; run: () => void } | null = null;
 let initStarted = false;
 const cancelTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -912,6 +946,8 @@ export const useStore = create<Store>()(
       maximized: false,
       sidebarPeek: false,
     slideDragging: false,
+    shelfPeek: false,
+    shelfDragging: false,
       dockChrome: {},
       fileView: {},
 
@@ -1090,6 +1126,48 @@ export const useStore = create<Store>()(
           });
         }
       },
+
+      setShelfPeek: (open) => {
+        if (get().shelfPeek !== open) {
+          set((s) => {
+            s.shelfPeek = open;
+          });
+        }
+      },
+
+      setShelfDragging: (dragging) => {
+        if (get().shelfDragging !== dragging) {
+          set((s) => {
+            s.shelfDragging = dragging;
+          });
+        }
+      },
+
+      setShelfPlace: (place) =>
+        set((s) => {
+          s.ui.shelf.place = { ...s.ui.shelf.place, ...place };
+        }),
+
+      resetShelfPlace: () =>
+        set((s) => {
+          s.ui.shelf.place = { ...DEFAULT_SHELF_PLACE };
+        }),
+
+      addShelfItems: (items, at = 0) =>
+        set((s) => {
+          const fresh = items.filter((item) => !s.ui.shelf.items.some((existing) => existing.id === item.id));
+          s.ui.shelf.items.splice(Math.min(Math.max(at, 0), s.ui.shelf.items.length), 0, ...fresh);
+        }),
+
+      removeShelfItem: (id) =>
+        set((s) => {
+          s.ui.shelf.items = s.ui.shelf.items.filter((item) => item.id !== id);
+        }),
+
+      clearShelf: () =>
+        set((s) => {
+          s.ui.shelf.items = [];
+        }),
 
       // -------------------------------------------------------------- folders
 
@@ -2381,19 +2459,35 @@ export const useStore = create<Store>()(
           }
         }),
 
-      showToast: (text) => {
+      showToast: (text, action) => {
         toastCounter += 1;
         const id = toastCounter;
+        toastAction = action ? { id, run: action.run } : null;
         set((s) => {
-          s.toast = { text, id };
+          s.toast = { text, id, action: action?.label };
         });
-        setTimeout(() => {
-          if (get().toast?.id === id) {
-            set((s) => {
-              s.toast = null;
-            });
-          }
-        }, 2800);
+        setTimeout(
+          () => {
+            if (get().toast?.id === id) {
+              set((s) => {
+                s.toast = null;
+              });
+            }
+          },
+          action ? 6000 : 2800,
+        );
+      },
+
+      runToastAction: () => {
+        const toast = get().toast;
+        const action = toastAction;
+        if (toast && action && action.id === toast.id) {
+          toastAction = null;
+          set((s) => {
+            s.toast = null;
+          });
+          action.run();
+        }
       },
 
       flash: (key) => {

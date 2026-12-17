@@ -46,6 +46,11 @@ export function unregisterSlot(id: string, element: HTMLElement): void {
   scheduleDockLayout();
 }
 
+/** Sends where everything is right now, without waiting for the next frame. */
+export function layoutNow(): void {
+  send();
+}
+
 export function scheduleDockLayout(): void {
   if (queued) {
     return;
@@ -112,17 +117,18 @@ function covers(): Box[] {
   if (drawer) {
     list.push(boxOf(drawer));
   }
-  if (state.ui.compact) {
-    const veil = veils.get('sidebar');
-    const sidebar = document.getElementById('sidebar');
+  // Slide Over panels (the compact sidebar, the shelf): a veiled one is cut out at its full size, a moving one where
+  // it is this frame. Folded into its dot, a panel takes no room; the dot does.
+  for (const panel of document.querySelectorAll<HTMLElement>('.slide-panel')) {
+    const veil = veils.get(panel.dataset.panel ?? '');
     if (veil) {
       list.push(veil.box);
-    } else if (sidebar && !sidebar.classList.contains('tucked')) {
-      list.push(boxOf(sidebar));
+    } else if (!panel.classList.contains('tucked')) {
+      list.push(boxOf(panel));
     }
-    for (const element of document.querySelectorAll('.slide-dot.shown, .slide-preview.shown')) {
-      list.push(boxOf(element));
-    }
+  }
+  for (const element of document.querySelectorAll('.slide-dot.shown, .slide-preview.shown')) {
+    list.push(boxOf(element));
   }
   for (const element of document.querySelectorAll('.popover, .toast.show')) {
     watchCover(element);
@@ -311,7 +317,7 @@ function state() {
 
 // While something slides over docked windows, their holes follow it every frame, so it glides over them like over
 // the rest of the page. Each transition keeps the loop going a little past its usual length.
-const SLIDING = '.sidebar, .drawer, .toast, .popover, .slide-dot, .slide-preview';
+const SLIDING = '.slide-panel, .drawer, .toast, .popover, .slide-dot, .slide-preview';
 let followUntil = 0;
 let following = false;
 

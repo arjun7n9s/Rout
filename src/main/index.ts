@@ -15,6 +15,7 @@ import { prepareConsole, registerConsoleTestIpc } from './console';
 import { askToQuit, registerSettingsIpc, shouldConfirmQuit } from './settings';
 import { registerFileIpc, registerFileScheme } from './files';
 import { registerUsageIpc } from './usage';
+import { registerShelfIpc } from './shelf';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -127,7 +128,6 @@ function createWindow(): void {
     }
     return { action: 'deny' };
   });
-
   // A file dropped where nothing takes it would otherwise replace Rout's page with the file.
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (url !== mainWindow?.webContents.getURL()) {
@@ -183,6 +183,7 @@ if (!singleInstance) {
     registerSettingsIpc(() => mainWindow);
     registerFileIpc();
     registerUsageIpc();
+  registerShelfIpc();
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {

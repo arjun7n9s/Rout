@@ -589,11 +589,20 @@ export function Overlays() {
 
 export function Toast() {
   const toast = useStore((s) => s.toast);
-  const [shown, setShown] = useState<{ text: string; id: number } | null>(null);
+  const [shown, setShown] = useState<{ text: string; id: number; action?: string } | null>(null);
   useEffect(() => {
     if (toast) {
       setShown(toast);
     }
   }, [toast]);
-  return <div className={`toast glass-strong ${toast ? 'show' : ''}`}>{shown?.text}</div>;
+  return (
+    <div className={`toast glass-strong ${toast ? 'show' : ''} ${shown?.action ? 'with-action' : ''}`}>
+      <span>{shown?.text}</span>
+      {shown?.action ? (
+        <button className="toast-action" onClick={() => useStore.getState().runToastAction()}>
+          {shown.action}
+        </button>
+      ) : null}
+    </div>
+  );
 }

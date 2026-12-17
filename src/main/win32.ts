@@ -148,6 +148,11 @@ function bind() {
     CombineRgn: gdi32.func('int __stdcall CombineRgn(intptr_t dest, intptr_t first, intptr_t second, int mode)'),
     DeleteObject: gdi32.func('bool __stdcall DeleteObject(intptr_t object)'),
     GetClientRect: user32.func('bool __stdcall GetClientRect(intptr_t hwnd, _Out_ RECT *rect)'),
+    OpenClipboard: user32.func('bool __stdcall OpenClipboard(intptr_t owner)'),
+    CloseClipboard: user32.func('bool __stdcall CloseClipboard()'),
+    IsClipboardFormatAvailable: user32.func('bool __stdcall IsClipboardFormatAvailable(uint32_t format)'),
+    GetClipboardData: user32.func('intptr_t __stdcall GetClipboardData(uint32_t format)'),
+    DragQueryFileW: koffi.load('shell32.dll').func('uint32_t __stdcall DragQueryFileW(intptr_t drop, uint32_t index, _Out_ uint16_t *file, uint32_t length)'),
     PrintWindow: user32.func('bool __stdcall PrintWindow(intptr_t hwnd, intptr_t dc, uint32_t flags)'),
     CreateCompatibleDC: gdi32.func('intptr_t __stdcall CreateCompatibleDC(intptr_t dc)'),
     CreateCompatibleBitmap: gdi32.func('intptr_t __stdcall CreateCompatibleBitmap(intptr_t dc, int width, int height)'),
@@ -820,4 +825,37 @@ export function picture(hwnd: number, rects: PixelRect[], done: (pictures: Array
       finish(null);
     }
   });
+}
+
+const VK_ESCAPE_KEY = 0x1b;
+const CF_HDROP = 15;
+
+/** Whether Esc went down since the last time this was asked (ask once first to start counting). */
+export function escapePressed(): boolean {
+  return (win().GetAsyncKeyState(VK_ESCAPE_KEY) & 1) !== 0;
+}
+
+/** The files on the clipboard (copied in Explorer, say), or none. */
+export function clipboardFiles(): string[] {
+  const w = win();
+  if (!w.IsClipboardFormatAvailable(CF_HDROP) || !w.OpenClipboard(0)) {
+    return [];
+  }
+  try {
+    const drop = Number(w.GetClipboardData(CF_HDROP));
+    if (!drop) {
+      return [];
+    }
+    const count = w.DragQueryFileW(drop, 0xffffffff, null, 0);
+    const files: string[] = [];
+    for (let index = 0; index < Math.min(count, 200); index++) {
+      const length = w.DragQueryFileW(drop, index, null, 0);
+      const buffer = new Uint16Array(length + 1);
+      w.DragQueryFileW(drop, index, buffer, length + 1);
+      files.push(String.fromCharCode(...buffer.subarray(0, length)));
+    }
+    return files;
+  } finally {
+    w.CloseClipboard();
+  }
 }

@@ -6,6 +6,7 @@ import { Brand, Ic, StopGlyph } from '../icons';
 import { Markdown } from '../markdown';
 import { agoLong, findChat, folderById, sk, useStore, type AppDock, type Pane, type PermissionRequest } from '../store';
 import { readDropItem } from '../drag';
+import { markShelfDragHandled } from '../shelf';
 import { DockSlot } from './DockSlot';
 
 const EMPTY_PERMISSIONS: PermissionRequest[] = [];
@@ -205,6 +206,37 @@ function Composer({ pane, chat, agentName, working, status }: { pane: Pane; chat
             event.preventDefault();
             send();
           }
+        }}
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes('Files')) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }
+        }}
+        onDrop={(event) => {
+          // Files (from Explorer, or off the shelf) go in as their paths: agents read files by path. Text and links
+          // drop in on their own.
+          const paths = Array.from(event.dataTransfer.files)
+            .map((file) => window.rout.shelf.pathFor(file))
+            .filter(Boolean);
+          if (!paths.length) {
+            return;
+          }
+          event.preventDefault();
+          const textarea = event.currentTarget;
+          const insert = paths.map((path) => (/\s/.test(path) ? `"${path}"` : path)).join(' ');
+          const before = textarea.value.slice(0, textarea.selectionStart);
+          const after = textarea.value.slice(textarea.selectionEnd);
+          const glue = before && !/\s$/.test(before) ? ' ' : '';
+          const next = `${before}${glue}${insert}${after && !/^\s/.test(after) ? ' ' : ''}${after}`;
+          setText(next);
+          drafts.set(pane.key, next);
+          markShelfDragHandled();
+          requestAnimationFrame(() => {
+            textarea.focus();
+            const caret = before.length + glue.length + insert.length;
+            textarea.setSelectionRange(caret, caret);
+          });
         }}
       />
       <div className="composer-bar">
