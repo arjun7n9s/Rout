@@ -3,6 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
+import koffi from 'koffi';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,6 +28,37 @@ async function getJson(url, attempts = 120) {
     await sleep(250);
   }
   throw new Error(`DevTools endpoint not reachable: ${url}`);
+}
+
+const user32 = koffi.load('user32.dll');
+const GetForegroundWindow = user32.func('intptr_t __stdcall GetForegroundWindow()');
+const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)');
+const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint32_t *pid)');
+
+/**
+ * Tests run while people work. A simulated click into a docked test window makes that app activate its top-level
+ * window, which is Rout's off-screen test window, and once you've been idle a while Windows lets it take the
+ * foreground (and your keyboard). If the app under test ever takes the foreground, it's handed straight back.
+ */
+function guardForeground(pid) {
+  const owner = (hwnd) => {
+    const out = [0];
+    GetWindowThreadProcessId(hwnd, out);
+    return out[0];
+  };
+  let theirs = 0;
+  const timer = setInterval(() => {
+    const now = Number(GetForegroundWindow());
+    if (!now) {
+      return;
+    }
+    if (owner(now) !== pid) {
+      theirs = now;
+    } else if (theirs) {
+      SetForegroundWindow(theirs);
+    }
+  }, 25);
+  return () => clearInterval(timer);
 }
 
 /** The preferred DevTools port, or any free one when another program already holds it. */
@@ -57,6 +89,8 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
     env: { ...process.env, ROUT_TEST: '1', ROUT_DEBUG_PORT: String(port), ROUT_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const unguard = guardForeground(child.pid);
+  child.once('exit', unguard);
   const logs = [];
   child.stdout.on('data', (data) => logs.push(data.toString()));
   child.stderr.on('data', (data) => logs.push(data.toString()));
@@ -134,6 +168,7 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
     return path.join(shotsDir, name);
   };
   const close = async () => {
+    unguard();
     try {
       socket.close();
     } catch {
