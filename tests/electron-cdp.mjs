@@ -2,6 +2,7 @@
 // DevTools protocol. No npm packages needed.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,8 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function getJson(url, attempts = 120) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const response = await fetch(url);
+      // Something else on the port may accept the connection and never answer.
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
       if (response.ok) {
         return await response.json();
       }
@@ -27,8 +29,23 @@ async function getJson(url, attempts = 120) {
   throw new Error(`DevTools endpoint not reachable: ${url}`);
 }
 
+/** The preferred DevTools port, or any free one when another program already holds it. */
+function freePort(preferred) {
+  const tryListen = (port) =>
+    new Promise((resolve) => {
+      const server = net.createServer();
+      server.once('error', () => resolve(null));
+      server.listen(port, '127.0.0.1', () => {
+        const bound = server.address().port;
+        server.close(() => resolve(bound));
+      });
+    });
+  return tryListen(preferred).then((port) => port ?? tryListen(0));
+}
+
 /** Starts Rout from source, or a packaged build when `executable` is given (e.g. dist/win-unpacked/Rout.exe). */
-export async function launchApp({ port = 9341, fresh = true, profile = 'userdata', executable = null, args = [] } = {}) {
+export async function launchApp({ port: preferredPort = 9341, fresh = true, profile = 'userdata', executable = null, args = [] } = {}) {
+  const port = await freePort(preferredPort);
   const userData = path.join(checkDir, profile);
   mkdirSync(shotsDir, { recursive: true });
   if (fresh) {
