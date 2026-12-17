@@ -14,6 +14,7 @@ import { setupUpdates } from './updates';
 import { prepareConsole, registerConsoleTestIpc } from './console';
 import { askToQuit, registerSettingsIpc, shouldConfirmQuit } from './settings';
 import { registerFileIpc, registerFileScheme } from './files';
+import { registerUsageIpc } from './usage';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -174,6 +175,7 @@ if (!singleInstance) {
     registerConsoleTestIpc();
     registerSettingsIpc(() => mainWindow);
     registerFileIpc();
+    registerUsageIpc();
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {

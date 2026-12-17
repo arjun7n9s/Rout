@@ -5,6 +5,7 @@ import { ACCENTS, AGENTS, PRESET_NAMES, PRESETS, WALLPAPERS } from '../catalog';
 import { Brand, Ic } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
 import { SettingsPanel } from './Settings';
+import { UsagePanel } from './Usage';
 import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, useStore, type Rect } from '../store';
 
 type Placement = 'right' | 'above' | 'below';
@@ -204,6 +205,10 @@ function AppMenu({ anchor }: { anchor: Rect }) {
       <button className="menu-item" onClick={() => store.openTools('plugins')}>
         <Ic name="puzzle" />
         Plugins
+      </button>
+      <button className="menu-item" onClick={() => store.openOverlay({ kind: 'usage' })}>
+        <Ic name="gauge" />
+        Usage & accounts
       </button>
       <button className="menu-item" onClick={() => store.openOverlay({ kind: 'settings' })}>
         <Ic name="gear" />
@@ -554,6 +559,9 @@ export function Overlays() {
   }
   if (overlay.kind === 'bookmarks') {
     return <BookmarkImport />;
+  }
+  if (overlay.kind === 'usage') {
+    return <UsagePanel />;
   }
   return (
     <>

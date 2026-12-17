@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, PromptArgs, Settings, UpdateState } from '../shared/types';
+import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, PromptArgs, Settings, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -67,6 +67,10 @@ const api = {
     onOpenUrl: (callback: (url: string) => void) => subscribe<string>('browser:open-url', callback),
     onBlocked: (callback: (event: { webContentsId: number; count: number }) => void) =>
       subscribe<{ webContentsId: number; count: number }>('browser:blocked', callback),
+  },
+  usage: {
+    report: (force?: boolean) => ipcRenderer.invoke('usage:report', force) as Promise<UsageReport>,
+    signOut: (id: string) => ipcRenderer.invoke('usage:sign-out', id) as Promise<string | null>,
   },
   dock: {
     available: () => ipcRenderer.invoke('dock:available'),

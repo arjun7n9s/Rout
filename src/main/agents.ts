@@ -26,7 +26,7 @@ export const LAUNCH: Record<AgentId, LaunchSpec> = {
   codex: { label: 'Codex', command: 'npx', args: ['--prefer-offline', '-y', '@agentclientprotocol/codex-acp@2.16.1'], shell: true, login: 'codex login' },
   hermes: { label: 'Hermes', command: 'hermes', args: ['acp'], shell: false, login: 'hermes', update: 'hermes update' },
   antigravity: { label: 'Antigravity', command: 'agy', args: ['acp', '--process-per-session'], shell: false, login: 'agy', update: 'agy update' },
-  gemini: { label: 'Gemini CLI', command: 'npx', args: ['--prefer-offline', '-y', '@google/gemini-cli@0.74.0', '--acp'], shell: true, needsEnv: 'GEMINI_API_KEY' },
+  gemini: { label: 'Gemini CLI', command: 'npx', args: ['--prefer-offline', '-y', '@google/gemini-cli@0.74.0', '--acp'], shell: true, needsEnv: 'GEMINI_API_KEY', login: 'npx -y @google/gemini-cli@0.74.0' },
   'grok-build': { label: 'Grok Build', command: 'grok', args: ['agent', 'stdio'], shell: false, login: 'grok', update: 'grok update' },
   kiro: { label: 'Kiro', command: 'kiro-cli', args: ['acp'], shell: false, login: 'kiro-cli login', update: 'kiro-cli update' },
   bob: { label: 'IBM Bob', command: 'npx', args: ['--prefer-offline', '-y', '@ibm/bob@2.1.0', 'acp'], shell: true },

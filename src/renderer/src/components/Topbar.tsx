@@ -89,6 +89,14 @@ export function Topbar() {
           </button>
         ) : null}
         <button
+          className={`top-btn glass icon-only ${overlay?.kind === 'usage' ? 'on' : ''}`}
+          id="usage-btn"
+          title="Usage & accounts (Ctrl+Shift+U)"
+          onClick={() => (overlay?.kind === 'usage' ? store.closeOverlay() : store.openOverlay({ kind: 'usage' }))}
+        >
+          <Ic name="gauge" />
+        </button>
+        <button
           className={`top-btn glass icon-only ${overlay?.kind === 'theme' ? 'on' : ''}`}
           id="theme-btn"
           title="Customize the look"

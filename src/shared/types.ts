@@ -158,6 +158,41 @@ export type DockEvent =
   /** A docked app opened another window while you worked in it; it was docked too, next to `parent`. */
   | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 
+/** One limit of an account: a 5-hour window, a week, a model's daily quota. */
+export interface UsageWindow {
+  label: string;
+  usedPercent: number;
+  /** When it resets, in epoch milliseconds, if known. */
+  resetsAt: number | null;
+}
+
+/** An account Rout's agents or chats use, with whatever its service says about limits and credits. */
+export interface UsageAccount {
+  id: string;
+  name: string;
+  /** Brand icon. */
+  icon: string;
+  /** What the account covers, in a few words. */
+  covers: string;
+  signedIn: boolean;
+  email?: string;
+  plan?: string;
+  windows: UsageWindow[];
+  balance?: { amount: number; currency: string };
+  /** Why something is missing, or what would bring it back. */
+  note?: string;
+  /** The service's own usage page. */
+  dashboard?: string;
+  /** How to sign in: a terminal running the tool's login, Rout's key box, or its web app in the chat drawer. */
+  signIn?: 'terminal' | 'key' | 'web';
+  signOut?: boolean;
+}
+
+export interface UsageReport {
+  accounts: UsageAccount[];
+  updatedAt: number;
+}
+
 /** A Chrome or Brave profile whose bookmarks can be imported. */
 export interface BookmarkProfile {
   /** browser:profile folder, e.g. chrome:Default */

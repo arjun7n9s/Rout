@@ -80,6 +80,13 @@ function useGlobalShortcuts() {
           event.preventDefault();
           state.closeFile(state.ui.ide.activeFile);
         }
+      } else if (key === 'u' && event.shiftKey) {
+        event.preventDefault();
+        if (state.overlay?.kind === 'usage') {
+          state.closeOverlay();
+        } else {
+          state.openOverlay({ kind: 'usage' });
+        }
       } else if (key === 'j') {
         event.preventDefault();
         state.toggleDrawer();

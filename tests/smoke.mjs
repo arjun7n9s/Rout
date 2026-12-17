@@ -220,6 +220,13 @@ try {
     await app.evaluate(`${S}.setPreset('katana'); ${S}.closeOverlay()`);
     await sleep(800);
 
+    // Usage & accounts: from the top bar, one card per account, whatever is signed in on this PC.
+    await app.evaluate("document.getElementById('usage-btn').click()");
+    const usageCards = await app.waitFor("document.querySelectorAll('.usage-card:not(.skeleton)').length || null", 20000).catch(() => 0);
+    check('usage page opens with a card per account', usageCards === 6, `cards=${usageCards}`);
+    await app.shot('app-09c-usage.png');
+    await app.evaluate(`${S}.closeOverlay()`);
+
     // Settings: from the gear at the bottom of the sidebar; every section renders, and settings take effect.
     await app.evaluate("document.getElementById('settings-btn').click()");
     await app.waitFor("document.querySelector('.settings-panel') !== null", 4000);

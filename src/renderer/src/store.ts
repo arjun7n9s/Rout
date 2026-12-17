@@ -154,10 +154,11 @@ export type Overlay =
   | { kind: 'settings'; section?: string }
   | { kind: 'new-file'; folderId: string }
   | { kind: 'dock-picker' }
-  | { kind: 'bookmarks' };
+  | { kind: 'bookmarks' }
+  | { kind: 'usage' };
 
 /** Overlays that dim the whole window, as opposed to menus that float. */
-export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker', 'bookmarks']);
+export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker', 'bookmarks', 'usage']);
 
 export interface PermissionRequest {
   requestId: string;

@@ -31,6 +31,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl J', 'Chat drawer'],
   ['Ctrl B', 'Compact sidebar'],
   ['Ctrl Shift B', 'Side panel: library, plugins, docked apps'],
+  ['Ctrl Shift U', 'Usage & accounts'],
   ['Ctrl R · F5', 'Reload the page'],
   ['Alt ← · Alt →', 'Back, forward'],
   ['Ctrl ,', 'Settings'],
