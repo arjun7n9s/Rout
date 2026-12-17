@@ -13,6 +13,12 @@ files:
 # Native modules (koffi's binary) can't be loaded from inside the asar archive.
 asarUnpack:
   - '**/*.node'
+# The CAD reader in the 3D viewer is LGPL: its license texts go along with it.
+extraResources:
+  - from: node_modules/occt-import-js/dist
+    to: licenses/occt-import-js
+    filter:
+      - 'license*.txt'
 win:
   target:
     - target: nsis

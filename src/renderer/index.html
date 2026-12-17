@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' ws://localhost:* http://localhost:*; worker-src 'self' blob:; media-src 'self' blob: data:"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http: rout-file:; font-src 'self' data: rout-file:; connect-src 'self' ws://localhost:* http://localhost:* rout-file:; worker-src 'self' blob:; media-src 'self' blob: data: rout-file:; frame-src 'self' rout-file:"
     />
     <title>Rout</title>
   </head>

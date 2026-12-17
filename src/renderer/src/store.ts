@@ -246,6 +246,9 @@ export interface Store {
   sidebarPeek: boolean;
   /** Docked windows whose own caption buttons were cut out: where Rout's close button goes instead. */
   dockChrome: Record<string, DockCaption>;
+  /** Files shown as a preview or as code, when they can be both (Markdown, SVG, CSV, HTML). */
+  fileView: Record<string, 'preview' | 'code'>;
+  setFileView: (key: string, view: 'preview' | 'code') => void;
 
   init: () => Promise<void>;
   setMode: (mode: Mode) => void;
@@ -864,6 +867,7 @@ export const useStore = create<Store>()(
       maximized: false,
       sidebarPeek: false,
       dockChrome: {},
+      fileView: {},
 
       // -------------------------------------------------------------- startup
 
@@ -2964,6 +2968,11 @@ export const useStore = create<Store>()(
         });
         window.rout.settings.apply(get().ui.settings).catch(() => undefined);
       },
+
+      setFileView: (key, view) =>
+        set((s) => {
+          s.fileView[key] = view;
+        }),
 
       setSidebarPeek: (open) => {
         if (get().sidebarPeek !== open) {

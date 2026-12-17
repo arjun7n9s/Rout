@@ -12,7 +12,14 @@ export function folderIdFor(path: string): string {
   return 'f-' + createHash('sha1').update(path.toLowerCase()).digest('hex').slice(0, 12);
 }
 
-function insideFolder(root: string, rel: string): string {
+// Folders you've added (opened this session): the only places the IDE's file viewers may read from.
+const knownFolders = new Set<string>();
+
+export function isKnownFolder(root: string): boolean {
+  return knownFolders.has(resolve(root).toLowerCase());
+}
+
+export function insideFolder(root: string, rel: string): string {
   const full = resolve(root, rel || '.');
   const rootNorm = resolve(root).toLowerCase();
   const fullNorm = full.toLowerCase();
@@ -63,6 +70,7 @@ export async function openFolder(path: string): Promise<FolderData> {
   if (!stat.isDirectory()) {
     throw new Error('Not a folder');
   }
+  knownFolders.add(resolve(path).toLowerCase());
   await ensureRoutFolder(path);
   let chats: Chat[] = [];
   try {

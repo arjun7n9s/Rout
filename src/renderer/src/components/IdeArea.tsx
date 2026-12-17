@@ -1,5 +1,5 @@
 // IDE mode: the folder's agents docked on the left, the editor on the right.
-import { useEffect, type MouseEvent as ReactMouseEvent } from 'react';
+import { lazy, Suspense, useEffect, type MouseEvent as ReactMouseEvent } from 'react';
 import type { FolderRecord } from '@shared/types';
 import { AGENT } from '../catalog';
 import { Brand, FileIcon, Ic } from '../icons';
@@ -7,6 +7,9 @@ import { currentChat, fileKey, folderById, sortedOpen, splitFileKey, useStore } 
 import { PaneView } from './Pane';
 import { startGutterDrag } from './Workspace';
 import CodeEditor, { disposeClosedModels } from './Editor';
+import { defaultView, hasCodeView, viewKind } from '../viewers';
+
+const FileViewer = lazy(() => import('./FileViewer'));
 
 function Dock({ folder }: { folder: FolderRecord | null }) {
   const ui = useStore((s) => s.ui);
@@ -87,6 +90,17 @@ export default function IdeArea() {
   const dockFolder = folderById({ ui }, active?.folderId ?? ui.active);
   const activeFolder = active ? folderById({ ui }, active.folderId) : null;
   const state = activeKey ? files[activeKey] : undefined;
+  const fileViews = useStore((s) => s.fileView);
+  const kind = active ? viewKind(active.path) : null;
+  // Images, PDFs, media, models and fonts are shown from the file itself; text kinds can be a preview or code.
+  const fromFile = kind === 'image' || kind === 'pdf' || kind === 'video' || kind === 'audio' || kind === 'model' || kind === 'font';
+  const view = activeKey && hasCodeView(kind) ? (fileViews[activeKey] ?? defaultView(kind)) : null;
+  const viewer = (viewerKind: Parameters<typeof FileViewer>[0]['kind']) =>
+    activeFolder && active ? (
+      <Suspense fallback={<div className="editor-empty">Opening {active.path}…</div>}>
+        <FileViewer folder={activeFolder} path={active.path} kind={viewerKind} text={state?.content?.text} size={state?.content?.size} />
+      </Suspense>
+    ) : null;
 
   useEffect(() => {
     disposeClosedModels(new Set(openFiles.map((file) => fileKey(file.folderId, file.path))));
@@ -103,6 +117,8 @@ export default function IdeArea() {
         <p>Pick a file in the sidebar, or press Ctrl+K and type its name. Your agents stay docked on the left.</p>
       </div>
     );
+  } else if (fromFile && kind) {
+    body = viewer(kind);
   } else if (!state || (state.loading && !state.content)) {
     body = <div className="editor-empty">Opening {active.path}…</div>;
   } else if (state.error) {
@@ -113,16 +129,9 @@ export default function IdeArea() {
       </div>
     );
   } else if (state.content?.binary) {
-    body = (
-      <div className="editor-empty">
-        <h2>Binary file</h2>
-        <p>{active.path} isn't text.</p>
-        <button className="btn small" onClick={() => window.rout.folders.reveal(activeFolder.path, active.path)}>
-          <Ic name="explorer" size={14} />
-          Show in Explorer
-        </button>
-      </div>
-    );
+    body = viewer('binary');
+  } else if (state.content && view === 'preview' && kind) {
+    body = viewer(kind);
   } else if (state.content) {
     body = (
       <>
@@ -179,6 +188,34 @@ export default function IdeArea() {
             {activeFolder.name} / {active.path.split('/').join(' / ')}
             <span className="grow" />
             {activeKey && dirtyFiles[activeKey] ? <span className="muted">unsaved · Ctrl+S</span> : null}
+            {view && activeKey ? (
+              <div className="view-switch" role="tablist" aria-label="Show as">
+                <button role="tab" aria-selected={view === 'preview'} className={view === 'preview' ? 'on' : ''} onClick={() => store.setFileView(activeKey, 'preview')}>
+                  <Ic name="eye" size={13} />
+                  Preview
+                </button>
+                <button role="tab" aria-selected={view === 'code'} className={view === 'code' ? 'on' : ''} onClick={() => store.setFileView(activeKey, 'code')}>
+                  <Ic name="code" size={13} />
+                  Code
+                </button>
+              </div>
+            ) : null}
+            <button
+              className="crumb-btn"
+              title="Open with its usual app"
+              onClick={() => {
+                void window.rout.folders.openDefault(activeFolder.path, active.path).then((error: string) => {
+                  if (error) {
+                    store.showToast(error);
+                  }
+                });
+              }}
+            >
+              <Ic name="external" size={13} />
+            </button>
+            <button className="crumb-btn" title="Show in Explorer" onClick={() => window.rout.folders.reveal(activeFolder.path, active.path)}>
+              <Ic name="explorer" size={14} />
+            </button>
           </div>
         ) : null}
         {body}

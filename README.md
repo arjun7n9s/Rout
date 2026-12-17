@@ -29,7 +29,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it doesn't r
 - **Agents.** The sidebar is folders → agents → chats. Each agent is its own CLI talking the [Agent Client Protocol](https://agentclientprotocol.com), one process per folder, so a folder only shows the agents you opened in it. Drag an agent from another folder into the work area to have both side by side.
 - **Shared context per folder.** Rout keeps a small `.rout/` folder next to your code: notes, a log of what each agent did, and the chat history. It can also set up an `AGENTS.md` that the agents read when they start. `.rout/` is added to `.git/info/exclude` so it never ends up in your commits.
 - **Picks up where you left off.** Close Rout, come back tomorrow: folders, panes and chats are restored, and agents that support it resume their own session.
-- **IDE mode.** Your agents docked on the left, a Monaco editor on the right. Files an agent changes reload in the editor.
+- **IDE mode.** Your agents docked on the left, a Monaco editor on the right. Files an agent changes reload in the editor. Markdown, images, PDFs, video, audio, CSV, fonts and 3D / CAD models (STL, OBJ, glTF, 3MF, STEP, IGES) open in a viewer, with a Preview / Code switch where both make sense. Anything else shows as hex.
 - **Browser mode.** Real tabs with Google as the search engine, an ad/tracker blocker and bookmark import from Chrome and Brave. Each tab can switch between Rout's own engine and a real Chrome, Brave or Edge window docked right there, with your own profile, extensions and DRM, so streaming sites work too. The page comes along when you switch.
 - **Chat drawer.** A chat that works with any model on your AIML API key, plus the ChatGPT and Gemini web apps signed in with your own accounts.
 - **Desktop apps, docked.** Click an app in the tray (ChatGPT, Claude, Cursor...) and its actual window opens inside Rout's side panel (the button next to the tray, or Ctrl+Shift+B, shows and hides it). Any other open window can be docked the same way. Agent panes have a Terminal / Desktop switch too: the chat with the agent's CLI, or the agent's own desktop app docked in the pane (Kiro, Cursor, Antigravity and Bob open the pane's folder).
@@ -112,10 +112,12 @@ tests          smoke tests
 ## Not done yet
 
 - DRM video (Netflix, Hotstar and co.) doesn't play in Rout's own tabs. Switch the tab to Edge or Chrome and a real browser plays it, docked in place.
-- Docked apps are native windows inside Rout's window, so they step aside while a Rout menu or dialog is open.
+- Docked apps are native windows inside Rout's window, so they step aside while a Rout dialog is open (menus, the sidebar and the chat drawer float over them).
 - A shared-memory MCP server so agents can read and write `.rout/` directly.
 - Code signing for the installer.
 
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+Brand icons come from [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT). The 3D viewer reads STEP and IGES files with [occt-import-js](https://github.com/kovacsv/occt-import-js), Open CASCADE compiled to WebAssembly (LGPL-2.1). It ships as its own file, and its license texts are in the app's `resources/licenses` folder.

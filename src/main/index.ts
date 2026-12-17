@@ -13,6 +13,7 @@ import { registerIconIpc } from './icons';
 import { setupUpdates } from './updates';
 import { prepareConsole, registerConsoleTestIpc } from './console';
 import { askToQuit, registerSettingsIpc, shouldConfirmQuit } from './settings';
+import { registerFileIpc, registerFileScheme } from './files';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -33,6 +34,8 @@ const testMode = process.env.ROUT_TEST === '1';
 if (testMode) {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 }
+
+registerFileScheme();
 
 let mainWindow: BrowserWindow | null = null;
 const host = new AcpHost(() => mainWindow);
@@ -64,6 +67,8 @@ function createWindow(): void {
       sandbox: true,
       webviewTag: true,
       spellcheck: true,
+      // Chromium's own PDF viewer, for PDFs opened in the IDE.
+      plugins: true,
       backgroundThrottling: !testMode,
     },
   });
@@ -168,6 +173,7 @@ if (!singleInstance) {
     setupUpdates(() => mainWindow, releaseAllDocks);
     registerConsoleTestIpc();
     registerSettingsIpc(() => mainWindow);
+    registerFileIpc();
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {

@@ -63,8 +63,8 @@ function insideFolder(path: string, root: string): boolean {
   return path.toLowerCase().startsWith(base);
 }
 
-/** Opens a link from an agent reply, relative links resolved against the reply's folder. */
-export function openLink(href: string, folderId?: string): void {
+/** Opens a link from an agent reply or a Markdown file, relative links resolved against `baseDir` in the folder. */
+export function openLink(href: string, folderId?: string, baseDir = ''): void {
   const state = useStore.getState();
   if (/^https?:/i.test(href)) {
     // Rout's own browser, or the default one (Settings › Browser).
@@ -89,7 +89,7 @@ export function openLink(href: string, folderId?: string): void {
     if (!folder) {
       return;
     }
-    raw = `${folder.path}\\${href}`;
+    raw = baseDir ? `${folder.path}\\${baseDir.replace(/\//g, '\\')}\\${href}` : `${folder.path}\\${href}`;
   }
   if (!raw) {
     return;
@@ -150,7 +150,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
   );
 }
 
-function componentsFor(folderId?: string): Components {
+function componentsFor(folderId?: string, baseDir?: string, resolveImage?: (src: string) => string | null): Components {
   return {
     a: ({ href, children }) => (
       <a
@@ -159,7 +159,7 @@ function componentsFor(folderId?: string): Components {
         onClick={(event) => {
           event.preventDefault();
           if (href) {
-            openLink(href, folderId);
+            openLink(href, folderId, baseDir);
           }
         }}
       >
@@ -172,13 +172,24 @@ function componentsFor(folderId?: string): Components {
         <table>{children}</table>
       </div>
     ),
-    img: ({ src, alt }) =>
-      typeof src === 'string' && /^https?:/i.test(src) ? <img src={src} alt={alt ?? ''} loading="lazy" /> : <span className="md-img">{alt || 'image'}</span>,
+    img: ({ src, alt }) => {
+      const url = typeof src !== 'string' || !src ? null : /^https?:/i.test(src) ? src : (resolveImage?.(src) ?? null);
+      return url ? <img src={url} alt={alt ?? ''} loading="lazy" /> : <span className="md-img">{alt || 'image'}</span>;
+    },
   };
 }
 
-function MarkdownView({ text, folderId }: { text: string; folderId?: string }) {
-  const components = useMemo(() => componentsFor(folderId), [folderId]);
+interface MarkdownProps {
+  text: string;
+  folderId?: string;
+  /** A Markdown file's own directory in the folder: its relative links and images are resolved from there. */
+  baseDir?: string;
+  /** Turns a relative image path into something the page can load (files inside your folders). */
+  resolveImage?: (src: string) => string | null;
+}
+
+function MarkdownView({ text, folderId, baseDir, resolveImage }: MarkdownProps) {
+  const components = useMemo(() => componentsFor(folderId, baseDir, resolveImage), [folderId, baseDir, resolveImage]);
   return (
     <ReactMarkdown remarkPlugins={PLUGINS} components={components} urlTransform={safeUrl}>
       {text}
