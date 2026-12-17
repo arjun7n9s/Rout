@@ -495,13 +495,16 @@ export function Sidebar() {
         {ui.mode === 'ide' ? <IdeTree /> : ui.mode === 'browser' ? <BrowserTree /> : <AgentsTree />}
       </div>
       <div className="side-bottom">
-        <button className="icon-btn side-gear" id="settings-btn" title="Settings (Ctrl+,)" onClick={() => store.openOverlay({ kind: 'settings' })}>
+        <button className="side-gear" id="settings-btn" title="Settings (Ctrl+,)" onClick={() => store.openOverlay({ kind: 'settings' })}>
           <Ic name="gear" />
         </button>
-        <div className="modes">
+        <span className="side-sep" />
+        <div className="modes" role="tablist" aria-label="Mode">
           {MODES.map((item, index) => (
             <button
               key={item.id}
+              role="tab"
+              aria-selected={item.id === ui.mode}
               className={`mode-btn ${index === 0 ? 'primary' : ''} ${item.id === ui.mode ? 'on' : ''}`}
               title={`${item.name} (Ctrl+${item.key})`}
               onClick={() => store.setMode(item.id)}

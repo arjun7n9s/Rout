@@ -145,11 +145,17 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .side-bottom { height: 42px; display: flex; align-items: center; gap: 2px; margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(var(--edge), .07); }
-  .modes { display: flex; gap: 3px; }
-  .mode-btn { position: relative; width: 36px; height: 32px; display: grid; place-items: center; border-radius: 9px; color: var(--text-3); }
+  /* The mode switcher is one segmented control; the gear next to it is a plain round button, set apart by a rule. */
+  .modes { display: flex; gap: 2px; padding: 2px; border-radius: 11px; background: rgba(var(--edge), .045); box-shadow: inset 0 0 0 1px rgba(var(--edge), .07); }
+  .side-gear { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--text-3); }
+  .side-gear:hover { color: var(--text); background: rgba(var(--edge), .08); }
+  .side-gear .ic { transition: transform .4s ease; }
+  .side-gear:hover .ic { transform: rotate(45deg); }
+  .side-sep { width: 1px; height: 18px; margin: 0 5px 0 3px; background: rgba(var(--edge), .12); }
+  .mode-btn { position: relative; width: 36px; height: 28px; display: grid; place-items: center; border-radius: 9px; color: var(--text-3); }
   .mode-btn:hover { color: var(--text); background: rgba(var(--edge), .08); }
   .mode-btn.on { color: var(--text); background: rgba(var(--edge), .12); }
-  .mode-btn.on::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 3px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .mode-btn.on::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--accent); }
   .mode-btn.primary .ic { width: 20px; height: 20px; }
   .mode-dot { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); }
 

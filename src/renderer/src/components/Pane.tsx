@@ -367,7 +367,7 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
             store.focusAgent(pane.folderId, pane.agentId);
           }}
         >
-          <Ic name="arrowOut" />
+          <Ic name="openPanes" />
         </button>
       </div>
     </header>
