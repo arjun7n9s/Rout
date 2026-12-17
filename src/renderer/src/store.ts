@@ -11,6 +11,7 @@ import type {
   AuthMethodInfo,
   Chat,
   ChatMessage,
+  DockCaption,
   DockEvent,
   DockInfo,
   FileContent,
@@ -242,6 +243,8 @@ export interface Store {
   maximized: boolean;
   /** The compact sidebar is slid out over the work area. */
   sidebarPeek: boolean;
+  /** Docked windows whose own caption buttons were cut out: where Rout's close button goes instead. */
+  dockChrome: Record<string, DockCaption>;
 
   init: () => Promise<void>;
   setMode: (mode: Mode) => void;
@@ -858,6 +861,7 @@ export const useStore = create<Store>()(
       lastPrompt: {},
       maximized: false,
       sidebarPeek: false,
+      dockChrome: {},
 
       // -------------------------------------------------------------- startup
 
@@ -2775,6 +2779,7 @@ export const useStore = create<Store>()(
           }
           forgetPaneWindow(s, dockId);
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== dockId);
+          delete s.dockChrome[dockId];
           leaveToolsTab(s, dockId);
         });
       },
@@ -2785,6 +2790,16 @@ export const useStore = create<Store>()(
 
       handleDockEvent: (event) => {
         const state = get();
+        if (event.type === 'chrome') {
+          set((s) => {
+            if (event.caption) {
+              s.dockChrome[event.id] = event.caption;
+            } else {
+              delete s.dockChrome[event.id];
+            }
+          });
+          return;
+        }
         if (event.type === 'pressed') {
           // A click into a docked app counts as a click outside: menus close and the compact sidebar slides away.
           if (state.overlay && !DIALOG_KINDS.has(state.overlay.kind)) {
@@ -2867,6 +2882,7 @@ export const useStore = create<Store>()(
           }
           forgetPaneWindow(s, event.id);
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== event.id);
+          delete s.dockChrome[event.id];
           leaveToolsTab(s, event.id);
         });
         if (tab || app) {

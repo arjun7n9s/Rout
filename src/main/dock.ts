@@ -42,26 +42,53 @@ interface Dock extends DockInfo {
   placed: w32.WinRect | null;
   parked: boolean;
   holes: Holes;
+  /** Its app's UI thread: tells when the window is being dragged by its own title bar or border. */
+  thread: number;
+  chrome: Chrome;
   original: w32.EmbedState;
   originalRect: w32.WinRect | null;
 }
 
-/** The holes cut into a docked window: what it has, what it should have, and whether a change is on its way. */
+/**
+ * A docked window's region: the part of it that shows (its slot; all of it when clip is null) minus the holes cut for
+ * things floating over it. What it has, what it should have, and whether a change is on its way.
+ */
 interface Holes {
-  /** Window pixels, as a key; 'none' for no holes. */
+  /** Window pixels, as a key; 'none' for a whole window. */
   applied: string;
   /** How Windows described the region that went with them, to notice an app replacing it. */
   signature: string;
+  /** The holes for things floating over it come first; the cut-out caption buttons, if any, after them. */
   wanted: w32.Cutout[];
+  covers: number;
+  wantedClip: w32.WinRect | null;
   wantedKey: string;
   busy: boolean;
   /** How many times its app replaced the region and the holes were cut again (diagnostics). */
   recut: number;
 }
 
+type Edge = 'left' | 'top' | 'right' | 'bottom';
+
+/**
+ * What a docked app draws around its content: resize borders inside its window (frameless apps have them) and its own
+ * minimize / maximize / close buttons. Window pixels, measured from the window's edges.
+ */
+interface Chrome {
+  insets: Record<Edge, number>;
+  caption: { width: number; height: number; color: [number, number, number] | null } | null;
+  /** The display scale it was measured at (null: not yet), and when to try again after an app that didn't answer. */
+  scale: number | null;
+  probing: boolean;
+  retryAt: number;
+  /** What the UI was last told about the caption area, to tell it only about changes. */
+  sent: string;
+}
+
 type DockEvent =
   | { type: 'closed' | 'popped' | 'pressed'; id: string }
   | { type: 'title'; id: string; title: string }
+  | { type: 'chrome'; id: string; caption: { width: number; height: number; color: string | null } | null }
   | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 
 const BROWSERS = new Set<string>(['chrome', 'brave', 'edge']);
@@ -322,6 +349,15 @@ function guardFocus(): void {
 
 /** Runs every 30 ms while anything is docked: cheap reads of the mouse buttons and the focused window. */
 function watchInput(): void {
+  for (const dock of docks.values()) {
+    // Dragged by its own title bar or border, it would move or resize itself inside Rout and fight its slot.
+    const moving = dock.parked ? 0 : w32.movingIn(dock.thread);
+    if (moving && dockOfWindow(moving) === dock) {
+      w32.cancelMoveSize(moving);
+      dock.placed = null;
+      scheduleApply();
+    }
+  }
   const buttons = w32.mouseButtons();
   if ((buttons.down && !buttonWasDown) || (buttons.clicked && !buttons.down && !buttonWasDown)) {
     pressPendingSince = Date.now();
@@ -358,7 +394,7 @@ function watchInput(): void {
 const NO_HOLES = 'none';
 
 function noHoles(): Holes {
-  return { applied: NO_HOLES, signature: 'none', wanted: [], wantedKey: NO_HOLES, busy: false, recut: 0 };
+  return { applied: NO_HOLES, signature: 'none', wanted: [], covers: 0, wantedClip: null, wantedKey: NO_HOLES, busy: false, recut: 0 };
 }
 
 /** Brings a window's holes up to date. One region change at a time per window, and the latest wanted one wins. */
@@ -373,7 +409,7 @@ function syncHoles(dock: Dock): void {
   }
   const key = holes.wantedKey;
   holes.busy = true;
-  w32.setCutouts(dock.hwnd, holes.wanted, (signature) => {
+  w32.setCutouts(dock.hwnd, holes.wantedClip, holes.wanted, (signature) => {
     holes.busy = false;
     if (signature !== null) {
       holes.applied = key;
@@ -383,9 +419,10 @@ function syncHoles(dock: Dock): void {
   });
 }
 
-function wantHoles(dock: Dock, wanted: w32.Cutout[]): void {
+function wantHoles(dock: Dock, wanted: w32.Cutout[], clip: w32.WinRect | null = null): void {
   dock.holes.wanted = wanted;
-  dock.holes.wantedKey = wanted.length ? JSON.stringify(wanted) : NO_HOLES;
+  dock.holes.wantedClip = clip;
+  dock.holes.wantedKey = wanted.length || clip ? JSON.stringify([clip, wanted]) : NO_HOLES;
   syncHoles(dock);
 }
 
@@ -403,6 +440,7 @@ function checkHoles(dock: Dock): void {
 function clearHolesNow(dock: Dock): void {
   const holes = dock.holes;
   holes.wanted = [];
+  holes.wantedClip = null;
   holes.wantedKey = NO_HOLES;
   if ((holes.applied !== NO_HOLES || holes.busy) && w32.isWindow(dock.hwnd) && !w32.isHung(dock.hwnd)) {
     w32.clearCutouts(dock.hwnd);
@@ -411,12 +449,15 @@ function clearHolesNow(dock: Dock): void {
   }
 }
 
-/** The holes a placed window needs: each cut in its own window pixels. Corners stay where the cover's corners are. */
-function holesFor(dock: Dock, win: BrowserWindow, physical: Electron.Rectangle, content: Electron.Rectangle, zoom: number): w32.Cutout[] {
+/**
+ * The holes a placed window needs: each cut in its own window pixels (`frame` is where the window is, on screen).
+ * Corners stay where the cover's corners are.
+ */
+function holesFor(dock: Dock, win: BrowserWindow, frame: Electron.Rectangle, content: Electron.Rectangle, zoom: number, scale: number): w32.Cutout[] {
   if (!dock.target || !dock.cuts.length) {
     return [];
   }
-  const scale = physical.width / Math.max(1, dock.target.width * zoom);
+  const physical = frame;
   const holes: w32.Cutout[] = [];
   for (const cut of dock.cuts) {
     const area = screen.dipToScreenRect(win, {
@@ -439,6 +480,163 @@ function holesFor(dock: Dock, win: BrowserWindow, physical: Electron.Rectangle, 
   return holes;
 }
 
+// What windows answer to WM_NCHITTEST: borders that resize from each edge, and the caption buttons.
+const HT_SIZING: Record<Edge, number[]> = { left: [10, 13, 16], top: [12, 13, 14], right: [11, 14, 17], bottom: [15, 16, 17] };
+const HT_BUTTONS = new Set([8, 9, 20, 21]);
+
+function noChrome(): Chrome {
+  return { insets: { left: 0, top: 0, right: 0, bottom: 0 }, caption: null, scale: null, probing: false, retryAt: 0, sent: '' };
+}
+
+function hitAt(dock: Dock, point: { x: number; y: number }): Promise<number | null> {
+  return new Promise((resolve) => w32.hitTest(dock.hwnd, point, resolve));
+}
+
+/** How deep the resize border the app answers for at one edge reaches into its window (0: none). Null: no answer. */
+async function borderDepth(dock: Dock, edge: Edge): Promise<number | null> {
+  let depth = 0;
+  for (let inside = 0; inside < 16; inside++) {
+    const r = w32.windowRect(dock.hwnd);
+    const midX = Math.round((r.left + r.right) / 2);
+    const midY = Math.round((r.top + r.bottom) / 2);
+    const point =
+      edge === 'left'
+        ? { x: r.left + inside, y: midY }
+        : edge === 'right'
+          ? { x: r.right - 1 - inside, y: midY }
+          : edge === 'top'
+            ? { x: midX, y: r.top + inside }
+            : { x: midX, y: r.bottom - 1 - inside };
+    const code = await hitAt(dock, point);
+    if (code === null) {
+      return null;
+    }
+    if (!HT_SIZING[edge].includes(code)) {
+      break;
+    }
+    depth = inside + 1;
+  }
+  return depth;
+}
+
+/** The app's own minimize / maximize / close buttons in its top-right corner, if it reports any. Null: no answer. */
+async function captionButtons(dock: Dock, insets: Record<Edge, number>): Promise<{ width: number; height: number } | null | 'none'> {
+  const r = w32.windowRect(dock.hwnd);
+  const y = r.top + insets.top + 6;
+  let leftmost = 0;
+  let misses = 0;
+  for (let x = r.right - 1 - insets.right - 2; x > r.left + 40 && r.right - x < 480; x -= 4) {
+    const code = await hitAt(dock, { x, y });
+    if (code === null) {
+      return null;
+    }
+    if (HT_BUTTONS.has(code)) {
+      leftmost = x;
+      misses = 0;
+    } else if (leftmost) {
+      misses += 1;
+      if (misses >= 3) {
+        break;
+      }
+    } else if (r.right - x > 90) {
+      // Nothing like a close button near the corner.
+      return 'none';
+    }
+  }
+  if (!leftmost) {
+    return 'none';
+  }
+  const column = r.right - 1 - insets.right - 10;
+  let bottom = 0;
+  for (let down = 0; down < 140; down += 2) {
+    const code = await hitAt(dock, { x: column, y: r.top + down });
+    if (code === null) {
+      return null;
+    }
+    if (HT_BUTTONS.has(code) || (down < insets.top + 2 && HT_SIZING.top.includes(code))) {
+      bottom = down + 2;
+    } else if (bottom) {
+      break;
+    }
+  }
+  return bottom ? { width: r.right - leftmost + 3, height: bottom } : 'none';
+}
+
+/** The app's title bar colour just left of its caption buttons, read off the screen while Rout is in front. */
+function captionColor(dock: Dock, caption: { width: number; height: number }): [number, number, number] | null {
+  if (!routInFront()) {
+    return null;
+  }
+  const r = w32.windowRect(dock.hwnd);
+  const x = r.right - caption.width - 4;
+  const samples = [
+    w32.screenColor({ x, y: r.top + 3 }),
+    w32.screenColor({ x, y: r.top + Math.max(4, caption.height - 4) }),
+    w32.screenColor({ x: x - 24, y: r.top + 3 }),
+  ].filter((sample): sample is [number, number, number] => Boolean(sample));
+  if (!samples.length) {
+    return null;
+  }
+  // Two that agree beat one odd one out (a letter of a menu, say).
+  const same = (a: number[], b: number[]) => a.every((value, index) => Math.abs(value - b[index]) <= 6);
+  return samples.find((sample) => samples.filter((other) => same(sample, other)).length >= 2) ?? samples[0];
+}
+
+/**
+ * Asks a docked window what it has at its edges. Resize borders drawn inside the window then sit just outside the
+ * slot, hidden by the clip, so dragging near its edge never starts the app's own resize; its caption buttons are cut
+ * out and Rout's close button goes in their place. Runs again when the display scale changes.
+ */
+async function probeChrome(dock: Dock, scale: number): Promise<void> {
+  const chrome = dock.chrome;
+  chrome.probing = true;
+  try {
+    // Let it finish laying out at the size it was just given.
+    await sleep(250);
+    if (docks.get(dock.id) !== dock || dock.parked || w32.isHung(dock.hwnd)) {
+      chrome.retryAt = Date.now() + 3000;
+      return;
+    }
+    const insets = { left: 0, top: 0, right: 0, bottom: 0 };
+    for (const edge of ['left', 'top', 'right', 'bottom'] as const) {
+      const depth = await borderDepth(dock, edge);
+      if (depth === null) {
+        chrome.retryAt = Date.now() + 5000;
+        return;
+      }
+      insets[edge] = depth;
+    }
+    const buttons = await captionButtons(dock, insets);
+    if (buttons === null) {
+      chrome.retryAt = Date.now() + 5000;
+      return;
+    }
+    chrome.insets = insets;
+    chrome.caption = buttons === 'none' ? null : { ...buttons, color: captionColor(dock, buttons) };
+    chrome.scale = scale;
+    scheduleApply();
+  } finally {
+    chrome.probing = false;
+  }
+}
+
+/** Tells the UI where Rout's own close button goes on a docked window (the caption buttons' place), in CSS pixels. */
+function tellCaption(dock: Dock, cssScale: number): void {
+  const caption = dock.chrome.caption;
+  const visible = caption
+    ? {
+        width: Math.round((caption.width - dock.chrome.insets.right) / cssScale),
+        height: Math.round((caption.height - dock.chrome.insets.top) / cssScale),
+        color: caption.color ? `rgb(${caption.color.join(', ')})` : null,
+      }
+    : null;
+  const key = JSON.stringify(visible);
+  if (key !== dock.chrome.sent) {
+    dock.chrome.sent = key;
+    emit({ type: 'chrome', id: dock.id, caption: visible && visible.width > 8 && visible.height > 8 ? visible : null });
+  }
+}
+
 /** Puts every docked window over its slot inside Rout's window, or parks it out of view. */
 function apply(): void {
   const win = mainWindow;
@@ -447,6 +645,7 @@ function apply(): void {
   }
   const content = win.getContentBounds();
   const zoom = win.webContents.getZoomFactor();
+  const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor;
   const origin = w32.clientOrigin(routHwnd);
   let refocusRout = false;
   const newlyPlaced: Dock[] = [];
@@ -473,14 +672,21 @@ function apply(): void {
       width: Math.max(1, Math.round(dock.target.width * zoom)),
       height: Math.max(1, Math.round(dock.target.height * zoom)),
     });
-    const rect = {
-      left: physical.x - origin.x,
-      top: physical.y - origin.y,
-      right: physical.x - origin.x + physical.width,
-      bottom: physical.y - origin.y + physical.height,
+    // Resize borders drawn inside the app's window reach just past the slot, where the clip hides them.
+    const insets = dock.chrome.insets;
+    const frame = {
+      x: physical.x - insets.left,
+      y: physical.y - insets.top,
+      width: physical.width + insets.left + insets.right,
+      height: physical.height + insets.top + insets.bottom,
     };
-    const resized =
-      !dock.placed || dock.placed.right - dock.placed.left !== physical.width || dock.placed.bottom - dock.placed.top !== physical.height;
+    const rect = {
+      left: frame.x - origin.x,
+      top: frame.y - origin.y,
+      right: frame.x - origin.x + frame.width,
+      bottom: frame.y - origin.y + frame.height,
+    };
+    const resized = !dock.placed || dock.placed.right - dock.placed.left !== frame.width || dock.placed.bottom - dock.placed.top !== frame.height;
     if (!dock.placed || !near(dock.placed, rect, 0)) {
       w32.placeChild(dock.hwnd, rect);
       dock.placed = rect;
@@ -489,7 +695,16 @@ function apply(): void {
       }
       dock.parked = false;
     }
-    wantHoles(dock, holesFor(dock, win, physical, content, zoom));
+    const trimmed = insets.left || insets.top || insets.right || insets.bottom;
+    const clip = trimmed ? { left: insets.left, top: insets.top, right: insets.left + physical.width, bottom: insets.top + physical.height } : null;
+    const holes = holesFor(dock, win, frame, content, zoom, scale);
+    dock.holes.covers = holes.length;
+    const caption = dock.chrome.caption;
+    if (caption) {
+      // Its own minimize / maximize / close buttons: Rout's close button shows there instead.
+      holes.push({ left: frame.width - caption.width, top: -64, right: frame.width + 64, bottom: caption.height, radius: 0 });
+    }
+    wantHoles(dock, holes, clip);
     if (resized && dock.holes.wantedKey !== NO_HOLES) {
       // Apps that redo their region on resize do it once they get to the resize.
       setTimeout(() => {
@@ -498,8 +713,11 @@ function apply(): void {
         }
       }, 150);
     }
-  }
-  const focusNext = newlyPlaced.find((dock) => dock.id === pendingFocus);
+    tellCaption(dock, (zoom * scale) || 1);
+    if (dock.chrome.scale !== scale && !dock.chrome.probing && Date.now() >= dock.chrome.retryAt) {
+      void probeChrome(dock, scale);
+    }
+  }  const focusNext = newlyPlaced.find((dock) => dock.id === pendingFocus);
   if (focusNext) {
     activate(focusNext);
   } else if (refocusRout) {
@@ -658,6 +876,8 @@ function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID(
     placed: null,
     parked: true,
     holes: noHoles(),
+    thread: w32.threadOf(window.hwnd),
+    chrome: noChrome(),
     original,
     originalRect: sane(before) ? before : null,
   };
@@ -936,9 +1156,13 @@ export function registerDockIpc(): void {
       actual: w32.isWindow(dock.hwnd) ? w32.windowRect(dock.hwnd) : null,
       origin: routHwnd ? w32.clientOrigin(routHwnd) : null,
       cuts: dock.cuts,
-      holes: dock.holes.wanted,
+      holes: dock.holes.wanted.slice(0, dock.holes.covers),
       holesApplied: dock.holes.applied === dock.holes.wantedKey,
       recut: dock.holes.recut,
+      clip: dock.holes.wantedClip,
+      insets: dock.chrome.insets,
+      caption: dock.chrome.caption,
+      probed: dock.chrome.scale !== null,
       region: w32.isWindow(dock.hwnd) ? w32.regionSignature(dock.hwnd) : null,
     })),
   );

@@ -134,6 +134,13 @@ export interface DockCut extends DockRect {
   radius: number;
 }
 
+export interface DockCaption {
+  width: number;
+  height: number;
+  /** The app's title bar colour there, when Rout could read it. */
+  color: string | null;
+}
+
 /** Where a docked window goes (null parks it), and what to cut out of it. */
 export interface DockLayoutItem {
   id: string;
@@ -146,6 +153,8 @@ export type DockEvent =
   | { type: 'title'; id: string; title: string }
   /** A click went into a docked window (Rout's menus close, as for a click anywhere else). */
   | { type: 'pressed'; id: string }
+  /** Where a docked app's own caption buttons were cut out (CSS pixels from the slot's top-right), and their colour. */
+  | { type: 'chrome'; id: string; caption: DockCaption | null }
   /** A docked app opened another window while you worked in it; it was docked too, next to `parent`. */
   | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 

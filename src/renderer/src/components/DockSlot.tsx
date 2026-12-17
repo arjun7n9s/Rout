@@ -1,8 +1,19 @@
 // The place a docked window sits. The real window is laid over this box; the box itself only shows while the
 // window is launching or after it went away.
 import { useEffect, useRef } from 'react';
-import { AppIcon } from '../icons';
+import { AppIcon, Ic } from '../icons';
 import { registerSlot, unregisterSlot } from '../docks';
+import { useStore } from '../store';
+
+/** Dark glyphs on a light title bar, light ones on a dark one. */
+function glyphColor(background: string | null): string | undefined {
+  const rgb = background?.match(/\d+/g)?.map(Number);
+  if (!rgb || rgb.length < 3) {
+    return undefined;
+  }
+  const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  return luminance > 150 ? '#1b1b1b' : '#f3f3f3';
+}
 
 interface DockSlotProps {
   dockId: string;
@@ -17,6 +28,7 @@ interface DockSlotProps {
 
 export function DockSlot({ dockId, state, name, icon, app, onRelaunch, onRemove }: DockSlotProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const caption = useStore((s) => (state === 'live' ? s.dockChrome[dockId] : undefined));
 
   useEffect(() => {
     const element = ref.current;
@@ -60,6 +72,14 @@ export function DockSlot({ dockId, state, name, icon, app, onRelaunch, onRemove 
           </>
         )}
       </div>
+      {caption ? (
+        // The app's own minimize / maximize / close buttons are cut out here; inside Rout only closing makes sense.
+        <div className="dock-caption" style={{ width: caption.width, height: caption.height, background: caption.color ?? undefined, color: glyphColor(caption.color) }}>
+          <button title={`Close ${name}`} onClick={() => useStore.getState().releaseDock(dockId, 'close')}>
+            <Ic name="close" />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

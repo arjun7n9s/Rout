@@ -1,6 +1,6 @@
 // Embeds a test window (a small Electron app, created off-screen) into the built app and checks it really lives
 // inside Rout's window: a child window on its slot, out of the window list, parked when hidden, given back on pop-out.
-// Usage: node tests/dock-test.mjs [frameless] [chrome|edge|brave]   (a browser name also embeds a real browser window for a few seconds)
+// Usage: node tests/dock-test.mjs [frameless|overlay] [chrome|edge|brave]   (a browser name also embeds a real browser window for a few seconds)
 // To see the result with your own eyes, run tests/dock-visual.mjs.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -16,6 +16,8 @@ const realBrowser = ['chrome', 'edge', 'brave'].find((name) => process.argv.incl
 // With "frameless" the test window draws its own title bar, like most Electron apps (they redo their window region
 // when resized).
 const frameless = process.argv.includes('frameless');
+// With "overlay" it has Electron's own caption buttons over the page instead of a title bar.
+const overlay = process.argv.includes('overlay');
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok: Boolean(ok) });
@@ -28,7 +30,13 @@ const statePath = path.join(os.tmpdir(), `rout-dock-test-${process.pid}.json`);
 rmSync(statePath, { force: true });
 const subject = spawn(
   electronExe,
-  [path.join(appRoot, 'tests', 'fixtures', 'embed-subject'), `--title=${title}`, `--state=${statePath}`, ...(frameless ? ['--frameless'] : [])],
+  [
+    path.join(appRoot, 'tests', 'fixtures', 'embed-subject'),
+    `--title=${title}`,
+    `--state=${statePath}`,
+    ...(frameless ? ['--frameless'] : []),
+    ...(overlay ? ['--overlay'] : []),
+  ],
   { stdio: 'ignore' },
 );
 const subjectState = () => {
@@ -67,13 +75,39 @@ try {
   check('embedded as a child of the Rout window', info.embedded);
   const stillTopLevel = await app.evaluate(`window.rout.dock.windows().then((list) => list.some((w) => w.hwnd === ${target.hwnd}))`);
   check('gone from the window list (no taskbar or Alt+Tab entry)', !stillTopLevel);
-  await sleep(500);
+  // Rout asks the window about its edges once it's in place; positions below count from the slot it shows in.
+  info = await app.waitFor(`window.rout.dock.debug().then((list) => list[0] && list[0].probed ? list[0] : null)`, 6000, 150);
+  await sleep(400);
   info = (await debug())[0];
   const slot = await slotRect('.docked-app .dock-slot');
   const scale = await app.evaluate('window.devicePixelRatio');
-  check('sits exactly on its slot', Math.abs(info.placed.left - slot.x * scale) <= 2 && Math.abs(info.placed.top - slot.y * scale) <= 2, `slot ${JSON.stringify(slot)} placed ${JSON.stringify(info.placed)} at ${scale}x`);
+  check(
+    'sits exactly on its slot',
+    Math.abs(info.placed.left + info.insets.left - slot.x * scale) <= 2 && Math.abs(info.placed.top + info.insets.top - slot.y * scale) <= 2,
+    `slot ${JSON.stringify(slot)} placed ${JSON.stringify(info.placed)} insets ${JSON.stringify(info.insets)} at ${scale}x`,
+  );
   const actual = { left: info.actual.left - info.origin.x, top: info.actual.top - info.origin.y };
   check('Windows agrees about where it is', Math.abs(actual.left - info.placed.left) <= 2 && Math.abs(actual.top - info.placed.top) <= 2, JSON.stringify(actual));
+  const hitPoint = (cssX, cssY) => ({ x: Math.round(info.origin.x + cssX * scale), y: Math.round(info.origin.y + cssY * scale) });
+  if (frameless || overlay) {
+    // The resize border such an app draws inside its window sits just outside the slot, where nothing shows of it.
+    const edgeInside = await app.evaluate(`window.rout.dock.testHit(${JSON.stringify(hitPoint(slot.x + 2, slot.y + slot.height / 2))})`);
+    const edgeOutside = await app.evaluate(`window.rout.dock.testHit(${JSON.stringify(hitPoint(slot.x - 2, slot.y + slot.height / 2))})`);
+    check(
+      "the app's own resize borders are kept out of reach",
+      info.insets.left > 0 && info.insets.right > 0 && info.clip && edgeInside === info.id && edgeOutside === 'rout',
+      JSON.stringify({ insets: info.insets, clip: info.clip, edgeInside, edgeOutside }),
+    );
+  }
+  if (overlay) {
+    const corner = await app.evaluate(`window.rout.dock.testHit(${JSON.stringify(hitPoint(slot.x + slot.width - 12, slot.y + 10))})`);
+    const ownClose = await app.waitFor("document.querySelector('.docked-app .dock-caption button') !== null", 3000).catch(() => false);
+    check(
+      "its own caption buttons are cut out, with Rout's close button in their place",
+      info.caption && info.caption.width > 40 && corner === 'rout' && ownClose,
+      JSON.stringify({ caption: info.caption, corner, ownClose }),
+    );
+  }
   const dockId = await app.evaluate(`${S}.ui.appDocks[0].id`);
   check('a window you dock gets the keyboard', info.focused === true || (await debug())[0]?.focused === true);
 
@@ -137,7 +171,7 @@ try {
   const inPane = (await debug()).find((item) => item.id === paneDockId);
   check(
     'window sits on the pane',
-    inPane && !inPane.parked && Math.abs(inPane.placed.left - paneSlot.x * scale) <= 2 && Math.abs(inPane.placed.top - paneSlot.y * scale) <= 2,
+    inPane && !inPane.parked && Math.abs(inPane.placed.left + inPane.insets.left - paneSlot.x * scale) <= 2 && Math.abs(inPane.placed.top + inPane.insets.top - paneSlot.y * scale) <= 2,
     JSON.stringify({ paneSlot, placed: inPane?.placed }),
   );
 
@@ -168,8 +202,12 @@ try {
   const outsideMenu = { x: Math.round(underMenu.origin.x + (menuBox.x + menuBox.width + 60) * scale), y: Math.round(underMenu.origin.y + (menuBox.y + 20) * scale) };
   await app.evaluate(`window.rout.dock.testPress(${JSON.stringify(outsideMenu)})`);
   const menuClosed = await app.waitFor(`${S}.overlay === null`, 3000).catch(() => false);
-  const wholeAgain = await dockWhen('(d) => d.holes.length === 0 && d.region === "none"');
-  check('a click into the app closes the menu, and the window is whole again', menuClosed && Boolean(wholeAgain), JSON.stringify({ region: wholeAgain?.region ?? (await paneDock())?.region }));
+  const wholeAgain = await dockWhen('(d) => d.holes.length === 0');
+  check(
+    'a click into the app closes the menu, and the window is whole again',
+    menuClosed && wholeAgain && (await hitAt(wholeAgain, menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2)) === paneDockId,
+    JSON.stringify({ region: wholeAgain?.region ?? (await paneDock())?.region }),
+  );
 
   await app.evaluate(`${S}.toggleCompact()`);
   const compactDock = await dockWhen(`(d) => d.placed.left < ${40 * scale} && d.holes.length === 1`);

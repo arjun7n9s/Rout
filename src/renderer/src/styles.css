@@ -582,6 +582,9 @@ button.badge-pill { cursor: pointer; background: none; }
 .chip-btn { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(var(--edge), .12); font-size: 12px; color: var(--text-2); white-space: nowrap; }
 .chip-btn:hover { background: rgba(var(--edge), .08); color: var(--text); }
 .dock-slot { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .12); }
+.dock-caption { position: absolute; top: 0; right: 0; display: flex; justify-content: flex-end; background: #202020; color: #f3f3f3; }
+.dock-caption button { width: min(46px, 100%); display: grid; place-items: center; color: inherit; opacity: .9; }
+.dock-caption button:hover { background: #c42b1c; color: #fff; opacity: 1; }
 .dock-slot-msg { display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 320px; text-align: center; font-size: 12.5px; color: var(--text-2); }
 .dock-slot-msg b { font-size: 14px; color: var(--text); }
 .dock-slot-msg .row-actions { display: flex; gap: 6px; margin-top: 6px; }

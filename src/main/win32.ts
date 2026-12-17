@@ -122,6 +122,12 @@ function bind() {
     GetGUIThreadInfo: user32.func('bool __stdcall GetGUIThreadInfo(uint32_t thread, _Inout_ GUITHREADINFO *info)'),
     IsHungAppWindow: user32.func('bool __stdcall IsHungAppWindow(intptr_t hwnd)'),
     GetDesktopWindow: user32.func('intptr_t __stdcall GetDesktopWindow()'),
+    SendMessageTimeoutW: user32.func(
+      'intptr_t __stdcall SendMessageTimeoutW(intptr_t hwnd, uint32_t msg, uintptr_t wParam, intptr_t lParam, uint32_t flags, uint32_t timeout, _Out_ uintptr_t *result)',
+    ),
+    GetDC: user32.func('intptr_t __stdcall GetDC(intptr_t hwnd)'),
+    ReleaseDC: user32.func('int __stdcall ReleaseDC(intptr_t hwnd, intptr_t dc)'),
+    GetPixel: gdi32.func('uint32_t __stdcall GetPixel(intptr_t dc, int x, int y)'),
     SetWindowRgn: user32.func('int __stdcall SetWindowRgn(intptr_t hwnd, intptr_t region, bool redraw)'),
     GetWindowRgnBox: user32.func('int __stdcall GetWindowRgnBox(intptr_t hwnd, _Out_ RECT *rect)'),
     CreateRectRgn: gdi32.func('intptr_t __stdcall CreateRectRgn(int left, int top, int right, int bottom)'),
@@ -515,9 +521,11 @@ const NULLREGION = 1;
 // when the window is resized.
 const REGION_REACH = 30000;
 
-function cutoutRegion(cuts: Cutout[]): number {
+function cutoutRegion(clip: WinRect | null, cuts: Cutout[]): number {
   const w = win();
-  const region = Number(w.CreateRectRgn(-REGION_REACH, -REGION_REACH, REGION_REACH, REGION_REACH));
+  const region = Number(
+    clip ? w.CreateRectRgn(clip.left, clip.top, clip.right, clip.bottom) : w.CreateRectRgn(-REGION_REACH, -REGION_REACH, REGION_REACH, REGION_REACH),
+  );
   if (!region) {
     return 0;
   }
@@ -545,14 +553,15 @@ export function regionSignature(hwnd: number): string {
 }
 
 /**
- * Cuts holes into a window, so whatever is behind it shows and takes the clicks there; no holes makes it whole again.
- * The window itself doesn't move or resize. Setting a region waits on the window's app, so this runs on a worker
- * thread and reports back with the region's signature (or null when it didn't take).
+ * Shapes a window: only `clip` of it shows (all of it when null), minus holes where whatever is behind it shows and
+ * takes the clicks. Neither moves or resizes the window. Setting a region waits on the window's app, so this runs on
+ * a worker thread and reports back with the region's signature (or null when it didn't take).
  */
-export function setCutouts(hwnd: number, cuts: Cutout[], done: (signature: string | null) => void): void {
+export function setCutouts(hwnd: number, clip: WinRect | null, cuts: Cutout[], done: (signature: string | null) => void): void {
   const w = win();
-  const region = cuts.length ? cutoutRegion(cuts) : 0;
-  if (cuts.length && !region) {
+  const shaped = Boolean(clip) || cuts.length > 0;
+  const region = shaped ? cutoutRegion(clip, cuts) : 0;
+  if (shaped && !region) {
     done(null);
     return;
   }
@@ -567,6 +576,61 @@ export function setCutouts(hwnd: number, cuts: Cutout[], done: (signature: strin
     }
     done(regionSignature(hwnd));
   });
+}
+
+const WM_NCHITTEST = 0x0084;
+const WM_KEYDOWN = 0x0100;
+const WM_KEYUP = 0x0101;
+const VK_ESCAPE = 0x1b;
+const SMTO_ABORTIFHUNG = 0x0002;
+const GUI_INMOVESIZE = 0x0002;
+
+/** What a window says is at a screen point (its WM_NCHITTEST answer), asked on a worker; null if it didn't answer. */
+export function hitTest(hwnd: number, point: { x: number; y: number }, done: (code: number | null) => void): void {
+  const lParam = (point.y & 0xffff) * 0x10000 + (point.x & 0xffff);
+  const result = [0];
+  win().SendMessageTimeoutW.async(hwnd, WM_NCHITTEST, 0, lParam, SMTO_ABORTIFHUNG, 250, result, (error: unknown, answered: number) => {
+    done(error || !answered ? null : Number(result[0]));
+  });
+}
+
+/** The window of a thread that's in a move or size loop (dragged by its title bar or border), or 0. */
+export function movingIn(thread: number): number {
+  const info = {
+    cbSize: koffi.sizeof('GUITHREADINFO'),
+    flags: 0,
+    hwndActive: 0,
+    hwndFocus: 0,
+    hwndCapture: 0,
+    hwndMenuOwner: 0,
+    hwndMoveSize: 0,
+    hwndCaret: 0,
+    rcCaret: { left: 0, top: 0, right: 0, bottom: 0 },
+  };
+  return win().GetGUIThreadInfo(thread, info) && info.flags & GUI_INMOVESIZE ? Number(info.hwndMoveSize) : 0;
+}
+
+/** Ends a window's move or size loop the way Esc does: it goes back to where it was. */
+export function cancelMoveSize(hwnd: number): void {
+  const w = win();
+  w.PostMessageW(hwnd, WM_KEYDOWN, VK_ESCAPE, 0x00010001);
+  w.PostMessageW(hwnd, WM_KEYUP, VK_ESCAPE, 0xc0010001);
+}
+
+/** The colour on screen at a point (physical pixels), or null where nothing can be read. */
+export function screenColor(point: { x: number; y: number }): [number, number, number] | null {
+  const w = win();
+  const dc = Number(w.GetDC(0));
+  if (!dc) {
+    return null;
+  }
+  try {
+    const value = Number(w.GetPixel(dc, point.x, point.y));
+    // CLR_INVALID: off every screen.
+    return value === 0xffffffff ? null : [value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff];
+  } finally {
+    w.ReleaseDC(0, dc);
+  }
 }
 
 /** Makes a window whole again right away, without waiting on a worker (for windows about to be handed back). */
