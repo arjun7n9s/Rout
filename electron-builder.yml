@@ -10,6 +10,9 @@ files:
   - out/**
   - package.json
   - '!**/*.map'
+  # Sources, headers and type definitions some packages ship next to their runtime code.
+  - '!**/node_modules/**/*.{ts,mts,cts,h,hh,hpp,c,cc,cpp,inc,S,asm,tsbuildinfo}'
+  - '!**/node_modules/koffi/{doc,lib,vendor}/**'
 # Native modules (koffi's binary) can't be loaded from inside the asar archive.
 asarUnpack:
   - '**/*.node'
