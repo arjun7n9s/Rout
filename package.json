@@ -1,7 +1,7 @@
 {
   "name": "rout",
   "productName": "Rout",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Every agent, app, chat and tab, routed through one window.",
   "private": true,
   "license": "MIT",
