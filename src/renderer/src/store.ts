@@ -331,6 +331,8 @@ export interface Store {
   setupBrief: (folderId: string) => Promise<void>;
   loadMemory: (folderId: string) => Promise<void>;
   toggleDir: (folderId: string, rel: string) => void;
+  /** In the IDE, folds every folder but the open file's, and opens the way down to that file. */
+  foldIdeTree: () => void;
   loadDir: (folderId: string, rel: string) => Promise<void>;
   openFile: (folderId: string, rel: string) => void;
   loadFile: (folderId: string, rel: string) => Promise<void>;
@@ -1855,6 +1857,36 @@ export const useStore = create<Store>()(
         }
       },
 
+      foldIdeTree: () => {
+        const state = get();
+        const active = state.ui.ide.activeFile;
+        const file = active ? state.ui.ide.openFiles.find((item) => fileKey(item.folderId, item.path) === active) : null;
+        if (!file || !state.ui.folderList.includes(file.folderId)) {
+          return;
+        }
+        // '', 'src', 'src/lib' for src/lib/file.ts: the folder itself and every folder on the way to the file.
+        const parts = file.path.split('/').slice(0, -1);
+        const ways = ['', ...parts.map((_, index) => parts.slice(0, index + 1).join('/'))];
+        const toLoad = ways.filter((rel) => !state.tree[fileKey(file.folderId, rel)]);
+        const changes = state.ui.folderList.some((id) => id !== file.folderId && state.ui.ide.expanded[fileKey(id, '')]) || ways.some((rel) => !state.ui.ide.expanded[fileKey(file.folderId, rel)]);
+        if (!changes) {
+          return;
+        }
+        set((s) => {
+          for (const id of s.ui.folderList) {
+            if (id !== file.folderId) {
+              s.ui.ide.expanded[fileKey(id, '')] = false;
+            }
+          }
+          for (const rel of ways) {
+            s.ui.ide.expanded[fileKey(file.folderId, rel)] = true;
+          }
+        });
+        for (const rel of toLoad) {
+          void get().loadDir(file.folderId, rel);
+        }
+      },
+
       loadDir: async (folderId, rel) => {
         const folder = folderById(get(), folderId);
         if (!folder) {
@@ -3090,6 +3122,20 @@ function scheduleChatSave(folderId: string): void {
     });
   }, 700);
 }
+
+// In the IDE only the open file's folder stays open; the others fold away. Opening another folder by hand lasts until
+// the compact sidebar hides again, or another file comes to the front.
+useStore.subscribe((state, previous) => {
+  if (!state.ready || state.ui.mode !== 'ide') {
+    return;
+  }
+  const fileChanged = state.ui.ide.activeFile !== previous.ui.ide.activeFile;
+  const sidebarHid = previous.sidebarPeek && !state.sidebarPeek;
+  const cameToIde = previous.ui.mode !== 'ide';
+  if (fileChanged || sidebarHid || cameToIde) {
+    state.foldIdeTree();
+  }
+});
 
 // The main process asks before quitting while agents work, so it needs to know how many are.
 let lastBusy = -1;
