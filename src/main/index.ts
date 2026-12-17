@@ -128,6 +128,13 @@ function createWindow(): void {
     return { action: 'deny' };
   });
 
+  // A file dropped where nothing takes it would otherwise replace Rout's page with the file.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url !== mainWindow?.webContents.getURL()) {
+      event.preventDefault();
+    }
+  });
+
   // Embedded web apps (ChatGPT, Gemini, browser tabs) never get Node or a preload.
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     delete (webPreferences as { preload?: string }).preload;

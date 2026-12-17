@@ -115,6 +115,30 @@ function useGlobalShortcuts() {
   }, []);
 }
 
+/** A file dropped where nothing takes it would make Chromium open it in place of Rout: such drops do nothing. */
+function useDropGuard() {
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => Boolean(event.dataTransfer?.types.includes('Files'));
+    const onOver = (event: DragEvent) => {
+      if (!event.defaultPrevented && hasFiles(event)) {
+        event.preventDefault();
+        event.dataTransfer!.dropEffect = 'none';
+      }
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!event.defaultPrevented && hasFiles(event)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('dragover', onOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+}
+
 function useBridges() {
   useEffect(() => {
     const state = useStore.getState();
@@ -151,6 +175,7 @@ function useBridges() {
 export function App() {
   useBridges();
   useGlobalShortcuts();
+  useDropGuard();
   const ready = useStore((s) => s.ready);
   const theme = useStore((s) => s.ui.theme);
   const compact = useStore((s) => s.ui.compact);
