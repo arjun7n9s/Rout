@@ -12,6 +12,7 @@ export function Topbar() {
   const appDocks = useStore((s) => s.ui.appDocks);
   const dockAvailable = useStore((s) => s.dockAvailable);
   const update = useStore((s) => s.update);
+  const toolsOpen = useStore((s) => s.ui.tools.open);
   const store = useStore.getState();
   const mode = MODE[ui.mode];
 
@@ -41,6 +42,8 @@ export function Topbar() {
   const running = allWorking({ ui, chats });
   const first = running[0];
   const visibleApps = apps.filter((app) => ui.plugins.apps[app.id] !== false);
+  // Apps docked in the side panel (not in an agent pane): a dot on its button says they're in there.
+  const panelApps = appDocks.filter((dock) => !dock.pane).length;
 
   return (
     <header className="topbar" id="topbar">
@@ -112,6 +115,19 @@ export function Topbar() {
             ) : null}
           </div>
         ) : null}
+        <button
+          className={`top-btn glass icon-only panel-btn ${toolsOpen ? 'on' : ''} ${!toolsOpen && panelApps ? 'has-apps' : ''}`}
+          id="tools-btn"
+          title={
+            toolsOpen
+              ? 'Hide the side panel (Ctrl+Shift+B)'
+              : `Side panel: library, plugins${panelApps ? ` and ${panelApps === 1 ? 'a docked app' : `${panelApps} docked apps`}` : ''} (Ctrl+Shift+B)`
+          }
+          aria-pressed={toolsOpen}
+          onClick={store.toggleTools}
+        >
+          <Ic name="panelRight" />
+        </button>
         <div className="win">
           <button title="Minimize" onClick={() => window.rout.win.minimize()}>
             <Ic name="minus" />

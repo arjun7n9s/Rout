@@ -325,6 +325,8 @@ export interface Store {
   launchApp: (id: string) => void;
   togglePlugin: (kind: 'agents' | 'apps', id: string) => void;
   openTools: (tab: string) => void;
+  /** Shows or hides the side panel (library, plugins, docked apps) on the tab it had. */
+  toggleTools: () => void;
   toggleToolsWide: () => void;
   openInBrowser: (browser: BrowserApp, url?: string) => Promise<void>;
   switchEngine: (tabId: string | null, engine: BrowserEngine) => Promise<void>;
@@ -592,7 +594,8 @@ function mergeUi(saved: unknown): UiState {
     version: 1,
     theme: { ...base.theme, ...(value.theme ?? {}) },
     chat: { ...base.chat, ...(value.chat ?? {}) },
-    tools: { ...base.tools, ...(value.tools ?? {}) },
+    // The side panel starts closed: it opens when asked for, or when an app docks into it.
+    tools: { ...base.tools, ...(value.tools ?? {}), open: false },
     appDocks: Array.isArray(value.appDocks) ? value.appDocks : [],
     paneMode: value.paneMode && typeof value.paneMode === 'object' ? { ...value.paneMode } : {},
     paneWindow: value.paneWindow && typeof value.paneWindow === 'object' ? { ...value.paneWindow } : {},
@@ -646,6 +649,20 @@ function forgetPaneWindow(s: { ui: UiState }, dockId: string): void {
 function lastToolsTab(docks: AppDock[]): string {
   const withTab = docks.filter((dock) => !dock.pane);
   return withTab.length ? `app:${withTab[withTab.length - 1].id}` : 'library';
+}
+
+/**
+ * A docked app left the side panel (call after it's out of appDocks). If its tab was showing, the next app's tab shows,
+ * and when it was the last one the panel closes, the way it was before the app opened it.
+ */
+function leaveToolsTab(s: { ui: UiState }, dockId: string): void {
+  if (s.ui.tools.tab !== `app:${dockId}`) {
+    return;
+  }
+  s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
+  if (s.ui.tools.tab === 'library') {
+    s.ui.tools.open = false;
+  }
 }
 
 function rectOf(element: Element | null): Rect {
@@ -2404,6 +2421,15 @@ export const useStore = create<Store>()(
           s.ui.tools.open = false;
         }),
 
+      toggleTools: () => {
+        const tools = get().ui.tools;
+        if (tools.open) {
+          get().closeTools();
+        } else {
+          get().openTools(tools.tab);
+        }
+      },
+
       toggleToolsWide: () =>
         set((s) => {
           s.ui.tools.wide = !s.ui.tools.wide;
@@ -2586,9 +2612,7 @@ export const useStore = create<Store>()(
             }
             entry.pane = key;
             s.ui.paneMode[key] = 'desktop';
-            if (s.ui.tools.tab === `app:${entry.id}`) {
-              s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
-            }
+            leaveToolsTab(s, entry.id);
           });
           setTimeout(() => get().focusDock(elsewhere.id), 150);
           return;
@@ -2694,9 +2718,7 @@ export const useStore = create<Store>()(
         if (!result.ok || !result.dock) {
           set((s) => {
             s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== pendingId);
-            if (s.ui.tools.tab === `app:${pendingId}`) {
-              s.ui.tools.tab = 'library';
-            }
+            leaveToolsTab(s, pendingId);
           });
           toast(`${app.name}: ${result.reason ?? "couldn't open"}`);
           return;
@@ -2753,9 +2775,7 @@ export const useStore = create<Store>()(
           }
           forgetPaneWindow(s, dockId);
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== dockId);
-          if (s.ui.tools.tab === `app:${dockId}`) {
-            s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
-          }
+          leaveToolsTab(s, dockId);
         });
       },
 
@@ -2847,9 +2867,7 @@ export const useStore = create<Store>()(
           }
           forgetPaneWindow(s, event.id);
           s.ui.appDocks = s.ui.appDocks.filter((dock) => dock.id !== event.id);
-          if (s.ui.tools.tab === `app:${event.id}`) {
-            s.ui.tools.tab = lastToolsTab(s.ui.appDocks);
-          }
+          leaveToolsTab(s, event.id);
         });
         if (tab || app) {
           toast(event.type === 'popped' ? `${label} popped out into its own window` : `${label} closed`);

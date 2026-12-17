@@ -42,10 +42,18 @@ try {
     await app.waitFor(`${S}.ui.folderList.length >= 1 && Object.keys(${S}.loaded).length >= 1`, 15000);
     const state = await app.evaluate(`(() => { const s = ${S}; return { folders: s.ui.folderList.length, open: s.ui.open, chats: Object.fromEntries(Object.entries(s.chats).map(([k, v]) => [k, v.length])), catchup: Object.keys(s.catchup).length }; })()`);
     check('folders restored after restart', state.folders === 2, JSON.stringify(state));
+    check('the side panel starts closed again', (await app.evaluate(`${S}.ui.tools.open`)) === false);
     check('catch-up cards ready for resumed chats', state.catchup >= 1, `catchup=${state.catchup}`);
     await app.shot('app-10-after-restart.png');
   } else {
     await app.shot('app-01-first-run.png');
+    // The side panel (library, plugins, docked apps) starts closed; the top bar button and Ctrl+Shift+B toggle it.
+    const panelClosed = await app.evaluate(`${S}.ui.tools.open === false && document.querySelector('.region-tools') === null && document.getElementById('tools-btn') !== null`);
+    await app.evaluate("document.getElementById('tools-btn').click()");
+    const panelOpened = await app.waitFor("document.querySelector('.region-tools') !== null && document.getElementById('tools-btn').classList.contains('on')", 3000).catch(() => false);
+    await app.evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'B', ctrlKey: true, shiftKey: true, bubbles: true }))");
+    const panelHidden = await app.waitFor(`document.querySelector('.region-tools') === null && !${S}.ui.compact`, 3000).catch(() => false);
+    check('side panel starts closed, and its button and Ctrl+Shift+B toggle it', panelClosed && panelOpened && panelHidden, JSON.stringify({ panelClosed, panelOpened, panelHidden }));
     makeFolders();
     await app.evaluate(`${S}.addFolderPath(${JSON.stringify(demo)})`);
     await app.evaluate(`${S}.addFolderPath(${JSON.stringify(notes)})`);
@@ -238,6 +246,8 @@ try {
     await app.evaluate(`${S}.setSetting({ zoom: 1 })`);
     await app.waitFor(`Math.abs(window.devicePixelRatio - ${ratio}) < 0.01`, 3000).catch(() => undefined);
     await app.evaluate(`${S}.setMode('agents')`);
+    // Left open on purpose: the next launch (smoke.mjs resume) should still start with it closed.
+    await app.evaluate(`${S}.openTools('library')`);
   }
 
   const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));

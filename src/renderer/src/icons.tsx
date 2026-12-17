@@ -27,6 +27,7 @@ const LINE: Record<string, [string, number, number]> = {
   chevronDown: ['<path d="M6 9l6 6 6-6"/>', 15, 1.8],
   dots: ['<circle cx="5.5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18.5" cy="12" r="1"/>', 18, 2],
   sidebar: ['<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/>', 17, 1.6],
+  panelRight: ['<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M14.5 4.5v15"/>', 17, 1.6],
   back: ['<path d="M19 12H5M11 6l-6 6 6 6"/>', 17, 1.6],
   forward: ['<path d="M5 12h14M13 6l6 6-6 6"/>', 17, 1.6],
   reload: ['<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.2h-4.2"/>', 17, 1.6],

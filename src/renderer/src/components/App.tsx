@@ -85,7 +85,11 @@ function useGlobalShortcuts() {
         state.toggleDrawer();
       } else if (key === 'b') {
         event.preventDefault();
-        state.toggleCompact();
+        if (event.shiftKey) {
+          state.toggleTools();
+        } else {
+          state.toggleCompact();
+        }
       } else if (key === 'r') {
         event.preventDefault();
         state.reload();

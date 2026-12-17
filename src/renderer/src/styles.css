@@ -179,6 +179,8 @@
   .top-btn.icon-only { width: 32px; padding: 0; justify-content: center; }
   .top-btn:hover { background: rgba(var(--tint), .78); }
   .top-btn.on { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent); }
+  .panel-btn { position: relative; }
+  .panel-btn.has-apps::after { content: ''; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px rgba(var(--tint), .9); }
   .tray { display: flex; align-items: center; gap: 3px; height: 34px; padding: 0 5px; border-radius: 11px; }
   .tray-btn { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; }
   .tray-btn:hover { background: rgba(var(--edge), .1); }
