@@ -75,6 +75,7 @@ function bind() {
   const user32 = koffi.load('user32.dll');
   const kernel32 = koffi.load('kernel32.dll');
   const dwmapi = koffi.load('dwmapi.dll');
+  const gdi32 = koffi.load('gdi32.dll');
   koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
   koffi.proto('bool __stdcall EnumWindowsProc(intptr_t hwnd, intptr_t lParam)');
   koffi.struct('POINT', { x: 'long', y: 'long' });
@@ -121,6 +122,12 @@ function bind() {
     GetGUIThreadInfo: user32.func('bool __stdcall GetGUIThreadInfo(uint32_t thread, _Inout_ GUITHREADINFO *info)'),
     IsHungAppWindow: user32.func('bool __stdcall IsHungAppWindow(intptr_t hwnd)'),
     GetDesktopWindow: user32.func('intptr_t __stdcall GetDesktopWindow()'),
+    SetWindowRgn: user32.func('int __stdcall SetWindowRgn(intptr_t hwnd, intptr_t region, bool redraw)'),
+    GetWindowRgnBox: user32.func('int __stdcall GetWindowRgnBox(intptr_t hwnd, _Out_ RECT *rect)'),
+    CreateRectRgn: gdi32.func('intptr_t __stdcall CreateRectRgn(int left, int top, int right, int bottom)'),
+    CreateRoundRectRgn: gdi32.func('intptr_t __stdcall CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height)'),
+    CombineRgn: gdi32.func('int __stdcall CombineRgn(intptr_t dest, intptr_t first, intptr_t second, int mode)'),
+    DeleteObject: gdi32.func('bool __stdcall DeleteObject(intptr_t object)'),
     DwmGetRect: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ RECT *value, uint32_t size)'),
     DwmGetInt: dwmapi.func('long __stdcall DwmGetWindowAttribute(intptr_t hwnd, uint32_t attr, _Out_ int *value, uint32_t size)'),
   };
@@ -495,6 +502,76 @@ export function embedWindow(hwnd: number, parent: number): EmbedState {
   w.SetParent(hwnd, parent);
   w.SetWindowPos(hwnd, 0, -30000, -30000, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
   return { style, exStyle };
+}
+
+/** A hole cut into a docked window, in its window pixels, with rounded corners when `radius` is set. */
+export interface Cutout extends WinRect {
+  radius: number;
+}
+
+const RGN_DIFF = 4;
+const NULLREGION = 1;
+// Cutout regions are "everything minus the holes", reaching well past the window on every side, so they stay right
+// when the window is resized.
+const REGION_REACH = 30000;
+
+function cutoutRegion(cuts: Cutout[]): number {
+  const w = win();
+  const region = Number(w.CreateRectRgn(-REGION_REACH, -REGION_REACH, REGION_REACH, REGION_REACH));
+  if (!region) {
+    return 0;
+  }
+  for (const cut of cuts) {
+    const diameter = Math.max(0, Math.round(cut.radius * 2));
+    // Rounded regions come out a pixel short on the right and bottom.
+    const hole = Number(
+      diameter > 1
+        ? w.CreateRoundRectRgn(cut.left, cut.top, cut.right + 1, cut.bottom + 1, diameter, diameter)
+        : w.CreateRectRgn(cut.left, cut.top, cut.right, cut.bottom),
+    );
+    if (hole) {
+      w.CombineRgn(region, region, hole, RGN_DIFF);
+      w.DeleteObject(hole);
+    }
+  }
+  return region;
+}
+
+/** What a window's region looks like now (its kind and bounding box): enough to tell whether its app replaced it. */
+export function regionSignature(hwnd: number): string {
+  const box = { left: 0, top: 0, right: 0, bottom: 0 };
+  const kind = win().GetWindowRgnBox(hwnd, box);
+  return kind && kind !== NULLREGION ? `${kind}:${box.left},${box.top},${box.right},${box.bottom}` : 'none';
+}
+
+/**
+ * Cuts holes into a window, so whatever is behind it shows and takes the clicks there; no holes makes it whole again.
+ * The window itself doesn't move or resize. Setting a region waits on the window's app, so this runs on a worker
+ * thread and reports back with the region's signature (or null when it didn't take).
+ */
+export function setCutouts(hwnd: number, cuts: Cutout[], done: (signature: string | null) => void): void {
+  const w = win();
+  const region = cuts.length ? cutoutRegion(cuts) : 0;
+  if (cuts.length && !region) {
+    done(null);
+    return;
+  }
+  w.SetWindowRgn.async(hwnd, region, true, (error: unknown, applied: number) => {
+    if (error || !applied) {
+      if (region) {
+        // Only a region the window took belongs to Windows; this one is still ours to free.
+        w.DeleteObject(region);
+      }
+      done(null);
+      return;
+    }
+    done(regionSignature(hwnd));
+  });
+}
+
+/** Makes a window whole again right away, without waiting on a worker (for windows about to be handed back). */
+export function clearCutouts(hwnd: number): void {
+  win().SetWindowRgn(hwnd, 0, true);
 }
 
 /** Gives an embedded window back as a normal top-level window with its original styles, at `rect` (screen px). */

@@ -4,11 +4,15 @@
 // and clicking into it keeps Rout the active window. When it is popped out, undocked, or Rout quits, the window gets
 // its original styles back and is a normal window again. (If Rout itself crashed, Windows would close embedded
 // windows along with it, so normal quits always hand them back first.)
+//
+// Rout's own things that float over a docked window (the compact sidebar, the chat drawer, menus) are cut out of it
+// with a window region: the window keeps its place and size, and what floats shows and takes clicks through the hole.
 import { BrowserWindow, ipcMain, screen } from 'electron';
 import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { DockCut, DockLayoutItem } from '../shared/types';
 import * as w32 from './win32';
 import { findBrowser, type BrowserId } from './browser';
 
@@ -32,15 +36,31 @@ interface Dock extends DockInfo {
   pid: number;
   /** Where the UI wants it, in CSS pixels of Rout's window; null while its tab isn't showing. */
   target: DockRect | null;
+  /** What floats over it, to cut out of it: CSS pixels of Rout's window, like target. */
+  cuts: DockCut[];
   /** Where Rout last put it, in client pixels of Rout's window. */
   placed: w32.WinRect | null;
   parked: boolean;
+  holes: Holes;
   original: w32.EmbedState;
   originalRect: w32.WinRect | null;
 }
 
+/** The holes cut into a docked window: what it has, what it should have, and whether a change is on its way. */
+interface Holes {
+  /** Window pixels, as a key; 'none' for no holes. */
+  applied: string;
+  /** How Windows described the region that went with them, to notice an app replacing it. */
+  signature: string;
+  wanted: w32.Cutout[];
+  wantedKey: string;
+  busy: boolean;
+  /** How many times its app replaced the region and the holes were cut again (diagnostics). */
+  recut: number;
+}
+
 type DockEvent =
-  | { type: 'closed' | 'popped'; id: string }
+  | { type: 'closed' | 'popped' | 'pressed'; id: string }
   | { type: 'title'; id: string; title: string }
   | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 
@@ -72,7 +92,7 @@ const FOLDER_APPS: Record<string, string[]> = {
 
 const docks = new Map<string, Dock>();
 // The UI's latest layout, kept so a window attached later (launch, restart) goes straight to its slot.
-let lastLayout = new Map<string, DockRect | null>();
+let lastLayout = new Map<string, DockLayoutItem>();
 let routHwnd = 0;
 let mainWindow: BrowserWindow | null = null;
 let applyQueued = false;
@@ -267,6 +287,7 @@ function handlePress(point: { x: number; y: number }): void {
     if (!dock.parked && (focusTarget !== dock.id || focusedPlace() !== dock)) {
       activate(dock);
     }
+    emit({ type: 'pressed', id: dock.id });
     return;
   }
   if (w32.rootOf(hit) !== routHwnd) {
@@ -334,6 +355,90 @@ function watchInput(): void {
   }
 }
 
+const NO_HOLES = 'none';
+
+function noHoles(): Holes {
+  return { applied: NO_HOLES, signature: 'none', wanted: [], wantedKey: NO_HOLES, busy: false, recut: 0 };
+}
+
+/** Brings a window's holes up to date. One region change at a time per window, and the latest wanted one wins. */
+function syncHoles(dock: Dock): void {
+  const holes = dock.holes;
+  if (holes.busy || holes.wantedKey === holes.applied || !w32.isWindow(dock.hwnd)) {
+    return;
+  }
+  if (w32.isHung(dock.hwnd)) {
+    // Setting a region waits on the app: try again once it answers (the poll comes back here).
+    return;
+  }
+  const key = holes.wantedKey;
+  holes.busy = true;
+  w32.setCutouts(dock.hwnd, holes.wanted, (signature) => {
+    holes.busy = false;
+    if (signature !== null) {
+      holes.applied = key;
+      holes.signature = signature;
+      syncHoles(dock);
+    }
+  });
+}
+
+function wantHoles(dock: Dock, wanted: w32.Cutout[]): void {
+  dock.holes.wanted = wanted;
+  dock.holes.wantedKey = wanted.length ? JSON.stringify(wanted) : NO_HOLES;
+  syncHoles(dock);
+}
+
+/** Some apps reset their window's region when they're resized or restyled: cut the holes again if one did. */
+function checkHoles(dock: Dock): void {
+  const holes = dock.holes;
+  if (!holes.busy && holes.applied !== NO_HOLES && w32.isWindow(dock.hwnd) && w32.regionSignature(dock.hwnd) !== holes.signature) {
+    holes.applied = 'lost';
+    holes.recut += 1;
+  }
+  syncHoles(dock);
+}
+
+/** Takes the holes out right away, before a window is handed back: it must leave whole. */
+function clearHolesNow(dock: Dock): void {
+  const holes = dock.holes;
+  holes.wanted = [];
+  holes.wantedKey = NO_HOLES;
+  if ((holes.applied !== NO_HOLES || holes.busy) && w32.isWindow(dock.hwnd) && !w32.isHung(dock.hwnd)) {
+    w32.clearCutouts(dock.hwnd);
+    // A change still on its way finds this one wanted afterwards and clears again.
+    holes.applied = NO_HOLES;
+  }
+}
+
+/** The holes a placed window needs: each cut in its own window pixels. Corners stay where the cover's corners are. */
+function holesFor(dock: Dock, win: BrowserWindow, physical: Electron.Rectangle, content: Electron.Rectangle, zoom: number): w32.Cutout[] {
+  if (!dock.target || !dock.cuts.length) {
+    return [];
+  }
+  const scale = physical.width / Math.max(1, dock.target.width * zoom);
+  const holes: w32.Cutout[] = [];
+  for (const cut of dock.cuts) {
+    const area = screen.dipToScreenRect(win, {
+      x: Math.round(content.x + cut.x * zoom),
+      y: Math.round(content.y + cut.y * zoom),
+      width: Math.max(1, Math.round(cut.width * zoom)),
+      height: Math.max(1, Math.round(cut.height * zoom)),
+    });
+    const hole = {
+      left: area.x - physical.x,
+      top: area.y - physical.y,
+      right: area.x + area.width - physical.x,
+      bottom: area.y + area.height - physical.y,
+      radius: Math.round(cut.radius * zoom * scale),
+    };
+    if (hole.right > 0 && hole.bottom > 0 && hole.left < physical.width && hole.top < physical.height) {
+      holes.push(hole);
+    }
+  }
+  return holes;
+}
+
 /** Puts every docked window over its slot inside Rout's window, or parks it out of view. */
 function apply(): void {
   const win = mainWindow;
@@ -374,6 +479,8 @@ function apply(): void {
       right: physical.x - origin.x + physical.width,
       bottom: physical.y - origin.y + physical.height,
     };
+    const resized =
+      !dock.placed || dock.placed.right - dock.placed.left !== physical.width || dock.placed.bottom - dock.placed.top !== physical.height;
     if (!dock.placed || !near(dock.placed, rect, 0)) {
       w32.placeChild(dock.hwnd, rect);
       dock.placed = rect;
@@ -381,6 +488,15 @@ function apply(): void {
         newlyPlaced.push(dock);
       }
       dock.parked = false;
+    }
+    wantHoles(dock, holesFor(dock, win, physical, content, zoom));
+    if (resized && dock.holes.wantedKey !== NO_HOLES) {
+      // Apps that redo their region on resize do it once they get to the resize.
+      setTimeout(() => {
+        if (docks.get(dock.id) === dock) {
+          checkHoles(dock);
+        }
+      }, 150);
     }
   }
   const focusNext = newlyPlaced.find((dock) => dock.id === pendingFocus);
@@ -467,12 +583,14 @@ function poll(): void {
     }
     if (w32.parentOf(dock.hwnd) !== routHwnd) {
       // The app pulled its window back out (or rebuilt it): it is not ours any more.
+      clearHolesNow(dock);
       drop(dock, 'popped');
       continue;
     }
     if (dock.parked || !dock.placed) {
       continue;
     }
+    checkHoles(dock);
     if (w32.isMinimized(dock.hwnd) || w32.isMaximized(dock.hwnd)) {
       // Its own minimize/maximize buttons: keep it in its slot.
       w32.restoreWindow(dock.hwnd);
@@ -535,9 +653,11 @@ function attach(window: w32.WindowInfo, appKey: string, id: string = randomUUID(
     exe: window.exe,
     title: window.title,
     appKey,
-    target: lastLayout.get(id) ?? null,
+    target: lastLayout.get(id)?.rect ?? null,
+    cuts: lastLayout.get(id)?.cuts ?? [],
     placed: null,
     parked: true,
+    holes: noHoles(),
     original,
     originalRect: sane(before) ? before : null,
   };
@@ -704,6 +824,7 @@ function release(dock: Dock, mode: 'close' | 'popout' | 'minimize'): void {
   if (!w32.isWindow(dock.hwnd)) {
     return;
   }
+  clearHolesNow(dock);
   if (mode === 'close') {
     w32.closeWindow(dock.hwnd);
     // If it asks something first (unsaved work), don't leave it stuck inside Rout.
@@ -765,6 +886,7 @@ export async function closeAllDocks(): Promise<void> {
   for (const dock of stillDocked()) {
     const rect = dock.originalRect ?? handBackRect();
     if (rect) {
+      clearHolesNow(dock);
       w32.unembedWindow(dock.hwnd, dock.original, rect);
       bringToFront(dock.hwnd);
     }
@@ -813,6 +935,11 @@ export function registerDockIpc(): void {
       focusTarget: focusTarget === dock.id,
       actual: w32.isWindow(dock.hwnd) ? w32.windowRect(dock.hwnd) : null,
       origin: routHwnd ? w32.clientOrigin(routHwnd) : null,
+      cuts: dock.cuts,
+      holes: dock.holes.wanted,
+      holesApplied: dock.holes.applied === dock.holes.wantedKey,
+      recut: dock.holes.recut,
+      region: w32.isWindow(dock.hwnd) ? w32.regionSignature(dock.hwnd) : null,
     })),
   );
   ipcMain.handle('dock:windows', () => {
@@ -843,11 +970,12 @@ export function registerDockIpc(): void {
     }
     return info(attach({ hwnd, title: w32.titleOf(hwnd), className: '', pid: owner.pid, exe: owner.exe }, appKey || 'window', undefined, true));
   });
-  ipcMain.on('dock:layout', (_event, items: Array<{ id: string; rect: DockRect | null }>) => {
-    const wanted = new Map(items.map((item) => [item.id, item.rect]));
-    lastLayout = wanted;
+  ipcMain.on('dock:layout', (_event, items: DockLayoutItem[]) => {
+    lastLayout = new Map(items.map((item) => [item.id, { id: item.id, rect: item.rect, cuts: Array.isArray(item.cuts) ? item.cuts : [] }]));
     for (const dock of docks.values()) {
-      dock.target = wanted.get(dock.id) ?? null;
+      const item = lastLayout.get(dock.id);
+      dock.target = item?.rect ?? null;
+      dock.cuts = item?.cuts ?? [];
     }
     scheduleApply();
   });
@@ -896,6 +1024,15 @@ export function registerDockIpc(): void {
         w32.postChars(hwnd, String(text));
       }
       return hwnd;
+    });
+    // What a click at a screen point would land on: a docked window's id, 'rout', or null.
+    ipcMain.handle('dock:test-hit', (_event, point: { x: number; y: number }) => {
+      const hwnd = w32.windowAt(point);
+      const dock = hwnd ? dockOfWindow(hwnd) : null;
+      if (dock) {
+        return dock.id;
+      }
+      return hwnd && w32.rootOf(hwnd) === routHwnd ? 'rout' : null;
     });
   }
   // After a restart: embed again the windows that are still open (Rout handed them back when it quit).

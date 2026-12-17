@@ -1,14 +1,21 @@
 // Embeds a test window (a small Electron app, created off-screen) into the built app and checks it really lives
 // inside Rout's window: a child window on its slot, out of the window list, parked when hidden, given back on pop-out.
-// Usage: node tests/dock-test.mjs [chrome|edge|brave]   (also embeds a real browser window for a few seconds)
+// Usage: node tests/dock-test.mjs [frameless] [chrome|edge|brave]   (a browser name also embeds a real browser window for a few seconds)
 // To see the result with your own eyes, run tests/dock-visual.mjs.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import koffi from 'koffi';
 import { appRoot, launchApp, sleep } from './electron-cdp.mjs';
 
+// Stands in for an app that replaces its own window region (some do whenever they're resized or restyled).
+const SetWindowRgn = koffi.load('user32.dll').func('int __stdcall SetWindowRgn(intptr_t hwnd, intptr_t region, bool redraw)');
+
 const realBrowser = ['chrome', 'edge', 'brave'].find((name) => process.argv.includes(name)) ?? null;
+// With "frameless" the test window draws its own title bar, like most Electron apps (they redo their window region
+// when resized).
+const frameless = process.argv.includes('frameless');
 const results = [];
 function check(name, ok, detail = '') {
   results.push({ name, ok: Boolean(ok) });
@@ -19,7 +26,11 @@ const title = `Rout dock test ${Date.now() % 100000}`;
 const electronExe = path.join(appRoot, 'node_modules', 'electron', 'dist', 'electron.exe');
 const statePath = path.join(os.tmpdir(), `rout-dock-test-${process.pid}.json`);
 rmSync(statePath, { force: true });
-const subject = spawn(electronExe, [path.join(appRoot, 'tests', 'fixtures', 'embed-subject'), `--title=${title}`, `--state=${statePath}`], { stdio: 'ignore' });
+const subject = spawn(
+  electronExe,
+  [path.join(appRoot, 'tests', 'fixtures', 'embed-subject'), `--title=${title}`, `--state=${statePath}`, ...(frameless ? ['--frameless'] : [])],
+  { stdio: 'ignore' },
+);
 const subjectState = () => {
   try {
     return JSON.parse(readFileSync(statePath, 'utf8'));
@@ -130,29 +141,102 @@ try {
     JSON.stringify({ paneSlot, placed: inPane?.placed }),
   );
 
-  // Compact sidebar: the strip at the left edge stays free, and the docked window steps aside for the sidebar.
+  // Things that float over a docked window are cut out of it: the window keeps its place and size, and clicks in the
+  // hole go to Rout. A menu first, then the compact sidebar.
   const paneDock = async () => (await debug()).find((item) => item.id === paneDockId);
-  const placedLeft = (condition) =>
+  const dockWhen = (condition) =>
     app
-      .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(paneDockId)}); return d && d.placed && (${condition})(d.placed.left) ? d.placed.left : null; })`, 4000, 150)
+      .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(paneDockId)}); return d && d.placed && d.holesApplied && (${condition})(d) ? d : null; })`, 5000, 150)
       .catch(() => null);
+  const hitAt = (dock, cssX, cssY) =>
+    app.evaluate(`window.rout.dock.testHit(${JSON.stringify({ x: Math.round(dock.origin.x + cssX * scale), y: Math.round(dock.origin.y + cssY * scale) })})`);
+  const samePlace = (a, b) => Boolean(a && b) && ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(a[side] - b[side]) <= 1);
+  const midY = (dock) => (dock.placed.top + dock.placed.bottom) / 2 / scale;
+
+  const beforeMenu = await paneDock();
+  await app.evaluate(`${S}.openOverlay({ kind: 'menu', anchor: { left: ${paneSlot.x + 40}, top: ${paneSlot.y + 120}, right: ${paneSlot.x + 40}, bottom: ${paneSlot.y + 120} } })`);
+  const menuBox = await app.waitFor("(() => { const r = document.querySelector('.popover')?.getBoundingClientRect(); return r && r.left > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; })()", 3000);
+  const underMenu = await dockWhen('(d) => d.holes.length === 1');
+  check(
+    'a menu over a docked window is cut out of it, and the window stays put',
+    underMenu &&
+      samePlace(underMenu.placed, beforeMenu.placed) &&
+      (await hitAt(underMenu, menuBox.x + menuBox.width / 2, menuBox.y + menuBox.height / 2)) === 'rout' &&
+      (await hitAt(underMenu, menuBox.x + menuBox.width + 60, menuBox.y + menuBox.height / 2)) === paneDockId,
+    JSON.stringify({ holes: underMenu?.holes, region: underMenu?.region }),
+  );
+  const outsideMenu = { x: Math.round(underMenu.origin.x + (menuBox.x + menuBox.width + 60) * scale), y: Math.round(underMenu.origin.y + (menuBox.y + 20) * scale) };
+  await app.evaluate(`window.rout.dock.testPress(${JSON.stringify(outsideMenu)})`);
+  const menuClosed = await app.waitFor(`${S}.overlay === null`, 3000).catch(() => false);
+  const wholeAgain = await dockWhen('(d) => d.holes.length === 0 && d.region === "none"');
+  check('a click into the app closes the menu, and the window is whole again', menuClosed && Boolean(wholeAgain), JSON.stringify({ region: wholeAgain?.region ?? (await paneDock())?.region }));
+
   await app.evaluate(`${S}.toggleCompact()`);
-  const edgeLeft = await placedLeft(`(left) => left >= ${12 * scale - 1}`);
-  check('compact mode keeps the left edge free for the sidebar', edgeLeft !== null, JSON.stringify((await paneDock())?.placed));
+  const compactDock = await dockWhen(`(d) => d.placed.left < ${40 * scale} && d.holes.length === 1`);
+  check(
+    'compact mode keeps the left edge strip for the sidebar',
+    compactDock && (await hitAt(compactDock, 10.5, midY(compactDock))) === 'rout' && (await hitAt(compactDock, 60, midY(compactDock))) === paneDockId,
+    JSON.stringify({ placed: compactDock?.placed, holes: compactDock?.holes }),
+  );
   await app.evaluate(`${S}.setSidebarPeek(true)`);
+  const peeking = await dockWhen('(d) => d.holes.length === 2');
   const sidebarRight = await app.evaluate(
     "(() => { const s = document.getElementById('sidebar'); const t = getComputedStyle(s).transform; const m = new DOMMatrixReadOnly(t === 'none' ? undefined : t); return Math.round(s.getBoundingClientRect().right - m.m41); })()",
   );
-  const asideLeft = await placedLeft(`(left) => left >= ${(sidebarRight + 8) * scale - 2}`);
-  check('the docked window steps aside while the sidebar is out', asideLeft !== null, `sidebar ends at ${sidebarRight}, window at ${((await paneDock())?.placed.left ?? 0) / scale}`);
-  await app.evaluate(`${S}.setSidebarPeek(false)`);
-  const backLeft = await placedLeft(`(left) => left < ${sidebarRight * scale}`);
-  const peekState = await app.evaluate(
-    `(() => { const s = document.getElementById('sidebar'); return { peek: ${S}.sidebarPeek, active: document.activeElement?.id || document.activeElement?.tagName, inside: s.contains(document.activeElement) }; })()`,
+  check('the docked window stays put while the sidebar is out', peeking && samePlace(peeking.placed, compactDock?.placed), JSON.stringify(peeking?.placed));
+  check(
+    'the sidebar takes the clicks over the window, the rest is still the app',
+    peeking && (await hitAt(peeking, sidebarRight - 60, midY(peeking))) === 'rout' && (await hitAt(peeking, sidebarRight + 40, midY(peeking))) === paneDockId,
+    `sidebar ends at ${sidebarRight}`,
   );
-  check('and comes back when it slides away', backLeft !== null, JSON.stringify({ placed: (await paneDock())?.placed, ...peekState }));
+  await app.evaluate(`${S}.toggleDrawer()`);
+  // Some apps reset their window's region whenever they're resized (frameless Electron apps do): the holes come back.
+  // Closing the side panel widens the pane, which also brings it under the drawer.
+  await app.evaluate(`${S}.closeTools()`);
+  const wider = await app
+    .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(paneDockId)}); return d && d.placed && d.placed.right > ${(peeking?.placed.right ?? 0) + 100} ? d : null; })`, 5000, 150)
+    .catch(() => null);
+  const holeBack = wider
+    ? await app
+        .waitFor(`window.rout.dock.testHit(${JSON.stringify({ x: Math.round(wider.origin.x + (sidebarRight - 60) * scale), y: Math.round(wider.origin.y + midY(wider) * scale) })}).then((hit) => (hit === 'rout' ? true : null))`, 3000, 100)
+        .catch(() => false)
+    : false;
+  await sleep(600);
+  const afterResize = await paneDock();
+  check(
+    'the hole survives the window being resized under it',
+    Boolean(wider) && holeBack && afterResize?.holesApplied && (await hitAt(afterResize, sidebarRight - 60, midY(afterResize))) === 'rout',
+    JSON.stringify({ region: afterResize?.region, holes: afterResize?.holes?.length, recut: afterResize?.recut }),
+  );
+  SetWindowRgn(afterResize.hwnd, 0, true);
+  const recut = await app
+    .waitFor(`window.rout.dock.debug().then((list) => { const d = list.find((x) => x.id === ${JSON.stringify(paneDockId)}); return d && d.recut > ${afterResize?.recut ?? 0} && d.holesApplied ? d : null; })`, 3000, 100)
+    .catch(() => null);
+  check(
+    'holes come back when the app resets its window region',
+    recut && (await hitAt(recut, sidebarRight - 60, midY(recut))) === 'rout',
+    JSON.stringify({ recut: recut?.recut ?? (await paneDock())?.recut, region: (await paneDock())?.region }),
+  );
+  const drawerBox = await app.evaluate("(() => { const r = document.querySelector('.drawer').getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; })()");
+  const underDrawer = await dockWhen('(d) => d.holes.length === 3');
+  check(
+    'the chat drawer is cut out too',
+    underDrawer &&
+      (await hitAt(underDrawer, drawerBox.x + drawerBox.width / 2, drawerBox.y + drawerBox.height / 2)) === 'rout' &&
+      (await hitAt(underDrawer, drawerBox.x - 40, drawerBox.y + drawerBox.height / 2)) === paneDockId,
+    JSON.stringify({ drawer: drawerBox, holes: (await paneDock())?.holes?.length }),
+  );
+  await app.evaluate(`${S}.openTools('library')`);
+  await app.evaluate(`${S}.toggleDrawer()`);
+  await app.evaluate(`${S}.setSidebarPeek(false)`);
+  const slidAway = await dockWhen('(d) => d.holes.length === 1');
+  check(
+    'when the sidebar slides away the window is whole there again',
+    slidAway && (await hitAt(slidAway, sidebarRight - 60, midY(slidAway))) === paneDockId && samePlace(slidAway.placed, compactDock?.placed),
+    JSON.stringify({ placed: slidAway?.placed, holes: slidAway?.holes }),
+  );
   await app.evaluate(`${S}.toggleCompact()`);
-  await placedLeft(`(left) => left > ${100 * scale}`);
+  await dockWhen(`(d) => d.placed.left > ${100 * scale} && d.holes.length === 0`);
   await sleep(300);
 
   // A window the docked app opens while you work in it comes into the same pane, with a switcher.

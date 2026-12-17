@@ -1,4 +1,5 @@
 // A plain Electron window used as something to dock in tests: bright magenta, created off-screen, no focus.
+// --frameless gives it no system title bar, like most Electron apps.
 // With --state=<file> it also reports what's typed into its text box, so tests can see where keys end up, and typing
 // "open-window" makes it open a second window, the way an app opens another window of its own.
 const fs = require('node:fs');
@@ -9,6 +10,7 @@ const { app, BrowserWindow } = require('electron');
 app.setPath('userData', path.join(os.tmpdir(), 'rout-embed-subject'));
 const title = process.argv.find((arg) => arg.startsWith('--title='))?.slice(8) || 'Rout embed subject';
 const statePath = process.argv.find((arg) => arg.startsWith('--state='))?.slice(8);
+const frameless = process.argv.includes('--frameless');
 
 const page = `<body style="margin:0;background:#c828a0;color:white;font:40px sans-serif;display:grid;place-items:center;height:100vh">
 <div style="text-align:center">embedded<br><input id="box" style="margin-top:24px;font:20px sans-serif;width:220px"></div>
@@ -19,7 +21,7 @@ document.addEventListener('mousedown', (event) => { if (event.target !== box) { 
 </script></body>`;
 
 app.whenReady().then(() => {
-  const win = new BrowserWindow({ x: -2600, y: 140, width: 700, height: 500, title, backgroundColor: '#c828a0', show: false });
+  const win = new BrowserWindow({ x: -2600, y: 140, width: 700, height: 500, title, backgroundColor: '#c828a0', show: false, frame: !frameless });
   win.loadURL(`data:text/html,${encodeURIComponent(page)}`);
   win.on('page-title-updated', (event) => event.preventDefault());
   win.once('ready-to-show', () => win.showInactive());

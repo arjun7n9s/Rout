@@ -158,6 +158,10 @@
   .app.compact .edge-zone { display: block; position: fixed; left: 0; top: 0; bottom: 0; width: 12px; z-index: 39; }
   .app.compact .sidebar { position: fixed; left: 8px; top: 8px; bottom: 8px; width: 292px; z-index: 40; background: rgba(var(--tint), .95); box-shadow: 0 24px 60px rgba(0, 0, 0, .5); transform: translateX(calc(-100% - 16px)); transition: transform .18s ease; }
   .app.compact.peek .sidebar { transform: none; }
+  /* Over a docked window, the sidebar's hole is cut where it ends up: it appears at once instead of sliding (the page
+     would show through the hole on the way) and goes a moment after the hole closes. Same for the chat drawer. */
+  .docks-under-sidebar .app.compact .sidebar { transition: transform 0s linear 90ms; }
+  .docks-under-sidebar .app.compact.peek .sidebar { transition: none; }
 
   /* ---------- main column ---------- */
   .main { display: grid; grid-template-rows: 40px 1fr; gap: 8px; min-width: 0; min-height: 0; }
@@ -356,6 +360,8 @@
   /* ---------- chat drawer ---------- */
   .drawer { position: fixed; top: 56px; right: 8px; bottom: 8px; width: 400px; z-index: 30; display: flex; flex-direction: column; overflow: hidden; transform: translateX(calc(100% + 20px)); transition: transform .2s ease; }
   .drawer.open { transform: none; }
+  .docks-under-drawer .drawer { transition: transform 0s linear 90ms; }
+  .docks-under-drawer .drawer.open { transition: none; }
   .drawer-head { display: flex; align-items: center; gap: 2px; padding: 8px; border-bottom: 1px solid rgba(var(--edge), .08); }
   .drawer-head .icon-btn { margin-left: auto; width: 28px; height: 28px; }
   .models { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid rgba(var(--edge), .08); }

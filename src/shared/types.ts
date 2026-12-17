@@ -129,9 +129,23 @@ export interface DockRect {
   height: number;
 }
 
+/** Something of Rout's floating over a docked window (the compact sidebar, a menu), in CSS pixels. */
+export interface DockCut extends DockRect {
+  radius: number;
+}
+
+/** Where a docked window goes (null parks it), and what to cut out of it. */
+export interface DockLayoutItem {
+  id: string;
+  rect: DockRect | null;
+  cuts: DockCut[];
+}
+
 export type DockEvent =
   | { type: 'closed' | 'popped'; id: string }
   | { type: 'title'; id: string; title: string }
+  /** A click went into a docked window (Rout's menus close, as for a click anywhere else). */
+  | { type: 'pressed'; id: string }
   /** A docked app opened another window while you worked in it; it was docked too, next to `parent`. */
   | { type: 'adopted'; id: string; parent: string; appKey: string; hwnd: number; exe: string; title: string };
 

@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import { WALLPAPERS } from '../catalog';
 import { Sprite } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
-import { closePeekSoon, openPeek, Sidebar } from './Sidebar';
+import { closePeekSoon, openPeekSoon, Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { Workspace } from './Workspace';
 import { ChatDrawer } from './ChatDrawer';
@@ -166,7 +166,7 @@ export function App() {
       <div className="wallpaper" style={wallpaperStyle} />
       {ready ? (
         <div className={`app ${compact ? 'compact' : ''} ${compact && peek ? 'peek' : ''}`} onDragEnd={() => useStore.getState().setDrag(null)}>
-          <div className="edge-zone" onMouseEnter={openPeek} onMouseLeave={closePeekSoon} />
+          <div className="edge-zone" onMouseEnter={openPeekSoon} onMouseLeave={closePeekSoon} />
           <Sidebar />
           <main className="main">
             <Topbar />

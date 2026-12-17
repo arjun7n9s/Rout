@@ -154,6 +154,9 @@ export type Overlay =
   | { kind: 'new-file'; folderId: string }
   | { kind: 'dock-picker' };
 
+/** Overlays that dim the whole window, as opposed to menus that float. */
+export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker']);
+
 export interface PermissionRequest {
   requestId: string;
   title: string;
@@ -2762,6 +2765,23 @@ export const useStore = create<Store>()(
 
       handleDockEvent: (event) => {
         const state = get();
+        if (event.type === 'pressed') {
+          // A click into a docked app counts as a click outside: menus close and the compact sidebar slides away.
+          if (state.overlay && !DIALOG_KINDS.has(state.overlay.kind)) {
+            state.closeOverlay();
+          }
+          if (state.omniOpen) {
+            state.setOmni(state.omni, false);
+          }
+          const sidebar = document.getElementById('sidebar');
+          if (sidebar?.contains(document.activeElement)) {
+            (document.activeElement as HTMLElement).blur();
+          }
+          if (state.sidebarPeek && !sidebar?.matches(':hover')) {
+            state.setSidebarPeek(false);
+          }
+          return;
+        }
         if (event.type === 'adopted') {
           const parentTab = state.ui.browser.tabs.find((item) => item.dock?.id === event.parent);
           const parentApp = state.ui.appDocks.find((dock) => dock.id === event.parent);

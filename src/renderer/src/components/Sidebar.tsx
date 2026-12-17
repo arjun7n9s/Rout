@@ -358,22 +358,37 @@ function canGo(state: Pick<Store, 'ui' | 'nav' | 'tabState'>, delta: number): bo
 // because docked windows are native windows that sit above the page and would steal the hover mid-slide.
 let peekTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function openPeek(): void {
+// How long the pointer rests on the left edge before the sidebar comes out, so passing over the edge doesn't open it.
+const EDGE_DWELL = 120;
+
+function clearPeekTimer(): void {
   if (peekTimer) {
     clearTimeout(peekTimer);
     peekTimer = null;
   }
+}
+
+export function openPeek(): void {
+  clearPeekTimer();
   useStore.getState().setSidebarPeek(true);
 }
 
-export function closePeekSoon(): void {
-  if (peekTimer) {
-    clearTimeout(peekTimer);
+/** The pointer reached the left edge. */
+export function openPeekSoon(): void {
+  clearPeekTimer();
+  if (useStore.getState().sidebarPeek) {
+    return;
   }
+  peekTimer = setTimeout(openPeek, EDGE_DWELL);
+}
+
+export function closePeekSoon(): void {
+  clearPeekTimer();
   peekTimer = setTimeout(() => {
     peekTimer = null;
     const sidebar = document.getElementById('sidebar');
-    const typing = sidebar?.contains(document.activeElement) && document.activeElement?.matches('input, textarea');
+    // Typing in the sidebar's search keeps it out, unless the keyboard went to a docked app.
+    const typing = document.hasFocus() && sidebar?.contains(document.activeElement) && document.activeElement?.matches('input, textarea');
     if (sidebar?.matches(':hover') || typing) {
       return;
     }
