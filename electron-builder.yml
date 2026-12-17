@@ -13,6 +13,9 @@ files:
   # Sources, headers and type definitions some packages ship next to their runtime code.
   - '!**/node_modules/**/*.{ts,mts,cts,h,hh,hpp,c,cc,cpp,inc,S,asm,tsbuildinfo}'
   - '!**/node_modules/koffi/{doc,lib,vendor}/**'
+# The UI is English. Web pages still get the system's languages (see acceptLanguages in browser.ts).
+electronLanguages:
+  - en-US
 # Native modules (koffi's binary) can't be loaded from inside the asar archive.
 asarUnpack:
   - '**/*.node'

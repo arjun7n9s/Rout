@@ -246,9 +246,28 @@ function cleanUserAgent(agent: string): string {
   return agent.replace(/\s+Electron\/\S+/i, '').replace(/\s+rout\/\S+/i, '');
 }
 
+/**
+ * The system's preferred languages for Accept-Language, expanded the way Chrome does it: en-IN, en-US -> en-IN,en-US,en.
+ * Chromium adds the q-values. Rout only ships the English locale, which would otherwise make every site assume en-US.
+ */
+function acceptLanguages(): string {
+  const languages = app.getPreferredSystemLanguages();
+  const tags: string[] = [];
+  languages.forEach((language, index) => {
+    const base = language.split('-')[0];
+    if (!tags.includes(language)) {
+      tags.push(language);
+    }
+    if (base !== languages[index + 1]?.split('-')[0] && !tags.includes(base)) {
+      tags.push(base);
+    }
+  });
+  return (tags.length > 0 ? tags : ['en-US', 'en']).slice(0, 10).join(',');
+}
+
 export function prepareWebSession(getWindow: () => BrowserWindow | null, shields: boolean): Session {
   const ses = session.fromPartition(WEB_PARTITION);
-  ses.setUserAgent(cleanUserAgent(ses.getUserAgent()));
+  ses.setUserAgent(cleanUserAgent(ses.getUserAgent()), acceptLanguages());
   const allowed = new Set(['media', 'notifications', 'fullscreen', 'clipboard-sanitized-write', 'clipboard-read', 'pointerLock']);
   ses.setPermissionRequestHandler((_contents, permission, callback) => callback(allowed.has(permission)));
   if (shields) {
