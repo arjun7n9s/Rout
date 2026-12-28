@@ -16,6 +16,9 @@
 
 #include "WebView2.h"
 
+void shelf_start(HWND window, bool silent);
+void shelf_stop(void);
+
 #define UI_CLASS L"BloodUiWindowClass"
 #define SLOT_CLASS L"RoutNativeSlot"
 #define MAX_URL 2048
@@ -189,6 +192,7 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
         pos->y = 60;
         pos->flags = (pos->flags & ~(UINT)SWP_NOMOVE) | SWP_NOACTIVATE;
     }
+    if (message == WM_DESTROY) shelf_stop();
     if (message == WM_CLOSE || message == WM_DESTROY) {
         for (size_t i = 0; i < MAX_DOCKS; ++i) {
             if (!give_back(&slots[i], host.close_apps) && message == WM_CLOSE) return 0;
@@ -205,6 +209,7 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
 
 static void adopt_main(HWND window) {
     host.main = window;
+    shelf_start(window, host.quiet);
     SetWindowSubclass(window, main_proc, 1, 0);
     // Asks for WM_NCCALCSIZE again, now that it comes here first.
     SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);

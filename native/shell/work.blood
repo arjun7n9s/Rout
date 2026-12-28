@@ -70,7 +70,7 @@ pub fn tools(mut v: ui.View<Msg>, s: State) {
         v.spacer("g3", px(6.0), px(1.0))
         line(mut v, s, "s2", px(1.0), px(18.0), 0.12)
         v.spacer("g4", px(6.0), px(1.0))
-        icon_button(mut v, s, "panel", "panelRight", 30.0, 28.0, 8.0, 0.66, "Side panel", .Open(.Windows))
+        icon_button(mut v, s, "panel", "shelf", 30.0, 28.0, 8.0, if s.shelf.shown { 1.0 } else { 0.66 }, "Shelf", .Shelf)
     }
 }
 

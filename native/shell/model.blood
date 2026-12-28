@@ -175,6 +175,10 @@ pub enum Msg {
     Unfold { chat: str, message: str }
     Select { chat: str, x: f32, y: f32, clicks: u32 }
     ReleaseText
+    Shelf
+    RemoveItem { at: u64 }
+    PasteItem
+    DragItem { at: u64, ev: ui.DragEvent }
     CopyText
     Copy { text: str }
     Follow { link: str }
@@ -212,6 +216,7 @@ pub struct State {
     pub links: Vec<Link>,
     pub talks: Vec<Talk>,
     pub selected: Selection,
+    pub shelf: Shelf,
     pub usage: Usage,
     /// What can be done about a chat that stopped with an error.
     pub remedies: Vec<(str, agents.Remedy)>,

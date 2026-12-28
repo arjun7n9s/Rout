@@ -1,6 +1,10 @@
 namespace shell
 
 extern service Host {
+    fn shelf(on: bool, out: bool, x: f32, y: f32, w: f32, h: f32) -> bool = "rout_host_shelf"
+    fn pending(paste: bool) -> u64 = "rout_host_pending"
+    fn take(mut data: [u8]) -> bool = "rout_host_take"
+    fn drag(file: bool, data: [u8]) -> bool = "rout_host_drag"
     fn start(quiet: bool, data: [u8]) = "rout_host_start"
     fn place(web: [f32], app: [f32], drags: [f32], covers: [f32]) = "rout_host_place"
     fn size(w: f32, h: f32) = "rout_host_size"
@@ -58,13 +62,15 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
         }
         // How far out the sidebar is when it's put away: all of it, or a sliver at the edge.
         let out = v.spring("peek", if s.peek { 0.0 } else { -(SIDE_W + 1.0) }, motion.Token { enter: motion.Spring { duration: 0.38, bounce: 0.0 }, exit: motion.Spring { duration: 0.30, bounce: 0.0 } })
+        let tray = v.spring("tray", if s.shelf.shown { 0.0 } else { 301.0 }, motion.Token { enter: motion.Spring { duration: 0.28, bounce: 0.0 }, exit: motion.Spring { duration: 0.24, bounce: 0.0 } })
         let pane_index: u64 = 0
         // A shadow would also fall on a page or an app, which nothing may be drawn on.
         let open_hole = p.page is .Some(_) || p.apps.len() > 0
         for panel in p.panels {
             let index = pane_index
-            let front = panel.key == "over" || panel.key == "peek"
-            glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), if panel.key == "peek" { out } else { 0.0 }) { mut v =>
+            let front = panel.key == "over" || panel.key == "peek" || panel.key == "shelf"
+            glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), if panel.key == "peek" { out } else if panel.key == "shelf" { tray } else { 0.0 }) { mut v =>
+                if panel.key == "shelf" { draw_shelf(mut v, s, panel.at) }
                 if panel.key == "side" { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "peek" { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "tools" { tools(mut v, s) }
@@ -245,7 +251,9 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 1 => s.settings.confirm_quit = !s.settings.confirm_quit,
                 2 => s.settings.redock = !s.settings.redock,
                 3 => s.settings.adopt = !s.settings.adopt,
-                4 => s.settings.share = !s.settings.share,
+                4 => { s.settings.share = !s.settings.share; s.shelf.changed = true },
+                6 => { s.settings.shelf = !s.settings.shelf; s.shelf.changed = true; s.shelf.pinned = false },
+                7 => s.settings.close_apps = !s.settings.close_apps,
                 _ => s.settings.reader = !s.settings.reader,
             }
         },
@@ -380,7 +388,15 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             if over is .Usage { s.usage = read_usage("${s.rout_data}\\usage.json") }
             s.over = if s.over == over { .Nothing } else { over }
         },
+        .Shelf => {
+            if !s.settings.shelf { say(mut s, mut cmds, "Turn on Shelf in Settings → General") }
+            else { s.shelf.pinned = !s.shelf.pinned }
+        },
+        .PasteItem => if !s.take_drop(Host.pending(true)) { say(mut s, mut cmds, "Couldn't add that to the shelf") },
+        .DragItem { at, ev } => s.drag_item(at, ev),
+        .RemoveItem(at) => s.remove_item(at),
         .Close => {
+            if s.over is .Nothing { s.shelf.pinned = false }
             s.over = .Nothing
             s.creating = false
             s.search = ""
@@ -650,6 +666,15 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     if slid && !out && state.mode is .Ide { state.tidy_tree() }
     state.now = now_ms()
     let changed = state.pump(state.now)
+    let tray = shelf_rect(state.w, state.h)
+    let hover = Host.shelf(state.settings.shelf && state.over is .Nothing, state.shelf.shown, tray.x, tray.y, tray.w, tray.h)
+    let shown = state.settings.shelf && (hover || state.shelf.pinned)
+    if shown != state.shelf.shown { state.shelf.shown = shown; changed = true }
+    let size = Host.pending(false)
+    if size > 0 {
+        if state.take_drop(size) { let _ = state.keep() }
+        changed = true
+    }
     Host.close_apps(state.settings.close_apps)
     let gone = [d.slot for d in state.docked if !Host.dock_live(d.slot)]
     for slot in gone {
@@ -723,6 +748,7 @@ pub fn main() -> u8 {
                 "--open" => first.push(.Visit(next)),
                 "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),
                 "--side" => first.push(.ToggleSide),
+                "--shelf" => first.push(.Shelf),
                 "--peek" => first.push(.Peek),
                 "--grow-dock" => { for agent in 0..AGENTS.len() { first.push(.HideAgent { folder: 0, agent }) } },
                 "--section" => first.push(.Section(std.num.parse_u64(next) ?? 0)),
@@ -730,6 +756,8 @@ pub fn main() -> u8 {
             }
             i += 1
         }
+        if quiet && !args.contains("--state") { return 2 }
+        if args.contains("--state") && !args.contains("--rout-data") { rout_data = saved[0..(saved.rfind("\\") ?? 0)].clone() }
         let state = load(saved)
         state.programs = own_folder()
         state.rout_data = rout_data

@@ -41,6 +41,8 @@ And how agents got into it:
 - Only the last message is laid out again while an answer comes in, and only what's on screen is drawn. An answer of 36,000 letters arriving 65 times a second takes a tenth of one core, and nothing once it's there.
 - What you write while an agent is busy waits, and goes out when it's done.
 - The library's text fields have one line. The box to write in is our own: `flow/write.blood` knows the words, the caret and what's chosen, `shell/box.blood` draws it. The IDE's editor stands on the same, with lines and colors from `flow/sheet.blood`.
+- Hover at the right edge for the shelf, or pin it from the toolbar. Drag in files or text, or use Paste (also takes PNG). Dragging out only removes the reference after an accepted copy. Hold Alt at the start to leave it there. The original file stays put.
+- Ctrl+Shift+U shows the usage snapshot from the last time you opened the usage page in Rout.
 - Layout and settings go in Rout's own `state.json`, the same file Rout reads. The native window changes only the parts it knows, keeps a copy of the file from before its first write, and writes nothing while Rout itself is open.
 
 What else came up:

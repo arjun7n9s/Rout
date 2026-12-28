@@ -1,0 +1,138 @@
+/// One shelf across all three modes. Keep each item's original fields so it
+/// can round-trip through the installed version, even when it knows more.
+namespace shell
+
+pub struct Shelf {
+    pub rows: Vec<std.json.Value>,
+    pub shown: bool = false
+    pub pinned: bool = false
+    pub changed: bool = false
+    pub armed: bool = false
+}
+
+pub fn shelf_rect(w: f32, h: f32) -> ui.Rect {
+    let height = std.f32.min(464.0, h - 104.0)
+    rect(w - 308.0, (h - height) * 0.5, 300.0, height)
+}
+
+priv fn payload(item: std.json.Value) -> str {
+    text_at(item, match text_at(item, "kind") { "text" => "text", "link" => "url", _ => "path" })
+}
+
+pub fn State.remove_item(mut s: State, at: u64) {
+    if at >= s.shelf.rows.len() { return }
+    let _ = s.shelf.rows.try_remove(at)
+    s.shelf.changed = true
+    s.changed = true
+}
+
+pub fn State.drag_item(mut s: State, at: u64, ev: ui.DragEvent) needs { Host } {
+    if ev.kind == .Start { s.shelf.armed = true; return }
+    if ev.kind != .Move { s.shelf.armed = false; return }
+    if !s.shelf.armed || ev.dx * ev.dx + ev.dy * ev.dy < 25.0 || at >= s.shelf.rows.len() { return }
+    s.shelf.armed = false
+    let item = s.shelf.rows[at].clone()
+    let kind = text_at(item, "kind")
+    if Host.drag(kind == "file" || kind == "folder", std.bytes.of_str(payload(item))) { s.remove_item(at) }
+}
+
+priv fn State.shelve(mut s: State, value: str, file: bool, owned: bool) -> bool needs { std.sys.Fs } {
+    if value.trim().is_empty() || s.shelf.rows.len() >= 500 { return false }
+    let link = !file && !value.contains("\n") && (value.starts_with("https://") || value.starts_with("http://"))
+    let name = if file { name_of(value.replace("\\", "/")) } else { short(value.trim()[0..(value.trim().find("\n") ?? value.trim().len())].trim(), 90) }
+    let kind = if file { "file" } else if link { "link" } else { "text" }
+    let key = if file { "path" } else if link { "url" } else { "text" }
+    if file { if (try std.sys.Fs.stat(value)) is .Ok(info) { if info.kind == .Dir { kind = "folder" } } }
+    let fields: Vec<(str, str)> = [
+        ("id", quoted("native-${s.now}-${s.shelf.rows.len()}")), ("addedAt", "${s.now}")
+        ("name", quoted(name)), ("kind", quoted(kind)), (key, quoted(value))
+    ]
+    if owned { fields.push(("owned", "true")) }
+    let .Ok(item) = try std.json.Value.parse(patched(.Null, fields)) else { return false }
+    if (try s.shelf.rows.insert(0, move item)) is .Err(_) { return false }
+    s.shelf.changed = true
+    s.changed = true
+    true
+}
+
+pub fn State.take_drop(mut s: State, size: u64) -> bool needs { Host, std.sys.Fs } {
+    if size < 2 { return false }
+    let data: Vec<u8> = Vec.filled(size, 0)
+    if !Host.take(mut data) || !s.settings.shelf || s.shelf.rows.len() >= 500 { return false }
+    if data[0] == 'p' {
+        let dir = "${s.rout_data}\\shelf"
+        let path = "$dir\\clip-${s.now}.png"
+        if (try std.sys.Fs.make_dir_all(dir)) is .Err(_) || (try std.sys.Fs.exists(path)) != .Ok(false) { return false }
+        if (try std.sys.Fs.write_atomic(path, data.view_of()[1..size])) is .Err(_) { return false }
+        return s.shelve(path, true, true)
+    }
+    let words = std.text.from_utf8_lossy(data.view_of()[1..size])
+    if data[0] == 't' { return s.shelve(words, false, false) }
+    let paths = words.trim().split("\n")
+    if s.shelf.rows.len() + paths.len() > 500 { return false }
+    let added = false
+    for path in paths { if s.shelve(path, true, false) { added = true } }
+    added
+}
+
+/// Same small projection the context hub gets from the main app.
+pub fn State.share_shelf(s: State) needs { std.sys.Fs } {
+    let dir = "${s.rout_data}\\hub"
+    let path = "$dir\\shelf.json"
+    if !s.settings.share || !s.settings.shelf { let _ = try std.sys.Fs.remove(path); return }
+    let rows: Vec<str> = []
+    for item in s.shelf.rows {
+        let fields: Vec<(str, str)> = []
+        for key in ["name", "kind", "path", "url", "text"] {
+            let value = text_at(item, key)
+            if !value.is_empty() { fields.push((key.clone(), quoted(value))) }
+        }
+        rows.push(patched(.Null, fields))
+    }
+    let _ = try std.sys.Fs.make_dir_all(dir)
+    let _ = try std.sys.Fs.write_atomic(path, std.bytes.of_str(listed(rows)))
+}
+
+pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    v.col("inside", ui.Box { w: px(r.w), h: px(r.h), gap: 6.0, pad: ui.Insets.xy(12.0, 12.0) }) { mut v =>
+        v.row("header", ui.Box { h: px(30.0), align: .Center, gap: 6.0 }) { mut v =>
+            icon(mut v, s, "tray", "shelf", 18.0, 0.88)
+            text_fill(mut v, "title", "Shelf · ${s.shelf.rows.len()}", 14.0, SEMIBOLD, k.text())
+            icon_button(mut v, s, "paste", "paste", 28.0, 28.0, 7.0, 0.8, "Paste onto the shelf", .PasteItem)
+            icon_button(mut v, s, "pin", "pin", 28.0, 28.0, 7.0, if s.shelf.pinned { 1.0 } else { 0.5 }, "Pin or unpin", .Shelf)
+            icon_button(mut v, s, "close", "close", 28.0, 28.0, 7.0, 0.65, "Close", .Close)
+        }
+        line(mut v, s, "rule", .Fill, px(1.0 / s.scale), 0.09)
+        if s.shelf.rows.len() == 0 {
+            v.col("empty", ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: .Center }) { mut v =>
+                icon(mut v, s, "drop", "shelf", 30.0, 0.65)
+                text(mut v, "title", "Drop something here", 14.0, SEMIBOLD, k.text())
+                text(mut v, "hint", "Files, images, links or text", 12.0, REGULAR, k.soft())
+            }
+        } else {
+            v.scroll("items", ui.Box { h: .Fill }) { mut v =>
+                for i in 0..s.shelf.rows.len() {
+                    let item = s.shelf.rows[i]
+                    let kind = text_at(item, "kind")
+                    let symbol = match kind { "folder" => "folder", "link" => "link", "file" => "file", _ => "lines" }
+                    v.row_at("item", i, ui.Box { h: px(52.0), align: .Center, gap: 3.0, pad: ui.Insets.xy(6.0, 0.0), style: row_style(mut v, s, 9.0, false) }) { mut v =>
+                        v.row("take", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 9.0 }) { mut v =>
+                            v.on_drag({ ev => .Some(.DragItem { at: i, ev }) })
+                            icon(mut v, s, "icon", symbol, 17.0, 0.82)
+                            v.col("detail", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
+                                let name = fit(mut v, short(text_at(item, "name"), 96), 165.0, 12.5, SEMIBOLD)
+                                text(mut v, "title", name, 12.5, SEMIBOLD, k.text())
+                                text(mut v, "kind", kind, 11.5, REGULAR, k.faint())
+                            }
+                        }
+                        icon_button(mut v, s, "copy", "copy", 26.0, 26.0, 7.0, 0.7, "Copy text or path", .Copy(payload(item)))
+                        icon_button(mut v, s, "remove", "close", 26.0, 26.0, 7.0, 0.55, "Remove from shelf", .RemoveItem(i))
+                    }
+                }
+            }
+        }
+        line(mut v, s, "foot", .Fill, px(1.0 / s.scale), 0.09)
+        text(mut v, "drag", "Drag out to move · Alt-drag to keep a copy", 11.5, REGULAR, k.soft())
+    }
+}
