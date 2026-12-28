@@ -163,12 +163,24 @@ export function repaintDocks(ms = 600): void {
 
 // ---------------------------------------------------------------- veils
 
+// A picture is only good for the apps it was taken of, where the panel was going. If either changes, the veil goes and
+// the panel's hole follows it live instead. native/slideover is a model of these rules, checked in every order.
 interface Veil {
   box: Box;
+  /** The docked apps under it when its picture was taken. */
+  under: string;
   canvases: HTMLCanvasElement[];
 }
 
+/** Pictures on their way: called off when what they're of changes before they arrive. */
+interface Lift {
+  box: Box;
+  under: string;
+  cancelled: boolean;
+}
+
 const veils = new Map<string, Veil>();
+const lifts = new Map<string, Lift>();
 const veilDrops = new Map<string, ReturnType<typeof setTimeout>>();
 let warmed = false;
 
@@ -210,6 +222,34 @@ function dockedPartsUnder(box: Box): Box[] {
   return parts;
 }
 
+/** Which docked apps are under a box, and where. */
+function appsUnder(box: Box): string {
+  const apps: string[] = [];
+  for (const [id, element] of slots) {
+    if (shown(element)) {
+      const slot = element.getBoundingClientRect();
+      if (overlaps(slot, box)) {
+        apps.push([id, slot.left, slot.top, slot.right, slot.bottom].map((part) => (typeof part === 'number' ? Math.round(part) : part)).join(' '));
+      }
+    }
+  }
+  return apps.sort().join('|');
+}
+
+/** Drops the veils whose apps have changed, moved or gone, and calls off pictures of them still on their way. */
+function dropStaleVeils(): void {
+  for (const [key, veil] of veils) {
+    if (appsUnder(veil.box) !== veil.under) {
+      dropVeil(key);
+    }
+  }
+  for (const lift of lifts.values()) {
+    if (appsUnder(lift.box) !== lift.under) {
+      lift.cancelled = true;
+    }
+  }
+}
+
 function frames(count: number): Promise<void> {
   return new Promise((resolve) => {
     const step = (left: number) => (left <= 0 ? resolve() : requestAnimationFrame(() => step(left - 1)));
@@ -246,12 +286,17 @@ export async function liftVeil(key: string, box: { left: number; top: number; wi
     const y = Math.floor(part.top * dpr);
     return { x, y, width: Math.ceil(part.right * dpr) - x, height: Math.ceil(part.bottom * dpr) - y };
   });
+  const lift: Lift = { box: area, under: appsUnder(area), cancelled: false };
+  lifts.set(key, lift);
   // Usually ~30 ms; the very first one can take Windows most of a second.
   const pictures = await Promise.race([
     window.rout.dock.picture(device).catch(() => null),
     new Promise<null>((resolve) => setTimeout(() => resolve(null), 1000)),
   ]);
-  if (!pictures) {
+  if (lifts.get(key) === lift) {
+    lifts.delete(key);
+  }
+  if (!pictures || lift.cancelled || appsUnder(area) !== lift.under) {
     return;
   }
   const canvases: HTMLCanvasElement[] = [];
@@ -275,7 +320,7 @@ export async function liftVeil(key: string, box: { left: number; top: number; wi
   if (!canvases.length) {
     return;
   }
-  veils.set(key, { box: area, canvases });
+  veils.set(key, { box: area, under: lift.under, canvases });
   repaintDocks(700);
   scheduleDockLayout();
   // The hole goes in with the next layout; give the page a couple of frames to draw what it uncovers.
@@ -284,6 +329,10 @@ export async function liftVeil(key: string, box: { left: number; top: number; wi
 
 /** Takes a veil away: the docked apps show whole again (after `delay` ms, so a closing slide can finish first). */
 export function dropVeil(key: string, delay = 0): void {
+  const lift = lifts.get(key);
+  if (lift) {
+    lift.cancelled = true;
+  }
   const pending = veilDrops.get(key);
   if (pending) {
     clearTimeout(pending);
@@ -356,6 +405,7 @@ function send(): void {
   // A dialog dims everything behind it; menus (the agent picker, the look panel) float like the sidebar.
   const dialog = Boolean(state.overlay && DIALOG_KINDS.has(state.overlay.kind));
   forgetGoneCovers();
+  dropStaleVeils();
   const floating = dialog ? [] : covers();
   const items: DockLayoutItem[] = [];
   for (const [id, element] of slots) {

@@ -13,8 +13,10 @@ const statePath = process.argv.find((arg) => arg.startsWith('--state='))?.slice(
 const frameless = process.argv.includes('--frameless');
 // --overlay: no title bar, with Electron's own minimize / maximize / close buttons over the page (like many apps).
 const overlay = process.argv.includes('--overlay');
+// --color=#rrggbb: another background, to tell two of them apart.
+const color = process.argv.find((arg) => arg.startsWith('--color='))?.slice(8) || '#c828a0';
 
-const page = `<body style="margin:0;background:#c828a0;color:white;font:40px sans-serif;display:grid;place-items:center;height:100vh">
+const page = `<body style="margin:0;background:${color};color:white;font:40px sans-serif;display:grid;place-items:center;height:100vh">
 <div style="text-align:center">embedded<br><input id="box" style="margin-top:24px;font:20px sans-serif;width:220px"></div>
 <script>
 const box = document.getElementById('box');
@@ -29,7 +31,7 @@ app.whenReady().then(() => {
     width: 700,
     height: 500,
     title,
-    backgroundColor: '#c828a0',
+    backgroundColor: color,
     show: false,
     frame: !frameless,
     ...(overlay ? { titleBarStyle: 'hidden', titleBarOverlay: { color: '#2b2b2b', symbolColor: '#ffffff', height: 36 } } : {}),

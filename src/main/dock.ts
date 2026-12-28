@@ -148,6 +148,7 @@ let lastPressIn: { pid: number; at: number } | null = null;
 let routFrontAt = 0;
 /** Tests: Rout counts as in front until then (a test click stands in for someone working in Rout). */
 let testFrontUntil = 0;
+let testPictureDelay = 0;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -1200,7 +1201,15 @@ export function registerDockIpc(): void {
     if (!routHwnd || !w32.dockingAvailable() || !Array.isArray(rects) || rects.length === 0) {
       return null;
     }
-    return new Promise((resolve) => w32.picture(routHwnd, rects.slice(0, 8), resolve));
+    return new Promise((resolve) => {
+      w32.picture(routHwnd, rects.slice(0, 8), (pictures) => {
+        if (testPictureDelay) {
+          setTimeout(() => resolve(pictures), testPictureDelay);
+        } else {
+          resolve(pictures);
+        }
+      });
+    });
   });
   ipcMain.on('dock:layout', (_event, items: DockLayoutItem[]) => {
     lastLayout = new Map(items.map((item) => [item.id, { id: item.id, rect: item.rect, cuts: Array.isArray(item.cuts) ? item.cuts : [] }]));
@@ -1267,6 +1276,10 @@ export function registerDockIpc(): void {
       const content = win.getContentBounds();
       const at = screen.dipToScreenPoint({ x: content.x + point.x * zoom, y: content.y + point.y * zoom });
       return new Promise((resolve) => w32.hitTest(routHwnd, { x: Math.round(at.x), y: Math.round(at.y) }, resolve));
+    });
+    // Pictures take this long to arrive (a slow computer, or Windows' very first one).
+    ipcMain.handle('dock:test-slow-pictures', (_event, ms: number) => {
+      testPictureDelay = ms;
     });
     // What a click at a screen point would land on: a docked window's id, 'rout', or null.
     ipcMain.handle('dock:test-hit', (_event, point: { x: number; y: number }) => {

@@ -91,6 +91,7 @@ const api = {
     testType: (text: string) => ipcRenderer.invoke('dock:test-type', text),
     testHit: (point: { x: number; y: number }) => ipcRenderer.invoke('dock:test-hit', point),
     testNcHit: (point: { x: number; y: number }) => ipcRenderer.invoke('dock:test-nc-hit', point),
+    testSlowPictures: (ms: number) => ipcRenderer.invoke('dock:test-slow-pictures', ms),
     reattach: (records: Array<{ id: string; hwnd: number; exe: string; appKey: string }>) => ipcRenderer.invoke('dock:reattach', records),
     onEvent: (callback: (event: DockEvent) => void) => subscribe<DockEvent>('dock:event', callback),
   },

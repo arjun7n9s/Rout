@@ -465,6 +465,10 @@ window.addEventListener('resize', () => {
 useStore.subscribe((state, previous) => {
   for (const key of PANELS) {
     const spec = SPECS[key];
+    if (spec.place(previous) !== spec.place(state)) {
+      // Put back or resized: a picture of where it was is no use, and nor is one on its way.
+      dropVeil(key);
+    }
     if (spec.out(previous) && !spec.out(state)) {
       // The app's picture stays under the panel until it has slid back.
       dropVeil(key, gesture ? 0 : CLOSE_TIME);
