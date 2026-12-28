@@ -268,9 +268,10 @@ pub fn State.take_drop(mut s: State, size: u64) -> bool needs { Host, std.sys.Fs
     if size < 2 { return false }
     let data: Vec<u8> = Vec.filled(size, 0)
     if !Host.take(mut data) || !s.settings.shelf || s.shelf.rows.len() >= 500 { return false }
-    if data[0] == 'p' {
+    if data[0] != 't' && data[0] != 'f' {
+        let ext = match data[0] { 'p' => "png", 'j' => "jpg", 'g' => "gif", 'w' => "webp", _ => return false }
         let dir = "${s.rout_data}\\shelf"
-        let path = "$dir\\clip-${s.now}.png"
+        let path = "$dir\\clip-${s.now}.$ext"
         if (try std.sys.Fs.make_dir_all(dir)) is .Err(_) || (try std.sys.Fs.exists(path)) != .Ok(false) { return false }
         if (try std.sys.Fs.write_atomic(path, data.view_of()[1..size])) is .Err(_) { return false }
         return s.shelve(path, true, true)
@@ -359,7 +360,8 @@ pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect, reveal: f32) {
                 for i in 0..s.shelf.rows.len() {
                     let item = s.shelf.rows[i]
                     let kind = text_at(item, "kind")
-                    let symbol = match kind { "folder" => "folder", "link" => "link", "file" => "file", _ => "lines" }
+                    let photo = kind == "file" && (match ending(payload(item)) { "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" => true, _ => false })
+                    let symbol = match kind { "folder" => "folder", "link" => "link", "file" => if photo { "image" } else { "file" }, _ => "lines" }
                     v.row_at("item", i, ui.Box { h: px(52.0), align: .Center, gap: 3.0, pad: ui.Insets.xy(6.0, 0.0), style: row_style(mut v, s, 9.0, false) }) { mut v =>
                         v.row("take", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 9.0 }) { mut v =>
                             v.on_drag({ ev => .Some(.DragItem { at: i, ev }) })
@@ -367,7 +369,7 @@ pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect, reveal: f32) {
                             v.col("detail", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
                                 let name = fit(mut v, short(text_at(item, "name"), 96), r.w - 135.0, 12.5, SEMIBOLD)
                                 text(mut v, "title", name, 12.5, SEMIBOLD, k.text())
-                                text(mut v, "kind", kind, 11.5, REGULAR, k.faint())
+                                text(mut v, "kind", if photo { "Image" } else { kind }, 11.5, REGULAR, k.faint())
                             }
                         }
                         icon_button(mut v, s, "copy", "copy", 26.0, 26.0, 7.0, 0.7, "Copy text or path", .Copy(payload(item)))

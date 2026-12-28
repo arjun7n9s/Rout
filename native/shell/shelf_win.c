@@ -2,6 +2,7 @@
 // offer MOVE to a destination: the thing we move is a reference, not a file.
 #include <windows.h>
 #include <ole2.h>
+#include <wincodec.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <stdint.h>
@@ -15,7 +16,7 @@ static bool dismissed;
 static POINT pointer = {-1, -1};
 void shelf_pointer(int x, int y) { pointer = (POINT){x, y}; }
 static bool enabled, hovering, dragging, can_drop, quiet, registered, ole;
-static UINT png;
+static UINT png, contents;
 static uint8_t *parcel;
 static size_t length;
 static const int limit = 1024 * 1024;
@@ -65,6 +66,119 @@ static FORMATETC format(CLIPFORMAT kind) {
     return (FORMATETC){kind, NULL, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
 }
 
+// Browsers can supply a virtual file instead of a path. Only take recognised picture bytes, never the
+// sender's proposed filename, and don't fetch URLs in the background.
+static bool picture(const uint8_t *raw, size_t bytes) {
+    if (bytes < 24 || bytes > 16 * (size_t)limit) return false;
+    uint8_t kind = 0;
+    if (!memcmp(raw, "\x89PNG\r\n\x1a\n", 8)) kind = 'p';
+    else if (!memcmp(raw, "\xff\xd8\xff", 3)) kind = 'j';
+    else if (!memcmp(raw, "GIF87a", 6) || !memcmp(raw, "GIF89a", 6)) kind = 'g';
+    else if (!memcmp(raw, "RIFF", 4) && !memcmp(raw + 8, "WEBP", 4)) kind = 'w';
+    if (!kind || !(parcel = malloc(bytes + 1))) return false;
+    parcel[0] = kind;
+    memcpy(parcel + 1, raw, bytes);
+    length = bytes + 1;
+    return true;
+}
+
+static FORMATETC first_file(void) {
+    FORMATETC type = format((CLIPFORMAT)contents);
+    type.lindex = 0;
+    type.tymed = TYMED_ISTREAM | TYMED_HGLOBAL;
+    return type;
+}
+
+static bool virtual_picture(IDataObject *obj) {
+    FORMATETC type = first_file();
+    STGMEDIUM med = {0};
+    if (!contents || IDataObject_QueryGetData(obj, &type) != S_OK || FAILED(IDataObject_GetData(obj, &type, &med))) return false;
+    bool ok = false;
+    if (med.tymed == TYMED_ISTREAM && med.pstm) {
+        const ULONG max_bytes = 16 * (ULONG)limit + 1;
+        uint8_t *buffer = malloc(max_bytes);
+        ULONG used = 0;
+        while (buffer && used < max_bytes) {
+            ULONG got = 0;
+            HRESULT hr = IStream_Read(med.pstm, buffer + used, max_bytes - used, &got);
+            if (FAILED(hr) || got > max_bytes - used) break;
+            used += got;
+            if (hr == S_FALSE || !got) {
+                ok = picture(buffer, used);
+                break;
+            }
+        }
+        free(buffer);
+    } else if (med.tymed == TYMED_HGLOBAL && med.hGlobal) {
+        const uint8_t *raw = GlobalLock(med.hGlobal);
+        if (raw) {
+            ok = picture(raw, GlobalSize(med.hGlobal));
+            GlobalUnlock(med.hGlobal);
+        }
+    }
+    ReleaseStgMedium(&med);
+    return ok;
+}
+
+// A screenshot may come only as a bottom-up BGR bitmap. Windows' own PNG writer accepts scanlines,
+// so we don't need to ship a second encoder or allocate a second full-size bitmap.
+static void bitmap(const BITMAPINFOHEADER *info, size_t bytes) {
+    if (bytes < sizeof(*info) || info->biSize < sizeof(*info) || info->biSize > bytes || info->biPlanes != 1) return;
+    if ((info->biBitCount != 24 && info->biBitCount != 32) || (info->biCompression != BI_RGB && info->biCompression != BI_BITFIELDS)) return;
+    if (info->biWidth <= 0 || info->biWidth > 16384 || !info->biHeight || info->biHeight < -16384 || info->biHeight > 16384) return;
+    size_t offset = info->biSize + (size_t)info->biClrUsed * sizeof(RGBQUAD);
+    bool alpha = false;
+    if (info->biCompression == BI_BITFIELDS) {
+        if (bytes < 52 || (info->biSize != 40 && info->biSize < 52)) return;
+        if (info->biSize == 40) offset += 3 * sizeof(DWORD);
+        const DWORD *mask = (const DWORD *)(info + 1);
+        if (mask[0] != 0xff0000 || mask[1] != 0xff00 || mask[2] != 0xff) return;
+        alpha = info->biSize >= 56 && mask[3] == 0xff000000;
+    }
+    UINT width = (UINT)info->biWidth, height = (UINT)labs(info->biHeight);
+    UINT pitch = ((width * info->biBitCount + 31) / 32) * 4;
+    if (offset > bytes || (size_t)height * pitch > bytes - offset) return;
+    IWICImagingFactory *factory = NULL;
+    IWICBitmapEncoder *encoder = NULL;
+    IWICBitmapFrameEncode *frame = NULL;
+    IStream *stream = NULL;
+    bool rgba = info->biBitCount == 32;
+    GUID requested = rgba ? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat24bppBGR;
+    GUID format = requested;
+    BYTE *row = malloc(pitch);
+    if (!row || FAILED(CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER, &IID_IWICImagingFactory, (void **)&factory)) ||
+        FAILED(CreateStreamOnHGlobal(NULL, TRUE, &stream)) ||
+        FAILED(IWICImagingFactory_CreateEncoder(factory, &GUID_ContainerFormatPng, NULL, &encoder)) ||
+        FAILED(IWICBitmapEncoder_Initialize(encoder, stream, WICBitmapEncoderNoCache)) ||
+        FAILED(IWICBitmapEncoder_CreateNewFrame(encoder, &frame, NULL)) ||
+        FAILED(IWICBitmapFrameEncode_Initialize(frame, NULL)) ||
+        FAILED(IWICBitmapFrameEncode_SetSize(frame, width, height)) ||
+        FAILED(IWICBitmapFrameEncode_SetPixelFormat(frame, &format)) || !IsEqualGUID(&format, &requested)) goto done;
+    for (UINT y = 0; y < height; ++y) {
+        UINT source = info->biHeight > 0 ? height - y - 1 : y;
+        memcpy(row, (const BYTE *)info + offset + (size_t)source * pitch, pitch);
+        // In an ordinary 32-bit DIB the fourth byte is padding, not opacity.
+        if (rgba && !alpha) for (UINT i = 3; i < pitch; i += 4) row[i] = 255;
+        if (FAILED(IWICBitmapFrameEncode_WritePixels(frame, 1, pitch, pitch, row))) goto done;
+    }
+    STATSTG stat;
+    HGLOBAL output = NULL;
+    if (SUCCEEDED(IWICBitmapFrameEncode_Commit(frame)) && SUCCEEDED(IWICBitmapEncoder_Commit(encoder)) &&
+        SUCCEEDED(IStream_Stat(stream, &stat, STATFLAG_NONAME)) && SUCCEEDED(GetHGlobalFromStream(stream, &output))) {
+        const uint8_t *raw = GlobalLock(output);
+        if (raw) {
+            picture(raw, (size_t)stat.cbSize.QuadPart);
+            GlobalUnlock(output);
+        }
+    }
+done:
+    free(row);
+    if (frame) IWICBitmapFrameEncode_Release(frame);
+    if (encoder) IWICBitmapEncoder_Release(encoder);
+    if (stream) IStream_Release(stream);
+    if (factory) IWICImagingFactory_Release(factory);
+}
+
 static bool take(IDataObject *obj, CLIPFORMAT kind) {
     FORMATETC type = format(kind);
     STGMEDIUM med = {0};
@@ -88,12 +202,12 @@ static bool take(IDataObject *obj, CLIPFORMAT kind) {
                 if (i + 1 == count) length = pos;
             }
         }
-    } else if (bytes && bytes <= 16 * (size_t)limit) {
+    } else if (bytes && bytes <= 64 * (size_t)limit) {
         const void *raw = GlobalLock(data);
-        if (raw && kind == png && bytes > 24 && !memcmp(raw, "\x89PNG\r\n\x1a\n", 8) && (parcel = malloc(bytes + 1))) {
-            parcel[0] = 'p';
-            memcpy(parcel + 1, raw, bytes);
-            length = bytes + 1;
+        if (raw && kind == png) {
+            picture(raw, bytes);
+        } else if (raw && (kind == CF_DIBV5 || kind == CF_DIB)) {
+            bitmap(raw, bytes);
         } else if (raw && kind == CF_UNICODETEXT && bytes <= 2 * (size_t)limit && (parcel = malloc(limit))) {
             size_t n = wcsnlen(raw, bytes / sizeof(wchar_t));
             parcel[0] = 't';
@@ -111,7 +225,8 @@ static bool take(IDataObject *obj, CLIPFORMAT kind) {
 }
 
 static bool receive(IDataObject *obj) {
-    return !length && (take(obj, CF_HDROP) || (png && take(obj, (CLIPFORMAT)png)) || take(obj, CF_UNICODETEXT));
+    return !length && (take(obj, CF_HDROP) || (png && take(obj, (CLIPFORMAT)png)) || virtual_picture(obj) ||
+                       take(obj, CF_DIBV5) || take(obj, CF_DIB) || take(obj, CF_UNICODETEXT));
 }
 
 // No background clipboard reads. Only the explicit Paste command reaches here.
@@ -154,12 +269,23 @@ static ULONG STDMETHODCALLTYPE ref(IDropTarget *self) { (void)self; return 1; }
 static HRESULT STDMETHODCALLTYPE over(IDropTarget *self, DWORD keys, POINTL pt, DWORD *effect) {
     (void)self;
     (void)keys;
-    *effect &= can_drop && !dismissed && inside((POINT){pt.x, pt.y}) ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+    bool accept = can_drop && !dismissed && inside((POINT){pt.x, pt.y});
+    if (accept && !hovering) {
+        hovering = true;
+        POINT local = {pt.x, pt.y};
+        ScreenToClient(owner, &local);
+        PostMessageW(owner, WM_MOUSEMOVE, 0, MAKELPARAM(local.x, local.y));
+    }
+    if (!accept) *effect = DROPEFFECT_NONE;
+    else *effect &= (*effect & DROPEFFECT_COPY) ? DROPEFFECT_COPY : DROPEFFECT_LINK;
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE enter(IDropTarget *self, IDataObject *obj, DWORD keys, POINTL pt, DWORD *effect) {
     FORMATETC files = format(CF_HDROP), text = format(CF_UNICODETEXT), image = format((CLIPFORMAT)png);
+    FORMATETC dib = format(CF_DIB), v5 = format(CF_DIBV5), file = first_file();
     can_drop = !dragging && !length && (IDataObject_QueryGetData(obj, &files) == S_OK ||
+        IDataObject_QueryGetData(obj, &dib) == S_OK || IDataObject_QueryGetData(obj, &v5) == S_OK ||
+        (contents && IDataObject_QueryGetData(obj, &file) == S_OK) ||
         IDataObject_QueryGetData(obj, &text) == S_OK || (png && IDataObject_QueryGetData(obj, &image) == S_OK));
     return over(self, keys, pt, effect);
 }
@@ -180,6 +306,7 @@ void shelf_start(HWND window, bool silent) {
     if (!quiet && SUCCEEDED(OleInitialize(NULL))) {
         ole = true;
         png = RegisterClipboardFormatW(L"PNG");
+        contents = RegisterClipboardFormatW(CFSTR_FILECONTENTS);
         registered = SUCCEEDED(RegisterDragDrop(window, &target));
     }
 }
