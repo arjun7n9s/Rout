@@ -208,6 +208,7 @@ pub enum Msg {
     RemoveItem { at: u64 }
     PasteItem
     DragItem { at: u64, ev: ui.DragEvent }
+    Collect { source: ShelfSource, ev: ui.DragEvent }
     CopyText
     CloseReader
     OpenSource { url: str }

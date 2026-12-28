@@ -60,7 +60,7 @@ static struct {
     Area drags[MAX_RECTS], dividers[MAX_RECTS];
     Cover covers[MAX_RECTS];
     POINT test_pointer;
-    bool test_moved;
+    bool test_moved, test_alt;
     size_t drag_count, cover_count, divider_count;
     ICoreWebView2Controller *controller;
     ICoreWebView2 *web;
@@ -227,6 +227,10 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
             if (!IsChild(dock->slot, GetFocus())) SetFocus(dock->window);
             break;
         }
+    }
+    if (host.quiet && wp == VK_MENU && (message == WM_SYSKEYDOWN || message == WM_SYSKEYUP)) {
+        host.test_alt = message == WM_SYSKEYDOWN;
+        return 0;
     }
     if (host.quiet && message == WM_MOUSEMOVE) {
         host.test_pointer = (POINT){GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -546,6 +550,10 @@ void rout_host_window(int32_t what) {
     } else {
         PostMessageW(host.main, WM_SYSCOMMAND, SC_MINIMIZE, 0);
     }
+}
+
+bool rout_host_alt(void) {
+    return host.quiet ? host.test_alt : (GetKeyState(VK_MENU) & 0x8000) != 0;
 }
 
 bool rout_host_zoomed(void) {

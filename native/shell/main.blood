@@ -4,6 +4,7 @@ extern service Host {
     fn shelf(on: bool, out: bool, dismissed: bool, bounds: [f32]) -> bool = "rout_host_shelf"
     fn pending(paste: bool) -> u64 = "rout_host_pending"
     fn take(mut data: [u8]) -> bool = "rout_host_take"
+    fn alt() -> bool = "rout_host_alt"
     fn drag(file: bool, data: [u8]) -> bool = "rout_host_drag"
     fn start(quiet: bool, data: [u8], test_window: u64) = "rout_host_start"
     fn place(web: [f32], app: [f32], drags: [f32], covers: [f32], dividers: [f32]) = "rout_host_place"
@@ -105,6 +106,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
         }
         if s.over is .Nothing { draw_dividers(mut v, s, p) }
         topbar(mut v, s, p)
+        drag_label(mut v, s)
         toast(mut v, s, p)
     }
 }
@@ -141,7 +143,7 @@ priv fn for_url(words: str) -> str {
     out
 }
 
-priv fn visit(mut s: State, url: str) needs { Host } {
+pub fn visit(mut s: State, url: str) needs { Host } {
     if s.tabs.len() == 0 { s.add_tab("", "") }
     s.tab = std.num.min(s.tab, s.tabs.len() - 1)
     s.external = .None
@@ -231,7 +233,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
+    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     s.cancel_hidden()
@@ -462,6 +464,10 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .PasteItem => if !s.take_drop(Host.pending(true)) { say(mut s, mut cmds, "Couldn't add that to the shelf") },
         .DragItem { at, ev } => s.drag_item(at, ev),
+        .Collect { source, ev } => if s.collect(move source, ev) is .Some(next) {
+            s.changed = true
+            act_on(mut s, next, mut cmds)
+        },
         .RemoveItem(at) => s.remove_item(at),
         .Close => {
             if s.over is .Nothing && s.shelf.shown { s.shelf.close(); return }
@@ -799,7 +805,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     put_rect(mut tray, state.shelf_rest())
     let hover = Host.shelf(state.settings.shelf && state.over is .Nothing, state.shelf.shown, state.shelf.dismissed, tray)
     if !hover { state.shelf.dismissed = false }
-    let shown = state.settings.shelf && ((hover && !state.shelf.dismissed) || state.shelf.pinned || state.shelf.moving is .Some(_))
+    let shown = state.settings.shelf && ((hover && !state.shelf.dismissed) || state.shelf.pinned || state.shelf.armed || state.shelf.collecting || state.shelf.moving is .Some(_))
     if shown != state.shelf.shown { state.shelf.shown = shown; changed = true }
     let size = Host.pending(false)
     if size > 0 {

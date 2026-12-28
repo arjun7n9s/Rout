@@ -233,6 +233,7 @@ priv fn files(mut v: ui.View<Msg>, s: State) {
                 let shown = !entry.folder && s.page_here() is .Some(page) && page.folder == folder.id && page.path == entry.path
                 v.row_at("entry", e, ui.Box { h: px(28.0), align: .Center, gap: 7.0, style: row_style(mut v, s, 7.0, shown), pad: ui.Insets { left: 6.0 + entry.depth.to_f32() * 23.8, right: 6.0 } }) { mut v =>
                     v.on_click(.OpenEntry { folder: i, at: e })
+                    if s.settings.shelf { v.on_drag({ ev => .Some(.Collect { source: .Entry { folder: i, at: e }, ev }) }) }
                     if entry.folder {
                         arrow(mut v, s, 16.0, 14.0, entry.open)
                         icon(mut v, s, "icon", if entry.open { "folderOpenSm" } else { "folderSm" }, 14.0, 0.66)
@@ -259,6 +260,7 @@ priv fn tabs(mut v: ui.View<Msg>, s: State) {
         let on = i == s.tab
         v.row_at("tab", i, ui.Box { h: px(34.0), align: .Center, gap: 10.0, style: row_style(mut v, s, 9.0, on), pad: ui.Insets { left: 10.0, right: 5.0 } }) { mut v =>
             v.on_click(.PickTab(i))
+            if s.settings.shelf { v.on_drag({ ev => .Some(.Collect { source: .Tab(i), ev }) }) }
             icon(mut v, s, "icon", "globe", 16.0, 0.66)
             text_fill(mut v, "title", if s.tabs[i].title.is_empty() { s.tabs[i].url } else { s.tabs[i].title }, 13.0, REGULAR, if on { k.text() } else { k.soft() })
             icon_button(mut v, s, "close", "close", 24.0, 24.0, 7.0, 0.44, "Close tab", .CloseTab(i))
@@ -288,6 +290,7 @@ pub fn web_address(url: str) -> bool { url.starts_with("https://") || url.starts
 priv fn link_row(mut v: ui.View<Msg>, s: State, i: u64, link: (str, str)) {
     v.row_at("link", i, ui.Box { h: px(31.0), align: .Center, gap: 9.0, style: row_style(mut v, s, 8.0, false) }) { mut v =>
         v.on_click(.Visit(link.1.clone()))
+        if s.settings.shelf { v.on_drag({ ev => .Some(.Collect { source: .Bookmark(link.1.clone()), ev }) }) }
         icon(mut v, s, "icon", "bookmark", 14.0, 0.44)
         text_fill(mut v, "title", if link.0.is_empty() { link.1 } else { link.0 }, 12.5, REGULAR, s.skin.inks.soft())
     }

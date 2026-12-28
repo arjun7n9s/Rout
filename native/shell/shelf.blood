@@ -10,6 +10,9 @@ pub struct Shelf {
     pub dismissed: bool = false
     pub changed: bool = false
     pub armed: bool = false
+    pub copy: bool = false
+    pub collecting: bool = false
+    pub pointer: Option<(f32, f32)> = .None
     pub place: ShelfPlace = ShelfPlace {}
     pub moving: Option<ui.Rect> = .None
     pub placed: bool = false
@@ -110,14 +113,136 @@ pub fn State.remove_item(mut s: State, at: u64) {
     s.changed = true
 }
 
-pub fn State.drag_item(mut s: State, at: u64, ev: ui.DragEvent) needs { Host } {
-    if ev.kind == .Start { s.shelf.armed = true; return }
-    if ev.kind != .Move { s.shelf.armed = false; return }
-    if !s.shelf.armed || ev.dx * ev.dx + ev.dy * ev.dy < 25.0 || at >= s.shelf.rows.len() { return }
-    s.shelf.armed = false
+@derive(Eq)
+pub enum ShelfSource { Entry { folder: u64, at: u64 }, Tab { at: u64 }, Bookmark { url: str } }
+
+/// A normal press still opens the file or tab. After crossing the drag threshold, offer the Shelf instead.
+pub fn State.collect(mut s: State, move source: ShelfSource, ev: ui.DragEvent) -> Option<Msg> needs { std.sys.Fs } {
+    if ev.kind is .Start || ev.kind is .Cancel {
+        s.shelf.collecting = false
+        s.shelf.pointer = .None
+        return .None
+    }
+    let drag = s.shelf.collecting || ev.dx * ev.dx + ev.dy * ev.dy >= 25.0
+    if ev.kind is .Move {
+        if drag && s.settings.shelf {
+            s.shelf.collecting = true
+            s.shelf.dismissed = false
+            s.shelf.pointer = .Some((ev.x, ev.y))
+        }
+        return .None
+    }
+    s.shelf.collecting = false
+    s.shelf.pointer = .None
+    if !drag {
+        return .Some(match move source {
+            .Entry { folder, at } => .OpenEntry { folder, at },
+            .Tab(at) => .PickTab(at),
+            .Bookmark(url) => .Visit(url),
+        })
+    }
+    if !s.settings.shelf || !(s.tray().contains(ev.x, ev.y) || s.shelf_rest().contains(ev.x, ev.y)) { return .None }
+    let saved = match move source {
+        .Entry { folder, at } => {
+            if folder >= s.folders.len() || at >= s.folders[folder].tree.len() { return .None }
+            let path = full_path(s.folders[folder].path, s.folders[folder].tree[at].path)
+            s.shelve(path, true, false)
+        },
+        .Tab(at) => {
+            if at >= s.tabs.len() { return .None }
+            let link = s.tabs[at].url.clone()
+            s.shelve(link, false, false)
+        },
+        .Bookmark(url) => s.shelve(url, false, false),
+    }
+    if saved { s.shelf.shown = true }
+    .None
+}
+
+/// Native controls use the same pointer drag as the splitters. Hand it to Windows only when it actually crosses
+/// into a web page, another app or out of Rout. Cancelling either kind of drag keeps the shelf intact.
+pub fn State.drag_item(mut s: State, at: u64, ev: ui.DragEvent) needs { Host, std.sys.Fs } {
+    if ev.kind is .Start {
+        s.shelf.armed = true
+        s.shelf.copy = Host.alt()
+        return
+    }
+    if !s.shelf.armed { return }
+    if ev.kind is .Cancel || at >= s.shelf.rows.len() {
+        s.shelf.armed = false
+        s.shelf.pointer = .None
+        return
+    }
+    if ev.kind is .End { s.shelf.armed = false; s.shelf.pointer = .None }
+    if ev.dx * ev.dx + ev.dy * ev.dy < 25.0 { return }
+    let p = plan(s)
+    let x = ev.x
+    let y = ev.y
     let item = s.shelf.rows[at].clone()
     let kind = text_at(item, "kind")
-    if Host.drag(kind == "file" || kind == "folder", std.bytes.of_str(payload(item))) { s.remove_item(at) }
+    let data = payload(item)
+    let file = kind == "file" || kind == "folder"
+    if data.is_empty() { return }
+    let keep = s.shelf.copy || Host.alt()
+    if ev.kind is .Move { s.shelf.pointer = .Some((x, y)) }
+    if s.tray().contains(x, y) || s.over != .Nothing || (s.peek && peek_rect(s.h).contains(x, y)) { return }
+    let external = x < 0.0 || y < 0.0 || x >= p.w || y >= p.h
+    if p.page is .Some(r) && r.contains(x, y) { external = true }
+    for (_, r) in p.apps { if r.contains(x, y) { external = true } }
+    if external {
+        s.shelf.armed = false
+        s.shelf.pointer = .None
+        if ev.kind is .Move && Host.drag(file, std.bytes.of_str(data)) && !keep { s.remove_item(at) }
+        return
+    }
+    if ev.kind != .End { return }
+    if s.accept_item(p, x, y, kind, data) && !keep { s.remove_item(at) }
+}
+
+/// A drop into an agent prepares a message. It never submits it. Files stay where they were.
+priv fn State.accept_item(mut s: State, p: Plan, x: f32, y: f32, kind: str, data: str) -> bool needs { Host, std.sys.Fs } {
+    for (a, r, _) in s.on_screen(p) {
+        if !r.contains(x, y) || y < r.y + HEAD_H { continue }
+        let words = if s.draft(a).trim().is_empty() { data.clone() } else { " $data" }
+        s.act(a, .Put(words))
+        return true
+    }
+    if s.mode is .Ide && p.ide.contains(x, y) && y >= p.ide.y + 42.0 {
+        if kind == "file" {
+            let path = data.replace("\\", "/")
+            for i in 0..s.folders.len() {
+                let base = s.folders[i].path.replace("\\", "/")
+                let prefix = if base.ends_with("/") { base } else { "$base/" }
+                if !path.starts_with(prefix) { continue }
+                if s.open_page(i, path[prefix.len()..path.len()]) { s.tidy_tree(); return true }
+            }
+        }
+        if s.page_here() is .Some(page) && page.is_open_text() && page.is_text() {
+            s.edit(.Put(data.clone()), text_room(p.ide, s.scale))
+            return true
+        }
+    }
+    if s.mode is .Browser && s.external is .None && web_address(data) && p.work.contains(x, y) && y < p.work.y + HEAD_H {
+        s.add_tab(data, data)
+        visit(mut s, data)
+        return true
+    }
+    false
+}
+
+/// The little label travels only with a local drag. Windows supplies the cursor for a cross-app drag.
+pub fn drag_label(mut v: ui.View<Msg>, s: State) {
+    let .Some((x, y)) = s.shelf.pointer else { return }
+    let k = s.skin.inks
+    let hint = if s.shelf.collecting { "Add to Shelf" } else if s.shelf.copy { "Copy from Shelf" } else { "Move from Shelf" }
+    let r = ui.Rect.new(std.f32.clamp(x + 14.0, GAP, s.w - 144.0), std.f32.clamp(y + 12.0, GAP, s.h - 42.0), 136.0, 32.0)
+    let style = v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(solid(k.under)), radius: 11.0, border: .Some(k.edge(0.2)), border_w: 1.0 / s.scale })
+    at(mut v, "drag-label", r, style) { mut v =>
+        v.row("label", ui.Box { align: .Center, justify: .Center, h: .Fill, gap: 6.0 }) { mut v =>
+            icon(mut v, s, "icon", "shelf", 16.0, 0.9)
+            text(mut v, "text", hint, 12.0, MEDIUM, k.text())
+        }
+    }
 }
 
 priv fn State.shelve(mut s: State, value: str, file: bool, owned: bool) -> bool needs { std.sys.Fs } {

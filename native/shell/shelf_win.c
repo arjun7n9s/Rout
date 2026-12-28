@@ -223,6 +223,8 @@ bool rout_host_drag(bool file, const uint8_t *data, size_t len) {
     IDataObject *obj = outgoing(file, data, len);
     if (!obj) return false;
     dragging = true;
+    // The toolkit captures the press for an in-app drag. The shell needs its own capture to track other windows.
+    if (GetCapture() == owner) ReleaseCapture();
     DWORD effect = DROPEFFECT_NONE;
     HRESULT result = SHDoDragDrop(owner, obj, NULL, DROPEFFECT_COPY, &effect);
     dragging = false;
