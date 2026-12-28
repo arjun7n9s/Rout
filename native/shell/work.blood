@@ -80,7 +80,7 @@ priv fn chip(mut v: ui.View<Msg>, s: State, key: str, icon_name: str, words: str
     let k = s.skin.inks
     v.row(key, ui.Box { w: .Hug, h: px(23.6), align: .Center, gap: 5.0, style: v.style(ui.Style { radius: 11.8, border_w: 1.0 / s.scale, border: .Some(k.edge(0.15)) }), pad: ui.Insets.xy(9.8, 0.0) }) { mut v =>
         icon(mut v, s, "icon", icon_name, 18.0, 0.66)
-        text(mut v, "words", words, 11.5, REGULAR, k.soft())
+        if !words.is_empty() { text(mut v, "words", words, 11.5, REGULAR, k.soft()) }
     }
 }
 
@@ -98,13 +98,15 @@ priv fn view_switch(mut v: ui.View<Msg>, s: State, desktop: bool) {
     }
 }
 
-priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, folder: str, title: str, desktop: bool, less: Msg, grow: Msg, close: Msg) {
+priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, folder: str, title: str, wide: f32, desktop: bool, less: Msg, grow: Msg, close: Msg) {
     let k = s.skin.inks
-    v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap: 10.0, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
+    let narrow = wide < 440.0
+    v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap: if narrow { 6.0 } else { 10.0 }, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
         mark(mut v, s, "mark", icon_name, 20.0)
         text(mut v, "name", name, 14.0, SEMIBOLD, k.text())
-        if !folder.is_empty() { chip(mut v, s, "chip", "folderSm", folder) }
-        text_fill(mut v, "title", title, 12.0, REGULAR, k.faint())
+        // With three side by side there's no room for the folder's name, and the breadcrumbs have it.
+        if !folder.is_empty() { chip(mut v, s, "chip", "folderSm", if wide < 400.0 { "" } else { folder }) }
+        text_fill(mut v, "title", if narrow { "" } else { title }, 12.0, REGULAR, k.faint())
         view_switch(mut v, s, desktop)
         v.row("buttons", ui.Box { w: .Hug, h: px(28.0), gap: 2.0 }) { mut v =>
             icon_button(mut v, s, "new", if desktop { "external" } else { "plus" }, 28.0, 28.0, 8.0, 0.66, "New chat", if desktop { .Undock } else { .Later })
@@ -120,6 +122,7 @@ priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, fold
 priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f32, dock: bool) {
     let k = s.skin.inks
     let kind = AGENTS[agent]
+    let draft = s.draft(agent)
     let side: f32 = if dock { 14.0 } else { 18.0 }
     v.col("body", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: 79.0 } }) { mut v =>
         v.row("mark", ui.Box { w: px(48.0), h: px(48.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 16.0, bg: .Some(k.edge(0.07)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.12)) }) }) { mut v =>
@@ -147,7 +150,7 @@ priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f
             v.row_at("starters", from, ui.Box { w: .Hug, h: px(40.0), gap: 8.0 }) { mut v =>
                 for i in from..upto {
                     v.row_at("starter", i, ui.Box { w: .Hug, h: px(32.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 16.0, bg: .Some(k.edge(0.07)), hover_bg: .Some(k.edge(0.12)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.12)) }), pad: ui.Insets.xy(13.8, 0.0) }) { mut v =>
-                        v.on_click(.Write(SUGGESTIONS[i].0.clone()))
+                        v.on_click(.Write { agent, text: SUGGESTIONS[i].0.clone() })
                         text(mut v, "words", SUGGESTIONS[i].0, 12.5, REGULAR, k.text())
                     }
                 }
@@ -161,7 +164,7 @@ priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f
             gradient: .Some(ui.Gradient { from: k.edge(0.075), to: k.edge(0.035), vertical: true })
         }), pad: ui.Insets { left: 14.0, right: 10.0, top: 11.0, bottom: 8.0 } }) { mut v =>
             v.stack("typed", ui.Box { h: px(30.0) }) { mut v =>
-                plain_field(mut v, s, "field", "Write to ${kind.name}…", s.draft, 30.0, 13.5, { move t => .Write(t) })
+                plain_field(mut v, s, "field", "Write to ${kind.name}…", draft, 30.0, 13.5, { move t => .Write { agent, text: t } })
                 v.on_key(.Enter, ui.Mods {}, .Later)
             }
             v.spacer("g", px(1.0), px(4.0))
@@ -173,7 +176,7 @@ priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f
                 v.row("send", ui.Box { w: px(30.0), h: px(30.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 15.0, bg: .Some(k.edge(0.10)), hover_bg: .Some(k.edge(0.18)) }) }) { mut v =>
                     v.on_click(.Later)
                     v.describe_click_label("Send")
-                    icon(mut v, s, "icon", "arrowUp", 18.0, if s.draft.is_empty() { 0.44 } else { 1.0 })
+                    icon(mut v, s, "icon", "arrowUp", 18.0, if draft.is_empty() { 0.44 } else { 1.0 })
                 }
             }
         }
@@ -186,12 +189,12 @@ pub fn pane(mut v: ui.View<Msg>, s: State, p: Plan, at_index: u64) {
     let r = p.panes[at_index]
     v.col("pane", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(PAD) }) { mut v =>
         if at_index >= shown.len() {
-            pane_head(mut v, s, "window", short(s.docked, 40), "", "", true, .Undock, .Later, .Undock)
+            pane_head(mut v, s, "window", short(s.docked, if r.w < 440.0 { 16 } else { 40 }), "", "", r.w, true, .Undock, .Later, .Undock)
         } else {
             let agent = shown[at_index]
             let folder = match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }
             let kind = AGENTS[agent]
-            pane_head(mut v, s, kind.icon, kind.name, short(folder, 24), "New chat", false, .HideAgent { folder: s.active, agent }, .Grow(agent), .CloseAgent { folder: s.active, agent })
+            pane_head(mut v, s, kind.icon, kind.name, short(folder, if r.w < 440.0 { 10 } else { 24 }), "New chat", r.w, false, .HideAgent { folder: s.active, agent }, .Grow(agent), .CloseAgent { folder: s.active, agent })
             new_chat(mut v, s, agent, folder, r.w, false)
         }
     }
@@ -240,6 +243,11 @@ pub fn dock(mut v: ui.View<Msg>, s: State, p: Plan) {
         line(mut v, s, "rule", .Fill, px(1.0 / s.scale), 0.08)
         if agents.len() > 0 {
             new_chat(mut v, s, agents[0], match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, r.w, true)
+        } else {
+            v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 14.0 }) { mut v =>
+                text(mut v, "words", "No agents in this folder yet", 13.0, REGULAR, k.soft())
+                primary(mut v, s, "add", "plus", "New agent", .Open(.Picker))
+            }
         }
     }
 }

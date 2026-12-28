@@ -117,6 +117,21 @@ pub struct Backdrop {
     priv cells: Vec<f32>,
 }
 
+/// A theme's wallpaper as dark as the theme wants it.
+pub fn dimmed(move wall: image.Image, dim: f32) -> image.Image {
+    let keep = 1.0 - dim
+    // 256 answers instead of a few million multiplications.
+    let answer: Vec<u8> = Vec.from_fn(256) { v => (v.to_f32() * keep).round().to_u8() }
+    let i: u64 = 0
+    while i + 3 < wall.pixels.len() {
+        wall.pixels[i] = answer[wall.pixels[i].to_u64()]
+        wall.pixels[i + 1] = answer[wall.pixels[i + 1].to_u64()]
+        wall.pixels[i + 2] = answer[wall.pixels[i + 2].to_u64()]
+        i += 4
+    }
+    wall
+}
+
 /// The part of the wallpaper that's in the window: it covers it and is centered, so two sides may be cut off.
 priv struct Cover { priv left: f32, priv top: f32, priv zoom: f32 }
 
@@ -168,6 +183,7 @@ priv fn blur_lines(mut cells: Vec<f32>, lines: u64, line_step: u64, len: u64, st
     }
 }
 
+/// `wall` has the theme's dimming in it already: see `dimmed`.
 pub fn Backdrop.new(move wall: image.Image, theme: Look, w: f32, h: f32) -> Backdrop {
     let cols = (w / CELL).ceil().to_u64() + 1
     let rows = (h / CELL).ceil().to_u64() + 1
@@ -177,7 +193,7 @@ pub fn Backdrop.new(move wall: image.Image, theme: Look, w: f32, h: f32) -> Back
         for x in 0..cols {
             let left = from.left + x.to_f32() * CELL / from.zoom
             let top = from.top + y.to_f32() * CELL / from.zoom
-            let c = mix(average(wall, left, top, left + CELL / from.zoom, top + CELL / from.zoom), rgb(0, 0, 0), theme.dim)
+            let c = average(wall, left, top, left + CELL / from.zoom, top + CELL / from.zoom)
             cells.push(c.r)
             cells.push(c.g)
             cells.push(c.b)
@@ -241,6 +257,33 @@ pub fn Backdrop.glass(d: Backdrop, r: ui.Rect, tint: f32) -> Picture {
     Picture { w, h, rgba: move rgba }
 }
 
+/// The whole window out of focus and dimmed, for behind a dialog: where the panels are, softly, and nothing else.
+pub fn Backdrop.away(d: Backdrop, panels: Vec<Panel>, dim: f32) -> Picture {
+    let cells = d.cells.clone()
+    for panel in panels {
+        if panel.glass is .Strong { continue }
+        let tint = if panel.glass is .Side { d.theme.glass + 0.14 } else { d.theme.glass }
+        for y in 0..d.rows {
+            for x in 0..d.cols {
+                if !panel.at.contains((x.to_f32() + 0.5) * CELL, (y.to_f32() + 0.5) * CELL) { continue }
+                let i = (y * d.cols + x) * 3
+                let c = mix(Rgb { r: cells[i], g: cells[i + 1], b: cells[i + 2] }, d.theme.tint, tint)
+                cells[i] = c.r
+                cells[i + 1] = c.g
+                cells[i + 2] = c.b
+            }
+        }
+    }
+    blur_lines(mut cells, d.rows, d.cols, d.cols, 1, 1.0)
+    blur_lines(mut cells, d.cols, 1, d.rows, d.cols, 1.0)
+    let rgba: Vec<u8> = Vec.with_capacity(d.cols * d.rows * 4)
+    for i in 0..d.cols * d.rows { put(mut rgba, mix(Rgb { r: cells[i * 3], g: cells[i * 3 + 1], b: cells[i * 3 + 2] }, rgb(0, 0, 0), dim)) }
+    Picture { w: d.cols, h: d.rows, rgba: move rgba }
+}
+
+/// How much of the window `away` shows: whole cells, so a little more than there is.
+pub fn Backdrop.away_size(d: Backdrop) -> ui.Size { ui.Size { w: d.cols.to_f32() * CELL, h: d.rows.to_f32() * CELL } }
+
 /// The sharp wallpaper under `r`, as many pixels as it has there.
 pub fn Backdrop.sharp(d: Backdrop, r: ui.Rect) -> Picture {
     let from = cover(d.wall, d.w, d.h)
@@ -251,18 +294,9 @@ pub fn Backdrop.sharp(d: Backdrop, r: ui.Rect) -> Picture {
     let w = std.num.max(right.saturating_sub(left), 1)
     let h = std.num.max(bottom.saturating_sub(top), 1)
     let rgba: Vec<u8> = Vec.with_capacity(w * h * 4)
-    let keep = 1.0 - d.theme.dim
-    // 256 answers instead of a few million multiplications.
-    let dimmed: Vec<u8> = Vec.from_fn(256) { v => (v.to_f32() * keep).round().to_u8() }
     for y in top..top + h {
         let row = (y * d.wall.w.to_u64() + left) * 4
-        for x in 0..w {
-            let at = row + x * 4
-            rgba.push(dimmed[d.wall.pixels[at].to_u64()])
-            rgba.push(dimmed[d.wall.pixels[at + 1].to_u64()])
-            rgba.push(dimmed[d.wall.pixels[at + 2].to_u64()])
-            rgba.push(255)
-        }
+        rgba.push_bytes(d.wall.pixels.view_of()[row..row + w * 4])
     }
     Picture { w, h, rgba: move rgba }
 }

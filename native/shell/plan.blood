@@ -36,11 +36,18 @@ pub struct Plan {
     pub page: Option<ui.Rect>,
     pub app: Option<ui.Rect>,
     pub over: Option<ui.Rect>,
+    /// A dialog is open: the rest is out of focus.
+    pub away: bool,
+    /// What's drawn over a page or an app, and takes the mouse there.
+    pub covers: Vec<ui.Rect>,
     pub panels: Vec<Panel>,
     pub drags: Vec<ui.Rect>,
 }
 
 priv fn rect(x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect.new(x, y, w, h) }
+
+/// Where the sidebar comes out to when it's put away otherwise.
+pub fn peek_rect(h: f32) -> ui.Rect { rect(GAP, GAP, SIDE_W, ((h - GAP * 2.0) * 0.75).round()) }
 
 /// A pane without its head.
 priv fn body(r: ui.Rect) -> ui.Rect { rect(r.x + PAD, r.y + HEAD_H + PAD, r.w - PAD * 2.0, r.h - HEAD_H - PAD * 2.0) }
@@ -52,15 +59,16 @@ pub fn tools_width(s: State) -> f32 { 127.6 + tray_width(s) }
 pub fn plan(s: State) -> Plan {
     let w = s.w
     let h = s.h
-    let side: Option<ui.Rect> = if s.side { .Some(rect(GAP, GAP, SIDE_W, h - GAP * 2.0)) } else { .None }
+    // Put away, it leaves a sliver at the edge. Touching that brings it out over everything else, three quarters high.
+    let side: Option<ui.Rect> = if s.side { .Some(rect(GAP, GAP, SIDE_W, h - GAP * 2.0)) } else { .Some(peek_rect(h)) }
     let left = if s.side { GAP + SIDE_W + GAP } else { GAP }
     let work = rect(left, 56.0, w - left - GAP, h - 56.0 - GAP)
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
         w, h, side, work, tools, left, panes: [], ide: rect(work.x + 388.0, work.y, work.w - 388.0, work.h)
-        page: .None, app: .None, over: .None, panels: [], drags: []
+        page: .None, app: .None, over: .None, away: s.over is .Settings, covers: [], panels: [], drags: []
     }
-    if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) }
+    if s.side { if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) } }
     p.panels.push(Panel { key: "tools", at: tools, radius: 12.0, glass: .Pane, hole: .None })
 
     match s.mode {
@@ -110,7 +118,7 @@ pub fn plan(s: State) -> Plan {
             .Some((rect((w - wide) * 0.5, (h - tall) * 0.5, wide, tall), 22.0))
         },
         .Picker => {
-            let tall = std.f32.min(119.5 + AGENTS.len().to_f32() * 49.5, h - 80.0)
+            let tall = std.f32.min(87.0 + AGENTS.len().to_f32() * 49.5, h - 80.0)
             .Some((rect(left - 2.8, std.f32.max(std.f32.min(202.8, h - tall - GAP), GAP), 330.0, tall), 16.0))
         },
         .Windows => {
@@ -118,8 +126,17 @@ pub fn plan(s: State) -> Plan {
             .Some((rect(std.f32.max(w - 420.0, GAP), 54.0, 380.0, tall), 16.0))
         },
     }
+    if p.away {
+        // The page and the app are out of sight anyway, and their windows would be the one sharp thing left.
+        p.page = .None
+        p.app = .None
+        for i in 0..p.panels.len() { p.panels[i].hole = .None }
+    }
+    if !s.side { p.panels.push(Panel { key: "peek", at: peek_rect(h), radius: 14.0, glass: .Side, hole: .None }) }
+    if s.peek { p.covers.push(peek_rect(h)) }
     if over is .Some(found) {
         p.over = .Some(found.0)
+        p.covers.push(found.0)
         p.panels.push(Panel { key: "over", at: found.0, radius: found.1, glass: .Strong, hole: .None })
     }
 

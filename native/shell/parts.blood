@@ -10,27 +10,42 @@ pub fn px(x: f32) -> ui.Sizing { .Fixed { pt: x } }
 
 /// Puts a box exactly there in the window.
 pub fn at(mut v: ui.View<Msg>, key: str, r: ui.Rect, style: ui.StyleId, body: (mut ui.View<Msg>) -> ()) {
+    if r.x < 0.0 {
+        // Partly off the left edge. Nothing can be placed there, but what doesn't fit a row that's filled from its end
+        // sticks out on the other side.
+        v.row(key, ui.Box { w: px(std.f32.max(r.x + r.w, 0.0)), h: px(r.y + r.h), justify: .End, pad: ui.Insets { top: r.y } }) { mut v =>
+            v.stack("box", ui.Box { w: px(r.w), h: px(r.h), style }) { mut v => body(mut v) }
+        }
+        return
+    }
     v.stack(key, ui.Box { w: px(r.x + r.w), h: px(r.y + r.h), pad: ui.Insets { left: r.x, top: r.y } }) { mut v =>
         v.stack("box", ui.Box { w: px(r.w), h: px(r.h), style }) { mut v => body(mut v) }
     }
 }
 
 /// A glass panel: its part of the blurred wallpaper, clipped to round corners, a hairline and a shadow.
-pub fn glass(mut v: ui.View<Msg>, s: State, panel: Panel, front: bool, shadow: bool, body: (mut ui.View<Msg>) -> ()) {
+pub fn glass(mut v: ui.View<Msg>, s: State, panel: Panel, front: bool, shadow: bool, shift: f32, body: (mut ui.View<Msg>) -> ()) {
     let k = s.skin.inks
     let r = panel.at
+    // Its glass is made between two frames. One that has none yet waits for the next one.
+    let ready = false
+    for piece in s.skin.glass { if piece.key == panel.key { ready = true } }
+    if !ready { return }
+    let there = ui.Rect.new(r.x + shift, r.y, r.w, r.h)
     if shadow {
         let (blur, dy, alpha): (f32, f32, f32) = if front { (30.0, 24.0, 0.45) } else { (20.0, 14.0, 0.28) }
         let dark = v.style(ui.Style { radius: panel.radius, bg: .Some(solid(k.under)), shadow_blur: blur, shadow_dy: dy, shadow_alpha: 1.0 - std.f32.pow(1.0 - alpha, 2.2), overlay: front, blocks_input: false })
-        at(mut v, "under-${panel.key}", r, dark) { _ => () }
+        at(mut v, "under-${panel.key}", there, dark) { _ => () }
     }
     let strength: f32 = match panel.glass { .Side => 0.07, .Pane => 0.11, .Strong => 0.15 }
     let clip = v.style(ui.Style { radius: panel.radius, clip_children: true, overlay: front })
-    at(mut v, panel.key, r, clip) { mut v =>
+    at(mut v, panel.key, there, clip) { mut v =>
         let i: u64 = 0
         for piece in s.skin.glass {
             if piece.key != panel.key { continue }
-            let offset = ui.Rect.new(piece.at.x - r.x, piece.at.y - r.y, piece.at.w, piece.at.h)
+            // While the window is being resized the glass is a frame behind. Stretched to fit, nobody sees.
+            let offset = if panel.hole is .None { ui.Rect.new(0.0, 0.0, r.w, r.h) } else { ui.Rect.new(piece.at.x - r.x, piece.at.y - r.y, piece.at.w, piece.at.h) }
+            if i > 0 && panel.hole is .None { break }
             v.stack_at("glass", i, ui.Box { w: px(offset.x + offset.w), h: px(offset.y + offset.h), pad: ui.Insets { left: offset.x, top: offset.y } }) { mut v =>
                 v.image("part", ui.Size { w: offset.w, h: offset.h }, piece.id)
             }

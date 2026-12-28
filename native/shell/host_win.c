@@ -43,6 +43,10 @@ static struct {
     ICoreWebView2 *web;
     bool web_asked;
     wchar_t url[MAX_URL], data[MAX_PATH];
+    // The sidebar that hides at the left edge: where it comes out to, whether it's out, whether it should be.
+    Area drawer;
+    bool drawer_out, drawer_wanted;
+    UINT_PTR drawer_timer;
     // The docked window as it was, to give it back that way.
     HWND docked;
     LONG_PTR style, ex_style;
@@ -111,6 +115,8 @@ static void layout(void) {
     if (host.docked && host.app_at.w > 0) {
         RECT at = pixels(host.app_at);
         SetWindowPos(host.docked, NULL, 0, 0, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        // The slot keeps no picture of what was in it before it moved, and an app only draws what Windows says is new.
+        RedrawWindow(host.docked, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     }
 }
 
@@ -268,18 +274,23 @@ void rout_host_start(bool quiet, const uint8_t *data, size_t data_len) {
     host.quiet = quiet;
     host.before = GetForegroundWindow();
     to_wide(data, data_len, host.data, MAX_PATH);
-    OleInitialize(NULL);
     host.watch = SetWindowsHookExW(WH_CALLWNDPROCRET, on_message, NULL, GetCurrentThreadId());
 }
 
 /// What's in the window: the page, the docked app, what drags it and what's in front. Four numbers to an area.
 void rout_host_place(const float *web, size_t web_len, const float *app, size_t app_len, const float *drags, size_t drags_len, const float *covers, size_t covers_len) {
-    host.web_at = web_len >= 4 ? *(const Area *)web : (Area){0};
-    host.app_at = app_len >= 4 ? *(const Area *)app : (Area){0};
+    Area web_at = web_len >= 4 ? *(const Area *)web : (Area){0}, app_at = app_len >= 4 ? *(const Area *)app : (Area){0};
     host.drag_count = min(drags_len / 4, MAX_RECTS);
-    host.cover_count = min(covers_len / 4, MAX_RECTS);
     memcpy(host.drags, drags, host.drag_count * sizeof(Area));
-    memcpy(host.covers, covers, host.cover_count * sizeof(Area));
+    // This is asked for with every frame. Windows only gets to hear about it when something moved.
+    size_t cover_count = min(covers_len / 4, MAX_RECTS);
+    if (!memcmp(&web_at, &host.web_at, sizeof web_at) && !memcmp(&app_at, &host.app_at, sizeof app_at) && cover_count == host.cover_count &&
+        !memcmp(covers, host.covers, cover_count * sizeof(Area)))
+        return;
+    host.web_at = web_at;
+    host.app_at = app_at;
+    host.cover_count = cover_count;
+    memcpy(host.covers, covers, cover_count * sizeof(Area));
     layout();
 }
 
@@ -290,6 +301,38 @@ uint64_t rout_host_folder(uint8_t *out, size_t cap) {
     while (len && path[len - 1] != L'\\') len--;
     if (len < 2) return 0;
     return (uint64_t)WideCharToMultiByte(CP_UTF8, 0, path, (int)len - 1, (char *)out, (int)cap, NULL, NULL);
+}
+
+static void CALLBACK watch_edge(HWND window, UINT message, UINT_PTR id, DWORD time) {
+    (void)message;
+    (void)id;
+    (void)time;
+    POINT at;
+    if (!GetCursorPos(&at) || GetAncestor(WindowFromPoint(at), GA_ROOT) != window) at = (POINT){1 << 20, 1 << 20};
+    else ScreenToClient(window, &at);
+    float x = (float)at.x / scale(), y = (float)at.y / scale(), slack = 14.0f;
+    Area r = host.drawer;
+    bool wanted = host.drawer_out ? x < r.x + r.w + slack && y < r.y + r.h + slack : x < 10.0f && y > r.y && y < r.y + r.h;
+    if (wanted == host.drawer_wanted) return;
+    host.drawer_wanted = wanted;
+    // Any mouse message makes the interface look again; docked apps keep theirs to themselves.
+    PostMessageW(window, WM_MOUSEMOVE, 0, MAKELPARAM(at.x, at.y));
+}
+
+/// Watches the left edge for the pointer while the sidebar hides there. Returns whether it should be out. Watching from
+/// here costs nothing: the interface is only woken when the answer changes.
+bool rout_host_drawer(bool hiding, float x, float y, float w, float h, bool out) {
+    if (!host.main || host.quiet) return out;
+    if (!hiding) {
+        if (host.drawer_timer) KillTimer(host.main, host.drawer_timer);
+        host.drawer_timer = 0;
+        host.drawer_wanted = false;
+        return false;
+    }
+    host.drawer = (Area){x, y, w, h};
+    host.drawer_out = out;
+    if (!host.drawer_timer) host.drawer_timer = SetTimer(host.main, 0x524F, 40, watch_edge);
+    return host.drawer_wanted;
 }
 
 void rout_host_size(float w, float h) {
@@ -345,6 +388,7 @@ bool rout_host_web(const uint8_t *url, size_t len) {
         return true;
     }
     if (host.web_asked) return true;
+    OleInitialize(NULL);
     HMODULE loader = LoadLibraryW(L"WebView2Loader.dll");
     CreateEnvironment create = loader ? (CreateEnvironment)(void *)GetProcAddress(loader, "CreateCoreWebView2EnvironmentWithOptions") : NULL;
     host.web_asked = create && SUCCEEDED(create(NULL, host.data[0] ? host.data : NULL, NULL, &environment_handler));
@@ -419,20 +463,26 @@ uint64_t rout_host_windows(uint8_t *out, size_t cap) {
 
 // Going through the Start menu's list takes Windows a second or so, so it happens on a thread of its own. Until `ready`
 // is set, everything here belongs to that thread.
+typedef struct {
+    int32_t kind;
+    wchar_t id[512];
+    uint8_t icon[ICON * ICON * 4];
+} FoundApp;
+
 static struct {
     struct {
         int32_t kind;
         wchar_t name[80];
     } wanted[MAX_WANTED];
     size_t wanted_count;
-    struct {
-        int32_t kind;
-        wchar_t id[512];
-        uint8_t icon[ICON * ICON * 4];
-    } found[MAX_FOUND];
+    FoundApp found[MAX_FOUND];
     size_t found_count;
     volatile LONG ready;
 } apps;
+
+// What the search finds, only ever touched by its thread.
+static FoundApp fresh[MAX_FOUND];
+static size_t fresh_count;
 
 /// The app's icon as straight RGBA.
 static bool draw_icon(IShellItem *item, uint8_t *out) {
@@ -462,12 +512,12 @@ static bool draw_icon(IShellItem *item, uint8_t *out) {
 static void consider(IShellItem *item) {
     LPWSTR name = NULL, id = NULL;
     if (FAILED(IShellItem_GetDisplayName(item, SIGDN_NORMALDISPLAY, &name))) return;
-    for (size_t i = 0; i < apps.wanted_count && apps.found_count < MAX_FOUND; i++) {
+    for (size_t i = 0; i < apps.wanted_count && fresh_count < MAX_FOUND; i++) {
         if (_wcsicmp(name, apps.wanted[i].name)) continue;
         if (SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_PARENTRELATIVEPARSING, &id)) && wcslen(id) < 512 &&
-            draw_icon(item, apps.found[apps.found_count].icon)) {
-            apps.found[apps.found_count].kind = apps.wanted[i].kind;
-            wcscpy_s(apps.found[apps.found_count++].id, 512, id);
+            draw_icon(item, fresh[fresh_count].icon)) {
+            fresh[fresh_count].kind = apps.wanted[i].kind;
+            wcscpy_s(fresh[fresh_count++].id, 512, id);
         }
         CoTaskMemFree(id);
         break;
@@ -475,8 +525,40 @@ static void consider(IShellItem *item) {
     CoTaskMemFree(name);
 }
 
+static HANDLE open_memory(DWORD access, DWORD how) {
+    wchar_t path[MAX_PATH + 16];
+    if (!host.data[0]) return INVALID_HANDLE_VALUE;
+    CreateDirectoryW(host.data, NULL);
+    wcscpy_s(path, MAX_PATH + 16, host.data);
+    wcscat_s(path, MAX_PATH + 16, L"\\apps.bin");
+    return CreateFileW(path, access, FILE_SHARE_READ, NULL, how, FILE_ATTRIBUTE_NORMAL, NULL);
+}
+
+/// What was found last time, so the bar is complete from the start.
+static bool remember_apps(void) {
+    HANDLE file = open_memory(GENERIC_READ, OPEN_EXISTING);
+    DWORD got = 0;
+    if (file == INVALID_HANDLE_VALUE) return false;
+    bool ok = ReadFile(file, apps.found, sizeof apps.found, &got, NULL) && got && got % sizeof apps.found[0] == 0;
+    CloseHandle(file);
+    for (size_t i = 0; ok && i < got / sizeof apps.found[0]; i++) ok = wcsnlen(apps.found[i].id, 512) < 512 && apps.found[i].kind >= 0;
+    if (ok) apps.found_count = got / sizeof apps.found[0];
+    return ok;
+}
+
+static void keep_apps(void) {
+    DWORD put = 0;
+    HANDLE file = open_memory(GENERIC_WRITE, CREATE_ALWAYS);
+    if (file == INVALID_HANDLE_VALUE) return;
+    WriteFile(file, fresh, (DWORD)(fresh_count * sizeof fresh[0]), &put, NULL);
+    CloseHandle(file);
+}
+
 static DWORD WINAPI look_for_apps(void *unused) {
     (void)unused;
+    // The search still runs when there's something to remember, for the next start.
+    bool remembered = remember_apps();
+    if (remembered) InterlockedExchange(&apps.ready, 1);
     IShellItem *folder = NULL, *item = NULL;
     IEnumShellItems *each = NULL;
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
@@ -491,7 +573,12 @@ static DWORD WINAPI look_for_apps(void *unused) {
         IShellItem_Release(folder);
     }
     CoUninitialize();
-    InterlockedExchange(&apps.ready, 1);
+    if (!remembered) {
+        memcpy(apps.found, fresh, sizeof fresh);
+        apps.found_count = fresh_count;
+        InterlockedExchange(&apps.ready, 1);
+    }
+    keep_apps();
     return 0;
 }
 

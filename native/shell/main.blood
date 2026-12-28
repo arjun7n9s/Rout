@@ -12,6 +12,7 @@ extern service Host {
     fn dock(handle: u64) -> bool = "rout_host_dock"
     fn undock() = "rout_host_undock"
     fn windows(mut out: [u8]) -> u64 = "rout_host_windows"
+    fn drawer(hiding: bool, x: f32, y: f32, w: f32, h: f32, out: bool) -> bool = "rout_host_drawer"
     fn folder(mut out: [u8]) -> u64 = "rout_host_folder"
     fn find_apps(lines: [u8]) = "rout_host_find_apps"
     fn apps() -> i32 = "rout_host_apps"
@@ -33,16 +34,29 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
         // Nothing is drawn where a page or an app goes: they're under this window's surface and show through.
         for i in 0..s.skin.wall.len() {
-            let r = s.skin.wall[i].at
+            let whole = s.skin.wall.len() == 1 && p.page is .None && p.app is .None
+            let r = if whole { ui.Rect.new(0.0, 0.0, p.w, p.h) } else { s.skin.wall[i].at }
             v.stack_at("wall", i, ui.Box { w: px(r.right()), h: px(r.bottom()), pad: ui.Insets { left: r.x, top: r.y } }) { mut v => v.image("part", ui.Size { w: r.w, h: r.h }, s.skin.wall[i].id) }
         }
+        if s.skin.away is .Some(blurred) {
+            // Everything else is out of focus while a dialog is open; there's nothing to draw but that.
+            v.image("away", ui.Size { w: p.w, h: p.h }, blurred.id)
+            v.stack("behind", ui.Box { w: px(p.w), h: px(p.h) }) { mut v => v.on_click(.Close) }
+            for panel in p.panels { if panel.key == "over" { glass(mut v, s, panel, true, true, 0.0) { mut v => settings(mut v, s, panel.at) } } }
+            toast(mut v, s, p)
+            return
+        }
+        // How far out the sidebar is when it's put away: all of it, or a sliver at the edge.
+        let out = v.spring("peek", if s.peek { 0.0 } else { -(SIDE_W + 1.0) }, motion.Token { enter: motion.Spring { duration: 0.38, bounce: 0.0 }, exit: motion.Spring { duration: 0.30, bounce: 0.0 } })
         let pane_index: u64 = 0
         // A shadow would also fall on a page or an app, which nothing may be drawn on.
         let open_hole = p.page is .Some(_) || p.app is .Some(_)
         for panel in p.panels {
             let index = pane_index
-            glass(mut v, s, panel, panel.key == "over", panel.key == "over" || (!open_hole && panel.key != "side")) { mut v =>
-                if panel.key == "side" { sidebar(mut v, s) }
+            let front = panel.key == "over" || panel.key == "peek"
+            glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), if panel.key == "peek" { out } else { 0.0 }) { mut v =>
+                if panel.key == "side" { sidebar(mut v, s, panel.at.h) }
+                if panel.key == "peek" && (s.peek || out > -SIDE_W) { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "tools" { tools(mut v, s) }
                 if panel.key.starts_with("pane") { pane(mut v, s, p, index) }
                 if panel.key == "empty" { empty(mut v, s) }
@@ -54,10 +68,9 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
                 }
             }
             if panel.key.starts_with("pane") { pane_index += 1 }
-            // Behind what's open, everything else is dimmed, and a click there closes it.
+            // A click beside what's open closes it.
             if panel.key != "over" && s.over != .Nothing && index_of_last(p) == panel.key {
-                let dim: Option<ui.Color> = if s.over is .Settings { .Some(s.skin.inks.shade(0.34)) } else { .None }
-                v.stack("away", ui.Box { w: px(p.w), h: px(p.h), style: v.style(ui.Style { bg: dim, overlay: true }) }) { mut v => v.on_click(.Close) }
+                v.stack("behind", ui.Box { w: px(p.w), h: px(p.h), style: v.style(ui.Style { overlay: true }) }) { mut v => v.on_click(.Close) }
             }
         }
         topbar(mut v, s, p)
@@ -108,7 +121,19 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 visit(mut s, url)
             }
         },
-        .ToggleSide => s.side = !s.side,
+        .ToggleSide => { s.side = !s.side; s.peek = false },
+        .Peek => s.peek = true,
+        .Flip(which) => {
+            match which {
+                0 => s.settings.notify = !s.settings.notify,
+                1 => s.settings.confirm_quit = !s.settings.confirm_quit,
+                2 => s.settings.redock = !s.settings.redock,
+                3 => s.settings.adopt = !s.settings.adopt,
+                4 => s.settings.share = !s.settings.share,
+                _ => s.settings.reader = !s.settings.reader,
+            }
+            say(mut s, mut cmds, "Only in this window for now. Rout's own settings stay as they are")
+        },
         .PickFolder(at) => {
             if at != s.active || s.mode is .Agents {
                 let again = at == s.active
@@ -153,7 +178,11 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             s.search = ""
             visit(mut s, url)
         },
-        .Write(text) => s.draft = text,
+        .Write { agent, text } => {
+            let place = s.draft_place(agent)
+            for draft in mut s.drafts { if draft.place == place { draft.text = text.clone(); return } }
+            s.drafts.push(Draft { place, text })
+        },
         .NewTab => {
             s.tabs.push(Tab { url: "", title: "New tab" })
             s.tab = s.tabs.len() - 1
@@ -283,7 +312,7 @@ priv fn arrange(p: Plan) needs { Host } {
     if p.page is .Some(r) { put_rect(mut web, r) }
     if p.app is .Some(r) { put_rect(mut app, r) }
     for r in p.drags { put_rect(mut drags, r) }
-    if p.over is .Some(r) { put_rect(mut covers, r) }
+    for r in p.covers { put_rect(mut covers, r) }
     Host.place(web, app, drags, covers)
 }
 
@@ -293,13 +322,61 @@ priv fn own_folder() -> str needs { Host } {
     std.text.from_utf8_lossy(buffer.view_of()[0..used])
 }
 
+/// One round of the window: waits for something to happen, handles it and draws. False when it's over.
+priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool needs { Host, std.sys.Fs, ui.WindowHost } {
+    runner.next(
+        mut state,
+        { s, mut shell =>
+            // Shown when its first picture is complete, not before.
+            shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
+            if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
+            if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
+        },
+        { _, s, mut v => draw(s, mut v) },
+        { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
+    )
+}
+
+/// Between two rounds: pictures and Windows catch up with what changed.
+priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut looking: bool) needs { Host, std.sys.Fs, ui.WindowHost } {
+    if runner.window(.Main) is .Some(info) {
+        state.w = info.w
+        state.h = info.h
+        state.scale = info.scale
+    }
+    state.zoomed = Host.zoomed()
+    if looking && Host.apps() >= 0 {
+        looking = false
+        state.waiting = false
+        let count = Host.apps().to_u64()
+        let _ = runner.with_window(.Main) { mut window => take_apps(mut state, mut window, count) }
+    }
+    let r = peek_rect(state.h)
+    let out = Host.drawer(!state.side, r.x, r.y, r.w, r.h, state.peek)
+    let slid = out != state.peek
+    state.peek = out
+    let p = plan(state)
+    let theme = state.theme
+    let changed = false
+    let _ = runner.with_window(.Main) { mut window => changed = state.skin.fit(mut window, theme, p) }
+    arrange(p)
+    if state.ready {
+        // The window is there already: now the icons the first screen didn't need.
+        let more = false
+        let _ = runner.with_window(.Main) { mut window => more = state.skin.more(mut window) }
+        if more { changed = true; runner.wake_now() }
+    }
+    if changed || slid { runner.invalidate_all() }
+    state.ready = true
+}
+
 /// The size app icons come in. They're shown at 19, on any screen.
 priv const ICON: u64 = 48
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, ui.WindowHost, Host } {
+    provide { std.sys.Host, ui.WindowHost, Host, std.tasks.PoolTasks } {
         let quiet = false
-        let data = ""
+        let data = "${std.sys.Env.var("LOCALAPPDATA") ?? ""}\\Rout native"
         let assets = "${own_folder()}\\assets"
         // What the installed Rout saved: only read, never written.
         let saved = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout\\state.json"
@@ -327,6 +404,9 @@ pub fn main() -> u8 {
                 "--open" => first.push(.Visit(next)),
                 "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),
                 "--side" => first.push(.ToggleSide),
+                "--peek" => first.push(.Peek),
+                "--grow-dock" => { for agent in 0..AGENTS.len() { first.push(.HideAgent { folder: 0, agent }) } },
+                "--section" => first.push(.Section(std.num.parse_u64(next) ?? 0)),
                 _ => (),
             }
             i += 1
@@ -334,54 +414,36 @@ pub fn main() -> u8 {
         let state = load(saved)
         Host.start(quiet, std.bytes.of_str(data))
         find_apps()
-        let looking = true
         let runner = ui.app.Runner.open<Win, Msg>()
         defer runner.close()
-        let started = false
-        let drawn: u64 = 0
-        while runner.next(
-            mut state,
-            { s, mut shell =>
-                // Shown when its first picture is complete, not before.
-                shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
-                if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
-                if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
-            },
-            { _, s, mut v => draw(s, mut v) },
-            { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
-        ) {
-            if !runner.is_open(.Main) { if started { runner.request_quit() }; continue }
-            if !started {
-                started = true
+        // Reading and unpacking pictures takes about as long as opening a window, so they happen side by side.
+        let worn = state.theme
+        let open = false
+        scope {
+            let preparing = fork { prepare(assets, worn) }
+            while !open && turn(mut runner, mut state) { open = runner.is_open(.Main) }
+            let pictures = preparing.join_ok()
+            if open {
                 // The library's own faces switch to wider letters below 12 points. These don't, like the original.
                 runner.font(REGULAR, "Segoe UI Variable Text", ui.FACE_REGULAR)
                 runner.font(MEDIUM, "Segoe UI Variable Text", ui.FACE_MEDIUM)
                 runner.font(SEMIBOLD, "Segoe UI Variable Text", ui.FACE_SEMIBOLD)
-                let _ = runner.with_window(.Main) { mut window => state.skin.open(mut window, assets) }
-                if wanted is .Some(size) { Host.size(size.0, size.1) }
-                for msg in first { let _ = runner.send(mut state, .Main, msg.clone(), { mut s, move m, mut cmds => update(mut s, move m, mut cmds) }) }
+                let _ = runner.with_window(.Main) { mut window => state.skin.open(mut window, assets, move pictures) }
             }
-            if runner.window(.Main) is .Some(info) {
-                state.w = info.w
-                state.h = info.h
-                state.scale = info.scale
-            }
-            state.zoomed = Host.zoomed()
-            if looking && Host.apps() >= 0 {
-                looking = false
-                state.waiting = false
-                let count = Host.apps().to_u64()
-                let _ = runner.with_window(.Main) { mut window => take_apps(mut state, mut window, count) }
-            }
-            let p = plan(state)
-            let theme = state.theme
-            let changed = false
-            let _ = runner.with_window(.Main) { mut window => changed = state.skin.fit(mut window, theme, p) }
-            arrange(p)
-            if changed { runner.invalidate_all() }
-            state.ready = true
+        }
+        if wanted is .Some(size) { Host.size(size.0, size.1) }
+        // Starting in a mode does what switching to it does: reads the folder, opens the page.
+        let begin: Vec<Msg> = [.SetMode(state.mode)]
+        begin.append_move(move first)
+        for msg in begin { let _ = runner.send(mut state, .Main, msg.clone(), { mut s, move m, mut cmds => update(mut s, move m, mut cmds) }) }
+        let looking = true
+        let drawn: u64 = 0
+        while open {
+            settle(mut runner, mut state, mut looking)
             drawn += 1
             if !shot.is_empty() && drawn == 40 { let _ = runner.with_window(.Main) { mut window => { let _ = window.screenshot(shot) } } }
+            if !turn(mut runner, mut state) { break }
+            if !runner.is_open(.Main) { runner.request_quit(); let _ = turn(mut runner, mut state); break }
         }
         Host.undock()
         0

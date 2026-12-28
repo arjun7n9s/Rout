@@ -6,13 +6,13 @@ priv const LABELS: [(str, str, str, str); 3] = [
 ]
 priv fn mode_index(m: Mode) -> u64 { match m { .Agents => 0, .Ide => 1, .Browser => 2 } }
 
-pub fn sidebar(mut v: ui.View<Msg>, s: State) {
+pub fn sidebar(mut v: ui.View<Msg>, s: State, h: f32) {
     let k = s.skin.inks
     let names = LABELS[mode_index(s.mode)]
-    v.col("side", ui.Box { w: px(SIDE_W), h: .Fill, pad: ui.Insets.all(6.8) }) { mut v =>
+    v.col("side", ui.Box { w: px(SIDE_W), h: px(h), pad: ui.Insets.all(6.8) }) { mut v =>
         v.row("top", ui.Box { h: px(34.0), gap: 2.0, align: .Center }) { mut v =>
             icon_button(mut v, s, "menu", "dots", 30.0, 30.0, 9.0, 0.66, "Settings", .Open(.Settings))
-            icon_button(mut v, s, "hide", "sidebar", 30.0, 30.0, 9.0, 0.66, "Hide the sidebar", .ToggleSide)
+            icon_button(mut v, s, "hide", "sidebar", 30.0, 30.0, 9.0, 0.66, if s.side { "Hide the sidebar" } else { "Keep the sidebar open" }, .ToggleSide)
             v.spacer("gap", .Fill, px(1.0))
             let web: f32 = if s.mode is .Browser { 0.66 } else { 0.22 }
             icon_button(mut v, s, "back", "back", 30.0, 30.0, 9.0, web, "Back", .Back)
@@ -166,14 +166,6 @@ priv fn folders(mut v: ui.View<Msg>, s: State) {
     }
 }
 
-/// File names get the color of what they are.
-pub fn file_color(name: str, k: Inks) -> ui.Color {
-    if name.ends_with(".ts") || name.ends_with(".tsx") { return k.accent() }
-    if name.ends_with(".json") { return ui.Color.srgb(243, 178, 74, 1.0) }
-    if name.ends_with(".md") { return ui.Color.srgb(138, 180, 255, 1.0) }
-    k.soft()
-}
-
 priv fn files(mut v: ui.View<Msg>, s: State) {
     let k = s.skin.inks
     for i in 0..s.folders.len() {
@@ -207,7 +199,10 @@ priv fn files(mut v: ui.View<Msg>, s: State) {
 }
 
 pub fn file_icon(mut v: ui.View<Msg>, s: State, name: str) {
-    if name.ends_with(".ts") || name.ends_with(".tsx") { lit(mut v, s, "icon", "file", 14.0) } else { icon(mut v, s, "icon", "file", 14.0, 0.66) }
+    match s.skin.file_icon(name) {
+        .Some(id) => v.image("icon", ui.Size { w: 14.0, h: 14.0 }, id),
+        .None => icon(mut v, s, "icon", "file", 14.0, 0.66),
+    }
 }
 
 priv fn tabs(mut v: ui.View<Msg>, s: State) {

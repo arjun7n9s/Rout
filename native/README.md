@@ -5,7 +5,7 @@ Parts of Rout written in [Blood](https://blood-lang.org), a young language that 
 - `files` becomes `rout_files.dll`. It watches your folders and keeps an index of the file names in them, which is how the IDE's tree stays current and how Ctrl+K finds a file from a few letters. Rout loads it on a thread of its own (`src/main/files-worker.ts`).
 - `hub` becomes `rout-hub.exe`, an MCP server that Rout hands to every agent it starts. It's how agents in a folder share its memory, read each other's chats, leave notes and see the shelf. It reads Rout's own files and only ever appends to them. `node tests/hub-test.mjs` runs it with a stand-in agent.
 - `web` becomes `rout-web.exe`, a second MCP server, which reads web pages for agents: up to a dozen at once, as Markdown, without a browser. It fetches with Blood's own HTTP client and hands the HTML to parts of [Crimson](https://github.com/nyfeblade/crimson-browser), a browser engine written in Blood, that aren't allowed to touch anything. Off unless you turn it on in Settings > Agents, because Blood's TLS hasn't been audited. `node tests/web-test.mjs` tries it on real pages.
-- `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood's UI library draws the interface, web pages run in the WebView2 that comes with Windows, and other apps are docked like in Rout. `npm run native:shell` builds and opens it.
+- `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood's UI library draws the interface, web pages run in the WebView2 that comes with Windows, and other apps are docked like in Rout. `npm run native:shell` builds and opens it. It looks like Rout and shows your folders, but agents don't answer in it yet, files are only for reading, and it saves nothing.
 - `slideover` is a model, not code that ships. It describes how a panel opens above a docked app (the picture, the hole, what can go wrong halfway) and checks every order things can happen in. It found three ways to break 0.1.4, which are now in `tests/veil-test.mjs`. If you change the rules in `docks.ts` or `slideover.ts`, change them here too and see if it still holds.
 
 ```
@@ -17,17 +17,24 @@ Building also needs LLVM (`winget install LLVM.LLVM`) and the Visual Studio Buil
 
 ## Rout without Electron?
 
-What `shell` measured against Rout 0.1.4 on one laptop (i7-13650HX, Windows 11), both with nothing open. It has a fraction of what Rout does, so read this as how low it could go, not as what a finished one would need.
+What `shell` measured against Rout 0.1.4 on one laptop (i7-13650HX, Windows 11), both with nothing running in them. It does less than Rout, so read this as how low it could go, not as what a finished one would need.
 
 |  | Rout | shell |
 | --- | --- | --- |
-| On disk | 341 MB | 2 MB (WebView2 is part of Windows) |
-| Memory (private) | 463 MB | 130 MB |
-| Window on screen after | 2.4 s | 0.45 s |
+| On disk | 341 MB | 5 MB (WebView2 is part of Windows) |
+| Memory (private) | 463 MB | 196 MB, 350 to 430 MB with a web page open |
+| Window on screen after | 2.4 s | 0.7 to 0.9 s |
 
-What it showed along the way:
+How it looks the same without a browser to draw it:
 
-- Blood draws on top of child windows, with transparency. Leave a part of the window empty and the docked app shows there; draw over it and it's covered, without holes to cut or pictures to take.
-- Classic (GDI) apps need a layered child window around them to show up at all.
-- Mouse clicks still go to the docked app where something is drawn over it, so panels over one are windows of their own.
+- Sizes come from the app itself, which was asked for the place of everything on each screen (`plan.blood`). Icons are its own drawings, put in one picture by `scripts/native-icons.mjs`.
+- The UI library can't blur on Windows. The wallpaper never moves, though, so it's blurred once at an eighth of its size, and each panel shows its part of that (`look.blood`). What's behind a dialog is the same idea: the window, painted in cells of 8 pixels and blurred.
+- The library mixes colors as light, CSS mixes the numbers. Borders and lit rows are converted, or they'd come out too bright. Text is drawn twice, the second time to get the contrast Chromium adds.
+
+What else came up:
+
+- Blood draws on top of child windows, with transparency. Leave a part of the window empty and the docked app shows there; draw over it and it's covered. No holes to cut in the picture and none to take of the app. Only the mouse needs telling: the docked window gets a region without the parts that are covered.
+- Classic (GDI) apps need a layered child window around them to show up at all, and to be told to draw again after they're moved.
+- The library holds 256 pictures. Its own typefaces switch to wider letters below 12 points; ones you register don't.
+- Listing the apps in the Start menu takes Windows about a second. It's done on the side and remembered.
 - Missing on Windows as of Blood 0.0.25: blur behind panels, tray icons, notifications, and a way to get a window's handle.
