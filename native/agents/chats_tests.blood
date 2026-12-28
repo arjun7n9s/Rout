@@ -1,0 +1,91 @@
+namespace agents
+
+priv fn said(text: str) -> Event { .Said { chat: "", thought: false, text: text.clone() } }
+
+test "a turn, from the question to the summary" {
+    let t = Thread.new("codex", 1000)
+    let p = t.say("Why does\n checkout fail?", 1001)
+    assert p.recap.is_empty() && p.session.is_empty() && t.busy()
+    assert t.chat.title == "Why does checkout fail?"
+    t.take(.Session { chat: "", session: "s1", resumed: false }, "Codex", 1002)
+    t.take(.Said { chat: "", thought: true, text: "hmm" }, "Codex", 1002)
+    t.take(said("**The tax"), "Codex", 1003)
+    t.take(said(" table** is empty.\nMore."), "Codex", 1003)
+    t.take(.Done { chat: "", reason: "end_turn" }, "Codex", 1004)
+    assert [m.role.clone() for m in t.chat.messages] == ["user", "thought", "agent"]
+    assert t.chat.messages[2].text == "**The tax table** is empty.\nMore."
+    assert t.chat.sub == "The tax table is empty." && t.chat.status == "done"
+    assert t.say("ok", 1005).session == "s1"
+}
+
+test "a tool is one line that changes, and the talk goes on after it" {
+    let t = Thread.new("codex", 1)
+    let _ = t.say("go", 1)
+    t.take(said("Looking"), "Codex", 2)
+    t.take(.Tool { chat: "", id: "a", title: "Read tax.csv", status: "pending", kind: "read" }, "Codex", 3)
+    t.take(said("Found it"), "Codex", 4)
+    t.take(.Tool { chat: "", id: "a", title: "", status: "completed", kind: "" }, "Codex", 5)
+    assert t.chat.messages.len() == 4
+    assert t.chat.messages[2].text == "Read tax.csv" && t.chat.messages[2].tool_status == .Some("completed")
+    assert t.chat.messages[1].text == "Looking" && t.chat.messages[3].text == "Found it"
+}
+
+test "a question makes it wait for you, the answer lets it go on" {
+    let t = Thread.new("codex", 1)
+    let _ = t.say("go", 1)
+    t.take(.Asks { ask: Ask { chat: "", id: "7", title: "npm install", choices: [] } }, "Codex", 2)
+    assert t.chat.status == "needs" && t.chat.sub == "Needs you: npm install"
+    t.answered("7", 3)
+    assert t.chat.status == "working" && t.asks.len() == 0
+}
+
+test "in a session of its own, a chat says where it came from before the new question" {
+    let t = Thread.new("codex", 1)
+    let _ = t.say("one", 1)
+    t.take(said("first"), "Codex", 2)
+    t.take(.Done { chat: "", reason: "end_turn" }, "Codex", 3)
+    let p = t.say("two", 4)
+    assert p.recap == "User: one\nAssistant: first"
+    t.take(.Session { chat: "", session: "s", resumed: false }, "Codex", 5)
+    assert [m.role.clone() for m in t.chat.messages] == ["user", "agent", "system", "user"]
+}
+
+test "saving only touches what changed here" {
+    let before = r#"[{"id":"a","agentId":"kiro","title":"Theirs","updated":5,"messages":[],"someday":{"x":[1.50]}},{"id":"b","agentId":"codex","title":"Old","updated":5,"messages":[]},{"id":"c","agentId":"codex","title":"Newer","updated":90,"messages":[]}]"#
+    let mine: Vec<Chat> = []
+    for id in ["b", "c", "d"] {
+        let t = Thread.new("codex", 10)
+        t.chat.id = id.clone()
+        t.chat.title = "Mine"
+        mine.push(t.chat.clone())
+    }
+    let .Some(after) = merged(before, mine) else { assert false; return }
+    // What this program doesn't know about survives, and so does a chat that went on somewhere else.
+    assert after.contains(r#""someday":{"x":[1.50]}"#)
+    let all = std.json.Value.parse(after) ?? .Null
+    assert all.len() == 4
+    assert [text_of(all.at(i) ?? .Null, "title") for i in 0..4] == ["Theirs", "Mine", "Newer", "Mine"]
+}
+
+test "a file that isn't a list of chats is left alone" {
+    assert merged("{\"half", []) is .None
+    assert merged("{}", []) is .None
+    assert merged("", []) == .Some("[]")
+}
+
+test "chats come back the way they were saved" {
+    provide { std.sys.MemFs } {
+        let t = Thread.new("codex", 7)
+        let _ = t.say("hi", 8)
+        t.take(.Plan { chat: "", steps: [Step { text: "Look", status: "completed" }] }, "Codex", 9)
+        let threads: Vec<Thread> = [move t]
+        assert save_chats("C:\\app", mut threads)
+        assert threads[0].saved == threads[0].version
+        let back = load_chats("C:\\app")
+        assert back.len() == 1 && back[0].chat.messages.len() == 2
+        // It was busy when it was saved, and can't be any more.
+        assert back[0].chat.status == "idle"
+        let .Some(steps) = back[0].chat.messages[1].entries else { assert false; return }
+        assert steps[0].content == "Look"
+    }
+}

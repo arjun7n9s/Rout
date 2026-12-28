@@ -1,0 +1,8 @@
+/// Talking to agents: the Agent Client Protocol (https://agentclientprotocol.com), the chats Rout keeps, and how each
+/// agent is started. Nothing here opens a window or starts a program, so all of it can be tested by itself.
+Package {
+    name: "agents"
+    version: "0.1.0"
+    src: "."
+    caps: [.Env, .Fs]
+}

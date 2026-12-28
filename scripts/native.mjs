@@ -5,7 +5,7 @@
 //   node scripts/native.mjs shell    build and open the native window experiment (native/shell)
 //   node scripts/native.mjs fetch    only download the compiler
 // BLOOD=<path to blood.exe> uses your own instead. Building needs LLVM (Clang) and the Visual Studio Build Tools with
-// the C++ tools and a Windows SDK, and so do the hub's tests.
+// the C++ tools and a Windows SDK, and so do the tests of the hub and of the agents.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -83,6 +83,7 @@ const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
   { name: 'hub', pure: false },
+  { name: 'agents', pure: false },
   { name: 'web', pure: true },
   // Nothing to test without a screen, but it should keep compiling.
   { name: 'shell', check: true },

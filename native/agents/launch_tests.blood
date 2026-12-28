@@ -1,0 +1,29 @@
+namespace agents
+
+test "arguments survive Windows' way of splitting them" {
+    assert argument("plain") == "plain"
+    assert argument("C:\\Program Files\\x\\") == "\"C:\\Program Files\\x\\\\\""
+    assert argument("say \"hi\"") == "\"say \\\"hi\\\"\""
+    assert argument("") == "\"\""
+}
+
+test "npx keeps a package where we look for it" {
+    assert npx_folder("@agentclientprotocol/codex-acp@2.16.1") == "a1c90db24c82e225"
+}
+
+test "the copy npx has is started directly, npx only when there's none" {
+    provide { std.sys.MemFs, std.sys.Env.Fixed(std.sys.EnvMap.from([("PATH", "C:\\node;C:\\tools\\"), ("LOCALAPPDATA", "C:\\local"), ("ComSpec", "C:\\cmd.exe")])?) } {
+        for folder in ["C:/node", "C:/tools"] { let _ = try std.sys.Fs.make_dir_all(folder) }
+        for file in ["C:\\node\\node.exe", "C:\\node\\npx.cmd", "C:\\tools\\grok.exe"] { let _ = try std.sys.write_text(file, "") }
+        let codex = LAUNCHES[1]
+        assert find_start(codex, false) == .Some(Start { line: "C:\\cmd.exe /d /s /c \"npx --prefer-offline -y ${codex.package}\"", path: "", through_npx: true })
+        assert find_start(LAUNCHES[3], false) == .Some(Start { line: "C:\\tools\\grok.exe agent stdio", path: "", through_npx: false })
+        assert find_start(LAUNCHES[4], false) is .None
+    }
+}
+
+test "an agent that's too old says how to update it" {
+    let (words, remedy) = explain(LAUNCHES[3], "stopped", "error: unrecognized subcommand 'agent'")
+    assert remedy == .Update && words.contains("grok update")
+    assert explain(LAUNCHES[1], "Please log in first", "").1 == .SignIn
+}

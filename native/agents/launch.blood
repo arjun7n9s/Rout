@@ -1,0 +1,143 @@
+/// Which programs the agents are, and how each is started.
+namespace agents
+
+/// `package`: an npm package, for agents that come through npx. Then `program` is what runs it.
+pub struct Launch {
+    pub id: str,
+    pub name: str,
+    pub program: str,
+    pub args: str,
+    pub package: str,
+    /// Typed into a terminal to sign in, and to update. Empty when there's no such thing.
+    pub sign_in: str,
+    pub update: str,
+}
+
+/// The same as src/main/agents.ts has, which is what ships.
+pub const LAUNCHES: [Launch; 8] = [
+    Launch { id: "claude-code", name: "Claude Code", program: "npx", args: "", package: "@agentclientprotocol/claude-agent-acp@0.118.1", sign_in: "claude", update: "" }
+    Launch { id: "codex", name: "Codex", program: "npx", args: "", package: "@agentclientprotocol/codex-acp@2.16.1", sign_in: "codex login", update: "" }
+    Launch { id: "antigravity", name: "Antigravity", program: "agy", args: "acp --process-per-session", package: "", sign_in: "agy", update: "agy update" }
+    Launch { id: "grok-build", name: "Grok Build", program: "grok", args: "agent stdio", package: "", sign_in: "grok", update: "grok update" }
+    Launch { id: "kiro", name: "Kiro", program: "kiro-cli", args: "acp", package: "", sign_in: "kiro-cli login", update: "kiro-cli update" }
+    Launch { id: "hermes", name: "Hermes", program: "hermes", args: "acp", package: "", sign_in: "hermes", update: "hermes update" }
+    Launch { id: "bob", name: "IBM Bob", program: "npx", args: "acp", package: "@ibm/bob@2.1.0", sign_in: "", update: "" }
+    Launch { id: "gemini", name: "Gemini CLI", program: "npx", args: "--acp", package: "@google/gemini-cli@0.74.0", sign_in: "npx -y @google/gemini-cli@0.74.0", update: "" }
+]
+
+/// What to start: a command line for Windows, and a folder that goes on PATH first.
+@derive(Eq, Show)
+pub struct Start { pub line: str, pub path: str, pub through_npx: bool }
+
+/// An argument as Windows programs take theirs apart again: quoted when it has to be, backslashes before a quote doubled.
+pub fn argument(words: str) -> str {
+    if !words.is_empty() && !words.contains(" ") && !words.contains("\t") && !words.contains("\"") { return words.clone() }
+    let out = "\""
+    let slashes: u64 = 0
+    for c in words.chars() {
+        if c == '\\' {
+            slashes += 1
+            continue
+        }
+        for _ in 0..(if c == '"' { slashes * 2 + 1 } else { slashes }) { out.push("\\") }
+        slashes = 0
+        out.push_char(c)
+    }
+    for _ in 0..slashes * 2 { out.push("\\") }
+    out.push("\"")
+    out
+}
+
+/// Where a program is, going through PATH like Windows does.
+pub fn find_program(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let folders = std.sys.Env.var("PATH") ?? std.sys.Env.var("Path") ?? ""
+    for folder in folders.split(";") {
+        let at = folder.trim().replace("\"", "")
+        if at.is_empty() { continue }
+        for ending in [".exe", ".cmd", ".bat"] {
+            let path = "${if at.ends_with("\\") { at[0..at.len() - 1] } else { at }}\\$name$ending"
+            if (try std.sys.Fs.exists(path)) == .Ok(true) { return .Some(path) }
+        }
+    }
+    .None
+}
+
+/// npx names the folder it keeps a package in after what was asked for.
+pub fn npx_folder(package: str) -> str {
+    let digest = std.crypto.sha512(std.bytes.of_str(package))
+    std.enc.hex_str(digest[0..8])
+}
+
+/// The copy npx downloaded before: its script, and the folder with its helpers. npx takes seconds to find out that it
+/// has it already, so Rout looks for itself.
+priv fn downloaded(package: str) -> Option<(str, str)> needs { std.sys.Env, std.sys.Fs } {
+    let at = package.rfind("@") ?? return .None
+    if at == 0 { return .None }
+    let name = package[0..at].clone()
+    let cache = std.sys.Env.var("npm_config_cache") ?? "${std.sys.Env.var("LOCALAPPDATA") ?? return .None}\\npm-cache"
+    let modules = "$cache\\_npx\\${npx_folder(package)}\\node_modules"
+    let home = "$modules\\${name.replace("/", "\\")}"
+    let info = try { std.json.Value.parse(std.sys.Fs.read_text("$home\\package.json")?)? } catch { _ => return .None }
+    if text_of(info, "version") != package[at + 1..package.len()] { return .None }
+    let script = match info.get_view("bin") {
+        .Some(.Str { value }) => value.clone(),
+        .Some(.Object { values, .. }) => if values.len() > 0 { values[0].as_str() ?? "" } else { "" },
+        _ => "",
+    }
+    if script.is_empty() { return .None }
+    let path = "$home\\${script.replace("./", "").replace("/", "\\")}"
+    if (try std.sys.Fs.exists(path)) == .Ok(true) { .Some((path, "$modules\\.bin")) } else { .None }
+}
+
+/// How to start an agent here, or nothing when its program isn't installed. `again`: the copy npx had didn't run, so npx
+/// itself gets to sort it out.
+pub fn find_start(l: Launch, again: bool) -> Option<Start> needs { std.sys.Env, std.sys.Fs } {
+    let rest = if l.args.is_empty() { "" } else { " ${l.args}" }
+    if l.package.is_empty() {
+        let program = find_program(l.program) ?? return .None
+        return .Some(Start { line: "${argument(program)}$rest", path: "", through_npx: false })
+    }
+    if !again && find_program("node") is .Some(node) && downloaded(l.package) is .Some((script, helpers)) {
+        return .Some(Start { line: "${argument(node)} ${argument(script)}$rest", path: helpers, through_npx: false })
+    }
+    if find_program(l.program) is .None { return .None }
+    // A script that only runs in a shell. Everything in this line is written above.
+    let shell = std.sys.Env.var("ComSpec") ?? "C:\\Windows\\System32\\cmd.exe"
+    .Some(Start { line: "${argument(shell)} /d /s /c \"npx --prefer-offline -y ${l.package}$rest\"", path: "", through_npx: true })
+}
+
+/// The MCP servers an agent gets for a session: the hub, and the web reader when it's on.
+pub fn servers(folder_of_programs: str, agent: str, folder: str, shelf: str, share: bool, web: bool) -> str needs { std.sys.Fs } {
+    let list: Vec<str> = []
+    let hub = "$folder_of_programs\\rout-hub.exe"
+    if share && (try std.sys.Fs.exists(hub)) == .Ok(true) {
+        let args: Vec<str> = ["--folder", folder.clone(), "--agent", agent.clone()]
+        if !shelf.is_empty() && (try std.sys.Fs.exists(shelf)) == .Ok(true) {
+            args.push("--shelf")
+            args.push(shelf.clone())
+        }
+        list.push("{\"name\":\"rout\",\"command\":${std.json.encode(hub)},\"args\":${std.json.encode(args)},\"env\":[]}")
+    }
+    let reader = "$folder_of_programs\\rout-web.exe"
+    if web && (try std.sys.Fs.exists(reader)) == .Ok(true) { list.push("{\"name\":\"rout-web\",\"command\":${std.json.encode(reader)},\"args\":[],\"env\":[]}") }
+    "[${std.text.join(list, ",")}]"
+}
+
+/// What can be done about a failure.
+@derive(Copy, Eq, Show)
+pub enum Remedy { Retry, Update, SignIn }
+
+/// An agent's own complaint, as something the user can act on.
+pub fn explain(l: Launch, message: str, log: str) -> (str, Remedy) {
+    let all = std.text.lower("$message\n$log")
+    for sign in ["unexpected argument 'acp", "unexpected argument \"acp", "unknown command: acp", "unknown command \"acp", "unknown subcommand", "unrecognized subcommand", "invalid choice: 'acp'", "no such command"] {
+        if all.contains(sign) {
+            if l.update.is_empty() { return ("This ${l.name} is too old to be used from here. Update it, then retry.", .Retry) }
+            return ("This ${l.name} is too old to be used from here. Update it with \"${l.update}\", then retry.", .Update)
+        }
+    }
+    for sign in ["not logged in", "not signed in", "please log in", "please sign in", "login required", "unauthorized", "invalid api key", "authentication"] {
+        if all.contains(sign) { return (message.clone(), if l.sign_in.is_empty() { .Retry } else { .SignIn }) }
+    }
+    (message.clone(), .Retry)
+}

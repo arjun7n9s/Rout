@@ -1,0 +1,388 @@
+/// One agent's side of the Agent Client Protocol: JSON messages, one to a line, over the agent's input and output. This
+/// only turns lines into events and wishes into lines. Whoever owns the process carries them back and forth.
+namespace agents
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Starting, Ready }
+
+@derive(Eq, Show)
+pub struct Step { pub text: str, pub status: str }
+
+/// Something an agent may be allowed or refused.
+@derive(Eq, Show)
+pub struct Choice { pub id: str, pub name: str, pub allows: bool }
+
+/// The agent asks before it does something.
+@derive(Eq, Show)
+pub struct Ask {
+    pub chat: str,
+    /// The request's id as it came: a number or a text, in JSON.
+    pub id: str,
+    pub title: str,
+    pub choices: Vec<Choice>,
+}
+
+/// A way to sign in that the agent offers.
+@derive(Eq, Show)
+pub struct Method { pub id: str, pub name: str }
+
+/// What happened, in the words of a chat. Empty texts in `Tool` mean "as it was".
+@derive(Eq, Show)
+pub enum Event {
+    Ready { name: str }
+    Session { chat: str, session: str, resumed: bool }
+    Said { chat: str, thought: bool, text: str }
+    Tool { chat: str, id: str, title: str, status: str, kind: str }
+    Plan { chat: str, steps: Vec<Step> }
+    Asks { ask: Ask }
+    SignIn { chat: str, methods: Vec<Method> }
+    /// How much of what the agent can keep in mind is taken.
+    Room { chat: str, used: u64, size: u64 }
+    Done { chat: str, reason: str }
+    Failed { chat: str, message: str }
+}
+
+/// A message for an agent. `recap` is what was said before, for an agent that doesn't have the chat itself.
+pub struct Prompt { pub chat: str, pub session: str, pub text: str, pub recap: str }
+
+/// What an answer will be to.
+priv enum Wait {
+    Hello
+    Load { prompt: Prompt, shared: bool }
+    New { prompt: Prompt, shared: bool }
+    Turn { chat: str, prompt: Prompt }
+    SignIn { chat: str }
+}
+
+priv struct Waiting { priv id: u64, priv what: Wait }
+
+/// Which session is which chat. While an old one is loaded, the agent repeats it; Rout has it already.
+priv struct Link { priv chat: str, priv session: str, priv repeating: bool }
+
+pub struct Agent {
+    pub phase: Phase,
+    /// The questions that are open.
+    pub asks: Vec<Ask>,
+    priv folder: str,
+    /// The MCP servers it gets, as a JSON list.
+    priv servers: str,
+    priv out: str,
+    priv next: u64,
+    priv waiting: Vec<Waiting>,
+    priv links: Vec<Link>,
+    priv loads: bool,
+    priv methods: Vec<Method>,
+    /// Prompts that wait for it to be ready, and ones that wait for a sign-in.
+    priv early: Vec<Prompt>,
+    priv parked: Vec<Prompt>,
+    /// Chats that were stopped while their session was still being opened.
+    priv dropped: Vec<str>,
+}
+
+priv fn quoted(text: str) -> str { std.json.encode(text) }
+
+priv const HELLO: str = r#"{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false},"clientInfo":{"name":"rout","title":"Rout","version":"0.1.0"}}"#
+
+/// An agent that was just started. It's greeted right away; prompts wait until it answered.
+pub fn Agent.start(folder: str, servers: str) -> Agent {
+    let a = Agent {
+        phase: .Starting, asks: [], folder: folder.clone(), servers: if servers.is_empty() { "[]" } else { servers.clone() }, out: "", next: 1
+        waiting: [], links: [], loads: false, methods: [], early: [], parked: [], dropped: []
+    }
+    a.request("initialize", HELLO, .Hello)
+    a
+}
+
+/// The lines to send, which are the caller's from here on.
+pub fn Agent.take(mut a: Agent) -> str {
+    let lines = a.out.clone()
+    a.out = ""
+    lines
+}
+
+priv fn Agent.request(mut a: Agent, method: str, params: str, move what: Wait) {
+    let id = a.next
+    a.next += 1
+    a.waiting.push(Waiting { id, what: move what })
+    a.out.push("{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":\"$method\",\"params\":$params}\n")
+}
+
+priv fn Agent.notify(mut a: Agent, method: str, params: str) { a.out.push("{\"jsonrpc\":\"2.0\",\"method\":\"$method\",\"params\":$params}\n") }
+
+priv fn Agent.reply(mut a: Agent, id: str, result: str) { a.out.push("{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}\n") }
+
+priv fn Agent.session_of(a: Agent, chat: str) -> str {
+    for link in a.links { if link.chat == chat && !link.repeating { return link.session.clone() } }
+    ""
+}
+
+priv fn Agent.chat_of(a: Agent, session: str) -> Option<(str, bool)> {
+    for link in a.links { if link.session == session { return .Some((link.chat.clone(), link.repeating)) } }
+    .None
+}
+
+pub fn Agent.prompt(mut a: Agent, move p: Prompt) {
+    if a.phase is .Starting {
+        a.early.push(move p)
+        return
+    }
+    let known = a.session_of(p.chat)
+    if !known.is_empty() {
+        a.turn(known, move p)
+    } else if !p.session.is_empty() && a.loads {
+        a.links.push(Link { chat: p.chat.clone(), session: p.session.clone(), repeating: true })
+        a.load(move p, true)
+    } else {
+        a.open(move p, true)
+    }
+}
+
+/// `shared`: with the hub. An agent that won't start with it is asked again without.
+priv fn Agent.load(mut a: Agent, move p: Prompt, shared: bool) {
+    let params = "{\"sessionId\":${quoted(p.session)},\"cwd\":${quoted(a.folder)},\"mcpServers\":${if shared { a.servers.clone() } else { "[]" }}}"
+    a.request("session/load", params, .Load { prompt: move p, shared: shared && a.servers != "[]" })
+}
+
+priv fn Agent.open(mut a: Agent, move p: Prompt, shared: bool) {
+    let params = "{\"cwd\":${quoted(a.folder)},\"mcpServers\":${if shared { a.servers.clone() } else { "[]" }}}"
+    a.request("session/new", params, .New { prompt: move p, shared: shared && a.servers != "[]" })
+}
+
+priv fn Agent.turn(mut a: Agent, session: str, move p: Prompt) {
+    let params = "{\"sessionId\":${quoted(session)},\"prompt\":[{\"type\":\"text\",\"text\":${quoted(p.text)}}]}"
+    a.request("session/prompt", params, .Turn { chat: p.chat.clone(), prompt: move p })
+}
+
+/// Stops the turn of a chat. True when the agent is at it and will end it itself, with `Done`; otherwise it's over now.
+pub fn Agent.cancel(mut a: Agent, chat: str) -> bool {
+    a.early.retain { p => p.chat != chat }
+    a.parked.retain { p => p.chat != chat }
+    let open: Vec<str> = []
+    for ask in a.asks { if ask.chat == chat { open.push(ask.id.clone()) } }
+    for id in open { a.answer(id, "") }
+    let session = a.session_of(chat)
+    if !session.is_empty() { a.notify("session/cancel", "{\"sessionId\":${quoted(session)}}") }
+    let going = false
+    let opening = false
+    for w in a.waiting {
+        match w.what {
+            .Turn { chat: at, .. } => if at == chat { going = true },
+            .Load { prompt, .. } => if prompt.chat == chat { opening = true },
+            .New { prompt, .. } => if prompt.chat == chat { opening = true },
+            _ => (),
+        }
+    }
+    if opening && !a.dropped.contains(chat) { a.dropped.push(chat.clone()) }
+    going
+}
+
+/// Whether the chat was stopped before its session was there. Asking settles it.
+priv fn Agent.was_dropped(mut a: Agent, chat: str) -> bool {
+    let was = a.dropped.contains(chat)
+    a.dropped.retain { other => other != chat }
+    was
+}
+
+/// Answers a question with one of its choices, or with nothing at all.
+pub fn Agent.answer(mut a: Agent, ask: str, choice: str) {
+    let there = false
+    for open in a.asks { if open.id == ask { there = true } }
+    if !there { return }
+    a.asks.retain { open => open.id != ask }
+    a.reply(ask, if choice.is_empty() { r#"{"outcome":{"outcome":"cancelled"}}"# } else { "{\"outcome\":{\"outcome\":\"selected\",\"optionId\":${quoted(choice)}}}" })
+}
+
+pub fn Agent.sign_in(mut a: Agent, chat: str, method: str) { a.request("authenticate", "{\"methodId\":${quoted(method)}}", .SignIn { chat: chat.clone() }) }
+
+// ---------------------------------------------------------------- what the agent says
+
+priv fn text_of(v: std.json.Value, key: str) -> str {
+    match v.get_view(key) { .Some(found) => found.as_str() ?? "", .None => "" }
+}
+
+priv fn count_of(v: std.json.Value, key: str) -> u64 {
+    match v.get_view(key) { .Some(.Number { value }) => std.num.parse_u64(value.text) ?? 0, _ => 0 }
+}
+
+/// Agents answer "not signed in" with a code of their own, or just say so.
+priv fn wants_sign_in(error: std.json.Value) -> bool {
+    if error.get_view("code") is .Some(.Number { value }) && value.text == "-32000" { return true }
+    let words = std.text.lower(text_of(error, "message"))
+    for sign in ["auth required", "authentication required", "not logged in", "not signed in", "login required"] { if words.contains(sign) { return true } }
+    false
+}
+
+/// What went wrong. Some agents keep the useful part in `data`.
+priv fn complaint(error: std.json.Value) -> str {
+    let message = text_of(error, "message")
+    if error.get_view("data") is .Some(data) {
+        let more = match data { .Str { value } => value.clone(), _ => { let inner = text_of(data, "message"); if inner.is_empty() { text_of(data, "details") } else { inner } } }
+        if !more.is_empty() && !message.contains(more) { return if message.is_empty() { more } else { "$message: $more" } }
+    }
+    if message.is_empty() { "The agent answered with an error" } else { message }
+}
+
+/// Takes one line from the agent. What isn't a message (a banner, a stray print) is ignored.
+pub fn Agent.hear(mut a: Agent, line: str) -> Vec<Event> {
+    let events: Vec<Event> = []
+    let start = line.find("{") ?? return events
+    let message = try { std.json.Value.parse(line[start..line.len()])? } catch { std.json.Bad { .. } => return events }
+    let method = text_of(message, "method")
+    if method.is_empty() {
+        if message.get_view("id") is .Some(.Number { value }) { a.answered(std.num.parse_u64(value.text) ?? 0, message, mut events) }
+        return events
+    }
+    let nothing: std.json.Value = .Null
+    let params = message.get_view("params") ?? nothing
+    match method {
+        "session/update" => if params.get_view("update") is .Some(update) { a.update(text_of(params, "sessionId"), update, mut events) },
+        "session/request_permission" => if message.get_view("id") is .Some(id) { a.asked(std.json.encode(id), params, mut events) },
+        // Anything else it might ask for was never offered.
+        _ => if message.get_view("id") is .Some(id) {
+            a.out.push("{\"jsonrpc\":\"2.0\",\"id\":${std.json.encode(id)},\"error\":{\"code\":-32601,\"message\":\"Rout doesn't do that\"}}\n")
+        },
+    }
+    events
+}
+
+priv fn Agent.answered(mut a: Agent, id: u64, message: std.json.Value, mut events: Vec<Event>) {
+    let at = a.waiting.find_index { w => w.id == id } ?? return
+    let .Some(found) = a.waiting.try_remove(at) else { return }
+    let Waiting { what, .. } = move found
+    let nothing: std.json.Value = .Null
+    let result = message.get_view("result") ?? nothing
+    let error = message.get_view("error")
+    match move what {
+        .Hello => {
+            if error is .Some(e) {
+                events.push(.Failed { chat: "", message: complaint(e) })
+                return
+            }
+            a.phase = .Ready
+            if result.get_view("agentCapabilities") is .Some(can) { a.loads = match can.get_view("loadSession") { .Some(on) => on.as_bool() ?? false, .None => false } }
+            if result.get_view("authMethods") is .Some(methods) {
+                for i in 0..methods.len() { if methods.at_view(i) is .Some(m) { a.methods.push(Method { id: text_of(m, "id"), name: text_of(m, "name") }) } }
+            }
+            let name = ""
+            if result.get_view("agentInfo") is .Some(info) {
+                let title = text_of(info, "title")
+                name = "${if title.is_empty() { text_of(info, "name") } else { title }} ${text_of(info, "version")}".trim().clone()
+            }
+            events.push(.Ready { name })
+            let early = std.mem.replace(mut a.early, [])
+            for p in move early { a.prompt(move p) }
+        },
+        .Load { prompt, shared } => {
+            if error is .Some(e) {
+                if wants_sign_in(e) {
+                    a.unlink(prompt.chat)
+                    a.park(move prompt, mut events)
+                } else if shared {
+                    a.load(move prompt, false)
+                } else {
+                    // The agent forgot this chat. A new session gets told what was said.
+                    a.unlink(prompt.chat)
+                    a.open(move prompt, true)
+                }
+                return
+            }
+            for link in mut a.links { if link.chat == prompt.chat { link.repeating = false } }
+            events.push(.Session { chat: prompt.chat.clone(), session: prompt.session.clone(), resumed: true })
+            if a.was_dropped(prompt.chat) { return }
+            let session = prompt.session.clone()
+            a.turn(session, move prompt)
+        },
+        .New { prompt, shared } => {
+            if error is .Some(e) {
+                if wants_sign_in(e) {
+                    a.park(move prompt, mut events)
+                } else if shared {
+                    a.open(move prompt, false)
+                } else {
+                    events.push(.Failed { chat: prompt.chat.clone(), message: complaint(e) })
+                }
+                return
+            }
+            let session = text_of(result, "sessionId")
+            a.links.push(Link { chat: prompt.chat.clone(), session: session.clone(), repeating: false })
+            events.push(.Session { chat: prompt.chat.clone(), session: session.clone(), resumed: false })
+            if a.was_dropped(prompt.chat) { return }
+            let told = move prompt
+            if !told.recap.is_empty() { told.text = "Context restored by Rout. This chat so far:\n${told.recap}\n\nNew message from the user:\n${told.text}" }
+            a.turn(session, move told)
+        },
+        .Turn { chat, prompt } => {
+            // A question of a turn that's over needs no answer.
+            a.asks.retain { ask => ask.chat != chat }
+            if error is .Some(e) {
+                if wants_sign_in(e) { a.park(move prompt, mut events) } else { events.push(.Failed { chat, message: complaint(e) }) }
+                return
+            }
+            let reason = text_of(result, "stopReason")
+            events.push(.Done { chat, reason: if reason.is_empty() { "end_turn" } else { reason } })
+        },
+        .SignIn { chat } => {
+            if error is .Some(e) {
+                events.push(.Failed { chat, message: "Sign-in failed: ${complaint(e)}" })
+                return
+            }
+            let parked = std.mem.replace(mut a.parked, [])
+            for p in move parked { a.prompt(move p) }
+        },
+    }
+}
+
+priv fn Agent.unlink(mut a: Agent, chat: str) { a.links.retain { link => link.chat != chat } }
+
+priv fn Agent.park(mut a: Agent, move p: Prompt, mut events: Vec<Event>) {
+    events.push(.SignIn { chat: p.chat.clone(), methods: a.methods.clone() })
+    a.parked.push(move p)
+}
+
+priv fn Agent.update(mut a: Agent, session: str, update: std.json.Value, mut events: Vec<Event>) {
+    let .Some((chat, repeating)) = a.chat_of(session) else { return }
+    if repeating { return }
+    let kind = text_of(update, "sessionUpdate")
+    match kind {
+        "agent_message_chunk" | "agent_thought_chunk" => if update.get_view("content") is .Some(content) {
+            let text = text_of(content, "text")
+            if text_of(content, "type") == "text" && !text.is_empty() { events.push(.Said { chat, thought: kind == "agent_thought_chunk", text }) }
+        },
+        "tool_call" | "tool_call_update" => {
+            let first = kind == "tool_call"
+            let title = text_of(update, "title")
+            let status = text_of(update, "status")
+            events.push(.Tool {
+                chat, id: text_of(update, "toolCallId"), title: if first && title.is_empty() { "Tool call" } else { title }
+                status: if first && status.is_empty() { "pending" } else { status }, kind: text_of(update, "kind")
+            })
+        },
+        "plan" => {
+            let steps: Vec<Step> = []
+            if update.get_view("entries") is .Some(entries) {
+                for i in 0..entries.len() { if entries.at_view(i) is .Some(e) { steps.push(Step { text: text_of(e, "content"), status: text_of(e, "status") }) } }
+            }
+            events.push(.Plan { chat, steps })
+        },
+        "usage_update" => {
+            let size = count_of(update, "size")
+            if size > 0 { events.push(.Room { chat, used: count_of(update, "used"), size }) }
+        },
+        _ => (),
+    }
+}
+
+priv fn Agent.asked(mut a: Agent, id: str, params: std.json.Value, mut events: Vec<Event>) {
+    let .Some((chat, _)) = a.chat_of(text_of(params, "sessionId")) else {
+        a.reply(id, r#"{"outcome":{"outcome":"cancelled"}}"#)
+        return
+    }
+    let title = match params.get_view("toolCall") { .Some(call) => text_of(call, "title"), .None => "" }
+    let choices: Vec<Choice> = []
+    if params.get_view("options") is .Some(options) {
+        for i in 0..options.len() { if options.at_view(i) is .Some(o) { choices.push(Choice { id: text_of(o, "optionId"), name: text_of(o, "name"), allows: text_of(o, "kind").starts_with("allow") }) } }
+    }
+    let ask = Ask { chat, id: id.clone(), title: if title.is_empty() { "run a tool" } else { title }, choices }
+    a.asks.push(ask.clone())
+    events.push(.Asks { ask })
+}

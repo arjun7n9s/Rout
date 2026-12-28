@@ -1,0 +1,350 @@
+/// The chats of a folder, in the file Rout keeps them in: `.rout/chats.json`. Other programs write that file too (the
+/// Rout with the browser inside, for one), so saving only ever touches the chats that changed here.
+namespace agents
+
+/// One line of a chat: something said, a tool, a plan, a remark of Rout's own.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Message {
+    pub id: str
+    /// user, agent, thought, tool, plan, system or error
+    pub role: str
+    pub text: str = ""
+    pub at: i64 = 0
+    @std.Json(omit_empty)
+    pub streaming: Option<bool>
+    @std.Json(omit_empty)
+    pub tool_status: Option<str>
+    @std.Json(omit_empty)
+    pub tool_kind: Option<str>
+    @std.Json(omit_empty)
+    pub entries: Option<Vec<Entry>>
+}
+
+@derive(std.Json)
+pub struct Entry { pub content: str = "", pub status: str = "" }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct Chat {
+    pub id: str
+    pub agent_id: str
+    pub title: str = "New chat"
+    /// One line about where it is.
+    pub sub: str = ""
+    pub session_id: Option<str>
+    /// idle, working, needs (you), done or error
+    pub status: str = "idle"
+    pub created: i64 = 0
+    pub updated: i64 = 0
+    pub messages: Vec<Message> = []
+    @std.Json(omit_empty)
+    pub catchup_dismissed: Option<bool>
+}
+
+/// A chat that's open: what's saved of it, and what only matters while the program runs.
+pub struct Thread {
+    pub chat: Chat,
+    /// Goes up with every change, so others can tell whether to look again.
+    pub version: u64,
+    pub saved: u64,
+    pub asks: Vec<Ask>,
+    /// Ways to sign in, while the agent wants that.
+    pub methods: Vec<Method>,
+    pub signing: bool,
+    /// Why it stopped, when it wasn't supposed to.
+    pub trouble: str,
+    /// How full the agent's memory of this chat is.
+    pub room: Option<(u64, u64)>,
+    /// Written while the agent was busy: goes out when it's done.
+    pub queued: str,
+}
+
+priv const SAID_MOST: u64 = 600
+
+pub fn Thread.of(move chat: Chat) -> Thread {
+    // A turn that was running when the program closed can't be running still.
+    if chat.status == "working" || chat.status == "needs" { chat.status = "idle" }
+    for m in mut chat.messages { m.streaming = .None }
+    Thread { chat: move chat, version: 1, saved: 1, asks: [], methods: [], signing: false, trouble: "", room: .None, queued: "" }
+}
+
+pub fn Thread.new(agent: str, now: i64) -> Thread {
+    let chat = Chat { id: "n$now-$agent", agent_id: agent.clone(), session_id: .None, created: now, updated: now, catchup_dismissed: .None }
+    let t = Thread.of(move chat)
+    // Nothing worth a line in the file until something is said.
+    t.saved = t.version
+    t
+}
+
+pub fn Thread.busy(t: Thread) -> bool { t.chat.status == "working" || t.chat.status == "needs" }
+
+priv fn Thread.touch(mut t: Thread, now: i64) {
+    t.version += 1
+    t.chat.updated = now
+}
+
+priv fn Thread.add(mut t: Thread, role: str, words: str, now: i64) -> u64 {
+    let id = "n$now-${t.chat.messages.len()}"
+    t.chat.messages.push(Message { id, role: role.clone(), text: words.clone(), at: now, streaming: .None, tool_status: .None, tool_kind: .None, entries: .None })
+    t.chat.messages.len() - 1
+}
+
+priv fn Thread.settle(mut t: Thread) { for m in mut t.chat.messages { m.streaming = .None } }
+
+/// The words cut to about `most` bytes, between characters.
+pub fn cut(words: str, most: u64) -> str {
+    if words.len() <= most { return words.clone() }
+    let out = words[0..words.floor_char_boundary(most - 1)].clone()
+    out.push("…")
+    out
+}
+
+/// On one line, single spaces.
+priv fn flat(words: str) -> str {
+    let out = ""
+    for word in words.split_whitespace() {
+        if !out.is_empty() { out.push(" ") }
+        out.push(word)
+    }
+    out
+}
+
+/// The first line that says something, without Markdown's marks.
+pub fn summary(words: str) -> str {
+    for line in words.lines() {
+        let at: u64 = 0
+        let bytes = std.bytes.of_str(line)
+        while at < bytes.len() && (bytes[at] == '#' || bytes[at] == '>' || bytes[at] == '*' || bytes[at] == '-' || bytes[at] == ' ' || bytes[at] == '\t') { at += 1 }
+        let bare = line[at..line.len()].clone().replace("`", "").replace("*", "").replace("_", "")
+        let plain = bare.trim().clone()
+        if !plain.is_empty() { return cut(plain, 96) }
+    }
+    ""
+}
+
+/// What's said to an agent that doesn't know this chat.
+pub fn Thread.recap(t: Thread) -> str {
+    let said: Vec<str> = []
+    for m in t.chat.messages {
+        if m.role == "user" { said.push("User: ${cut(m.text, 700)}") }
+        if m.role == "agent" { said.push("Assistant: ${cut(m.text, 700)}") }
+    }
+    let from = if said.len() > 12 { said.len() - 12 } else { 0 }
+    std.text.join(said.slice(from, said.len()), "\n")
+}
+
+/// Puts what the user wrote into the chat, and gives back what the agent is to be sent.
+pub fn Thread.say(mut t: Thread, words: str, now: i64) -> Prompt {
+    let recap = t.recap()
+    let _ = t.add("user", words, now)
+    if t.chat.title == "New chat" { t.chat.title = cut(flat(words), 52) }
+    t.begin(now)
+    Prompt { chat: t.chat.id.clone(), session: t.chat.session_id.clone() ?? "", text: words.clone(), recap }
+}
+
+/// The last thing the user wrote, to be sent once more.
+pub fn Thread.again(mut t: Thread, now: i64) -> Option<Prompt> {
+    let last: Option<u64> = .None
+    for i in 0..t.chat.messages.len() { if t.chat.messages[i].role == "user" { last = .Some(i) } }
+    let .Some(at) = last else { return .None }
+    let text = t.chat.messages[at].text.clone()
+    t.begin(now)
+    .Some(Prompt { chat: t.chat.id.clone(), session: t.chat.session_id.clone() ?? "", text, recap: t.recap() })
+}
+
+priv fn Thread.begin(mut t: Thread, now: i64) {
+    t.chat.status = "working"
+    t.chat.sub = "Working…"
+    t.trouble = ""
+    t.signing = false
+    t.methods.clear()
+    t.touch(now)
+}
+
+/// It was stopped, and the agent has nothing more to say about it.
+pub fn Thread.stop(mut t: Thread, now: i64) {
+    t.settle()
+    t.asks.clear()
+    t.signing = false
+    t.chat.status = "idle"
+    t.chat.sub = "Stopped"
+    let _ = t.add("system", "Stopped", now)
+    t.touch(now)
+}
+
+pub fn Thread.fail(mut t: Thread, why: str, now: i64) {
+    t.settle()
+    t.asks.clear()
+    t.chat.status = "error"
+    t.chat.sub = "Stopped with an error"
+    t.trouble = why.clone()
+    t.touch(now)
+}
+
+/// The agent's question was answered.
+pub fn Thread.answered(mut t: Thread, ask: str, now: i64) {
+    t.asks.retain { open => open.id != ask }
+    if t.asks.len() == 0 && t.chat.status == "needs" {
+        t.chat.status = "working"
+        t.chat.sub = "Working…"
+    }
+    t.touch(now)
+}
+
+/// Something the agent did, in this chat. `name` is what the agent is called.
+pub fn Thread.take(mut t: Thread, move event: Event, name: str, now: i64) {
+    match move event {
+        .Said { thought, text, .. } => {
+            let role = if thought { "thought" } else { "agent" }
+            let last = t.chat.messages.len()
+            if last > 0 && t.chat.messages[last - 1].role == role && t.chat.messages[last - 1].streaming == .Some(true) {
+                t.chat.messages[last - 1].text.push(text)
+            } else {
+                // What came before is complete.
+                t.settle()
+                let at = t.add(role, text, now)
+                t.chat.messages[at].streaming = .Some(true)
+            }
+            if !thought { t.chat.sub = "Writing…" }
+        },
+        .Tool { id, title, status, kind, .. } => {
+            let key = "t:$id"
+            let at = t.chat.messages.find_index { m => m.id == key } ?? {
+                t.settle()
+                let new = t.add("tool", "Tool call", now)
+                t.chat.messages[new].id = key.clone()
+                t.chat.messages[new].tool_status = .Some("pending")
+                t.chat.messages[new].tool_kind = .Some("other")
+                new
+            }
+            if !title.is_empty() {
+                t.chat.messages[at].text = title.clone()
+                t.chat.sub = title
+            }
+            if !status.is_empty() { t.chat.messages[at].tool_status = .Some(status) }
+            if !kind.is_empty() { t.chat.messages[at].tool_kind = .Some(kind) }
+        },
+        .Plan { steps, .. } => {
+            // One plan to a turn. It changes as the agent gets on.
+            let from: u64 = 0
+            for i in 0..t.chat.messages.len() { if t.chat.messages[i].role == "user" { from = i } }
+            let at: Option<u64> = .None
+            for i in from..t.chat.messages.len() { if t.chat.messages[i].role == "plan" { at = .Some(i) } }
+            let place = at ?? t.add("plan", "Plan", now)
+            let entries: Vec<Entry> = []
+            for step in steps { entries.push(Entry { content: step.text.clone(), status: step.status.clone() }) }
+            t.chat.messages[place].entries = .Some(move entries)
+        },
+        .Asks { ask } => {
+            t.chat.status = "needs"
+            t.chat.sub = "Needs you: ${ask.title}"
+            t.asks.push(move ask)
+        },
+        .SignIn { methods, .. } => {
+            t.settle()
+            t.signing = true
+            t.methods = move methods
+            t.chat.status = "needs"
+            t.chat.sub = "Needs you: sign in to $name"
+        },
+        .Session { session, resumed, .. } => {
+            let had = t.chat.session_id is .Some(_)
+            t.chat.session_id = .Some(move session)
+            let asked: u64 = 0
+            for m in t.chat.messages { if m.role == "user" { asked += 1 } }
+            if resumed || asked > 1 {
+                let words = if resumed { "Resumed $name's saved session" } else if had { "The old session was gone · started a new one with a recap of this chat" } else { "New session · Rout sent a recap of this chat" }
+                // Before what was just asked, not after.
+                let at = t.add("system", words, now)
+                if at > 0 && t.chat.messages[at - 1].role == "user" {
+                    if t.chat.messages.try_remove(at) is .Some(note) { let _ = try t.chat.messages.insert(at - 1, move note) }
+                }
+            }
+        },
+        .Room { used, size, .. } => t.room = .Some((used, size)),
+        .Done { reason, .. } => {
+            t.settle()
+            t.asks.clear()
+            let said = ""
+            for m in t.chat.messages { if m.role == "agent" { said = m.text.clone() } }
+            t.chat.status = if reason == "cancelled" { "idle" } else { "done" }
+            t.chat.sub = match reason {
+                "cancelled" => "Stopped",
+                "refusal" => "The agent declined",
+                "max_tokens" | "max_turn_requests" => "Stopped at its limit · reply \"continue\"",
+                _ => { let short = summary(said); if short.is_empty() { "Done" } else { short } },
+            }
+        },
+        .Failed { message, .. } => {
+            t.fail(message, now)
+            return
+        },
+        .Ready { .. } => return,
+    }
+    t.touch(now)
+}
+
+// ---------------------------------------------------------------- the file
+
+priv fn chats_path(folder: str) -> str { "$folder\\.rout\\chats.json" }
+
+/// The chats saved in a folder. One that can't be read is left out here, and left alone in the file.
+pub fn load_chats(folder: str) -> Vec<Thread> needs { std.sys.Fs } {
+    let out: Vec<Thread> = []
+    let text = try { std.sys.Fs.read_text(chats_path(folder))? } catch { _ => return out }
+    let all = try { std.json.Value.parse(text)? } catch { _ => return out }
+    for i in 0..all.len() {
+        let .Some(one) = all.at_view(i) else { continue }
+        if (try std.json.decode<Chat>(std.json.encode(one))) is .Ok(chat) { out.push(Thread.of(move chat)) }
+    }
+    out
+}
+
+/// What the file says once these chats are in it. Everything else in it stays, letter for letter in meaning; a chat
+/// that was changed later by someone else wins. Nothing when the file isn't a list of chats: better not to touch it.
+pub fn merged(before: str, changed: Vec<Chat>) -> Option<str> {
+    let old = try { std.json.Value.parse(if before.trim().is_empty() { "[]" } else { before })? } catch { _ => return .None }
+    if !(old is .List { .. }) { return .None }
+    let rows: Vec<str> = []
+    let done: Vec<bool> = Vec.filled(changed.len(), false)
+    for i in 0..old.len() {
+        let .Some(one) = old.at_view(i) else { continue }
+        let id = text_of(one, "id")
+        let row = std.json.encode(one)
+        for c in 0..changed.len() {
+            if changed[c].id != id { continue }
+            done[c] = true
+            if changed[c].updated.to_u64() >= count_of(one, "updated") { row = std.json.encode(changed[c]) }
+        }
+        rows.push(row)
+    }
+    for c in 0..changed.len() { if !done[c] { rows.push(std.json.encode(changed[c])) } }
+    .Some("[${std.text.join(rows, ",\n")}]")
+}
+
+/// Saves the chats that changed since the last time. False when that didn't work.
+pub fn save_chats(folder: str, mut threads: Vec<Thread>) -> bool needs { std.sys.Fs } {
+    let changed: Vec<Chat> = []
+    for t in threads {
+        if t.version == t.saved || t.chat.messages.len() == 0 { continue }
+        let chat = t.chat.clone()
+        if chat.messages.len() > SAID_MOST { chat.messages = chat.messages.slice(chat.messages.len() - SAID_MOST, chat.messages.len()) }
+        changed.push(move chat)
+    }
+    if changed.len() == 0 { return true }
+    let path = chats_path(folder)
+    // A file that's there but can't be read right now isn't an empty one.
+    let before = try { std.sys.Fs.read_text(path)? } catch { _ => if (try std.sys.Fs.exists(path)) == .Ok(false) { "" } else { return false } }
+    let .Some(after) = merged(before, changed) else { return false }
+    let ok = try {
+        std.sys.Fs.make_dir_all("$folder\\.rout")?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(after))?
+        true
+    } catch { _ => false }
+    if ok { for t in mut threads { t.saved = t.version } }
+    ok
+}
+
+/// One line in the folder's log for a turn that ended, where people and other agents read what happened.
+pub fn log_line(when: str, name: str, chat: Chat) -> str { "- $when · $name · ${flat(chat.title)} · ${flat(chat.sub)}\n" }

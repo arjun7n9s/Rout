@@ -1,0 +1,150 @@
+namespace agents
+
+priv fn prompt(text: str) -> Prompt { Prompt { chat: "c1", session: "", text: text.clone(), recap: "" } }
+
+/// An agent that's ready, with everything it was told so far read.
+priv fn ready(abilities: str) -> Agent {
+    let a = Agent.start("C:\\Work\\app", r#"[{"name":"rout"}]"#)
+    let _ = a.take()
+    let events = a.hear("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"agentCapabilities\":{$abilities},\"agentInfo\":{\"name\":\"codex\",\"title\":\"Codex\",\"version\":\"2\"}}}")
+    assert events == [Event.Ready { name: "Codex 2" }]
+    a
+}
+
+/// One that has a session for the chat and is answering it, as request 3.
+priv fn busy() -> Agent {
+    let a = ready("")
+    a.prompt(prompt("hi"))
+    let _ = a.hear(r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}"#)
+    let _ = a.take()
+    a
+}
+
+test "a prompt waits until the agent is ready, then opens a session with the hub" {
+    let a = Agent.start("C:\\Work\\app", r#"[{"name":"rout"}]"#)
+    a.prompt(prompt("say \"hi\"\nplease"))
+    let hello = a.take()
+    assert hello.contains("\"method\":\"initialize\"") && !hello.contains("session/new")
+    let _ = a.hear(r#"{"jsonrpc":"2.0","id":1,"result":{}}"#)
+    let opening = a.take()
+    assert opening.contains(r#""cwd":"C:\\Work\\app","mcpServers":[{"name":"rout"}]"#)
+    let events = a.hear(r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"s1"}}"#)
+    assert events == [Event.Session { chat: "c1", session: "s1", resumed: false }]
+    let turn = a.take()
+    assert turn.contains(r#""text":"say \"hi\"\nplease""#)
+    // One message, one line: that's all that separates them.
+    assert turn.lines().len() == 1
+}
+
+test "what it says, does and plans arrives in the chat, and the turn ends" {
+    let a = busy()
+    assert a.hear(r#"{"method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Hé"}}}}"#) == [Event.Said { chat: "c1", thought: false, text: "Hé" }]
+    assert a.hear(r#"{"method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call","toolCallId":"t","title":"Read a.ts","kind":"read"}}}"#) == [Event.Tool { chat: "c1", id: "t", title: "Read a.ts", status: "pending", kind: "read" }]
+    assert a.hear(r#"{"method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"tool_call_update","toolCallId":"t","status":"completed"}}}"#) == [Event.Tool { chat: "c1", id: "t", title: "", status: "completed", kind: "" }]
+    assert a.hear(r#"{"method":"session/update","params":{"sessionId":"s1","update":{"sessionUpdate":"usage_update","used":1200,"size":200000}}}"#) == [Event.Room { chat: "c1", used: 1200, size: 200000 }]
+    assert a.hear(r#"{"id":3,"result":{"stopReason":"end_turn"}}"#) == [Event.Done { chat: "c1", reason: "end_turn" }]
+    // The next prompt goes to the same session.
+    a.prompt(prompt("more"))
+    assert a.take().contains(r#""method":"session/prompt","params":{"sessionId":"s1""#)
+}
+
+test "a question is answered with its own id, whatever kind that is" {
+    let a = busy()
+    let events = a.hear(r#"{"id":"q-7","method":"session/request_permission","params":{"sessionId":"s1","toolCall":{"title":"rm -rf"},"options":[{"optionId":"y","name":"Allow","kind":"allow_once"},{"optionId":"n","name":"No","kind":"reject_once"}]}}"#)
+    assert events.len() == 1 && a.asks.len() == 1
+    assert a.asks[0].title == "rm -rf" && a.asks[0].choices[0].allows && !a.asks[0].choices[1].allows
+    let id = a.asks[0].id.clone()
+    a.answer(id, "n")
+    assert a.take() == "{\"jsonrpc\":\"2.0\",\"id\":\"q-7\",\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"n\"}}}\n"
+    // Twice is once.
+    a.answer(id, "y")
+    assert a.take().is_empty()
+}
+
+test "stopping takes back the open question and tells the agent" {
+    let a = busy()
+    let _ = a.hear(r#"{"id":9,"method":"session/request_permission","params":{"sessionId":"s1","toolCall":{},"options":[]}}"#)
+    assert a.cancel("c1")
+    let said = a.take()
+    assert said.contains(r#""id":9,"result":{"outcome":{"outcome":"cancelled"}}"#) && said.contains("session/cancel")
+}
+
+test "stopped before there was a session, nothing is asked" {
+    let a = ready("")
+    a.prompt(prompt("hi"))
+    assert !a.cancel("c1")
+    let _ = a.take()
+    let _ = a.hear(r#"{"id":2,"result":{"sessionId":"s1"}}"#)
+    assert a.take().is_empty()
+    // It's there for the next one.
+    a.prompt(prompt("again"))
+    assert a.take().contains("session/prompt")
+}
+
+test "an old chat is loaded, and what the agent repeats of it is left out" {
+    let a = ready(r#""loadSession":true"#)
+    a.prompt(Prompt { chat: "c1", session: "old", text: "more", recap: "User: hi" })
+    assert a.take().contains("session/load")
+    assert a.hear(r#"{"method":"session/update","params":{"sessionId":"old","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"long ago"}}}}"#).len() == 0
+    assert a.hear(r#"{"id":2,"result":{}}"#) == [Event.Session { chat: "c1", session: "old", resumed: true }]
+    assert !a.take().contains("Context restored")
+}
+
+test "a chat the agent forgot goes on in a new session, with a recap" {
+    let a = ready(r#""loadSession":true"#)
+    a.prompt(Prompt { chat: "c1", session: "old", text: "more", recap: "User: hi" })
+    let _ = a.take()
+    // Not with the hub, not without it: then it's really gone.
+    let _ = a.hear(r#"{"id":2,"error":{"code":-32603,"message":"no such session"}}"#)
+    assert a.take().contains(r#""mcpServers":[]"#)
+    let _ = a.hear(r#"{"id":3,"error":{"code":-32603,"message":"no such session"}}"#)
+    assert a.take().contains("session/new")
+    let _ = a.hear(r#"{"id":4,"result":{"sessionId":"s2"}}"#)
+    assert a.take().contains(r#"This chat so far:\nUser: hi\n\nNew message from the user:\nmore"#)
+}
+
+test "signing in sends the prompt again" {
+    let a = Agent.start("C:\\Work", "")
+    a.prompt(prompt("hi"))
+    let _ = a.hear(r#"{"id":1,"result":{"authMethods":[{"id":"web","name":"Log in with a browser"}]}}"#)
+    let events = a.hear(r#"{"id":2,"error":{"code":-32000,"message":"Authentication required"}}"#)
+    assert events == [Event.SignIn { chat: "c1", methods: [Method { id: "web", name: "Log in with a browser" }] }]
+    let _ = a.take()
+    a.sign_in("c1", "web")
+    assert a.take().contains("authenticate")
+    let _ = a.hear(r#"{"id":3,"result":{}}"#)
+    assert a.take().contains("session/new")
+}
+
+test "banners, half lines and questions nobody offered to answer do no harm" {
+    let a = busy()
+    assert a.hear("Welcome to Agent 2.0").len() == 0
+    assert a.hear("{\"half\":").len() == 0
+    assert a.hear(r#"{"id":44,"result":{}}"#).len() == 0
+    assert a.hear(r#"{"id":5,"method":"fs/read_text_file","params":{}}"#).len() == 0
+    assert a.take().contains(r#""id":5,"error":{"code":-32601"#)
+}
+
+/// Whatever arrives, in whatever order, nothing breaks: every line is noise, half a message, or a real one with some
+/// number for an id.
+test "nothing an agent sends can break it" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let a = ready(r#""loadSession":true"#)
+    let lines: [str; 9] = [
+        "{\"id\":#,\"result\":{\"sessionId\":\"s1\"}}", "{\"id\":#,\"error\":{\"code\":-32000}}", "{\"id\":#,\"error\":{\"message\":\"no\",\"data\":{\"message\":\"why\"}}}", "{\"id\":#,\"result\":null}"
+        "{\"method\":\"session/update\",\"params\":{\"sessionId\":\"s1\",\"update\":{\"sessionUpdate\":\"plan\",\"entries\":[{},3]}}}"
+        "{\"id\":#,\"method\":\"session/request_permission\",\"params\":{\"sessionId\":\"s1\",\"options\":[{}]}}", "{\"id\":[1],\"method\":7}", "[{}]", "\u{0}{"
+    ]
+    let steps = t.pick(30)
+    for _ in 0..steps {
+        match t.pick(4) {
+            0 => a.prompt(Prompt { chat: "c${t.pick(3)}", session: if t.pick(2) == 0 { "" } else { "s1" }, text: "x", recap: "" }),
+            1 => { let _ = a.cancel("c${t.pick(3)}") },
+            _ => {
+                let line = lines[t.pick(9)].replace("#", "${t.pick(12)}")
+                let _ = a.hear(line)
+            },
+        }
+        for sent in a.take().lines() { if !sent.is_empty() { assert (try std.json.Value.parse(sent)).is_ok() } }
+    }
+}
