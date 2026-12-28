@@ -1,0 +1,13 @@
+/// rout_files.dll: watches your folders and searches the names of everything in them. Rout's main process loads it
+/// (src/main/native-files.ts); files.blood has the C functions it calls.
+Package {
+    name: "files"
+    src: "."
+    caps: [.Clock, .Env, .Fs]
+    deps: [
+        Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true }
+        Dep { name: "walk", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }
+        Dep { name: "fuzzy", source: .Blood }
+    ]
+    ffi: Ffi { symbols: ["rout_*"] }
+}

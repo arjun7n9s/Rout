@@ -5,6 +5,7 @@ dist/
 # the Blood toolchain and its cache (scripts/native.mjs)
 .native/
 .blood/
+native/out/
 
 # local test runs (profiles, cookies, sample folders, screenshots)
 .check/

@@ -1,0 +1,284 @@
+/// What rout_files.dll does, as C functions for Rout's main process.
+///
+/// Everything goes over as UTF-8 text, paths relative to the folder with `/` between the parts, one per line. A
+/// change is its kind and then its path: `+` made, `~` written, `-` gone. `!` alone means Windows lost count (a lot
+/// happened at once) and the folder has to be read again.
+///
+/// A handle works from any thread, one call at a time: a second call meanwhile gets -1.
+namespace files
+
+/// Names (gitignore style) that are skipped wherever they are, one per line.
+priv fn lines_of(raw: [u8]) -> Vec<str> {
+    let out: Vec<str> = []
+    let text = try { std.text.from_utf8_slice(raw)? } catch { std.Malformed { .. } => return out }
+    for line in text.lines() {
+        let name = line.trim()
+        if !name.is_empty() { out.push(name) }
+    }
+    out
+}
+
+priv fn text_of(raw: [u8]) -> Option<str> {
+    try { Option.Some(std.text.from_utf8_slice(raw)?) } catch { std.Malformed { .. } => .None }
+}
+
+/// Copies whole lines into `out` for as long as they fit, and says how many bytes that took.
+priv fn put_line(mut out: [u8], at: u64, mark: str, text: str) -> Option<u64> {
+    let need = mark.len() + text.len() + 1
+    if at + need > out.len { return .None }
+    let i: u64 = 0
+    while i < mark.len() {
+        out[at + i] = mark.byte(i)
+        i += 1
+    }
+    let j: u64 = 0
+    while j < text.len() {
+        out[at + i + j] = text.byte(j)
+        j += 1
+    }
+    out[at + i + j] = '\n'
+    .Some(at + need)
+}
+
+// ---------------------------------------------------------------- watching
+
+priv linear struct Feed {
+    priv w: watch.Watch,
+    priv root: str,
+    /// Changes that didn't fit in the caller's buffer, oldest first.
+    priv held: Vec<watch.Event>,
+    priv at: u64,
+    priv lost: bool,
+}
+
+priv const FEED: std.hot.BoxKey<Feed> = std.hot.box_key<Feed>()
+
+/// `C:\Work\app\src\a.ts` in `C:\Work\app` is `src/a.ts`.
+priv fn relative_to(root: str, path: str) -> Option<str> {
+    if path.len() <= root.len() + 1 { return .None }
+    let start = if root.ends_with("\\") || root.ends_with("/") { root.len() } else { root.len() + 1 }
+    let rel = path[start..path.len()].clone()
+    .Some(rel.replace("\\", "/"))
+}
+
+/// Starts watching a folder and everything in it; 0 if it can't be.
+@export("rout_watch_open")
+pub fn watch_open(root: [u8], coalesce_ms: u32, ignore: [u8]) -> u64 {
+    let .Some(path) = text_of(root) else { return 0 }
+    let cfg = watch.Config.new()
+    cfg.coalesce_ms = coalesce_ms.to_u64()
+    cfg.ignore = lines_of(ignore)
+    provide { std.sys.SystemFs, std.sys.Clock.Live } {
+        let w = try { watch.Watch.open(move cfg)? } catch { std.sys.IoError { .. } => return 0 }
+        if w.attach(path) is .None {
+            watch.Watch.close(move w)
+            return 0
+        }
+        match std.hot.try_box_new_shared_with_key<Feed>(Feed { w: move w, root: path, held: [], at: 0, lost: false }, FEED) {
+            .Ok(handle) => handle,
+            .Err(feed) => {
+                let Feed { w: back, .. } = move feed
+                watch.Watch.close(move back)
+                0
+            },
+        }
+    }
+}
+
+priv fn deliver(mut feed: Feed, timeout_ms: u32, mut out: [u8]) -> i64 needs { std.os.Libc, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    if feed.at >= feed.held.len() {
+        feed.held.clear()
+        feed.at = 0
+        let lost: Vec<watch.Overflow> = []
+        let _ = feed.w.next_batch(mut feed.held, timeout_ms.to_u64())?
+        if feed.w.take_overflow(mut lost) > 0 { feed.lost = true }
+    }
+    let used: u64 = 0
+    if feed.lost {
+        let .Some(next) = put_line(mut out, used, "!", "") else { return 0 }
+        used = next
+        feed.lost = false
+    }
+    while feed.at < feed.held.len() {
+        let event = feed.held[feed.at]
+        let mark = match event.kind { .Create => "+", .Update => "~", .Delete => "-" }
+        if relative_to(feed.root, event.path) is .Some(rel) {
+            let .Some(next) = put_line(mut out, used, mark, rel) else { break }
+            used = next
+        }
+        feed.at += 1
+    }
+    used.to_i64()
+}
+
+/// Waits up to `timeout_ms` for changes and writes them to `out`. Returns the bytes written, 0 when nothing
+/// happened, or -1 when the watch is gone or in use. What doesn't fit comes with the next call.
+@export("rout_watch_next")
+pub fn watch_next(handle: u64, timeout_ms: u32, mut out: [u8]) -> i64 {
+    match std.hot.try_box_lease<Feed>(handle, FEED) {
+        .Claimed { value: pair } => {
+            let (lease, feed) = move pair
+            let written = provide { std.os.Libc, std.sys.SystemFs, std.sys.Clock.Live } {
+                try { deliver(mut feed, timeout_ms, mut out)? } catch { std.sys.IoError { .. } => -1 }
+            }
+            std.hot.box_restore(move lease, move feed)
+            written
+        },
+        .Busy | .Invalid => -1,
+    }
+}
+
+/// Stops watching. False when the handle is in use (or gone already).
+@export("rout_watch_close")
+pub fn watch_close(handle: u64) -> bool {
+    match std.hot.try_box_lease<Feed>(handle, FEED) {
+        .Claimed { value: pair } => {
+            let (lease, feed) = move pair
+            std.hot.box_retire(move lease)
+            let Feed { w, .. } = move feed
+            provide { std.sys.SystemFs } { watch.Watch.close(move w) }
+            true
+        },
+        .Busy | .Invalid => false,
+    }
+}
+
+// ---------------------------------------------------------------- searching
+
+priv struct Index {
+    priv root: str,
+    priv skip: Vec<str>,
+    priv paths: Vec<str>,
+    priv matcher: fuzzy.Matcher,
+}
+
+priv const INDEX: std.hot.BoxKey<Index> = std.hot.box_key<Index>()
+
+/// Adds every file under `rel` (the whole folder when it's empty) that isn't there yet.
+priv fn scan(mut index: Index, rel: str) needs { std.sys.Fs } {
+    let from = if rel.is_empty() { index.root.clone() } else { "${index.root}\\${rel.replace("/", "\\")}" }
+    let options = walk.Options.new([from])
+    options.no_ignore = true
+    options.hidden = true
+    options.sorted = false
+    for name in index.skip { options.excludes.push(walk.Glob.parse(name)) }
+    let w = walk.Walk.new(options)
+    while w.next() is .Some(entry) {
+        if entry.kind is .Dir { continue }
+        index.paths.push(if rel.is_empty() { entry.rel.clone() } else { "$rel/${entry.rel}" })
+    }
+}
+
+/// Whether a path, or a folder it's in, is one of these.
+priv fn touched(path: str, by: Set<str>) -> bool {
+    if by.contains(path) { return true }
+    let i: u64 = 0
+    while i < path.len() {
+        if path.byte(i) == '/' && by.contains(path[0..i]) { return true }
+        i += 1
+    }
+    false
+}
+
+/// Takes in a batch of changes, the way `rout_watch_next` writes them.
+priv fn apply(mut index: Index, batch: str) needs { std.sys.Fs } {
+    let gone: Set<str> = Set.new()
+    let made: Vec<str> = []
+    for line in batch.lines() {
+        if line == "!" {
+            index.paths.clear()
+            scan(mut index, "")
+            return
+        }
+        if line.len() < 2 { continue }
+        let path = line[1..line.len()]
+        if line.starts_with("-") { let _ = gone.insert(path.clone()) }
+        if line.starts_with("+") {
+            // Taken out first, so it's never in twice.
+            let _ = gone.insert(path.clone())
+            made.push(path.clone())
+        }
+    }
+    if gone.len() == 0 { return }
+    let kept: Vec<str> = Vec.with_capacity(index.paths.len())
+    for path in index.paths {
+        if !touched(path, gone) { kept.push(path.clone()) }
+    }
+    index.paths = move kept
+    let folders: Set<str> = Set.new()
+    for path in made {
+        // A folder that moved in brings what's in it, which may be reported on its own too.
+        if touched(path, folders) { continue }
+        let full = "${index.root}\\${path.replace("/", "\\")}"
+        let kind = try { std.sys.Fs.stat(full)?.kind } catch { std.sys.IoError { .. } => continue }
+        if kind is .Dir {
+            let _ = folders.insert(path.clone())
+            scan(mut index, path)
+        } else {
+            index.paths.push(path.clone())
+        }
+    }
+}
+
+/// Reads the names of all files in a folder; 0 if it can't. Takes a moment for a big one: call it off the main thread.
+@export("rout_index_open")
+pub fn index_open(root: [u8], ignore: [u8]) -> u64 {
+    let .Some(path) = text_of(root) else { return 0 }
+    let index = Index { root: path, skip: lines_of(ignore), paths: [], matcher: fuzzy.Matcher.new(.Smart) }
+    provide { std.sys.SystemFs } {
+        if !(std.sys.Fs.exists(index.root) ?? false) { return 0 }
+        scan(mut index, "")
+    }
+    match std.hot.try_box_new_shared_with_key<Index>(move index, INDEX) {
+        .Ok(handle) => handle,
+        .Err(_) => 0,
+    }
+}
+
+/// Keeps it up to date with a batch from `rout_watch_next`. Returns how many files it knows, or -1.
+@export("rout_index_change")
+pub fn index_change(handle: u64, batch: [u8]) -> i64 {
+    let .Some(text) = text_of(batch) else { return -1 }
+    match std.hot.try_box_lease<Index>(handle, INDEX) {
+        .Claimed { value: pair } => {
+            let (lease, index) = move pair
+            provide { std.sys.SystemFs } { apply(mut index, text) }
+            let count = index.paths.len().to_i64()
+            std.hot.box_restore(move lease, move index)
+            count
+        },
+        .Busy | .Invalid => -1,
+    }
+}
+
+/// Writes the best `limit` matches to `out`, best first. Returns the bytes written, or -1.
+@export("rout_index_search")
+pub fn index_search(handle: u64, query: [u8], limit: u32, mut out: [u8]) -> i64 {
+    let .Some(text) = text_of(query) else { return -1 }
+    match std.hot.try_box_lease<Index>(handle, INDEX) {
+        .Claimed { value: pair } => {
+            let (lease, index) = move pair
+            let used: u64 = 0
+            for hit in index.matcher.rank_lines(text, index.paths.view_of(), limit.to_u64(), .Fuzzy) {
+                let .Some(next) = put_line(mut out, used, "", index.paths[hit.index]) else { break }
+                used = next
+            }
+            std.hot.box_restore(move lease, move index)
+            used.to_i64()
+        },
+        .Busy | .Invalid => -1,
+    }
+}
+
+@export("rout_index_close")
+pub fn index_close(handle: u64) -> bool {
+    match std.hot.try_box_lease<Index>(handle, INDEX) {
+        .Claimed { value: pair } => {
+            let (lease, index) = move pair
+            std.hot.box_retire(move lease)
+            let _ = move index
+            true
+        },
+        .Busy | .Invalid => false,
+    }
+}

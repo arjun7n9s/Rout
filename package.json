@@ -21,6 +21,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node tests/smoke.mjs",
     "native:test": "node scripts/native.mjs test",
+    "native:build": "node scripts/native.mjs build",
     "dist": "electron-vite build && electron-builder --win"
   },
   "dependencies": {

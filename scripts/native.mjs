@@ -1,11 +1,13 @@
 // The parts of Rout written in Blood (https://blood-lang.org) live in native/. Blood changes fast and breaks things
 // between versions, so everyone builds with the one pinned here, downloaded once into .native/.
 //   node scripts/native.mjs test     run their tests
+//   node scripts/native.mjs build    build what ships with Rout into native/out/
 //   node scripts/native.mjs fetch    only download the compiler
-// BLOOD=<path to blood.exe> uses your own instead.
+// BLOOD=<path to blood.exe> uses your own instead. Building needs LLVM (Clang) and the Visual Studio Build Tools with
+// the C++ tools and a Windows SDK; the tests here don't.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -53,15 +55,46 @@ async function fetchBlood() {
   return blood;
 }
 
-function run(blood, args, cwd) {
-  const result = spawnSync(blood, args, { cwd, stdio: 'inherit' });
+function run(blood, args, cwd, env = {}) {
+  const result = spawnSync(blood, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } });
   if (result.status !== 0) {
     throw new Error(`blood ${args.join(' ')} failed in ${path.relative(root, cwd)}`);
   }
 }
 
 /** The packages with tests that need nothing from the computer: Blood runs those itself, no C compiler needed. */
-const PURE = ['slideover'];
+const PURE = ['slideover', 'files'];
+
+/**
+ * Microsoft's C runtime, which what Blood builds needs and Windows doesn't come with. Microsoft lets apps ship this
+ * copy, from the Build Tools' "Redist" folder, next to their own files.
+ */
+function runtimeDll() {
+  const vswhere = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+  const found = spawnSync(vswhere, ['-products', '*', '-latest', '-property', 'installationPath'], { encoding: 'utf8' });
+  const redist = path.join((found.stdout ?? '').trim(), 'VC', 'Redist', 'MSVC');
+  const versions = existsSync(redist) ? readdirSync(redist).filter((name) => /^\d+\.\d+/.test(name)).sort().reverse() : [];
+  for (const version of versions) {
+    const x64 = path.join(redist, version, 'x64');
+    const crt = existsSync(x64) ? readdirSync(x64).find((name) => /^Microsoft\.VC\d+\.CRT$/.test(name)) : null;
+    if (crt) {
+      return path.join(x64, crt, 'vcruntime140.dll');
+    }
+  }
+  throw new Error("Couldn't find vcruntime140.dll in the Visual Studio Build Tools");
+}
+
+function build(blood) {
+  const out = path.join(root, 'native', 'out');
+  mkdirSync(out, { recursive: true });
+  // Any 64-bit processor, not just ones as new as this one.
+  const env = { BLOOD_CPU: 'x86-64' };
+  run(blood, ['build', 'files', '--emit', 'cdylib', '-o', path.join(out, 'rout_files.dll')], path.join(root, 'native', 'files'), env);
+  copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
+  for (const name of readdirSync(out)) {
+    console.log(`${String(Math.round(statSync(path.join(out, name)).size / 1024)).padStart(6)} KB  native/out/${name}`);
+  }
+}
 
 const command = process.argv[2];
 const blood = await fetchBlood();
@@ -70,7 +103,9 @@ if (command === 'test') {
     console.log(`\n${name}`);
     run(blood, ['test', '--engine', 'vm'], path.join(root, 'native', name));
   }
+} else if (command === 'build') {
+  build(blood);
 } else if (command !== 'fetch') {
-  console.error('Usage: node scripts/native.mjs test | fetch');
+  console.error('Usage: node scripts/native.mjs test | build | fetch');
   process.exitCode = 1;
 }
