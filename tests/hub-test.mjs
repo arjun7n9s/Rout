@@ -55,6 +55,19 @@ try {
   const shelf = await ask('shelf {}');
   check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
 
+  // The web reader is its own switch, and an agent picks it up with its next start.
+  const other = path.join(checkDir, 'hub-folder-web');
+  mkdirSync(other, { recursive: true });
+  await app.evaluate(`${S}.setSetting({ webReader: true })`);
+  await sleep(500);
+  await app.evaluate(`${S}.addFolderPath(${JSON.stringify(other)})`);
+  const otherId = await app.waitFor(`${S}.ui.folderList.find((item) => item !== '${id}') || null`, 8000);
+  await app.evaluate(`${S}.openAgent('${otherId}', 'kiro')`);
+  const otherChat = await app.waitFor(`(${S}.chats['${otherId}'] || []).find((c) => c.agentId === 'kiro')?.id || null`, 8000);
+  await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'tools')`);
+  const withWeb = await app.waitFor(`(${S}.chats['${otherId}'] || []).flatMap((c) => c.messages).find((m) => m.role === 'agent' && !m.streaming)?.text || null`, 15000, 60);
+  check('with the web reader on, agents can read pages too', withWeb === 'folder_context read_chat add_note shelf read_pages', withWeb);
+
   await app.evaluate(`${S}.setSetting({ shareContext: false })`);
   await sleep(700);
   check('switched off, the copy of the shelf is gone', !existsSync(path.join(checkDir, 'hub', 'hub', 'shelf.json')));

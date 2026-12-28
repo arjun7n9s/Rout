@@ -41,8 +41,13 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     let answer = 'no tools';
     if (servers.length) {
       const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(asked);
-      const result = tool === 'tools' ? await servers[0].request('tools/list', {}) : await servers[0].request('tools/call', { name: tool, arguments: JSON.parse(args || '{}') });
-      answer = tool === 'tools' ? result.result.tools.map((item) => item.name).join(' ') : (result.result?.content?.[0]?.text ?? JSON.stringify(result));
+      const offers = await Promise.all(servers.map((server) => server.request('tools/list', {}).then((list) => list.result.tools.map((item) => item.name))));
+      if (tool === 'tools') {
+        answer = offers.flat().join(' ');
+      } else {
+        const result = await servers[Math.max(0, offers.findIndex((names) => names.includes(tool)))].request('tools/call', { name: tool, arguments: JSON.parse(args || '{}') });
+        answer = result.result?.content?.[0]?.text ?? JSON.stringify(result);
+      }
     }
     say({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: answer } } } });
     say({ id, result: { stopReason: 'end_turn' } });

@@ -13,7 +13,7 @@ export function registerSettingsIpc(getWindow: () => BrowserWindow | null): void
   ipcMain.handle('settings:apply', (_event, settings: Partial<Settings>) => {
     configureDocks({ docksOnQuit: settings.docksOnQuit === 'close' ? 'close' : 'keep', adoptWindows: settings.adoptWindows !== false });
     configureUpdates({ auto: settings.autoUpdate !== false });
-    configureHub({ share: settings.shareContext !== false, shelf: settings.shelf !== false });
+    configureHub({ share: settings.shareContext !== false, shelf: settings.shelf !== false, web: settings.webReader === true });
     confirmQuit = settings.confirmQuit !== false;
     const win = getWindow();
     if (win && !win.isDestroyed() && typeof settings.zoom === 'number') {

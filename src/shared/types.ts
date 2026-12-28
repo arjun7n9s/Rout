@@ -268,6 +268,8 @@ export interface Settings {
   shelf: boolean;
   /** Agents can read their folder's memory and each other's chats there, leave notes, and see the shelf. */
   shareContext: boolean;
+  /** Agents get a fast reader for web pages (experimental). */
+  webReader: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -282,6 +284,7 @@ export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,
   shelf: true,
   shareContext: true,
+  webReader: false,
 };
 
 /** Something kept on the shelf: a file or folder (yours, or one the shelf saved), a link, or a bit of text. */

@@ -247,6 +247,7 @@ function Agents() {
   const availability = useStore((s) => s.availability);
   const plugins = useStore((s) => s.ui.plugins.agents);
   const shareContext = useStore((s) => s.ui.settings.shareContext !== false);
+  const webReader = useStore((s) => s.ui.settings.webReader === true);
   const store = useStore.getState();
   return (
     <>
@@ -256,6 +257,12 @@ function Agents() {
           detail="Agents in a folder can read its brief, decisions and tasks, look up each other's chats there, leave notes, and see what's on your shelf. Counts for chats you start from now on."
         >
           <Toggle label="Share context between agents" on={shareContext} onChange={(on) => store.setSetting({ shareContext: on })} />
+        </Row>
+        <Row
+          title="Fast web reader (experimental)"
+          detail="Agents can read up to a dozen public web pages at once, as plain text, in a second or two and without a browser. It never sees your sign-ins or files. Its encryption is new and hasn't been audited. Counts for chats you start from now on."
+        >
+          <Toggle label="Fast web reader" on={webReader} onChange={(on) => store.setSetting({ webReader: on })} />
         </Row>
       </Group>
       <Group title="Agents">
