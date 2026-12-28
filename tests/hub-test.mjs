@@ -1,7 +1,8 @@
 // The hub (native/hub): an agent Rout starts can read the folder's memory, another agent's chat and the shelf, and
 // leave notes. Uses a stand-in agent, so no account is touched.
 // Usage: node tests/hub-test.mjs
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
 
@@ -22,6 +23,17 @@ writeFileSync(
 );
 
 process.env.ROUT_TEST_AGENT = path.join(appRoot, 'tests', 'fixtures', 'test-agent.mjs');
+
+// An npm cache of its own, where npx left "Codex" earlier. It's the stand-in again, as far as the test can tell apart.
+const wanted = /'(@agentclientprotocol\/codex-acp@[^']+)'/.exec(readFileSync(path.join(appRoot, 'src', 'main', 'agents.ts'), 'utf8'))[1];
+const npm = path.join(checkDir, 'hub-npm');
+const copy = path.join(npm, '_npx', createHash('sha512').update(wanted).digest('hex').slice(0, 16), 'node_modules', '@agentclientprotocol', 'codex-acp');
+rmSync(npm, { recursive: true, force: true });
+mkdirSync(copy, { recursive: true });
+copyFileSync(process.env.ROUT_TEST_AGENT, path.join(copy, 'index.mjs'));
+writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ version: wanted.split('@').at(-1), bin: { 'codex-acp': 'index.mjs' } }));
+process.env.npm_config_cache = npm;
+
 const app = await launchApp({ port: 9377, profile: 'hub' });
 const S = '__rout.getState()';
 try {
@@ -54,6 +66,10 @@ try {
   check('it leaves a decision, signed', /· Test agent: Taxes come from tax\.csv\n$/.test(decisions), `${noted} → ${decisions.trim().split('\n').at(-1)}`);
   const shelf = await ask('shelf {}');
   check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
+
+  await app.evaluate(`${S}.openAgent('${id}', 'codex')`);
+  const started = await app.waitFor(`${S}.agentStatus['${id}|codex']?.status === 'ready' ? ${S}.agentStatus['${id}|codex'].detail : null`, 6000).catch(() => null);
+  check('an agent npx has downloaded before starts without npx', started === 'test-agent 1', String(started));
 
   // The web reader is its own switch, and an agent picks it up with its next start.
   const other = path.join(checkDir, 'hub-folder-web');

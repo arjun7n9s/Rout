@@ -2,9 +2,10 @@
 // one process per (folder, agent), with the folder as its working directory.
 import { BrowserWindow, ipcMain } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as acp from '@agentclientprotocol/sdk';
 import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo, PromptArgs } from '../shared/types';
 import { hideChildConsole } from './console';
@@ -143,6 +144,36 @@ function healNpxCache(stderr: string): boolean {
   }
 }
 
+interface Downloaded {
+  script: string;
+  args: string[];
+  bin: string;
+}
+
+/**
+ * The copy of an agent that npx downloaded earlier. npx takes seconds to conclude that it already has it, so Rout starts
+ * that copy itself. Null when it isn't there, or not in the version Rout asks for.
+ */
+function downloaded(spec: LaunchSpec): Downloaded | null {
+  const at = spec.args.findIndex((arg) => !arg.startsWith('-'));
+  const wanted = spec.args[at] ?? '';
+  const [, name, version] = /^(@?[^@]+)@(.+)$/.exec(wanted) ?? [];
+  const cache = process.env.npm_config_cache || (process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'npm-cache'));
+  if (!name || !cache) {
+    return null;
+  }
+  // npx names the folder after what was asked for.
+  const modules = join(cache, '_npx', createHash('sha512').update(wanted).digest('hex').slice(0, 16), 'node_modules');
+  try {
+    const info = JSON.parse(readFileSync(join(modules, name, 'package.json'), 'utf8')) as { version?: string; bin?: string | Record<string, string> };
+    const file = typeof info.bin === 'string' ? info.bin : Object.values(info.bin ?? {})[0];
+    const script = file ? join(modules, name, file) : '';
+    return info.version === version && existsSync(script) ? { script, args: spec.args.slice(at + 1), bin: join(modules, '.bin') } : null;
+  } catch {
+    return null;
+  }
+}
+
 type EventBody = AgentEvent extends infer E ? (E extends AgentEvent ? Omit<E, 'folderId' | 'agentId'> : never) : never;
 
 class AgentProcess {
@@ -195,6 +226,10 @@ class AgentProcess {
       throw new Error(`${spec.label} isn't installed (couldn't find "${spec.command}" on PATH).`);
     }
     const usesNpx = spec.command === 'npx';
+    if (usesNpx && (await this.startDownloaded(spec))) {
+      this.emitReady();
+      return;
+    }
     const release = usesNpx ? await acquireNpxLock() : () => undefined;
     try {
       if (this.disposed) {
@@ -221,12 +256,36 @@ class AgentProcess {
     } finally {
       release();
     }
+    this.emitReady();
+  }
+
+  private emitReady(): void {
     const info = this.init?.agentInfo;
     this.emit({ type: 'status', status: 'ready', detail: info ? `${info.title || info.name} ${info.version}` : undefined });
   }
 
-  /** Spawns the agent and completes the ACP initialize handshake. */
-  private async launch(spec: LaunchSpec, resolved: string): Promise<void> {
+  /** Starts the copy npx has already. False when there's none or it doesn't run, and npx gets to sort it out. */
+  private async startDownloaded(spec: LaunchSpec): Promise<boolean> {
+    const copy = downloaded(spec);
+    const node = copy && (await whereCommand('node'));
+    if (!copy || !node || this.disposed) {
+      return false;
+    }
+    this.emit({ type: 'status', status: 'starting', detail: 'Starting…' });
+    try {
+      await this.launch({ ...spec, args: [copy.script, ...copy.args], shell: false }, node, copy.bin);
+      return true;
+    } catch (error) {
+      if (this.disposed) {
+        throw error;
+      }
+      this.stderr.length = 0;
+      return false;
+    }
+  }
+
+  /** Spawns the agent and completes the ACP initialize handshake. `bin` goes on PATH first, as npx has it. */
+  private async launch(spec: LaunchSpec, resolved: string, bin?: string): Promise<void> {
     // npx is a .cmd script, which Windows only runs through a shell; its arguments are fixed strings.
     // Agents share Rout's windowless console (see console.ts), so the tools they run never pop up a terminal.
     const child = spec.shell
@@ -240,7 +299,7 @@ class AgentProcess {
       : spawn(resolved, spec.args, {
           cwd: this.cwd,
           windowsHide: hideChildConsole(),
-          env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' },
+          env: { ...process.env, ...(bin ? { PATH: `${bin};${process.env.PATH ?? ''}` } : {}), FORCE_COLOR: '0', NO_COLOR: '1' },
           stdio: ['pipe', 'pipe', 'pipe'],
         });
     this.child = child;
