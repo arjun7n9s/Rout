@@ -404,8 +404,24 @@ async function report(force: boolean): Promise<UsageReport> {
   return result;
 }
 
+/** The numbers, for Rout's native window to show. No tokens are in a report. */
+async function share(result: UsageReport): Promise<void> {
+  const target = join(app.getPath('userData'), 'usage.json');
+  try {
+    await fs.mkdir(app.getPath('userData'), { recursive: true });
+    await fs.writeFile(`${target}.tmp`, JSON.stringify(result));
+    await fs.rename(`${target}.tmp`, target);
+  } catch {
+    // The page still works; the native window just shows the last numbers it has.
+  }
+}
+
 export function registerUsageIpc(): void {
-  ipcMain.handle('usage:report', (_event, force?: boolean) => report(Boolean(force)));
+  ipcMain.handle('usage:report', async (_event, force?: boolean) => {
+    const result = await report(Boolean(force));
+    void share(result);
+    return result;
+  });
   ipcMain.handle('usage:sign-out', async (_event, id: string) => {
     const error = await signOut(String(id));
     cached = null;

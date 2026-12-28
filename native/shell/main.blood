@@ -51,7 +51,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
             // Everything else is out of focus while a dialog is open; there's nothing to draw but that.
             v.image("away", ui.Size { w: p.w, h: p.h }, blurred.id)
             v.stack("behind", ui.Box { w: px(p.w), h: px(p.h) }) { mut v => v.on_click(.Close) }
-            for panel in p.panels { if panel.key == "over" { glass(mut v, s, panel, true, true, 0.0) { mut v => settings(mut v, s, panel.at) } } }
+            for panel in p.panels { if panel.key == "over" { glass(mut v, s, panel, true, true, 0.0) { mut v => if s.over is .Usage { usage_page(mut v, s, panel.at) } else { settings(mut v, s, panel.at) } } } }
             toast(mut v, s, p)
             return
         }
@@ -73,7 +73,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
                 if panel.key == "editor" { editor(mut v, s, p) }
                 if panel.key == "page" { page_bar(mut v, s) }
                 if panel.key == "over" {
-                    match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Nothing => () }
+                    match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Usage => usage_page(mut v, s, panel.at), .Nothing => () }
                 }
             }
             if panel.key.starts_with("pane") { pane_index += 1 }
@@ -376,6 +376,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Open(over) => {
             if over is .Windows { s.windows = open_windows() }
+            if over is .Usage { s.usage = read_usage("${s.rout_data}\\usage.json") }
             s.over = if s.over == over { .Nothing } else { over }
         },
         .Close => {
@@ -692,6 +693,7 @@ pub fn main() -> u8 {
         let saved = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout\\state.json"
         // For tests: what to run instead of any agent.
         let stand_in = ""
+        let rout_data = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout"
         let wanted: Option<(f32, f32)> = .None
         let shot = ""
         let first: Vec<Msg> = []
@@ -705,13 +707,14 @@ pub fn main() -> u8 {
                 "--state" => saved = next,
                 "--assets" => assets = next,
                 "--agent" => stand_in = next,
+                "--rout-data" => rout_data = next,
                 "--shot" => shot = next,
                 "--size" => {
                     let cut = next.find("x") ?? 0
                     wanted = .Some((((std.num.parse_u64(next[0..cut]) ?? 1280).to_f32()), (std.num.parse_u64(next[cut + 1..next.len()]) ?? 820).to_f32()))
                 },
                 "--mode" => first.push(.SetMode(match next { "ide" => .Ide, "browser" => .Browser, _ => .Agents })),
-                "--over" => first.push(match next { "settings" => .Open(.Settings), "look" => .Section(1), "windows" => .Open(.Windows), _ => .Open(.Picker) }),
+                "--over" => first.push(match next { "settings" => .Open(.Settings), "look" => .Section(1), "windows" => .Open(.Windows), "usage" => .Open(.Usage), _ => .Open(.Picker) }),
                 "--theme" => first.push(.Wear(theme_index(next))),
                 "--folder" => first.push(.AddFolder(next)),
                 "--entry" => first.push(.OpenEntry { folder: 0, at: std.num.parse_u64(next) ?? 0 }),
@@ -727,7 +730,7 @@ pub fn main() -> u8 {
         }
         let state = load(saved)
         state.programs = own_folder()
-        state.rout_data = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout"
+        state.rout_data = rout_data
         state.stand_in = stand_in
         state.skin.own_paper = "${state.rout_data}\\wallpaper.txt"
         Host.start(quiet, std.bytes.of_str(data))

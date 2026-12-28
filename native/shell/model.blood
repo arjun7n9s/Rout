@@ -99,7 +99,7 @@ pub struct Docked { pub slot: u64, pub title: str }
 pub struct Choice { pub handle: u64, pub title: str }
 
 @derive(Copy, Eq)
-pub enum Over { Nothing, Picker, Settings, Windows }
+pub enum Over { Nothing, Picker, Settings, Windows, Usage }
 
 @derive(Eq)
 pub enum Msg {
@@ -212,6 +212,7 @@ pub struct State {
     pub links: Vec<Link>,
     pub talks: Vec<Talk>,
     pub selected: Selection,
+    pub usage: Usage,
     /// What can be done about a chat that stopped with an error.
     pub remedies: Vec<(str, agents.Remedy)>,
     /// Where the hub is, and where Rout keeps its things.

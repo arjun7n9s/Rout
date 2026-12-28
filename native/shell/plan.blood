@@ -66,7 +66,7 @@ pub fn plan(s: State) -> Plan {
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
         w, h, side, work, tools, left, panes: [], ide: rect(work.x + 388.0, work.y, work.w - 388.0, work.h)
-        page: .None, apps: [], over: .None, away: s.over is .Settings, covers: [], panels: [], drags: []
+        page: .None, apps: [], over: .None, away: s.over is .Settings || s.over is .Usage, covers: [], panels: [], drags: []
     }
     if s.side { if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) } }
     p.panels.push(Panel { key: "tools", at: tools, radius: 12.0, glass: .Pane, hole: .None })
@@ -112,7 +112,7 @@ pub fn plan(s: State) -> Plan {
 
     let over: Option<(ui.Rect, f32)> = match s.over {
         .Nothing => .None,
-        .Settings => {
+        .Settings | .Usage => {
             let wide = std.f32.min(860.0, w - 40.0)
             let tall = std.f32.min(620.0, h - 60.0)
             .Some((rect((w - wide) * 0.5, (h - tall) * 0.5, wide, tall), 22.0))

@@ -1,0 +1,157 @@
+/// The usage page. Rout reads the limits where each tool keeps its sign-in and saves the numbers, without any token, to
+/// usage.json. This window shows what it found there, and how long ago that was.
+namespace shell
+
+pub struct Limit { pub label: str, pub used: f32, pub resets: i64 }
+
+pub struct Account {
+    pub id: str,
+    pub name: str,
+    pub icon: str,
+    pub covers: str,
+    pub signed_in: bool,
+    pub email: str,
+    pub plan: str,
+    pub limits: Vec<Limit>,
+    pub balance: str,
+    pub note: str,
+    pub dashboard: str,
+    pub sign_in: str,
+}
+
+pub struct Usage { pub accounts: Vec<Account>, pub checked: i64 }
+
+priv fn words_at(v: std.json.Value, key: str) -> str { match v.get_view(key) { .Some(found) => found.as_str() ?? "", .None => "" } }
+
+priv fn number(v: std.json.Value, key: str) -> Option<f64> { match v.get_view(key) { .Some(found) => found.as_f64(), .None => .None } }
+
+/// Two places after the point.
+pub fn money(x: f64) -> str {
+    let cents = (x * 100.0).round().to_i64()
+    let sign = if cents < 0 { "-" } else { "" }
+    let all = if cents < 0 { -cents } else { cents }
+    let rest = all % 100
+    "$sign${all / 100}.${if rest < 10 { "0" } else { "" }}$rest"
+}
+
+pub fn read_usage(path: str) -> Usage needs { std.sys.Fs } {
+    let out = Usage { accounts: [], checked: 0 }
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => return out }
+    let report = try { std.json.Value.parse(text)? } catch { _ => return out }
+    out.checked = (number(report, "updatedAt") ?? 0.0).to_i64()
+    let .Some(list) = report.get_view("accounts") else { return out }
+    for i in 0..list.len() {
+        let .Some(one) = list.at_view(i) else { continue }
+        let a = Account {
+            id: words_at(one, "id"), name: words_at(one, "name"), icon: words_at(one, "icon"), covers: words_at(one, "covers")
+            signed_in: match one.get_view("signedIn") { .Some(on) => on.as_bool() ?? false, .None => false }
+            email: words_at(one, "email"), plan: words_at(one, "plan"), limits: [], balance: "", note: words_at(one, "note")
+            dashboard: words_at(one, "dashboard"), sign_in: words_at(one, "signIn")
+        }
+        if one.get_view("windows") is .Some(windows) {
+            for w in 0..windows.len() {
+                let .Some(limit) = windows.at_view(w) else { continue }
+                a.limits.push(Limit { label: words_at(limit, "label"), used: (number(limit, "usedPercent") ?? 0.0).to_f32(), resets: (number(limit, "resetsAt") ?? 0.0).to_i64() })
+            }
+        }
+        if one.get_view("balance") is .Some(balance) {
+            if number(balance, "amount") is .Some(amount) {
+                let unit = words_at(balance, "currency")
+                let dollar = r"$"
+                a.balance = if unit == "USD" { "${dollar}${money(amount)}" } else { "${money(amount)} $unit" }
+            }
+        }
+        out.accounts.push(move a)
+    }
+    out
+}
+
+/// How long until then, in a few letters.
+pub fn until(then: i64, now: i64) -> str {
+    let minutes = (then - now) / 60_000
+    if then <= 0 { return "" }
+    if minutes < 1 { return "resets now" }
+    if minutes < 60 { return "resets in ${minutes}m" }
+    if minutes < 1440 { return "resets in ${minutes / 60}h ${minutes % 60}m" }
+    "resets in ${minutes / 1440}d ${(minutes % 1440) / 60}h"
+}
+
+/// The agent whose terminal sign-in an account uses.
+priv fn agent_of(account: str) -> Option<u64> {
+    match account { "claude" => agent_index("claude-code"), "codex" => agent_index("codex"), "gemini" => agent_index("gemini"), _ => .None }
+}
+
+priv fn mark_of(icon: str) -> str { if icon.is_empty() { "ic-rout" } else { "ic-$icon" } }
+
+pub fn usage_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    let hair = 1.0 / s.scale
+    v.col("usage", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets { left: 24.0, right: 24.0, top: 8.0, bottom: 18.0 } }) { mut v =>
+        v.row("head", ui.Box { h: px(64.0), align: .Center, gap: 12.0 }) { mut v =>
+            v.col("title", ui.Box { gap: 3.0 }) { mut v =>
+                text(mut v, "name", "Usage & accounts", 17.0, SEMIBOLD, k.text())
+                text(mut v, "when", if s.usage.checked > 0 { "Rout checked these ${ago(s.usage.checked, s.now)}" } else { "Nothing checked yet" }, 12.0, REGULAR, k.faint())
+            }
+            v.spacer("gap", .Fill, px(1.0))
+            icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.66, "Close", .Close)
+        }
+        if s.usage.accounts.len() == 0 {
+            v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+                text(mut v, "a", "No usage report yet", 16.0, SEMIBOLD, k.text())
+                text(mut v, "b", "Open Rout and its usage page once. This window shows what it found.", 13.0, REGULAR, k.soft())
+            }
+            return
+        }
+        v.scroll("accounts", ui.Box { h: .Fill }) { mut v =>
+            v.col("list", ui.Box { gap: 10.0 }) { mut v =>
+                for i in 0..s.usage.accounts.len() {
+                    let a = s.usage.accounts[i]
+                    v.col_at("account", i, ui.Box { gap: 8.0, style: v.style(ui.Style { radius: 14.0, bg: .Some(k.edge(0.05)), border_w: hair, border: .Some(k.edge(0.10)) }), pad: ui.Insets.all(14.0) }) { mut v =>
+                        v.row("top", ui.Box { h: px(30.0), align: .Center, gap: 10.0 }) { mut v =>
+                            mark(mut v, s, "mark", mark_of(a.icon), 24.0)
+                            text(mut v, "name", a.name, 14.0, SEMIBOLD, k.text())
+                            if !a.plan.is_empty() {
+                                v.row("plan", ui.Box { w: .Hug, h: px(22.0), align: .Center, style: v.style(ui.Style { radius: 11.0, bg: .Some(k.glow(0.14)), border_w: hair, border: .Some(k.glow(0.4)) }), pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+                                    text(mut v, "words", a.plan, 11.5, MEDIUM, k.text())
+                                }
+                            }
+                            v.spacer("gap", .Fill, px(1.0))
+                            text(mut v, "who", if a.signed_in { a.email } else { "Not signed in" }, 12.0, REGULAR, k.faint())
+                        }
+                        if !a.covers.is_empty() { text(mut v, "covers", a.covers, 12.0, REGULAR, k.soft()) }
+                        for l in 0..a.limits.len() {
+                            let limit = a.limits[l]
+                            let part = std.f32.clamp(limit.used / 100.0, 0.0, 1.0)
+                            v.row_at("limit", l, ui.Box { h: px(24.0), align: .Center, gap: 10.0 }) { mut v =>
+                                text_wide(mut v, "label", limit.label, 150.0, 12.5, REGULAR, k.text())
+                                let long = std.f32.max(r.w - 48.0 - 28.0 - 150.0 - 40.0 - 130.0 - 40.0, 60.0)
+                                v.stack("bar", ui.Box { w: px(long), h: px(6.0), style: v.style(ui.Style { radius: 3.0, bg: .Some(k.edge(0.12)) }) }) { mut v =>
+                                    v.rect("used", ui.Box { w: px(std.f32.max(long * part, 3.0)), h: px(6.0), style: v.style(ui.Style { radius: 3.0, bg: .Some(if part > 0.85 { ui.Color.srgb(243, 178, 74, 1.0) } else { k.accent() }) }) })
+                                }
+                                text_wide(mut v, "percent", "${limit.used.round().to_u64()}%", 40.0, 12.5, SEMIBOLD, k.text())
+                                text_wide(mut v, "resets", until(limit.resets, s.now), 130.0, 11.5, REGULAR, k.faint())
+                            }
+                        }
+                        if !a.balance.is_empty() { text(mut v, "balance", "Balance: ${a.balance}", 13.0, MEDIUM, k.text()) }
+                        if !a.note.is_empty() { text(mut v, "note", a.note, 12.0, REGULAR, k.faint()) }
+                        v.row("actions", ui.Box { h: px(30.0), gap: 6.0, align: .Center }) { mut v =>
+                            if !a.signed_in && a.sign_in == "terminal" {
+                                if agent_of(a.id) is .Some(agent) { button(mut v, s, "sign", "Sign in", .Terminal { agent, update: false }) }
+                            }
+                            if !a.dashboard.is_empty() { button(mut v, s, "page", "Usage page", .Visit(a.dashboard.clone())) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn button(mut v: ui.View<Msg>, s: State, key: str, label: str, move msg: Msg) {
+    let k = s.skin.inks
+    v.row(key, ui.Box { w: .Hug, h: px(28.0), align: .Center, style: v.style(ui.Style { radius: 9.0, border_w: 1.0 / s.scale, border: .Some(k.edge(0.18)), hover_bg: .Some(k.edge(0.08)) }), pad: ui.Insets.xy(11.0, 0.0) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(label)
+        text(mut v, "label", label, 12.0, REGULAR, k.text())
+    }
+}

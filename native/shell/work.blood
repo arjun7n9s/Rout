@@ -45,7 +45,7 @@ pub fn topbar(mut v: ui.View<Msg>, s: State, p: Plan) {
 /// Inside the bar with the apps.
 pub fn tools(mut v: ui.View<Msg>, s: State) {
     v.row("row", ui.Box { h: px(36.0), align: .Center, pad: ui.Insets.xy(4.8, 0.0) }) { mut v =>
-        icon_button(mut v, s, "usage", "gauge", 30.0, 28.0, 8.0, 0.66, "Usage and accounts", .Open(.Settings))
+        icon_button(mut v, s, "usage", "gauge", 30.0, 28.0, 8.0, 0.66, "Usage and accounts", .Open(.Usage))
         v.spacer("g0", px(2.0), px(1.0))
         icon_button(mut v, s, "look", "palette", 30.0, 28.0, 8.0, 0.66, "Look", .Section(1))
         v.spacer("g1", px(6.0), px(1.0))
