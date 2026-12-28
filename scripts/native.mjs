@@ -84,6 +84,7 @@ const TESTS = [
   { name: 'files', pure: true },
   { name: 'hub', pure: false },
   { name: 'agents', pure: false },
+  { name: 'flow', pure: true },
   { name: 'web', pure: true },
   // Nothing to test without a screen, but it should keep compiling.
   { name: 'shell', check: true },

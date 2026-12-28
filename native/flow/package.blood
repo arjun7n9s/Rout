@@ -1,0 +1,9 @@
+/// Puts text in its place: Markdown in, out comes a flat list of pieces with a position each. What it looks like and how
+/// wide a word is are the caller's business, so this needs neither a window nor a font.
+Package {
+    name: "flow"
+    version: "0.1.0"
+    src: "."
+    caps: []
+    deps: [Dep { name: "md", source: .Blood }]
+}

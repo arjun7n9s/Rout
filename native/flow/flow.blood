@@ -1,0 +1,538 @@
+/// Text laid out. Everything is numbers in a few flat lists that refer to each other by position, so it copies as one
+/// piece, and whoever draws it only looks at the part that's on screen.
+///
+/// Sizes and margins are the ones src/renderer/src/styles.css gives an agent's answer.
+namespace flow
+
+@derive(Copy, Eq, Show)
+pub enum Face { Regular, Medium, Strong, Mono }
+
+@derive(Copy, Eq, Show)
+pub enum Ink { Text, Soft, Faint, Accent }
+
+@derive(Copy, Eq, Show)
+pub struct Look { pub face: Face, pub size: f32, pub ink: Ink }
+
+/// Some words in one look on one line. `from` and `to` are bytes of the flow's text; `link` counts from 1, 0 is none.
+@derive(Copy, Eq, Show)
+pub struct Run { pub x: f32, pub y: f32, pub w: f32, pub from: u32, pub to: u32, pub look: Look, pub link: u32 }
+
+@derive(Copy, Eq, Show)
+pub enum Shape { CodeBox, CodeSill, Chip, Rule, Quote, Dot, Box, Tick, Table, Head, Row }
+
+/// Something that isn't text: a box, a line, a bullet.
+@derive(Copy, Eq, Show)
+pub struct Mark { pub shape: Shape, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+/// A block of code, to be copied in one go.
+pub struct Code { pub x: f32, pub y: f32, pub w: f32, pub text: str }
+
+pub struct Flow {
+    pub text: str,
+    pub runs: Vec<Run>,
+    pub marks: Vec<Mark>,
+    pub links: Vec<str>,
+    pub codes: Vec<Code>,
+    /// How wide the widest line is, and how high all of it.
+    pub w: f32,
+    pub h: f32,
+}
+
+priv const LINE: f32 = 1.62
+priv const CODE: f32 = 12.0
+priv const CODE_LINE: f32 = 18.6
+pub const CODE_BAR: f32 = 28.0
+priv const CHIP: f32 = 6.0
+
+@derive(Copy, Eq)
+priv enum Kind { Word, Space, Break }
+
+/// A word, or what's between two. `chip`: the piece of inline code it's part of.
+@derive(Copy)
+priv struct Atom { priv kind: Kind, priv from: u32, priv to: u32, priv w: f32, priv before: f32, priv after: f32, priv look: Look, priv link: u32, priv chip: u32 }
+
+/// How far the letters' line is under the top of the text, for this face, in parts of its size.
+pub fn ascent(face: Face) -> f32 { if face == .Mono { 0.93 } else { 1.079 } }
+/// How high a line of it is by itself.
+pub fn height(face: Face) -> f32 { if face == .Mono { 1.17 } else { 1.33 } }
+
+priv fn Flow.new() -> Flow { Flow { text: "", runs: [], marks: [], links: [], codes: [], w: 0.0, h: 0.0 } }
+
+priv fn blank(c: u8) -> bool { c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+/// The gap between two words. Asked for with something on both sides, because nobody measures a space at the end.
+priv fn space_width(look: Look, measure: ([u8], Look) -> f32) -> f32 { std.f32.max(measure(std.bytes.of_str("n n"), look) - measure(std.bytes.of_str("nn"), look), 1.0) }
+
+/// Adds words to the text and to the list. With `keep`, spaces count as they're written.
+priv fn Flow.words(mut f: Flow, mut atoms: Vec<Atom>, words: str, look: Look, link: u32, chip: u32, keep: bool, measure: ([u8], Look) -> f32) {
+    let at: u64 = 0
+    let gap = space_width(look, measure)
+    while at < words.len() {
+        let end = at
+        if blank(words.byte(at)) {
+            while end < words.len() && blank(words.byte(end)) && words.byte(end) != '\n' { end += 1 }
+            if end == at {
+                // A line that ends here.
+                let from = f.text.len().to_u32()
+                f.text.push("\n")
+                atoms.push(Atom { kind: .Break, from, to: from + 1, w: 0.0, before: 0.0, after: 0.0, look, link: 0, chip: 0 })
+                at += 1
+                continue
+            }
+            let from = f.text.len().to_u32()
+            let count = if keep { end - at } else { 1 }
+            let first = atoms.len() == 0 || atoms[atoms.len() - 1].kind == .Break
+            if !first || keep {
+                for _ in 0..count { f.text.push(" ") }
+                // At the start of a line they're an indent, which has to stay.
+                atoms.push(Atom { kind: if first && keep { .Word } else { .Space }, from, to: from + count.to_u32(), w: gap * count.to_f32(), before: 0.0, after: 0.0, look, link, chip })
+            }
+        } else {
+            while end < words.len() && !blank(words.byte(end)) { end += 1 }
+            let from = f.text.len().to_u32()
+            let word = words[at..end]
+            f.text.push(word)
+            atoms.push(Atom { kind: .Word, from, to: f.text.len().to_u32(), w: measure(std.bytes.of_str(word), look), before: 0.0, after: 0.0, look, link, chip })
+        }
+        at = end
+    }
+}
+
+/// Text with Markdown's inline marks, on its way to atoms.
+priv struct Gather { priv atoms: Vec<Atom>, priv base: Look, priv strong: u64, priv link: u32, priv chips: u32 }
+
+priv fn Flow.gather(mut f: Flow, mut inlines: md.Inlines, source: [u8], base: Look, cell: bool, measure: ([u8], Look) -> f32) -> Vec<Atom> {
+    let g = Gather { atoms: [], base, strong: 0, link: 0, chips: 0 }
+    if cell { inlines.parse_cell(source, { event => f.inline(mut g, event, measure) }) } else { inlines.parse(source, { event => f.inline(mut g, event, measure) }) }
+    let Gather { atoms, .. } = move g
+    atoms
+}
+
+priv fn Flow.inline(mut f: Flow, mut g: Gather, event: md.Inline, measure: ([u8], Look) -> f32) {
+    let look = Look { face: if g.strong > 0 { .Strong } else { g.base.face }, size: g.base.size, ink: if g.link > 0 { .Accent } else { g.base.ink } }
+    let link = g.link
+    match event {
+        .Text { text } => f.words(mut g.atoms, std.text.from_utf8_lossy(text), look, link, 0, false, measure),
+        .Html { text } => f.words(mut g.atoms, std.text.from_utf8_lossy(text), look, link, 0, false, measure),
+        .Code { text } => {
+            g.chips += 1
+            let first = g.atoms.len()
+            f.words(mut g.atoms, std.text.from_utf8_lossy(text), Look { face: .Mono, size: std.f32.min(CODE, g.base.size), ink: look.ink }, link, g.chips, false, measure)
+            if g.atoms.len() > first {
+                g.atoms[first].before = CHIP
+                let last = g.atoms.len() - 1
+                g.atoms[last].after = CHIP
+            }
+        },
+        .Autolink { kind, text, .. } => {
+            let shown = std.text.from_utf8_lossy(text)
+            f.links.push(match kind { .Email => "mailto:$shown", .Www => "http://$shown", _ => shown.clone() })
+            f.words(mut g.atoms, shown, Look { face: look.face, size: look.size, ink: .Accent }, f.links.len().to_u32(), 0, false, measure)
+        },
+        .Open { tag } => if tag is .Strong { g.strong += 1 },
+        .Close { tag } => if tag is .Strong && g.strong > 0 { g.strong -= 1 },
+        .Link { dest, .. } => {
+            f.links.push(std.text.from_utf8_lossy(dest))
+            g.link = f.links.len().to_u32()
+        },
+        .EndLink => g.link = 0,
+        // A picture is shown by what it's called.
+        .Image { .. } => (),
+        .EndImage => (),
+        // A line that ends in the source ends here too, as in any chat.
+        .Break { .. } => f.words(mut g.atoms, "\n", look, 0, 0, false, measure),
+    }
+}
+
+/// Where the next word goes, and what it might be a part of.
+priv struct Line { priv x: f32, priv y: f32, priv started: bool, priv chip: u32 }
+
+/// Lets atoms run from `left` to `right`, starting at `y`. Gives back where they end.
+priv fn Flow.place(mut f: Flow, atoms: Vec<Atom>, left: f32, right: f32, y: f32, pitch: f32, base: Look, measure: ([u8], Look) -> f32) -> f32 {
+    // Everything on a line stands on the same line, whatever its size.
+    let foot = (pitch - height(base.face) * base.size) * 0.5 + ascent(base.face) * base.size
+    let line = Line { x: left, y, started: false, chip: 0 }
+    let gap: Option<Atom> = .None
+    let i: u64 = 0
+    while i < atoms.len() {
+        let first = atoms[i]
+        if first.kind == .Space {
+            gap = .Some(first)
+            i += 1
+            continue
+        }
+        if first.kind == .Break {
+            line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+            gap = .None
+            i += 1
+            continue
+        }
+        // Words that touch stay together: "**bold**," is one.
+        let end = i
+        let wide: f32 = 0.0
+        while end < atoms.len() && atoms[end].kind == .Word {
+            wide += atoms[end].before + atoms[end].w + atoms[end].after
+            end += 1
+        }
+        let between: f32 = match gap { .Some(space) if line.started => space.w, _ => 0.0 }
+        if line.started && line.x + between + wide > right + 0.01 {
+            line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+            between = 0.0
+        }
+        line.x += between
+        for a in i..end {
+            let atom = atoms[a]
+            if line.x + atom.before + atom.w + atom.after > right + 0.01 { f.split(atom, mut line, left, right, pitch, foot, measure) } else { f.set(atom, mut line, foot, pitch) }
+        }
+        gap = .None
+        i = end
+    }
+    line.y + pitch
+}
+
+/// Puts one atom down, as part of the run before it when they look the same.
+priv fn Flow.set(mut f: Flow, atom: Atom, mut line: Line, foot: f32, pitch: f32) {
+    let x = line.x + atom.before
+    let y = line.y + foot - ascent(atom.look.face) * atom.look.size
+    let joined = false
+    if line.started && f.runs.len() > 0 {
+        let last = f.runs[f.runs.len() - 1]
+        let touching = last.to <= atom.from
+        for i in last.to.to_u64()..atom.from.to_u64() { if f.text.byte(i) != ' ' { touching = false } }
+        if touching && last.look == atom.look && last.link == atom.link && last.y == y && line.chip == atom.chip {
+            let at = f.runs.len() - 1
+            f.runs[at].to = atom.to
+            f.runs[at].w = x + atom.w - last.x
+            joined = true
+        }
+    }
+    if !joined { f.runs.push(Run { x, y, w: atom.w, from: atom.from, to: atom.to, look: atom.look, link: atom.link }) }
+    if atom.chip > 0 {
+        let top = y - 1.0
+        if line.chip == atom.chip && line.started {
+            let at = f.marks.len() - 1
+            f.marks[at].w = x + atom.w + atom.after - f.marks[at].x
+        } else {
+            f.marks.push(Mark { shape: .Chip, x: x - CHIP, y: top, w: atom.w + CHIP + atom.after, h: height(.Mono) * atom.look.size + 2.0 })
+        }
+    }
+    line.x = x + atom.w + atom.after
+    line.started = true
+    line.chip = atom.chip
+    f.w = std.f32.max(f.w, line.x)
+    let _ = pitch
+}
+
+/// A word that's wider than there's room for (a path, a hash) breaks where it must.
+priv fn Flow.split(mut f: Flow, atom: Atom, mut line: Line, left: f32, right: f32, pitch: f32, foot: f32, measure: ([u8], Look) -> f32) {
+    let from = atom.from.to_u64()
+    let to = atom.to.to_u64()
+    while from < to {
+        let before = if from == atom.from.to_u64() { atom.before } else { 0.0 }
+        let room = right - line.x - before - atom.after
+        // As many letters as fit, found by halving.
+        let low = from
+        let high = to
+        let low_w: f32 = 0.0
+        if measure(std.bytes.of_str(f.text)[from..to], atom.look) <= room {
+            low = to
+            low_w = measure(std.bytes.of_str(f.text)[from..to], atom.look)
+        } else {
+            while high - low > 1 {
+                let half = f.text.floor_char_boundary((low + high) / 2)
+                if half <= low { break }
+                let w = measure(std.bytes.of_str(f.text)[from..half], atom.look)
+                if w <= room {
+                    low = half
+                    low_w = w
+                } else {
+                    high = half
+                }
+            }
+        }
+        if low == from {
+            if line.started {
+                line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+                continue
+            }
+            // Not even one letter: it sticks out, or this would never end.
+            low = from + 1
+            while low < to && !f.text.is_char_boundary(low) { low += 1 }
+            low_w = measure(std.bytes.of_str(f.text)[from..low], atom.look)
+        }
+        let part = atom
+        part.from = from.to_u32()
+        part.to = low.to_u32()
+        part.w = low_w
+        part.before = before
+        part.after = if low == to { atom.after } else { 0.0 }
+        f.set(part, mut line, foot, pitch)
+        from = low
+        if from < to { line = Line { x: left, y: line.y + pitch, started: false, chip: 0 } }
+    }
+}
+
+/// Text as it's written: lines stay lines, spaces stay spaces.
+pub fn plain(words: str, width: f32, look: Look, pitch: f32, measure: ([u8], Look) -> f32) -> Flow {
+    let f = Flow.new()
+    let atoms: Vec<Atom> = []
+    f.words(mut atoms, words, look, 0, 0, true, measure)
+    f.h = f.place(atoms, 0.0, width, 0.0, pitch, look, measure)
+    f
+}
+
+// ---------------------------------------------------------------- Markdown
+
+/// Goes down the page. Margins of neighbours overlap, as in CSS: the larger one counts.
+priv struct Pen { priv y: f32, priv owed: f32, priv lefts: Vec<f32>, priv quotes: Vec<f32>, priv fresh: bool }
+
+priv fn Pen.left(p: Pen) -> f32 { if p.lefts.len() > 0 { p.lefts[p.lefts.len() - 1] } else { 0.0 } }
+
+priv fn Pen.space(mut p: Pen, wanted: f32) {
+    if p.y > 0.0 && !p.fresh { p.y += std.f32.max(p.owed, wanted) }
+    p.owed = 0.0
+    p.fresh = false
+}
+
+pub fn markdown(words: str, width: f32, size: f32, ink: Ink, measure: ([u8], Look) -> f32) -> Flow {
+    let f = Flow.new()
+    let pen = Pen { y: 0.0, owed: 0.0, lefts: [], quotes: [], fresh: false }
+    let numbers: Vec<u64> = []
+    let body = Look { face: .Regular, size, ink }
+    let pitch = size * LINE
+    md.parse_events(words, .Gfm) { batch, mut inlines =>
+        for i in 0..batch.events.len() {
+            let left = pen.left()
+            match batch.events[i] {
+                .Para { text, .. } => {
+                    let tight = md.is_tight_para(batch.events, i)
+                    let listed = pen.lefts.len() > 0
+                    pen.space(0.0)
+                    let look = if pen.quotes.len() > 0 { Look { face: .Regular, size, ink: .Soft } } else { body }
+                    let atoms = f.gather(mut inlines, text.slice(batch.text), look, false, measure)
+                    pen.y = f.place(atoms, left, width, pen.y, pitch, look, measure)
+                    f.text.push("\n")
+                    pen.owed = if tight { 0.0 } else if listed { 4.0 } else { 10.0 }
+                },
+                .Heading { level, text } => {
+                    pen.space(18.0)
+                    let big: f32 = match level { 1 => 17.0, 2 => 15.5, 3 => 14.5, _ => 13.5 }
+                    let look = Look { face: .Strong, size: big, ink }
+                    let atoms = f.gather(mut inlines, text.slice(batch.text), look, false, measure)
+                    pen.y = f.place(atoms, left, width, pen.y, big * 1.3, look, measure)
+                    f.text.push("\n")
+                    pen.owed = 8.0
+                },
+                .Rule => {
+                    pen.space(16.0)
+                    f.marks.push(Mark { shape: .Rule, x: left, y: pen.y, w: width - left, h: 1.0 })
+                    pen.y += 1.0
+                    pen.owed = 16.0
+                },
+                .Quote { count } => {
+                    pen.space(8.0)
+                    for _ in 0..count {
+                        pen.quotes.push(pen.y)
+                        let next = pen.left() + 15.0
+                        pen.lefts.push(next)
+                    }
+                    pen.y += 2.0
+                    pen.fresh = true
+                },
+                .EndQuote { count } => {
+                    pen.y += 2.0
+                    for _ in 0..count {
+                        let _ = pen.lefts.try_pop()
+                        if pen.quotes.try_pop() is .Some(top) { f.marks.push(Mark { shape: .Quote, x: pen.left(), y: top, w: 3.0, h: pen.y - top }) }
+                    }
+                    pen.owed = 8.0
+                    pen.fresh = false
+                },
+                .Item { kind, position, task } => {
+                    let first = position is .First { .. }
+                    let task_list = !(task is .None)
+                    if first {
+                        pen.space(if pen.lefts.len() > 0 { 3.0 } else { 4.0 })
+                        pen.lefts.push(left + if task_list { 24.0 } else { 22.0 })
+                        numbers.push(0)
+                    } else {
+                        pen.space(3.0)
+                    }
+                    let edge = pen.left()
+                    let middle = pen.y + pitch * 0.5
+                    match task {
+                        .None => match kind {
+                            .Bullet => f.marks.push(Mark { shape: .Dot, x: edge - 13.0, y: middle - 2.0, w: 4.5, h: 4.5 }),
+                            .Ordered { start } => {
+                                let label = "$start."
+                                let look = Look { face: .Regular, size, ink: .Faint }
+                                let w = measure(std.bytes.of_str(label), look)
+                                let from = f.text.len().to_u32()
+                                f.text.push("$label ")
+                                f.runs.push(Run { x: std.f32.max(edge - w - 5.0, 0.0), y: pen.y + (pitch - height(.Regular) * size) * 0.5, w, from, to: from + label.len().to_u32(), look, link: 0 })
+                            },
+                        },
+                        .Unchecked => f.marks.push(Mark { shape: .Box, x: edge - 20.0, y: middle - 6.5, w: 13.0, h: 13.0 }),
+                        .Checked => f.marks.push(Mark { shape: .Tick, x: edge - 20.0, y: middle - 6.5, w: 13.0, h: 13.0 }),
+                    }
+                    // What's in it starts right here, whatever margin it would like.
+                    pen.fresh = true
+                },
+                .EndItem => {
+                    if pen.fresh { pen.y += pitch }
+                    pen.fresh = false
+                    pen.owed = std.f32.max(pen.owed, 3.0)
+                },
+                .EndList { count, .. } => {
+                    if pen.fresh { pen.y += pitch }
+                    pen.fresh = false
+                    for _ in 0..count {
+                        let _ = pen.lefts.try_pop()
+                        let _ = numbers.try_pop()
+                    }
+                    pen.owed = if pen.lefts.len() > 0 { 3.0 } else { 10.0 }
+                },
+                .Code { info, text } => {
+                    pen.space(10.0)
+                    f.code(mut pen, std.text.from_utf8_lossy(info.slice(batch.text)).trim(), std.text.from_utf8_lossy(text.slice(batch.text)), left, width, measure)
+                    pen.owed = 10.0
+                },
+                .Raw { text } => {
+                    pen.space(0.0)
+                    let atoms: Vec<Atom> = []
+                    f.words(mut atoms, std.text.from_utf8_lossy(text.slice(batch.text)), body, 0, 0, true, measure)
+                    pen.y = f.place(atoms, left, width, pen.y, pitch, body, measure)
+                    f.text.push("\n")
+                    pen.owed = 10.0
+                },
+                .Table { text, layout } => {
+                    pen.space(10.0)
+                    f.table(mut pen, mut inlines, text.slice(batch.text), batch.columns[layout.start..layout.end], layout.body, left, width, ink, measure)
+                    pen.owed = 10.0
+                },
+            }
+        }
+    }
+    f.h = pen.y
+    f
+}
+
+priv fn Flow.code(mut f: Flow, mut pen: Pen, language: str, words: str, left: f32, right: f32, measure: ([u8], Look) -> f32) {
+    let top = pen.y
+    let look = Look { face: .Mono, size: CODE, ink: .Text }
+    let small = Look { face: .Mono, size: 11.0, ink: .Faint }
+    let box = f.marks.len()
+    f.marks.push(Mark { shape: .CodeBox, x: left, y: top, w: right - left, h: 0.0 })
+    f.marks.push(Mark { shape: .CodeSill, x: left, y: top + CODE_BAR, w: right - left, h: 1.0 })
+    let label = if language.is_empty() { "code" } else { language[0..language.find(" ") ?? language.len()].clone() }
+    let from = f.text.len().to_u32()
+    f.text.push("$label\n")
+    f.runs.push(Run { x: left + 13.0, y: top + 1.0 + (CODE_BAR - height(.Mono) * 11.0) * 0.5, w: measure(std.bytes.of_str(label), small), from, to: from + label.len().to_u32(), look: small, link: 0 })
+    let shown = words[0..if words.ends_with("\n") { words.len() - 1 } else { words.len() }].clone()
+    let spaced = shown.clone().replace("\t", "    ")
+    let atoms: Vec<Atom> = []
+    f.words(mut atoms, spaced, look, 0, 0, true, measure)
+    let end = f.place(atoms, left + 13.0, right - 13.0, top + CODE_BAR + 12.0, CODE_LINE, look, measure)
+    f.text.push("\n")
+    pen.y = end + 11.0
+    f.marks[box].h = pen.y - top
+    f.codes.push(Code { x: left, y: top, w: right - left, text: shown.clone() })
+}
+
+priv fn Flow.table(mut f: Flow, mut pen: Pen, mut inlines: md.Inlines, source: [u8], columns: [md.TableColumn], body: u64, left: f32, right: f32, ink: Ink, measure: ([u8], Look) -> f32) {
+    let count = columns.len()
+    if count == 0 { return }
+    let look = Look { face: .Regular, size: 12.5, ink }
+    let head = Look { face: .Strong, size: 12.5, ink }
+    let cells: Vec<Vec<Atom>> = []
+    let rights: Vec<bool> = []
+    let middles: Vec<bool> = []
+    for column in columns {
+        cells.push(f.gather(mut inlines, column.cell.slice(source), head, true, measure))
+        rights.push(column.align is .Right)
+        middles.push(column.align is .Center)
+    }
+    let at = body
+    let parts: Vec<md.Span> = []
+    while at < source.len() {
+        let end = at
+        while end < source.len() && source[end] != '\n' { end += 1 }
+        let row = source[at..end]
+        if row.len() > 0 && !(row.len() == 1 && row[0] == '\r') {
+            parts.clear()
+            md.split_table_row(row, mut parts)
+            for c in 0..count { cells.push(if c < parts.len() { f.gather(mut inlines, parts[c].slice(row), look, true, measure) } else { [] }) }
+        }
+        at = end + 1
+    }
+    // Each column gets what its text would like if that fits, and at least its longest word if it doesn't.
+    let pad: f32 = 20.0
+    let most: Vec<f32> = Vec.filled(count, 0.0)
+    let least: Vec<f32> = Vec.filled(count, 0.0)
+    for i in 0..cells.len() {
+        let whole: f32 = 0.0
+        let word: f32 = 0.0
+        for atom in cells[i] {
+            let w = atom.before + atom.w + atom.after
+            whole += w
+            if atom.kind == .Word { word = std.f32.max(word, w) }
+        }
+        let c = i % count
+        most[c] = std.f32.max(most[c], whole + pad)
+        least[c] = std.f32.max(least[c], std.f32.min(word, 220.0) + pad)
+    }
+    let room = right - left - 2.0
+    let sum_most: f32 = 0.0
+    let sum_least: f32 = 0.0
+    for c in 0..count {
+        sum_most += most[c]
+        sum_least += least[c]
+    }
+    let wide: Vec<f32> = []
+    for c in 0..count {
+        wide.push(if sum_most <= room { most[c] * room / sum_most } else if sum_least >= room { least[c] * room / sum_least } else { least[c] + (most[c] - least[c]) * (room - sum_least) / (sum_most - sum_least) })
+    }
+    let top = pen.y
+    let y = top + 1.0
+    let pitch = 12.5 * LINE
+    let rows = cells.len() / count
+    let outline = f.marks.len()
+    f.marks.push(Mark { shape: .Table, x: left, y: top, w: right - left, h: 0.0 })
+    for r in 0..rows {
+        let bottom = y + pitch
+        let shade = f.marks.len()
+        if r == 0 { f.marks.push(Mark { shape: .Head, x: left + 1.0, y, w: room, h: 0.0 }) }
+        let x = left + 1.0
+        for c in 0..count {
+            let atoms = cells[r * count + c]
+            let from = f.runs.len()
+            let marks = f.marks.len()
+            let inner = wide[c] - pad
+            bottom = std.f32.max(bottom, f.place(atoms, x + 10.0, x + 10.0 + inner, y + 6.0, pitch, if r == 0 { head } else { look }, measure))
+            if rights[c] || middles[c] { f.align(from, marks, x + 10.0, inner, middles[c]) }
+            x += wide[c]
+        }
+        bottom += 6.0
+        if r == 0 { f.marks[shade].h = bottom - y }
+        if r + 1 < rows { f.marks.push(Mark { shape: .Row, x: left + 1.0, y: bottom, w: room, h: 1.0 }) }
+        y = bottom + if r + 1 < rows { 1.0 } else { 0.0 }
+    }
+    f.marks[outline].h = y + 1.0 - top
+    pen.y = y + 1.0
+}
+
+/// Moves what was just placed to the right or the middle of its cell, line by line.
+priv fn Flow.align(mut f: Flow, from: u64, marks: u64, left: f32, inner: f32, middle: bool) {
+    let i = from
+    while i < f.runs.len() {
+        let end = i
+        // Runs of one line differ a little in height when their looks do.
+        while end < f.runs.len() && (f.runs[end].y - f.runs[i].y).abs() < 6.0 { end += 1 }
+        let last = f.runs[end - 1]
+        let spare = std.f32.max(left + inner - last.x - last.w, 0.0) * if middle { 0.5 } else { 1.0 }
+        let y = f.runs[i].y
+        for r in i..end { f.runs[r].x += spare }
+        for m in marks..f.marks.len() { if (f.marks[m].y - y).abs() < 6.0 { f.marks[m].x += spare } }
+        i = end
+    }
+}

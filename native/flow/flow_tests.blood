@@ -1,0 +1,119 @@
+namespace flow
+
+/// Every letter half as wide as it's high.
+priv fn even(text: [u8], look: Look) -> f32 {
+    let letters: u64 = 0
+    for i in 0..text.len() { if text[i] & 0xC0 != 0x80 { letters += 1 } }
+    letters.to_f32() * look.size * 0.5
+}
+
+priv fn page(words: str, width: f32) -> Flow { markdown(words, width, 10.0, .Text, even) }
+
+/// The flow's lines, top to bottom, runs with a bar between them.
+priv fn lines(f: Flow) -> Vec<str> {
+    let out: Vec<str> = []
+    let y: f32 = -100.0
+    for run in f.runs {
+        let foot = run.y + ascent(run.look.face) * run.look.size
+        let words = f.text[run.from.to_u64()..run.to.to_u64()].clone()
+        if (foot - y).abs() < 0.1 && out.len() > 0 {
+            let last = out.len() - 1
+            out[last].push("|$words")
+        } else { out.push(words) }
+        y = foot
+    }
+    out
+}
+
+test "words go on the next line when there's no room left" {
+    // 20 letters to a line.
+    assert lines(page("one two three four five six", 100.0)) == ["one two three four", "five six"]
+    assert lines(page("one\ntwo", 100.0)) == ["one", "two"]
+}
+
+test "a change of look makes a new run, not a new word" {
+    let f = page("a **bold**, `x y` and [a link](https://x.y).", 400.0)
+    assert lines(f) == ["a|bold|,|x y|and|a link|."]
+    assert f.runs[1].look.face == .Strong && f.runs[2].x == f.runs[1].x + f.runs[1].w
+    assert f.runs[3].look.face == .Mono && f.runs[5].link == 1 && f.links == ["https://x.y"]
+    let chips = [m for m in f.marks if m.shape == .Chip]
+    assert chips.len() == 1 && (chips[0].x - (f.runs[3].x - 6.0)).abs() < 0.01 && (chips[0].w - (f.runs[3].w + 12.0)).abs() < 0.01
+}
+
+test "touching words stay on one line together" {
+    // "bold," would fit without its comma.
+    assert lines(page("aaaaaaaaaaaaaa **bold**,", 95.0)) == ["aaaaaaaaaaaaaa", "bold|,"]
+}
+
+test "a word that's too long breaks, and nothing of it is lost" {
+    let f = page("see C:/a/very/long/path/that/never/ends/äöü/file.txt", 100.0)
+    let all = ""
+    for run in f.runs { all.push(f.text[run.from.to_u64()..run.to.to_u64()]) }
+    assert all == "seeC:/a/very/long/path/that/never/ends/äöü/file.txt"
+    for run in f.runs { assert run.x + run.w <= 100.1 }
+}
+
+test "lists: bullets, numbers, tasks, one inside another" {
+    let f = page("- a\n- b\n  - c\n\n1. x\n2. y\n\n- [ ] do\n- [x] done", 300.0)
+    assert lines(f) == ["a", "b", "c", "1.|x", "2.|y", "do", "done"]
+    assert [m.shape for m in f.marks] == [.Dot, .Dot, .Dot, .Box, .Tick]
+    assert f.runs[2].x == 44.0 && f.runs[0].x == 22.0
+}
+
+test "code keeps its spaces, and can be copied as it was" {
+    let f = page("Look:\n```ts main.ts\nif (x) {\n\treturn;\n}\n```\nDone", 300.0)
+    assert lines(f) == ["Look:", "ts", "if (x) {", "    return;", "}", "Done"]
+    assert f.codes.len() == 1 && f.codes[0].text == "if (x) {\n\treturn;\n}"
+    let last = f.runs[f.runs.len() - 1]
+    assert f.marks[0].shape == .CodeBox && last.y > f.marks[0].y + f.marks[0].h
+}
+
+test "a table shares the width among its columns" {
+    let f = page("| Name | What |\n|---|--:|\n| a | the first of them |\n| b | 2 |", 300.0)
+    assert lines(f) == ["Name|What", "a|the first of them", "b|2"]
+    // Numbers line up on the right.
+    let ends = [r.x + r.w for r in f.runs if r.x > 100.0]
+    assert ends.len() == 3 && (ends[0] - ends[1]).abs() < 0.1 && (ends[1] - ends[2]).abs() < 0.1
+}
+
+test "a quote has a bar as high as itself" {
+    let f = page("> one\n> two\n\nafter", 300.0)
+    let bars = [m for m in f.marks if m.shape == .Quote]
+    assert bars.len() == 1 && bars[0].y <= f.runs[0].y && bars[0].y + bars[0].h >= f.runs[1].y + 10.0
+    assert f.runs[2].y > bars[0].y + bars[0].h
+}
+
+test "what's typed stays the way it was typed" {
+    let look = Look { face: .Regular, size: 10.0, ink: .Text }
+    let f = plain("a  b\n  c\n\nd", 300.0, look, 15.0, even)
+    assert lines(f) == ["a  b", "  c", "d"]
+    assert f.h == 60.0 && f.runs[2].y > f.runs[1].y + 29.0
+}
+
+/// Any Markdown at any width: nothing is lost off the right edge, nothing is on top of something else, and the text's
+/// pieces are pieces of the text.
+test "whatever is written, it ends up on the page" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let bits: [str; 22] = [
+        "word ", "a", "`code` ", "**", "\n", "\n\n", "- ", "1. ", "> ", "# ", "```\n", "| a | b |\n|---|---|\n| c | d |\n", "[link](u) ", "<b>", "    ", "- [ ] ", "---\n", "ünïcödé ", "https://example.com/a/long/address ", "\\", "\t", "日本語"
+    ]
+    let words = ""
+    for _ in 0..t.pick(40) { words.push(bits[t.pick(22)]) }
+    let width = 60.0 + t.pick(400).to_f32()
+    let f = page(words, width)
+    let deep: u64 = 0
+    for c in words.chars() { if c == '>' || c == '-' || c == '.' { deep += 1 } }
+    for run in f.runs {
+        assert run.from < run.to && run.to.to_u64() <= f.text.len()
+        assert f.text.is_char_boundary(run.from.to_u64()) && f.text.is_char_boundary(run.to.to_u64())
+        assert run.y >= -0.5 && run.y <= f.h
+        // Nested deeply enough there's no room at all, and it has to stick out.
+        if deep < 3 { assert run.x + run.w <= width + 12.6 }
+    }
+    for i in 1..f.runs.len() {
+        let a = f.runs[i - 1]
+        let b = f.runs[i]
+        let level = ((a.y + ascent(a.look.face) * a.look.size) - (b.y + ascent(b.look.face) * b.look.size)).abs() < 0.1
+        if level && b.from >= a.to { assert b.x + 0.1 >= a.x + a.w || b.x < a.x }
+    }
+}
