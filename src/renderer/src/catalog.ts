@@ -209,18 +209,10 @@ export function normalizeUrl(text: string): string {
   return /^localhost/i.test(value) ? `http://${value}` : `https://${value}`;
 }
 
-// Sites that need hardware DRM; stock Chromium inside Rout can't play them yet, so they get a hand-off.
-export const DRM_HOSTS = ['jiohotstar.com', 'hotstar.com', 'zee5.com', 'netflix.com', 'primevideo.com', 'sonyliv.com', 'disneyplus.com', 'hulu.com', 'max.com'];
-
 export function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
   } catch {
     return '';
   }
-}
-
-export function isDrmSite(url: string): boolean {
-  const host = hostOf(url);
-  return DRM_HOSTS.some((drm) => host === drm || host.endsWith(`.${drm}`));
 }

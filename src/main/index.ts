@@ -166,13 +166,13 @@ if (!singleInstance) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     app.setAppUserModelId('app.rout.desktop');
     Menu.setApplicationMenu(null);
     registerStoreIpc();
     registerBrowserIpc(() => mainWindow);
     registerDockIpc();
-    prepareWebSession(() => mainWindow, process.env.ROUT_NO_SHIELDS !== '1');
+    await prepareWebSession(() => mainWindow, process.env.ROUT_NO_SHIELDS !== '1');
     app.on('web-contents-created', (_event, contents) => handleWebContents(contents, () => mainWindow));
     registerFolderIpc(() => mainWindow);
     registerWatcherIpc(() => mainWindow);

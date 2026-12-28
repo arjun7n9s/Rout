@@ -21,6 +21,8 @@ asarUnpack:
   - '**/*.node'
 # The CAD reader in the 3D viewer is LGPL: its license texts go along with it.
 extraResources:
+  - from: resources/media-hint
+    to: media-hint
   - from: node_modules/occt-import-js/dist
     to: licenses/occt-import-js
     filter:

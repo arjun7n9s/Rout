@@ -111,7 +111,7 @@ tests          smoke tests
 
 ## Not done yet
 
-- DRM video (Netflix, Hotstar and co.) doesn't play in Rout's own tabs. Switch the tab to Edge or Chrome and a real browser plays it, docked in place.
+- If a player asks for Widevine and this tab can’t supply it, Rout suggests trying the page in Chrome or Brave. It never switches browsers for you. Playback quality is still up to the site.
 - Docked apps are native windows inside Rout's window, so they step aside while a Rout dialog is open (menus, the sidebar and the chat drawer float over them).
 - A shared-memory MCP server so agents can read and write `.rout/` directly.
 - Code signing for the installer.

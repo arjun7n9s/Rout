@@ -2,7 +2,7 @@
 // windows docked in as tabs, with your own profiles, extensions and DRM.
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { WebviewTag } from 'electron';
-import { SEARCH_ENGINES, hostOf, isDrmSite } from '../catalog';
+import { SEARCH_ENGINES, hostOf } from '../catalog';
 import { Brand, Favicon, Ic } from '../icons';
 import { BROWSER_NAMES, useStore, type BrowserApp, type BrowserEngine, type BrowserTab } from '../store';
 import { webviews } from '../webviews';
@@ -41,9 +41,21 @@ export function useWebviewEvents(id: string, ref: RefObject<HTMLElement | null>,
         return;
       }
       if (onTab) {
+        const before = store().ui.browser.tabs.find((tab) => tab.id === id)?.url;
+        if (event.type === 'did-navigate' || before?.split('#')[0] !== detail.url.split('#')[0]) {
+          store().setTabState(id, { widevine: false, hintDismissed: false });
+        }
         store().updateTab(id, { url: detail.url });
       }
       history();
+    };
+    const onHint = (event: Event) => {
+      if (!onTab) return;
+      const { message } = event as Event & { message: string };
+      // Untrusted advisory, never a URL or an instruction to launch anything.
+      if (message === 'rout:widevine-unavailable' || message === 'rout:widevine-clear') {
+        store().setTabState(id, { widevine: message === 'rout:widevine-unavailable' });
+      }
     };
     const onFavicon = (event: Event) => {
       const favicons = (event as Event & { favicons: string[] }).favicons;
@@ -70,6 +82,7 @@ export function useWebviewEvents(id: string, ref: RefObject<HTMLElement | null>,
       ['page-title-updated', onTitle],
       ['did-navigate', onNavigate],
       ['did-navigate-in-page', onNavigate],
+      ['console-message', onHint],
       ['page-favicon-updated', onFavicon],
       ['did-start-loading', onStart],
       ['did-stop-loading', onStop],
@@ -88,7 +101,7 @@ export function useWebviewEvents(id: string, ref: RefObject<HTMLElement | null>,
         webviews.delete(id);
       }
     };
-  }, [id]);
+  }, [id, onTab, ref]);
 }
 
 function WebTab({ tab, visible }: { tab: BrowserTab; visible: boolean }) {
@@ -139,17 +152,42 @@ function EngineSwitch({ tab }: { tab: BrowserTab | null }) {
   );
 }
 
+function PlaybackHint({ tab }: { tab: BrowserTab }) {
+  const available = useStore((s) => s.browsersAvailable);
+  const docked = useStore((s) => s.dockAvailable);
+  const choices = (['chrome', 'brave'] as const).filter((id) => available[id]);
+  return (
+    <div className="drm-note" role="status">
+      <Ic name="film" />
+      <div className="drm-text">
+        <span><b>{hostOf(tab.url)}</b> requested Widevine playback that this tab doesn’t support.</span>
+        <small>Chrome supports Widevine. In Brave, you may need to enable it.</small>
+      </div>
+      {choices.map((id) => (
+        <button key={id} className="btn small drm-choice"
+          title={`${id === 'chrome' ? 'Widevine is built in' : 'Widevine once you enable it, ads stay blocked'} · ${docked ? 'opens this page docked right here' : 'opens this page in its own window'}`}
+          onClick={() => void useStore.getState().switchEngine(tab.id, id)}>
+          <Brand name={id} app={id} className="btn-brand" />
+          Try {BROWSER_NAMES[id]}
+        </button>
+      ))}
+      <button className="drm-close" title="Not now" aria-label="Dismiss playback suggestion"
+        onClick={() => useStore.getState().setTabState(tab.id, { hintDismissed: true })}>
+        <Ic name="close" size={13} />
+      </button>
+    </div>
+  );
+}
+
 export function BrowserArea({ hidden }: { hidden: boolean }) {
   const browser = useStore((s) => s.ui.browser);
   const mountedTabs = useStore((s) => s.mountedTabs);
   const tabState = useStore((s) => s.tabState);
-  const available = useStore((s) => s.browsersAvailable);
   const engineName = useStore((s) => SEARCH_ENGINES[s.ui.settings.searchEngine]?.name ?? 'Google');
   const store = useStore.getState();
   const active = browser.tabs.find((tab) => tab.id === browser.active) ?? null;
   const state = active ? tabState[active.id] : undefined;
   const dock = active?.dock;
-  const drm = active && !dock ? isDrmSite(active.url) : false;
   const prettyUrl = active ? active.url.replace(/^https:\/\//, '').replace(/\/$/, '') : '';
 
   const editUrl = () => {
@@ -213,27 +251,7 @@ export function BrowserArea({ hidden }: { hidden: boolean }) {
           </div>
         ) : null}
       </div>
-      {drm && active ? (
-        <div className="drm-note">
-          <Ic name="film" />
-          <span>
-            <b>{hostOf(active.url)}</b> streams protected video, which Rout's own tabs can't play yet. Switch this tab to a real browser, docked
-            right here: Edge plays up to 4K.
-          </span>
-          {available.edge ? (
-            <button className="btn small primary" onClick={() => void store.switchEngine(active.id, 'edge')}>
-              <Brand name="edge" app="edge" className="btn-brand" />
-              Watch in Edge
-            </button>
-          ) : null}
-          {available.chrome ? (
-            <button className="btn small" onClick={() => void store.switchEngine(active.id, 'chrome')}>
-              <Brand name="chrome" app="chrome" className="btn-brand" />
-              Chrome
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      {active && !dock && state?.widevine && !state.hintDismissed ? <PlaybackHint tab={active} /> : null}
       <div className="wv-host">
         {browser.tabs
           .filter((tab) => !tab.dock && mountedTabs[tab.id])

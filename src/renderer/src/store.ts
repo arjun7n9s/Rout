@@ -278,7 +278,18 @@ export interface Store {
   customWallpaper: string | null;
   browserMounted: boolean;
   mountedTabs: Record<string, boolean>;
-  tabState: Record<string, { loading: boolean; canBack: boolean; canForward: boolean; blocked: number; webContentsId?: number }>;
+  tabState: Record<
+    string,
+    {
+      loading: boolean;
+      canBack: boolean;
+      canForward: boolean;
+      blocked: number;
+      webContentsId?: number;
+      widevine?: boolean;
+      hintDismissed?: boolean;
+    }
+  >;
   chatWebMounted: Record<string, boolean>;
   browsersAvailable: { chrome: boolean; brave: boolean; edge: boolean };
   dockAvailable: boolean;

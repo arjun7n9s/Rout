@@ -265,8 +265,11 @@ function acceptLanguages(): string {
   return (tags.length > 0 ? tags : ['en-US', 'en']).slice(0, 10).join(',');
 }
 
-export function prepareWebSession(getWindow: () => BrowserWindow | null, shields: boolean): Session {
+export async function prepareWebSession(getWindow: () => BrowserWindow | null, shields: boolean): Promise<Session> {
   const ses = session.fromPartition(WEB_PARTITION);
+  // A plain content script in the web session, including embedded players. No Node or IPC in website frames.
+  const hints = join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'media-hint');
+  await ses.extensions.loadExtension(hints).catch((error) => console.warn('Playback hints unavailable', error));
   ses.setUserAgent(cleanUserAgent(ses.getUserAgent()), acceptLanguages());
   const allowed = new Set(['media', 'notifications', 'fullscreen', 'clipboard-sanitized-write', 'clipboard-read', 'pointerLock']);
   ses.setPermissionRequestHandler((_contents, permission, callback) => callback(allowed.has(permission)));
