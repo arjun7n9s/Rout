@@ -47,6 +47,7 @@ function guardForeground(pid) {
     return out[0];
   };
   let theirs = 0;
+  let handedBack = 0;
   const timer = setInterval(() => {
     const now = Number(GetForegroundWindow());
     if (!now) {
@@ -55,10 +56,11 @@ function guardForeground(pid) {
     if (owner(now) !== pid) {
       theirs = now;
     } else if (theirs) {
+      handedBack++;
       SetForegroundWindow(theirs);
     }
   }, 25);
-  return () => clearInterval(timer);
+  return { stop: () => clearInterval(timer), count: () => handedBack };
 }
 
 /** The preferred DevTools port, or any free one when another program already holds it. */
@@ -89,8 +91,8 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
     env: { ...process.env, ROUT_TEST: '1', ROUT_DEBUG_PORT: String(port), ROUT_USER_DATA: userData, ELECTRON_ENABLE_LOGGING: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const unguard = guardForeground(child.pid);
-  child.once('exit', unguard);
+  const guard = guardForeground(child.pid);
+  child.once('exit', guard.stop);
   const logs = [];
   child.stdout.on('data', (data) => logs.push(data.toString()));
   child.stderr.on('data', (data) => logs.push(data.toString()));
@@ -168,7 +170,7 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
     return path.join(shotsDir, name);
   };
   const close = async () => {
-    unguard();
+    guard.stop();
     try {
       socket.close();
     } catch {
@@ -187,5 +189,5 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
   await send('Page.enable');
   // Resolves when the app's process ends (after a graceful quit, for example).
   const exited = new Promise((resolve) => child.once('exit', resolve));
-  return { send, evaluate, waitFor, shot, close, exited, logs, consoleLines, userData };
+  return { send, evaluate, waitFor, shot, close, exited, logs, consoleLines, userData, handedBack: guard.count };
 }

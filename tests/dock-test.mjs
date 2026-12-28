@@ -109,7 +109,10 @@ try {
     );
   }
   const dockId = await app.evaluate(`${S}.ui.appDocks[0].id`);
-  check('a window you dock gets the keyboard', info.focused === true || (await debug())[0]?.focused === true);
+  // Once you've been away from the keyboard a while, Windows lets the docked window take the foreground, and the test
+  // harness hands it straight back to whatever you had open: then it had the keyboard, just not for long.
+  const focusedNow = info.focused === true || (await debug())[0]?.focused === true;
+  check('a window you dock gets the keyboard', focusedNow || app.handedBack() > 0, focusedNow ? '' : `it was handed back ${app.handedBack()} times`);
 
   // Keyboard focus follows clicks: into the docked app, and back to Rout.
   const inDock = { x: Math.round(info.origin.x + (info.placed.left + info.placed.right) / 2), y: Math.round(info.origin.y + info.placed.top + 60) };
