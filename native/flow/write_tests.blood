@@ -11,7 +11,7 @@ priv fn sheet(w: Writing) -> (Vec<Row>, Vec<f32>) {
 
 priv fn go(mut w: Writing, step: Step, keep: bool) {
     let (rows, spots) = sheet(w)
-    w.go(step, keep, rows, spots)
+    w.go(step, keep, rows, { i => spots[i] })
 }
 
 test "letters go in where the caret is, and undo takes a word back" {
@@ -67,7 +67,7 @@ test "choosing: with shift, by word, by pointer" {
     assert w.text == "fix the logout"
     let (rows, spots) = sheet(w)
     // Between the f and the i, then a double click.
-    w.point(5.4, 3.0, false, rows, spots)
+    w.point(5.4, 3.0, false, rows, { i => spots[i] })
     assert w.caret == 1
     w.choose_word()
     assert w.chosen() == "fix"
@@ -99,7 +99,7 @@ test "no order of keys can break it" (seed: u64, mut t: std.Tape) {
             0 | 1 | 2 => w.put(bits[t.pick(9)]),
             3 => w.erase(t.bool(), t.bool()),
             4 => if t.bool() { w.undo() } else { w.redo() },
-            5 => { let (rows, spots) = sheet(w); w.point(t.pick(120).to_f32(), t.pick(100).to_f32(), t.bool(), rows, spots) },
+            5 => { let (rows, spots) = sheet(w); w.point(t.pick(120).to_f32(), t.pick(100).to_f32(), t.bool(), rows, { i => spots[i] }) },
             _ => go(mut w, steps[t.pick(10)], t.bool()),
         }
         assert w.caret <= w.text.len() && w.text.is_char_boundary(w.caret) && w.text.is_char_boundary(w.anchor)

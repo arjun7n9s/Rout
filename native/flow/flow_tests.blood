@@ -117,3 +117,11 @@ test "whatever is written, it ends up on the page" (seed: u64, mut t: std.Tape) 
         if level && b.from >= a.to { assert b.x + 0.1 >= a.x + a.w || b.x < a.x }
     }
 }
+
+test "HTML in Markdown is left out, code and comparisons aren't" {
+    assert untagged("<p align=\"center\">\n  <img alt=\"a > b\" src='x'>\n</p>\nHello<br>you") == "\n  \n\nHelloyou"
+    assert untagged("a < b, `<div>` and <https://x.y>") == "a < b, `<div>` and <https://x.y>"
+    assert untagged("```html\n<div>\n```\n<div>x</div>") == "```html\n<div>\n```\nx"
+    assert untagged("one <!-- not\nthis --> two") == "one  two"
+    assert untagged("<b") == "<b" && untagged("ends in <") == "ends in <" && untagged("a <b and <i>c") == "a <b and c"
+}

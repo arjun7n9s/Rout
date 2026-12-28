@@ -1,0 +1,223 @@
+/// A file being written: text whose lines aren't broken, that knows how its language is indented, commented and colored.
+namespace flow
+
+pub struct Sheet {
+    pub pen: Writing,
+    /// Where each line starts. The heights in it are line numbers.
+    pub rows: Vec<Row>,
+    /// What the lexer knew before each line, as far down as anyone has looked.
+    priv known: Vec<syntax.Lexer>,
+    priv seen: u64,
+    /// What one step of indenting is.
+    pub unit: str,
+    priv remark: str,
+}
+
+/// Lines a tab may reach to.
+pub const TAB: u64 = 4
+
+pub fn Sheet.new(words: str, language: str) -> Sheet {
+    let s = Sheet { pen: Writing.new(words), rows: [], known: [syntax.start(language)], seen: 0, unit: unit_of(words), remark: remark_of(language) }
+    s.pen.caret = 0
+    s.pen.anchor = 0
+    s.count()
+    s
+}
+
+/// How the text is indented already: by tabs, or by the smallest number of spaces a line starts with.
+priv fn unit_of(words: str) -> str {
+    let least: u64 = 0
+    for line in words.lines() {
+        if line.starts_with("\t") { return "\t" }
+        let n: u64 = 0
+        while n < line.len() && line.byte(n) == ' ' { n += 1 }
+        if n >= 2 && n < line.len() && (least == 0 || n < least) { least = n }
+    }
+    if least >= 4 { "    " } else { "  " }
+}
+
+priv fn remark_of(language: str) -> str {
+    match language {
+        "py" | "sh" | "ps1" | "yml" | "yaml" | "toml" | "rb" | "ini" => "#",
+        "sql" | "lua" => "--",
+        "json" | "md" | "txt" | "html" | "xml" | "css" | "" => "",
+        _ => "//",
+    }
+}
+
+priv fn Sheet.count(mut s: Sheet) {
+    s.rows.clear()
+    s.rows.push(Row { from: 0, y: 0.0 })
+    let bytes = std.bytes.of_str(s.pen.text)
+    let n: f32 = 1.0
+    for i in 0..bytes.len() {
+        if bytes[i] != '\n' { continue }
+        s.rows.push(Row { from: (i + 1).to_u32(), y: n })
+        n += 1.0
+    }
+    s.seen = s.pen.version
+}
+
+/// To be called after the pen changed something: finds the lines again and forgets the colors from there on.
+pub fn Sheet.follow(mut s: Sheet) {
+    if s.seen == s.pen.version { return }
+    s.count()
+    let row = row_of(s.rows, s.pen.touched)
+    if s.known.len() > row + 1 { s.known.truncate(row + 1) }
+}
+
+pub fn Sheet.line(s: Sheet, row: u64) -> str {
+    let end = row_end(s.pen.text, s.rows, row)
+    s.pen.text[s.rows[row].from.to_u64()..end].clone()
+}
+
+/// The colors of a line. Asking for one further down reads everything before it, once.
+pub fn Sheet.colors(mut s: Sheet, row: u64, mut out: Vec<syntax.Span>) {
+    while s.known.len() <= row {
+        let before = s.known[s.known.len() - 1]
+        syntax.lex_line(mut before, s.line(s.known.len() - 1), mut out)
+        s.known.push(before)
+    }
+    let here = s.known[row]
+    syntax.lex_line(mut here, s.line(row), mut out)
+}
+
+/// How many letters from the left a place is. Tabs reach to the next stop, letters of some languages are twice as wide.
+pub fn Sheet.column(s: Sheet, at: u64) -> f32 { column_in(s.pen.text, s.rows[row_of(s.rows, at)].from.to_u64(), at) }
+
+pub fn column_in(text: str, from: u64, at: u64) -> f32 {
+    let col: u64 = 0
+    for c: u32 in text[from..std.num.min(at, text.len())].chars() {
+        col += if c == '\t' { TAB - col % TAB } else if wide(c) { 2 } else { 1 }
+    }
+    col.to_f32()
+}
+
+priv fn wide(c: u32) -> bool { (c >= 0x1100 && c <= 0x115F) || (c >= 0x2E80 && c <= 0xA4CF) || (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFF60) || (c >= 0x1F300 && c <= 0x1FAFF) }
+
+/// The caret somewhere else. Places are counted in letters and lines here, whatever a letter's size is.
+pub fn Sheet.go(mut s: Sheet, step: Step, keep: bool) {
+    let rows = std.mem.replace(mut s.rows, [])
+    let text = s.pen.text.clone()
+    let was = s.pen.caret
+    s.pen.go(step, keep, rows, { at => column_in(text, rows[row_of(rows, at)].from.to_u64(), at) })
+    // Home goes to where the words start first, and to the edge from there.
+    if step == .Home {
+        let from = s.pen.caret
+        let first = from
+        while first < text.len() && (text.byte(first) == ' ' || text.byte(first) == '\t') { first += 1 }
+        s.rows = move rows
+        if was != first { s.pen.caret = first }
+        if !keep { s.pen.anchor = s.pen.caret }
+        return
+    }
+    s.rows = move rows
+}
+
+/// The caret where the pointer is, in letters and lines.
+pub fn Sheet.point(mut s: Sheet, col: f32, row: f32, keep: bool) {
+    let rows = std.mem.replace(mut s.rows, [])
+    let text = s.pen.text.clone()
+    s.pen.point(col, std.f32.max(row, 0.0), keep, rows, { at => column_in(text, rows[row_of(rows, at)].from.to_u64(), at) })
+    s.rows = move rows
+}
+
+priv fn indent_of(line: str) -> str {
+    let n: u64 = 0
+    while n < line.len() && (line.byte(n) == ' ' || line.byte(n) == '\t') { n += 1 }
+    line[0..n].clone()
+}
+
+/// A new line, as far in as the one before, and further after something that opens.
+pub fn Sheet.enter(mut s: Sheet) {
+    let (from, to) = s.pen.range()
+    let start = s.rows[row_of(s.rows, from)].from.to_u64()
+    let before = s.pen.text[start..from].clone()
+    let indent = indent_of(before)
+    let last = before.trim()
+    let opens = last.ends_with("{") || last.ends_with("(") || last.ends_with("[") || (s.remark == "#" && last.ends_with(":"))
+    let next = if to < s.pen.text.len() { s.pen.text.byte(to) } else { 0u8 }
+    let closes = next == '}' || next == ')' || next == ']'
+    s.pen.put("\n$indent${if opens { s.unit.clone() } else { "" }}")
+    if opens && closes {
+        let here = s.pen.caret
+        s.pen.put("\n$indent")
+        s.pen.caret = here
+        s.pen.anchor = here
+    }
+    s.follow()
+}
+
+/// The lines that what's chosen touches.
+priv fn Sheet.span(s: Sheet) -> (u64, u64) {
+    let (from, to) = s.pen.range()
+    let first = row_of(s.rows, from)
+    let last = row_of(s.rows, to)
+    // One that's only touched at its very start doesn't count.
+    if last > first && s.rows[last].from.to_u64() == to { last -= 1 }
+    (first, last)
+}
+
+/// Rewrites whole lines as one change.
+priv fn Sheet.rewrite(mut s: Sheet, first: u64, last: u64, how: (str) -> str) {
+    let from = s.rows[first].from.to_u64()
+    let to = row_end(s.pen.text, s.rows, last)
+    let out: Vec<str> = []
+    for row in first..last + 1 { out.push(how(s.line(row))) }
+    let fresh = std.text.join(out, "\n")
+    if fresh == s.pen.text[from..to] { return }
+    let one = first == last && s.pen.chosen().is_empty()
+    let caret = s.pen.caret
+    let grown = fresh.len()
+    s.pen.amend(from, to, fresh)
+    if one {
+        // The caret stays with its letter.
+        let old = to - from
+        s.pen.caret = if grown >= old { caret + (grown - old) } else { std.num.max(from + (old - grown), caret) - (old - grown) }
+        s.pen.anchor = s.pen.caret
+    } else {
+        s.pen.anchor = from
+        s.pen.caret = from + grown
+    }
+    s.follow()
+}
+
+/// Tab: further in. With several lines chosen, all of them.
+pub fn Sheet.indent(mut s: Sheet) {
+    let (first, last) = s.span()
+    if first == last {
+        let unit = s.unit.clone()
+        s.pen.put(unit)
+        s.follow()
+        return
+    }
+    let unit = s.unit.clone()
+    s.rewrite(first, last, { line => if line.trim().is_empty() { line.clone() } else { "$unit$line" } })
+}
+
+pub fn Sheet.outdent(mut s: Sheet) {
+    let (first, last) = s.span()
+    let most = if s.unit == "\t" { 4 } else { s.unit.len() }
+    s.rewrite(first, last, { line =>
+        let n: u64 = 0
+        if line.starts_with("\t") { n = 1 } else { while n < most && n < line.len() && line.byte(n) == ' ' { n += 1 } }
+        line[n..line.len()].clone()
+    })
+}
+
+/// Turns lines into remarks, or back when all of them are.
+pub fn Sheet.comment(mut s: Sheet) {
+    if s.remark.is_empty() { return }
+    let sign = s.remark.clone()
+    let (first, last) = s.span()
+    let all = true
+    for row in first..last + 1 { let line = s.line(row); if !line.trim().is_empty() && !line.trim().starts_with(sign) { all = false } }
+    s.rewrite(first, last, { line =>
+        if line.trim().is_empty() { return line.clone() }
+        let indent = indent_of(line)
+        let rest = line[indent.len()..line.len()].clone()
+        if !all { return "$indent$sign $rest" }
+        let bare = rest[sign.len()..rest.len()].clone()
+        "$indent${if bare.starts_with(" ") { bare[1..bare.len()].clone() } else { bare }}"
+    })
+}

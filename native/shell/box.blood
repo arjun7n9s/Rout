@@ -21,6 +21,12 @@ pub enum Act {
     Compose { words: str }
     Focus
     Blur
+    // Only in files.
+    Enter
+    Tab { back: bool }
+    Turn { down: bool, keep: bool }
+    Remark
+    Roll { dx: f32, dy: f32 }
 }
 
 /// What's written to an agent and not sent yet, and how that's laid out.
@@ -126,19 +132,20 @@ pub fn State.act(mut s: State, agent: u64, move act: Act) needs { Host } {
             let used = Host.paste(mut buffer)
             s.drafts[at].pen.put(std.text.from_utf8_lossy(buffer.view_of()[0..used]))
         },
-        .Go { step, keep } => s.drafts[at].steer { mut pen, rows, spots => pen.go(step, keep, rows, spots) },
+        .Enter | .Tab { .. } | .Turn { .. } | .Remark | .Roll { .. } => return,
+        .Go { step, keep } => s.drafts[at].steer { mut pen, rows, spots => pen.go(step, keep, rows, { i => spots[i] }) },
         .Press { x, y, clicks, keep } => {
             let down = y + s.drafts[at].top
             s.pressing = true
             s.drafts[at].steer { mut pen, rows, spots => {
-                pen.point(x, down, keep, rows, spots)
+                pen.point(x, down, keep, rows, { i => spots[i] })
                 if clicks == 2 { pen.choose_word() }
                 if clicks > 2 { pen.choose_all() }
             } }
         },
         .Drag { x, y } => {
             let down = y + s.drafts[at].top
-            s.drafts[at].steer { mut pen, rows, spots => pen.point(x, down, true, rows, spots) }
+            s.drafts[at].steer { mut pen, rows, spots => pen.point(x, down, true, rows, { i => spots[i] }) }
         },
     }
     s.drafts[at].composing = ""
@@ -154,7 +161,7 @@ priv fn Draft.steer(mut d: Draft, how: (mut flow.Writing, Vec<flow.Row>, Vec<f32
 }
 
 /// Which act a key stands for. Nothing for the ones that mean something elsewhere.
-priv fn act_of(key: ui.KeyIn, mods: ui.Mods) -> Option<Act> {
+pub fn act_of(key: ui.KeyIn, mods: ui.Mods) -> Option<Act> {
     let word = mods.cmd
     let keep = mods.shift
     match key {
