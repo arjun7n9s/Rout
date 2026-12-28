@@ -71,6 +71,20 @@ try {
   const started = await app.waitFor(`${S}.agentStatus['${id}|codex']?.status === 'ready' ? ${S}.agentStatus['${id}|codex'].detail : null`, 6000).catch(() => null);
   check('an agent npx has downloaded before starts without npx', started === 'test-agent 1', String(started));
 
+  // Something else that writes the folder's chats (the native window does): Rout saving its own must not undo that.
+  const chatsFile = path.join(folder, '.rout', 'chats.json');
+  await sleep(900);
+  const before = JSON.parse(readFileSync(chatsFile, 'utf8'));
+  before.find((item) => item.id === 'c-codex').title = 'Checkout works again';
+  before.find((item) => item.id === 'c-codex').updated = Date.now() + 1000;
+  writeFileSync(chatsFile, JSON.stringify([...before, { ...chat, id: 'c-elsewhere', title: 'Made elsewhere', messages: [] }]));
+  for (const round of ['once', 'twice']) {
+    await ask('tools');
+    await sleep(1100);
+    const titles = JSON.parse(readFileSync(chatsFile, 'utf8')).map((item) => item.title);
+    check(`saving keeps what others wrote, ${round}`, titles.includes('Made elsewhere') && titles.includes('Checkout works again') && titles.length === before.length + 1, titles.join(' | '));
+  }
+
   // The web reader is its own switch, and an agent picks it up with its next start.
   const other = path.join(checkDir, 'hub-folder-web');
   mkdirSync(other, { recursive: true });

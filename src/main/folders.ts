@@ -1,6 +1,6 @@
 // Folders: the native picker, the per-folder .rout\ memory, chat transcripts, the shared brief and file browsing.
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { existsSync, mkdirSync, promises as fs, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, promises as fs, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Chat, FileContent, FileEntry, FolderData } from '../shared/types';
@@ -66,6 +66,54 @@ async function ensureRoutFolder(root: string): Promise<void> {
   }
 }
 
+/** What's known about a folder's chats.json: the chats Rout read or wrote itself, and the file as it was after that. */
+interface ChatFile {
+  mine: Set<string>;
+  stamp: string;
+  /** Chats someone else added or went on with (the native window writes this file too). They have to survive. */
+  others: Map<string, Chat>;
+}
+const chatFiles = new Map<string, ChatFile>();
+
+const chatsPath = (root: string): string => join(root, '.rout', 'chats.json');
+
+function stampOf(file: string): string {
+  const stat = statSync(file, { throwIfNoEntry: false });
+  return stat ? `${stat.mtimeMs}:${stat.size}` : '';
+}
+
+/** The chats to write: Rout's own, and whatever others put in the file since it last looked. */
+function withOthers(root: string, chats: Chat[]): Chat[] {
+  const file = chatFiles.get(root) ?? { mine: new Set<string>(), stamp: '', others: new Map<string, Chat>() };
+  chatFiles.set(root, file);
+  if (stampOf(chatsPath(root)) !== file.stamp) {
+    const own = new Map(chats.map((chat) => [chat.id, chat]));
+    try {
+      const saved = JSON.parse(readFileSync(chatsPath(root), 'utf8')) as Chat[];
+      for (const chat of Array.isArray(saved) ? saved : []) {
+        // One that Rout knows and doesn't have any more was deleted here.
+        if (own.has(chat.id) ? chat.updated > own.get(chat.id)!.updated : !file.mine.has(chat.id)) {
+          file.others.set(chat.id, chat);
+        }
+      }
+    } catch {
+      // no file yet, or not one of ours
+    }
+  }
+  const all = chats.map((chat) => {
+    const other = file.others.get(chat.id);
+    if (other && other.updated > chat.updated) {
+      return other;
+    }
+    file.others.delete(chat.id);
+    return chat;
+  });
+  for (const chat of chats) {
+    file.mine.add(chat.id);
+  }
+  return [...all, ...[...file.others.values()].filter((other) => !chats.some((chat) => chat.id === other.id))];
+}
+
 export async function openFolder(path: string): Promise<FolderData> {
   const stat = await fs.stat(path);
   if (!stat.isDirectory()) {
@@ -78,6 +126,7 @@ export async function openFolder(path: string): Promise<FolderData> {
     const parsed = JSON.parse(await fs.readFile(join(path, '.rout', 'chats.json'), 'utf8'));
     if (Array.isArray(parsed)) {
       chats = parsed as Chat[];
+      chatFiles.set(path, { mine: new Set(chats.map((chat) => chat.id)), stamp: stampOf(chatsPath(path)), others: new Map() });
     }
   } catch {
     chats = [];
@@ -206,7 +255,8 @@ export function registerFolderIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('folders:open', (_event, path: string) => openFolder(path));
   ipcMain.handle('folders:save-chats', async (_event, path: string, chats: Chat[]) => {
     await fs.mkdir(join(path, '.rout'), { recursive: true });
-    await writeAtomic(join(path, '.rout', 'chats.json'), JSON.stringify(chats, null, 1));
+    await writeAtomic(chatsPath(path), JSON.stringify(withOthers(path, chats), null, 1));
+    chatFiles.get(path)!.stamp = stampOf(chatsPath(path));
     return true;
   });
   ipcMain.handle('folders:append-log', async (_event, path: string, line: string) => {
@@ -248,9 +298,10 @@ export function registerFolderIpc(getWindow: () => BrowserWindow | null): void {
   ipcMain.on('folders:save-chats-sync', (event, path: string, chats: Chat[]) => {
     try {
       mkdirSync(join(path, '.rout'), { recursive: true });
-      const target = join(path, '.rout', 'chats.json');
-      writeFileSync(`${target}.tmp`, JSON.stringify(chats, null, 1), 'utf8');
+      const target = chatsPath(path);
+      writeFileSync(`${target}.tmp`, JSON.stringify(withOthers(path, chats), null, 1), 'utf8');
       renameSync(`${target}.tmp`, target);
+      chatFiles.get(path)!.stamp = stampOf(target);
       event.returnValue = true;
     } catch (error) {
       console.error('Could not save chats', error);
