@@ -1,0 +1,42 @@
+/// Only the explicit native-reader mode writes files. Keep a bounded cache in
+/// the profile, never in a project being edited. An evicted link stays expired.
+namespace web
+
+priv fn store(cache: str, id: str, snap: page.Snapshot) -> bool needs { std.sys.Fs } {
+    if cache.is_empty() || (try std.sys.Fs.make_dir_all(cache)) is .Err(_) { return false }
+    let path = "$cache/$id.json"
+    let entries = std.sys.Fs.list(cache) ?? return false
+    let oldest = ""
+    let oldest_time: i64 = 0
+    let n: u64 = 0
+    for entry in entries {
+        if entry.kind != .File || entry.name.len() != 69 || !entry.name.ends_with(".json") || !page.hex_id(entry.name[0..64]) { continue }
+        if entry.name == "$id.json" { continue }
+        let other = "$cache/${entry.name}"
+        let info = std.sys.Fs.stat(other) ?? continue
+        if oldest.is_empty() || info.modified.ns < oldest_time { oldest_time = info.modified.ns; oldest = other }
+        n += 1
+    }
+    if n >= 32 && (try std.sys.Fs.remove(oldest)) is .Err(_) { return false }
+    (try std.sys.Fs.write_atomic(path, std.bytes.of_str(std.json.encode(snap)))) is .Ok(_)
+}
+
+pub fn cited(cache: str, snap: page.Snapshot, from: u64, budget: u64) -> str needs { std.sys.Fs } {
+    let title = "\n<${snap.url}>\n"
+    let .Some(doc) = page.article(snap.html) else { return "$title(Page too large for a source snapshot.)\n" }
+    if doc.passages.len() == 0 { return "$title(No readable passages.)\n" }
+    if from >= doc.passages.len() { return "$title(No more passages.)\n" }
+    let id = snap.id()
+    let saved = store(cache, id, snap)
+    let out = "$title${doc.title}\n"
+    if !saved { out.push("(Local reader cache unavailable. Cite the public URL instead.)\n") }
+    for i in from..doc.passages.len() {
+        let p = doc.passages[i]
+        let source = if saved { "[Source ${i + 1}](${page.href(id, p)})" } else { "" }
+        let line = "\n${p.words}\n$source\n"
+        if i > from && out.len() + line.len() > budget { out.push("\nContinue with from: $i\n"); break }
+        out.push(line)
+    }
+    if doc.limited { out.push("\n(Reader snapshot clipped at 1,500 passages.)\n") }
+    out
+}

@@ -11,13 +11,9 @@ Package {
         Dep { name: "mcp", source: .Blood }
         Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "page", source: .Path { path: "../page" } }
         Dep { name: "crimson.html", source: .Git { url: "https://github.com/nyfeblade/crimson-browser.git", rev: "8b9c7a71247bbf99bf9b2385f2a44c395939300b", path: "pkg/html" } }
         Dep { name: "crimson.extract", source: .Git { url: "https://github.com/nyfeblade/crimson-browser.git", rev: "8b9c7a71247bbf99bf9b2385f2a44c395939300b", path: "pkg/extract" } }
-    ]
-    grants: [
-        Grant { via: ["http", "schedule"], caps: [.Clock] }
-        Grant { via: ["http", "tls"], caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
     windows: Windows { product: "Rout", description: "Rout web reader", company: "Rout contributors" }
 }

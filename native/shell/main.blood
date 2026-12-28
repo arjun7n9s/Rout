@@ -82,6 +82,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
                 if panel.key == "dock" { dock(mut v, s, p) }
                 if panel.key == "editor" { editor(mut v, s, p) }
                 if panel.key == "page" { page_bar(mut v, s) }
+                if panel.key == "reader" { if s.reader is .Some(r) { reader_view(mut v, s, r, panel.at) } }
                 if panel.key == "over" {
                     match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Usage => usage_page(mut v, s, panel.at), .Nothing => () }
                 }
@@ -186,6 +187,10 @@ priv fn ask(mut s: State, folder: u64, agent: u64, place: u64, move p: agents.Pr
 
 /// Where a link in a conversation leads: a page to the browser, a file of this folder to the IDE.
 priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, std.sys.Fs } {
+    if link.starts_with(page.PREFIX) {
+        if s.open_citation(link) is .Err(why) { say(mut s, mut cmds, why) }
+        return
+    }
     if link.starts_with("http://") || link.starts_with("https://") {
         s.add_tab(link, link)
         visit(mut s, link)
@@ -215,7 +220,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. }
+    let passing = msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     if s.changed && !s.keeping {
@@ -371,6 +376,13 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .CopyText => if s.selection_current() && !s.selected.words.is_empty() {
             if Host.copy(std.bytes.of_str(s.selected.words)) { say(mut s, mut cmds, "Copied") }
         },
+        .CloseReader => s.reader = .None,
+        .ReaderRoll(by) => {
+            let room = reader_room(plan(s)).1
+            let to = match s.reader { .Some(r) => r.top + by, .None => 0.0 }
+            s.roll_reader(to, room)
+        },
+        .ReaderSlide(to) => { let room = reader_room(plan(s)).1; s.roll_reader(to, room) },
         .Copy(words) => say(mut s, mut cmds, if Host.copy(std.bytes.of_str(words)) { "Copied" } else { "It couldn't be copied" }),
         .Follow(link) => follow(mut s, mut cmds, link),
         .Tick => if s.mode is .Ide {
@@ -402,6 +414,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .DragItem { at, ev } => s.drag_item(at, ev),
         .RemoveItem(at) => s.remove_item(at),
         .Close => {
+            if s.over is .Nothing && !s.shelf.pinned && s.search.is_empty() && !s.creating { s.reader = .None }
             s.picking = .None
             if s.over is .Nothing { s.shelf.pinned = false }
             s.over = .Nothing
@@ -474,6 +487,11 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             let _ = s.tabs.try_remove(at)
             if s.tab >= s.tabs.len() || s.tab > at { s.tab -= 1 }
             let url = s.tabs[s.tab].url.clone()
+            visit(mut s, url)
+        },
+        .OpenSource(url) => {
+            s.reader = .None
+            s.add_tab(url, url)
             visit(mut s, url)
         },
         .Visit(url) => if url.is_empty() { say(mut s, mut cmds, "Rout Chat isn't in the native window yet") } else {
@@ -755,6 +773,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         if state.lay_out(p, window) { changed = true }
         if state.select_text(window) { changed = true }
         if state.lay_page(p, mut window) { changed = true }
+        if state.lay_reader(p, window) { changed = true }
     }
     let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p) { changed = true } }
     arrange(p)
@@ -806,6 +825,7 @@ pub fn main() -> u8 {
                 "--folder" => first.push(.AddFolder(next)),
                 "--entry" => first.push(.OpenEntry { folder: 0, at: std.num.parse_u64(next) ?? 0 }),
                 "--open" => first.push(.Visit(next)),
+                "--cite" => first.push(.Follow(next)),
                 "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),
                 "--side" => first.push(.ToggleSide),
                 "--shelf" => first.push(.Shelf),

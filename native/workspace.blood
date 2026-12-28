@@ -1,4 +1,9 @@
 /// The packages that use each other. The ones that aren't here stand alone.
 Workspace {
-    members: ["agents", "flow", "shell"]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+    members: ["agents", "flow", "page", "shell", "web"]
 }

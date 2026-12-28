@@ -1,0 +1,129 @@
+/// The reader: the exact copy of a page an agent cited, with that passage lit up. Nothing on the page runs.
+namespace shell
+
+pub struct Reader {
+    pub url: str,
+    pub title: str,
+    pub passages: Vec<page.Passage>,
+    /// The passage the citation points into.
+    pub focus: u64,
+    pub top: f32,
+    priv laid: Vec<flow.Flow>,
+    priv tops: Vec<f32>,
+    priv wide: f32,
+    pub tall: f32,
+    priv aim: bool,
+}
+
+priv const READ_W: f32 = 720.0
+priv const READ_TOP: f32 = 28.0
+
+/// What a citation link leads to. The words for a toast when it can't be shown.
+pub fn State.open_citation(mut s: State, link: str) -> Result<(), str> needs { std.sys.Fs } {
+    let .Some(c) = page.citation(link) else { return .Err("That citation isn't one Rout can read") }
+    let path = "${s.rout_data}\\reader\\${c.id}.json"
+    let size = match try std.sys.Fs.stat(path) { .Ok(info) => info.len, .Err(_) => return .Err("The page behind that citation isn't saved on this computer any more") }
+    if size > page.MAX_SOURCE * 7 + 16384 { return .Err("That saved page is too large to show") }
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => return .Err("The saved page couldn't be read") }
+    let snap = match try std.json.decode<page.Snapshot>(text) { .Ok(found) => found, .Err(_) => return .Err("The saved page couldn't be read") }
+    // The name of the file is the fingerprint of what's in it. Anything else was changed after the agent read it.
+    if snap.id() != c.id || !page.source_url(snap.url) { return .Err("The saved page doesn't match the citation") }
+    let .Some(doc) = page.article(snap.html) else { return .Err("That saved page is too large to show") }
+    let .Some(focus) = doc.passages.find_index({ p => p.first == c.first && c.end == p.end }) else { return .Err("That passage isn't in the saved page") }
+    s.reader = .Some(Reader { url: snap.url.clone(), title: doc.title.clone(), passages: doc.passages.clone(), focus, top: 0.0, laid: [], tops: [], wide: 0.0, tall: 0.0, aim: true })
+    s.over = .Nothing
+    .Ok(())
+}
+
+/// The reader's room, under its bar.
+pub fn reader_room(p: Plan) -> (f32, f32) { match p.reader { .Some(at) => (at.w - PAD * 2.0, at.h - HEAD_H - PAD * 2.0), .None => (0.0, 0.0) } }
+
+/// Lays the passages out when the width changed, and scrolls to the cited one the first time.
+pub fn State.lay_reader(mut s: State, p: Plan, window: ui.Window) -> bool needs { ui.WindowHost } {
+    if p.reader is .None { return false }
+    let .Some(r) = s.reader else { return false }
+    let (w, h) = reader_room(p)
+    let wide = std.f32.max(std.f32.min(w - 72.0, READ_W), 120.0)
+    if r.wide == wide && !r.aim { return false }
+    let ruler = std.mem.replace(mut s.ruler, Ruler.new())
+    let laid: Vec<flow.Flow> = []
+    let tops: Vec<f32> = []
+    let y = READ_TOP
+    for passage in r.passages {
+        let look = if passage.heading { flow.Look { face: .Strong, size: 18.0, ink: .Text } } else { flow.Look { face: .Regular, size: 14.5, ink: .Text } }
+        let f = flow.plain(passage.words, wide, look, if passage.heading { 25.0 } else { 23.5 }, { bytes, l => ruler.width(window, bytes, l) })
+        tops.push(y)
+        y += f.h + if passage.heading { 12.0 } else { 16.0 }
+        laid.push(move f)
+    }
+    s.ruler = move ruler
+    let .Some(r) = std.mem.replace(mut s.reader, .None) else { return false }
+    r.laid = move laid
+    r.tops = move tops
+    r.wide = wide
+    r.tall = y + 40.0
+    if r.focus < r.tops.len() {
+        // A third of the way down, so what led up to it is in view too.
+        r.top = r.tops[r.focus] - h * 0.3
+        r.aim = false
+    }
+    r.top = std.f32.clamp(r.top, 0.0, std.f32.max(r.tall - h, 0.0))
+    s.reader = .Some(move r)
+    true
+}
+
+pub fn State.roll_reader(mut s: State, to: f32, room: f32) {
+    let .Some(r) = std.mem.replace(mut s.reader, .None) else { return }
+    r.top = std.f32.clamp(to, 0.0, std.f32.max(r.tall - room, 0.0))
+    s.reader = .Some(move r)
+}
+
+priv fn host_of(url: str) -> str {
+    let rest = if url.starts_with("https://") { url[8..url.len()] } else { url }
+    let end = rest.find("/") ?? rest.len()
+    rest[0..end].clone()
+}
+
+pub fn reader_view(mut v: ui.View<Msg>, s: State, r: Reader, at: ui.Rect) {
+    let k = s.skin.inks
+    let (w, h) = (at.w - PAD * 2.0, at.h - HEAD_H - PAD * 2.0)
+    let top_in_window = at.y + PAD + HEAD_H
+    v.col("reader", ui.Box { w: px(at.w), h: px(at.h), pad: ui.Insets.all(PAD) }) { mut v =>
+        v.row("bar", ui.Box { h: px(HEAD_H), align: .Center, gap: 10.0, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
+            icon(mut v, s, "icon", "lines", 17.0, 0.8)
+            let room = std.f32.max(w - 140.0, 100.0)
+            let name = fit(mut v, if r.title.is_empty() { "Saved page" } else { r.title }, room, 13.5, SEMIBOLD)
+            let host = fit(mut v, "${host_of(r.url)}  ·  Saved copy", room, 11.5, REGULAR)
+            v.col("source", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                text(mut v, "title", name, 13.5, SEMIBOLD, k.text())
+                text(mut v, "host", host, 11.5, REGULAR, k.soft())
+            }
+            icon_button(mut v, s, "live", "external", 28.0, 28.0, 8.0, 0.8, "Open the live page", .OpenSource(r.url.clone()))
+            icon_button(mut v, s, "close", "close", 28.0, 28.0, 8.0, 0.8, "Close the reader", .CloseReader)
+        }
+        line(mut v, s, "rule", .Fill, px(1.0 / s.scale), 0.08)
+        let quick = motion.Spring { duration: 0.22, bounce: 0.0 }
+        let y = v.spring("reader-top", r.top, motion.Token { enter: quick, exit: quick })
+        let left = std.f32.max((w - r.wide) * 0.5, 24.0)
+        v.stack("page", ui.Box { w: px(w), h: px(h) }) { mut v =>
+            hanging(mut v, "text", w, h) { mut v =>
+                let e = Pencil.new(h + OVER, left, OVER - y)
+                for i in 0..std.num.min(r.laid.len(), r.tops.len()) {
+                    let at_y = r.tops[i]
+                    let f = r.laid[i]
+                    if at_y + f.h < y - OVER || at_y > y + h { continue }
+                    if i == r.focus {
+                        e.box(mut v, -14.0, at_y - 8.0, r.wide + 28.0, f.h + 16.0, ui.Style { radius: 10.0, bg: .Some(k.glow(0.16)), border_w: 1.0 / s.scale, border: .Some(k.glow(0.45)) })
+                        e.box(mut v, -14.0, at_y - 8.0, 3.0, f.h + 16.0, ui.Style { radius: 1.5, bg: .Some(k.accent()) })
+                    }
+                    e.flow(mut v, s, f, 0.0, at_y)
+                }
+            }
+            scrollbar(mut v, s, w, h, y, r.tall, top_in_window, { to => .ReaderSlide(to) })
+        }
+    }
+    v.on_input({ move e => match e.kind {
+        .Wheel { dy, .. } => .Send(.ReaderRoll(dy)),
+        _ => .Pass,
+    } })
+}

@@ -8,6 +8,7 @@ pub struct Page {
     pub text: str,
     /// What went wrong, or empty.
     pub problem: str,
+    pub snapshot: Option<page.Snapshot> = .None
 }
 
 @derive(Copy, Eq)
@@ -37,7 +38,7 @@ pub fn of_html(url: str, html: str, want: Want) -> Page {
 
 /// Reads a page off the web. The client (see main) refuses addresses on this computer or the local network, wherever a
 /// name or a redirect leads, and anything that isn't encrypted.
-pub fn read(url: str, want: Want) -> Page needs { http.Client } {
+pub fn read(url: str, want: Want, cite: bool) -> Page needs { http.Client } {
     let address = if url.contains("://") { url.trim().clone() } else { "https://${url.trim()}" }
     let request = try {
         http.ClientRequest.get(address)
@@ -54,7 +55,14 @@ pub fn read(url: str, want: Want) -> Page needs { http.Client } {
     if answer.status >= 400 { return failed(at, "the site answered ${answer.status}") }
     let kind = answer.header("content-type") ?? "text/html"
     let body = std.text.from_utf8_lossy(answer.bytes())
-    if kind.contains("html") { return of_html(at, body, want) }
+    if kind.contains("html") {
+        if cite && page.source_url(at) && answer.bytes().len() <= page.MAX_SOURCE {
+            if (try std.text.from_utf8_slice(answer.bytes())) is .Ok(original) {
+                return Page { url: at.clone(), title: "", text: "", problem: "", snapshot: .Some(page.Snapshot { url: at, html: original }) }
+            }
+        }
+        return of_html(at, body, want)
+    }
     if kind.starts_with("text/") || kind.contains("json") || kind.contains("xml") { return Page { url: at, title: "", text: body, problem: "" } }
     failed(at, "it's a file ($kind), not a page")
 }

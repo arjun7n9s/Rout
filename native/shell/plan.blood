@@ -35,6 +35,8 @@ pub struct Plan {
     pub ide: ui.Rect,
     pub page: Option<ui.Rect>,
     pub apps: Vec<(u64, ui.Rect)>,
+    /// The page behind a citation.
+    pub reader: Option<ui.Rect>,
     pub over: Option<ui.Rect>,
     /// A dialog is open: the rest is out of focus.
     pub away: bool,
@@ -63,16 +65,23 @@ pub fn plan(s: State) -> Plan {
     let side: Option<ui.Rect> = if s.side { .Some(rect(GAP, GAP, SIDE_W, h - GAP * 2.0)) } else { .Some(peek_rect(h)) }
     let left = if s.side { GAP + SIDE_W + GAP } else { GAP }
     let work = rect(left, 56.0, w - left - GAP, h - 56.0 - GAP)
+    // A cited page sits beside what's there, or in place of it when that would leave neither readable.
+    let reader: Option<ui.Rect> = if s.reader is .None { .None } else if work.w >= 860.0 {
+        let wide = std.f32.clamp(work.w * 0.48, 400.0, 780.0).round()
+        .Some(rect(work.right() - wide, work.y, wide, work.h))
+    } else { .Some(work) }
+    let whole = reader is .Some(r) && r.w == work.w
+    if reader is .Some(r) { if !whole { work = rect(work.x, work.y, work.w - r.w - GAP, work.h) } }
     let beside = work.w >= 750.0
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
         w, h, side, work, tools, left, panes: [], ide: if beside { rect(work.x + 388.0, work.y, work.w - 388.0, work.h) } else { work }
-        page: .None, apps: [], over: .None, away: s.over is .Settings || s.over is .Usage, covers: [], panels: [], drags: []
+        page: .None, apps: [], reader, over: .None, away: s.over is .Settings || s.over is .Usage, covers: [], panels: [], drags: []
     }
     if s.side { if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) } }
     p.panels.push(Panel { key: "tools", at: tools, radius: 12.0, glass: .Pane, hole: .None })
 
-    match s.mode {
+    if !whole { match s.mode {
         .Agents => {
             let shown = s.shown()
             let docked = s.shown_apps()
@@ -110,10 +119,14 @@ pub fn plan(s: State) -> Plan {
         .Browser => {
             if s.external is .Some(i) {
                 if s.browsers[i] is .Some(slot) { p.apps.push((slot, body(work))) }
-            } else { p.page = .Some(body(work)) }
-            p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
+                p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
+            } else {
+                p.page = .Some(body(work))
+                p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
+            }
         },
-    }
+    } }
+    if reader is .Some(at) { p.panels.push(Panel { key: "reader", at, radius: 14.0, glass: .Pane, hole: .None }) }
 
     let over: Option<(ui.Rect, f32)> = match s.over {
         .Nothing => .None,

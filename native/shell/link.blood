@@ -68,7 +68,7 @@ pub fn State.reach(mut s: State, folder: u64, agent: u64, now: i64) -> Result<u6
         return .Err(if launch.package.is_empty() { "${launch.name} isn't installed: there's no \"${launch.program}\" here." } else { "${launch.name} needs Node.js, which isn't installed." })
     }
     let path = s.folders[folder].path.clone()
-    let servers = agents.servers(s.programs, launch.name, path, "${s.rout_data}\\hub\\shelf.json", s.settings.share, s.settings.reader)
+    let servers = agents.servers(s.programs, launch.name, path, "${s.rout_data}\\hub\\shelf.json", s.settings.share, s.settings.reader, "${s.rout_data}\\reader")
     let link = Link { folder: id, agent, talk: agents.Agent.start(path, servers), name: "", child: 0, start, tries: 1, since: now, heard: [], log: "", halted: 0, halted_chat: "" }
     if (!link.start.through_npx || s.npx_free()) && !link.run(path) { return .Err("${launch.name} didn't start (Windows says ${0 - link.child}).") }
     link.send()

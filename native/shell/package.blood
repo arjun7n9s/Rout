@@ -14,6 +14,7 @@ Package {
         Dep { name: "syntax", source: .Blood }
         Dep { name: "agents", source: .Path { path: "../agents" }, caps: [.Env, .Fs] }
         Dep { name: "flow", source: .Path { path: "../flow" } }
+        Dep { name: "page", source: .Path { path: "../page" } }
     ]
     ffi: Ffi {
         symbols: ["rout_host_*", "rout_child_*"]

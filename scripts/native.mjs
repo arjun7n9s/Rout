@@ -83,11 +83,9 @@ function run(blood, args, cwd, env = {}) {
 const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
-  { name: 'page', pure: true },
   { name: 'hub', pure: false },
-  // These two and the shell share a workspace, so this runs the tests of both.
+  // The workspace covers agents, flow, page, web and the shell in one run.
   { name: 'agents', pure: false },
-  { name: 'web', pure: true },
   // Nothing to test without a screen, but it should keep compiling.
   { name: 'shell', check: true },
 ];
@@ -160,8 +158,9 @@ async function buildShell(blood) {
   }
   copyFileSync(path.join(shared, 'rout-wordmark.png'), path.join(assets, 'wordmark.png'));
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
-  // What agents share a folder through, if it's been built.
-  for (const name of ['rout-hub.exe', 'rout-web.exe']) {
+  // Keep the citation protocol in sync even after a clean checkout.
+  run(blood, ['build', 'web.main', '-o', path.join(out, 'rout-web.exe')], path.join(root, 'native', 'web'), { BLOOD_CPU: 'x86-64' });
+  for (const name of ['rout-hub.exe']) {
     const program = path.join(root, 'native', 'out', name);
     if (existsSync(program)) {
       copyFileSync(program, path.join(out, name));
@@ -185,7 +184,7 @@ if (command === 'test') {
   const out = path.join(home, 'page');
   mkdirSync(out, { recursive: true });
   run(blood, ['pkg', 'fetch'], folder);
-  run(blood, ['test', '--engine', 'vm'], folder);
+  run(blood, ['test', 'page', '--engine', 'vm'], folder);
   run(blood, ['build', 'page', '--emit', 'cdylib', '-o', path.join(out, 'rout_page.dll')], folder, { BLOOD_CPU: 'x86-64' });
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   run(process.execPath, [path.join(root, 'tests', 'page-test.mjs'), out], root);

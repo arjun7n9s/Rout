@@ -183,6 +183,10 @@ pub enum Msg {
     PasteItem
     DragItem { at: u64, ev: ui.DragEvent }
     CopyText
+    CloseReader
+    OpenSource { url: str }
+    ReaderRoll { by: f32 }
+    ReaderSlide { to: f32 }
     Copy { text: str }
     Follow { link: str }
     /// Looks after the agents, and the time.
@@ -221,6 +225,7 @@ pub struct State {
     pub selected: Selection,
     pub shelf: Shelf,
     pub usage: Usage,
+    pub reader: Option<Reader> = .None
     /// What can be done about a chat that stopped with an error.
     pub remedies: Vec<(str, agents.Remedy)>,
     /// Where the hub is, and where Rout keeps its things.

@@ -107,7 +107,7 @@ pub fn find_start(l: Launch, again: bool) -> Option<Start> needs { std.sys.Env, 
 }
 
 /// The MCP servers an agent gets for a session: the hub, and the web reader when it's on.
-pub fn servers(folder_of_programs: str, agent: str, folder: str, shelf: str, share: bool, web: bool) -> str needs { std.sys.Fs } {
+pub fn servers(folder_of_programs: str, agent: str, folder: str, shelf: str, share: bool, web: bool, citations: str) -> str needs { std.sys.Fs } {
     let list: Vec<str> = []
     let hub = "$folder_of_programs\\rout-hub.exe"
     if share && (try std.sys.Fs.exists(hub)) == .Ok(true) {
@@ -119,7 +119,8 @@ pub fn servers(folder_of_programs: str, agent: str, folder: str, shelf: str, sha
         list.push("{\"name\":\"rout\",\"command\":${std.json.encode(hub)},\"args\":${std.json.encode(args)},\"env\":[]}")
     }
     let reader = "$folder_of_programs\\rout-web.exe"
-    if web && (try std.sys.Fs.exists(reader)) == .Ok(true) { list.push("{\"name\":\"rout-web\",\"command\":${std.json.encode(reader)},\"args\":[],\"env\":[]}") }
+    let reader_args: Vec<str> = if citations.is_empty() { [] } else { ["--citations", citations.clone()] }
+    if web && (try std.sys.Fs.exists(reader)) == .Ok(true) { list.push("{\"name\":\"rout-web\",\"command\":${std.json.encode(reader)},\"args\":${std.json.encode(reader_args)},\"env\":[]}") }
     "[${std.text.join(list, ",")}]"
 }
 
