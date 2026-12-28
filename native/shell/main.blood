@@ -201,7 +201,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. }
+    let passing = msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     if s.changed && !s.keeping {
@@ -345,6 +345,14 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .Slide { chat, to } => if s.talk_of(chat) is .Some(at) { s.talks[at].roll(to) },
         .Unfold { chat, message } => if s.talk_of(chat) is .Some(at) {
             if s.talks[at].open.contains(message) { s.talks[at].open.retain { other => other != message } } else { s.talks[at].open.push(message) }
+        },
+        .Select { chat, x, y, clicks } => {
+            if clicks > 0 { s.selected = Selection { chat, down: true } }
+            s.selected.pointer = .Some((x, y, clicks))
+        },
+        .ReleaseText => s.selected.down = false,
+        .CopyText => if s.selection_current() && !s.selected.words.is_empty() {
+            if Host.copy(std.bytes.of_str(s.selected.words)) { say(mut s, mut cmds, "Copied") }
         },
         .Copy(words) => say(mut s, mut cmds, if Host.copy(std.bytes.of_str(words)) { "Copied" } else { "It couldn't be copied" }),
         .Follow(link) => follow(mut s, mut cmds, link),
@@ -638,6 +646,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     let _ = runner.with_window(.Main) { mut window =>
         if state.lay_drafts(p, window) { changed = true }
         if state.lay_out(p, window) { changed = true }
+        if state.select_text(window) { changed = true }
         if state.lay_page(p, mut window) { changed = true }
     }
     let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p) { changed = true } }

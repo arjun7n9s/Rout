@@ -170,6 +170,9 @@ pub enum Msg {
     Roll { chat: str, by: f32 }
     Slide { chat: str, to: f32 }
     Unfold { chat: str, message: str }
+    Select { chat: str, x: f32, y: f32, clicks: u32 }
+    ReleaseText
+    CopyText
     Copy { text: str }
     Follow { link: str }
     /// Looks after the agents, and the time.
@@ -205,6 +208,7 @@ pub struct State {
     pub pressing: bool,
     pub links: Vec<Link>,
     pub talks: Vec<Talk>,
+    pub selected: Selection,
     /// What can be done about a chat that stopped with an error.
     pub remedies: Vec<(str, agents.Remedy)>,
     /// Where the hub is, and where Rout keeps its things.

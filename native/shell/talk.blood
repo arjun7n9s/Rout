@@ -458,6 +458,11 @@ pub fn conversation(mut v: ui.View<Msg>, s: State, t: Talk, thread: agents.Threa
                                 e.words(mut v, s, sign, 13.0, p.blocks[b].y, flow.Look { face: .Regular, size: 12.5, ink })
                             }
                         }
+                        if s.selected.chat == t.chat && s.selected.piece == i && s.selected.message == p.id && s.selected.stamp == p.stamp {
+                            for band in s.selected.bands {
+                                e.box(mut v, band.x, band.y, band.w, band.h, ui.Style { radius: 2.0, bg: .Some(k.glow(0.32)) })
+                            }
+                        }
                         for b in p.blocks {
                             // What a thought has said before is above its own top while it goes on.
                             if p.what == .Thought && b.y < 20.0 { part(mut v, mut e, s, b, 20.0) } else { e.flow(mut v, s, b.flow, b.x, b.y) }
@@ -473,6 +478,10 @@ pub fn conversation(mut v: ui.View<Msg>, s: State, t: Talk, thread: agents.Threa
     let chat = t.chat.clone()
     v.on_input({ move e => match e.kind {
         .Wheel { dy, .. } => .Send(.Roll { chat, by: dy }),
+        .Down { button, clicks } if button is .Left => .Send(.Select { chat, x: e.x - left, y: e.y + y, clicks }),
+        .Move if s.selected.down && s.selected.chat == chat => .Send(.Select { chat, x: e.x - left, y: e.y + y, clicks: 0 }),
+        .Up { .. } | .Cancel => .Send(.ReleaseText),
+        .Key { key, .. } if e.mods.cmd && key is .Char { ch } && ch == 'c' && s.selected.chat == chat => .Send(.CopyText),
         _ => .Pass,
     } })
 }
@@ -515,4 +524,99 @@ pub fn ago(then: i64, now: i64) -> str {
     if seconds < 60 { return "just now" }
     let (n, word) = if seconds < 3600 { (seconds / 60, "min") } else if seconds < 86400 { (seconds / 3600, "hour") } else { (seconds / 86400, "day") }
     "$n $word${if n == 1 || word == "min" { "" } else { "s" }} ago"
+}
+
+/// Store byte positions, not a second copy of the laid-out answer. A new revision cancels the drag.
+pub struct Selection {
+    pub chat: str = ""
+    pub down: bool = false
+    pub pointer: Option<(f32, f32, u32)> = .None
+    pub words: str = ""
+    priv piece: u64 = 0
+    priv message: str = ""
+    priv stamp: u64 = 0
+    priv block: u64 = 0
+    priv anchor: u64 = 0
+    priv bands: Vec<ui.Rect> = []
+}
+
+pub fn State.select_text(mut s: State, window: ui.Window) -> bool needs { ui.WindowHost } {
+    let .Some((x, y, clicks)) = s.selected.pointer else { return false }
+    s.selected.pointer = .None
+    let at = s.talk_of(s.selected.chat) ?? return false
+    let sel = std.mem.replace(mut s.selected, Selection {})
+    let ruler = std.mem.replace(mut s.ruler, Ruler.new())
+    sel.point(s.talks[at], x, y, clicks, { bytes, look => ruler.width(window, bytes, look) })
+    s.ruler = move ruler
+    s.selected = move sel
+    true
+}
+
+priv fn Selection.point(mut sel: Selection, t: Talk, x: f32, y: f32, clicks: u32, measure: ([u8], flow.Look) -> f32) {
+    if clicks > 0 {
+        sel.piece = t.pieces.find_index({ p => y >= p.y && y < p.y + p.h }) ?? return
+        let p = t.pieces[sel.piece]
+        sel.message = p.id.clone()
+        sel.stamp = p.stamp
+        sel.block = p.blocks.find_index({ b => y >= p.y + b.y && y <= p.y + b.y + b.flow.h }) ?? return
+    }
+    let p = t.pieces.get_view(sel.piece) ?? return
+    if p.id != sel.message || p.stamp != sel.stamp { return }
+    let b = p.blocks.get_view(sel.block) ?? return
+    let f = b.flow
+    if f.runs.len() == 0 { return }
+    let near: u64 = 0
+    let best: f32 = 1.0e20
+    let px = x - p.x - b.x
+    let py = y - p.y - b.y
+    for i in 0..f.runs.len() {
+        let r = f.runs[i]
+        let dy = (py - (r.y + r.look.size * 0.64)).abs()
+        let dx = (px - std.f32.clamp(px, r.x, r.x + r.w)).abs()
+        let distance = dy * 100.0 + dx
+        if distance < best { near = i; best = distance }
+    }
+    let r = f.runs[near]
+    let bytes = std.bytes.of_str(f.text)
+    let end = r.to.to_u64()
+    let first = r.from.to_u64()
+    let here = first
+    let last: f32 = 0.0
+    while here < end {
+        let next = here + 1
+        while next < end && !f.text.is_char_boundary(next) { next += 1 }
+        let width = measure(bytes.view_of()[first..next], r.look)
+        if px - r.x < (last + width) * 0.5 { break }
+        here = next
+        last = width
+    }
+    if clicks > 0 { sel.anchor = here }
+    if sel.anchor > f.text.len() || !f.text.is_char_boundary(sel.anchor) { return }
+    let a = std.num.min(sel.anchor, here)
+    let z = std.num.max(sel.anchor, here)
+    if clicks == 2 {
+        let pen = flow.Writing.new(f.text)
+        pen.caret = here
+        pen.choose_word()
+        a = pen.range().0
+        z = pen.range().1
+    }
+    if clicks > 2 { a = 0; z = f.text.len() }
+    sel.words = f.text[a..z].clone()
+    sel.bands.clear()
+    for run in f.runs {
+        let start = run.from.to_u64()
+        let lo = std.num.max(a, start)
+        let hi = std.num.min(z, run.to.to_u64())
+        if hi <= lo { continue }
+        let left: f32 = if lo == start { 0.0 } else { measure(bytes.view_of()[start..lo], run.look) }
+        let right = if hi == run.to.to_u64() { run.w } else { measure(bytes.view_of()[start..hi], run.look) }
+        sel.bands.push(ui.Rect.new(b.x + run.x + left, b.y + run.y, right - left, run.look.size * 1.35))
+    }
+}
+
+pub fn State.selection_current(s: State) -> bool {
+    let at = s.talk_of(s.selected.chat) ?? return false
+    let p = s.talks[at].pieces.get_view(s.selected.piece) ?? return false
+    p.id == s.selected.message && p.stamp == s.selected.stamp
 }

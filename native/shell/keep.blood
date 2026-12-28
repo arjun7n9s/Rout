@@ -105,7 +105,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
     let saved = read_json(path)
     let s = State {
         mode: .Agents, worn: read_theme(child(saved, "theme")), side: !flag_at(saved, "compact", false), peek: false, settings: read_settings(child(saved, "settings"))
-        folders: [], active: 0, grown: .None, search: "", creating: false, hits: [], marks: [], drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: ""
+        folders: [], active: 0, grown: .None, search: "", creating: false, hits: [], marks: [], drafts: [], writing: "", pressing: false, links: [], talks: [], selected: Selection {}, remedies: [], programs: "", rout_data: "", stand_in: ""
         unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0, tabs: [], tab: 0, next_tab: 1, pages: [], page: 0, changed: false, keeping: false, kept: "", saved: path.clone(), taken: false
         windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()

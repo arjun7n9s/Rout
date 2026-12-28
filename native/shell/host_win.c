@@ -363,7 +363,17 @@ void rout_host_call(void) {
     FlashWindowEx(&flash);
 }
 
+// The off-screen test window never reads or replaces the Windows clipboard.
+static uint8_t test_copy[65536];
+static size_t copied;
+
 bool rout_host_copy(const uint8_t *text, size_t len) {
+    if (host.quiet) {
+        if (!len || len > sizeof test_copy) return false;
+        memcpy(test_copy, text, len);
+        copied = len;
+        return true;
+    }
     int n = len ? MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)len, NULL, 0) : 0;
     HGLOBAL memory = n && !host.quiet ? GlobalAlloc(GMEM_MOVEABLE, ((size_t)n + 1) * sizeof(wchar_t)) : NULL;
     if (!memory) return false;
@@ -383,7 +393,12 @@ bool rout_host_copy(const uint8_t *text, size_t len) {
 }
 
 uint64_t rout_host_paste(uint8_t *out, size_t cap) {
-    if (host.quiet || !OpenClipboard(host.main)) return 0;
+    if (host.quiet) {
+        if (copied > cap) return 0;
+        memcpy(out, test_copy, copied);
+        return copied;
+    }
+    if (!OpenClipboard(host.main)) return 0;
     HANDLE memory = GetClipboardData(CF_UNICODETEXT);
     const wchar_t *text = memory ? GlobalLock(memory) : NULL;
     size_t len = text ? wcslen(text) : 0;
