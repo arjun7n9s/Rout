@@ -1,0 +1,112 @@
+namespace flow
+
+priv const LOOK: Look = Look { face: .Regular, size: 10.0, ink: .Text }
+
+/// Laid out 20 letters wide, lines 15 high.
+priv fn sheet(w: Writing) -> (Vec<Row>, Vec<f32>) {
+    let f = plain(w.text, 100.0, LOOK, 15.0, even)
+    let spots = f.spots(LOOK, even)
+    (f.rows.clone(), spots)
+}
+
+priv fn go(mut w: Writing, step: Step, keep: bool) {
+    let (rows, spots) = sheet(w)
+    w.go(step, keep, rows, spots)
+}
+
+test "letters go in where the caret is, and undo takes a word back" {
+    let w = Writing.new("one three")
+    for _ in 0..5 { go(mut w, .Left, false) }
+    for c in ["t", "w", "o", " "] { w.put(c) }
+    assert w.text == "one two three" && w.caret == 8
+    w.undo()
+    w.undo()
+    assert w.text == "one three"
+    w.redo()
+    assert w.text == "one twothree"
+}
+
+test "what's pasted keeps its lines, with one kind of line end" {
+    let w = Writing.new("")
+    w.put("a\r\nb\rc\n")
+    assert w.text == "a\nb\nc\n" && w.caret == 6
+    let (rows, spots) = sheet(w)
+    assert rows.len() == 4 && spots.len() == 7
+}
+
+test "up and down keep their distance from the left" {
+    // The long line is broken after "quick".
+    let w = Writing.new("the quick brown fox jumps\nhi\nthe end of it")
+    let (rows, _) = sheet(w)
+    assert [r.from for r in rows] == [0u32, 20, 26, 29]
+    let at = w.text.len()
+    assert at == 42
+    go(mut w, .Up, false)
+    assert w.caret == 28
+    go(mut w, .Up, false)
+    assert w.caret == 25
+    go(mut w, .Up, false)
+    assert w.caret == 13
+    go(mut w, .Down, false)
+    go(mut w, .Down, false)
+    go(mut w, .Down, false)
+    assert w.caret == at
+    go(mut w, .Home, false)
+    assert w.caret == 29
+    go(mut w, .Up, false)
+    go(mut w, .Up, false)
+    go(mut w, .End, false)
+    assert w.caret == 25
+}
+
+test "choosing: with shift, by word, by pointer" {
+    let w = Writing.new("fix the login")
+    go(mut w, .WordLeft, true)
+    assert w.chosen() == "login"
+    w.put("logout")
+    assert w.text == "fix the logout"
+    let (rows, spots) = sheet(w)
+    // Between the f and the i, then a double click.
+    w.point(5.4, 3.0, false, rows, spots)
+    assert w.caret == 1
+    w.choose_word()
+    assert w.chosen() == "fix"
+    go(mut w, .Right, false)
+    assert w.caret == 3 && w.chosen().is_empty()
+    w.erase(false, true)
+    assert w.text == "fixthe logout"
+}
+
+test "letters of more than one byte stay whole" {
+    let w = Writing.new("aé日")
+    w.erase(true, false)
+    assert w.text == "aé"
+    go(mut w, .Left, false)
+    assert w.caret == 1
+    w.erase(false, false)
+    assert w.text == "a"
+}
+
+/// Any keys in any order: the caret stays between two letters, every place in the text has a place on screen, and
+/// undoing everything gets back to the start.
+test "no order of keys can break it" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let bits: [str; 9] = ["a", " ", "\n", "word", "é", "日本", "a long line of words that wraps", "\r\n", "  "]
+    let steps: [Step; 10] = [.Left, .Right, .WordLeft, .WordRight, .Up, .Down, .Home, .End, .Start, .Finish]
+    let w = Writing.new("start")
+    for _ in 0..t.pick(40) {
+        match t.pick(8) {
+            0 | 1 | 2 => w.put(bits[t.pick(9)]),
+            3 => w.erase(t.bool(), t.bool()),
+            4 => if t.bool() { w.undo() } else { w.redo() },
+            5 => { let (rows, spots) = sheet(w); w.point(t.pick(120).to_f32(), t.pick(100).to_f32(), t.bool(), rows, spots) },
+            _ => go(mut w, steps[t.pick(10)], t.bool()),
+        }
+        assert w.caret <= w.text.len() && w.text.is_char_boundary(w.caret) && w.text.is_char_boundary(w.anchor)
+        let (rows, spots) = sheet(w)
+        assert spots.len() == w.text.len() + 1 && rows[0].from == 0
+        for i in 1..rows.len() { assert rows[i].from > rows[i - 1].from && rows[i].y > rows[i - 1].y }
+    }
+    for _ in 0..200 { w.undo() }
+    assert w.text == "start"
+}

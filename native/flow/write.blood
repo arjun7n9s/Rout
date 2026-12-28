@@ -1,0 +1,233 @@
+/// Text that's being written: the words, where the next letter goes, and what's chosen. Where things are on screen comes
+/// from the flow it was laid out as, so moving up a line works without asking a font.
+namespace flow
+
+priv struct Was { priv text: str, priv caret: u64 }
+
+pub struct Writing {
+    pub text: str,
+    pub caret: u64,
+    /// The other end of what's chosen; the same as the caret when nothing is.
+    pub anchor: u64,
+    /// Going up and down keeps to this distance from the left, through shorter lines too.
+    priv goal: Option<f32>,
+    priv past: Vec<Was>,
+    priv future: Vec<Was>,
+    /// Letters typed one after the other are taken back together.
+    priv typing: bool,
+}
+
+@derive(Copy, Eq, Show)
+pub enum Step { Left, Right, WordLeft, WordRight, Up, Down, Home, End, Start, Finish }
+
+pub fn Writing.new(words: str) -> Writing {
+    Writing { text: tidy(words), caret: words.len(), anchor: words.len(), goal: .None, past: [], future: [], typing: false }.clamped()
+}
+
+/// One kind of line end.
+priv fn tidy(words: str) -> str { words.replace("\r\n", "\n").replace("\r", "\n") }
+
+priv fn Writing.clamped(move w: Writing) -> Writing {
+    w.caret = std.num.min(w.caret, w.text.len())
+    w.anchor = std.num.min(w.anchor, w.text.len())
+    w
+}
+
+/// What's chosen, first end first.
+pub fn Writing.range(w: Writing) -> (u64, u64) { (std.num.min(w.caret, w.anchor), std.num.max(w.caret, w.anchor)) }
+
+pub fn Writing.chosen(w: Writing) -> str {
+    let (from, to) = w.range()
+    w.text[from..to].clone()
+}
+
+priv const UNDO_MOST: u64 = 200
+
+priv fn Writing.remember(mut w: Writing, typing: bool) {
+    if !(typing && w.typing) {
+        w.past.push(Was { text: w.text.clone(), caret: w.caret })
+        if w.past.len() > UNDO_MOST { let _ = w.past.try_remove(0) }
+    }
+    w.typing = typing
+    w.future.clear()
+    w.goal = .None
+}
+
+/// Puts words in place of what's chosen.
+pub fn Writing.put(mut w: Writing, words: str) {
+    let fresh = tidy(words)
+    let (from, to) = w.range()
+    if fresh.is_empty() && from == to { return }
+    // A new word, and undo takes back up to here.
+    let single = from == to && fresh.len() <= 4 && fresh != "\n" && fresh != " "
+    w.remember(single)
+    w.text = "${w.text[0..from]}$fresh${w.text[to..w.text.len()]}"
+    w.caret = from + fresh.len()
+    w.anchor = w.caret
+}
+
+/// Takes away what's chosen, or a letter or a word next to the caret.
+pub fn Writing.erase(mut w: Writing, back: bool, word: bool) {
+    let (from, to) = w.range()
+    if from == to {
+        if back { from = if word { w.word_left(to) } else { w.before(to) } } else { to = if word { w.word_right(from) } else { w.after(from) } }
+    }
+    if from == to { return }
+    w.remember(false)
+    w.text = "${w.text[0..from]}${w.text[to..w.text.len()]}"
+    w.caret = from
+    w.anchor = from
+}
+
+priv fn swap(mut w: Writing, back: bool) {
+    let was = if back { w.past.try_pop() } else { w.future.try_pop() }
+    let .Some(found) = was else { return }
+    let now = Was { text: w.text.clone(), caret: w.caret }
+    if back { w.future.push(now) } else { w.past.push(now) }
+    let Was { text, caret } = move found
+    w.text = move text
+    w.caret = caret
+    w.anchor = caret
+    w.typing = false
+    w.goal = .None
+}
+pub fn Writing.undo(mut w: Writing) { swap(mut w, true) }
+pub fn Writing.redo(mut w: Writing) { swap(mut w, false) }
+
+priv fn Writing.before(w: Writing, at: u64) -> u64 { if at == 0 { 0 } else { w.text.floor_char_boundary(at - 1) } }
+priv fn Writing.after(w: Writing, at: u64) -> u64 {
+    let i = std.num.min(at + 1, w.text.len())
+    while i < w.text.len() && !w.text.is_char_boundary(i) { i += 1 }
+    i
+}
+
+priv fn joins(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 128 }
+
+priv fn Writing.word_left(w: Writing, at: u64) -> u64 {
+    let i = at
+    while i > 0 && blank(w.text.byte(i - 1)) { i -= 1 }
+    if i > 0 && !joins(w.text.byte(i - 1)) { return i - 1 }
+    while i > 0 && joins(w.text.byte(i - 1)) { i -= 1 }
+    i
+}
+
+priv fn Writing.word_right(w: Writing, at: u64) -> u64 {
+    let i = at
+    let n = w.text.len()
+    if i < n && !joins(w.text.byte(i)) && !blank(w.text.byte(i)) { i += 1 } else { while i < n && joins(w.text.byte(i)) { i += 1 } }
+    while i < n && blank(w.text.byte(i)) && w.text.byte(i) != '\n' { i += 1 }
+    if i == at && i < n { i += 1 }
+    i
+}
+
+/// Moves the caret. With `keep`, what's between where it was and where it goes is chosen.
+pub fn Writing.go(mut w: Writing, step: Step, keep: bool, rows: Vec<Row>, spots: Vec<f32>) {
+    let (from, to) = w.range()
+    let goal = w.goal
+    w.goal = .None
+    w.typing = false
+    let at = match step {
+        // Without shift, an arrow first lets go of what's chosen.
+        .Left => if !keep && from != to { from } else { w.before(w.caret) },
+        .Right => if !keep && from != to { to } else { w.after(w.caret) },
+        .WordLeft => w.word_left(w.caret),
+        .WordRight => w.word_right(w.caret),
+        .Start => 0,
+        .Finish => w.text.len(),
+        .Home => rows[row_of(rows, w.caret)].from.to_u64(),
+        .End => row_end(w.text, rows, row_of(rows, w.caret)),
+        .Up | .Down => {
+            let row = row_of(rows, w.caret)
+            let x = goal ?? spots[std.num.min(w.caret, spots.len() - 1)]
+            w.goal = .Some(x)
+            if step == .Up { if row == 0 { 0 } else { nearest(w.text, rows, spots, row - 1, x) } } else if row + 1 >= rows.len() { w.text.len() } else { nearest(w.text, rows, spots, row + 1, x) }
+        },
+    }
+    w.caret = std.num.min(at, w.text.len())
+    if !keep { w.anchor = w.caret }
+}
+
+/// Puts the caret where the pointer is.
+pub fn Writing.point(mut w: Writing, x: f32, y: f32, keep: bool, rows: Vec<Row>, spots: Vec<f32>) {
+    let row: u64 = 0
+    for i in 0..rows.len() { if rows[i].y <= y { row = i } }
+    w.caret = nearest(w.text, rows, spots, row, x)
+    if !keep { w.anchor = w.caret }
+    w.goal = .None
+    w.typing = false
+}
+
+/// Chooses the word around the caret, or everything.
+pub fn Writing.choose_word(mut w: Writing) {
+    let from = w.caret
+    let to = w.caret
+    while from > 0 && joins(w.text.byte(from - 1)) { from -= 1 }
+    while to < w.text.len() && joins(w.text.byte(to)) { to += 1 }
+    w.anchor = from
+    w.caret = to
+}
+pub fn Writing.choose_all(mut w: Writing) {
+    w.anchor = 0
+    w.caret = w.text.len()
+}
+
+/// The line a place in the text is on. Where a line was broken, that's the next one.
+pub fn row_of(rows: Vec<Row>, at: u64) -> u64 {
+    let found: u64 = 0
+    for i in 0..rows.len() { if rows[i].from.to_u64() <= at { found = i } }
+    found
+}
+
+/// The last place on a line that isn't on the next one already.
+pub fn row_end(text: str, rows: Vec<Row>, row: u64) -> u64 {
+    if row + 1 >= rows.len() { return text.len() }
+    let next = rows[row + 1].from.to_u64()
+    if next == 0 { 0 } else { std.num.max(text.floor_char_boundary(next - 1), rows[row].from.to_u64()) }
+}
+
+priv fn nearest(text: str, rows: Vec<Row>, spots: Vec<f32>, row: u64, x: f32) -> u64 {
+    let end = row_end(text, rows, row)
+    let best = rows[row].from.to_u64()
+    for i in best..end + 1 { if i < spots.len() && text.is_char_boundary(i) && (spots[i] - x).abs() < (spots[best] - x).abs() { best = i } }
+    best
+}
+
+/// How far from the left each byte of a plain flow is, and the place after the last.
+pub fn Flow.spots(f: Flow, look: Look, measure: ([u8], Look) -> f32) -> Vec<f32> {
+    let n = f.text.len()
+    let out: Vec<f32> = Vec.filled(n + 1, 0.0)
+    let bytes = std.bytes.of_str(f.text)
+    let gap = space_width(look, measure)
+    let run: u64 = 0
+    for r in 0..f.rows.len() {
+        let end = if r + 1 < f.rows.len() { f.rows[r + 1].from.to_u64() } else { n }
+        let i = f.rows[r].from.to_u64()
+        let x: f32 = 0.0
+        while i < end {
+            while run < f.runs.len() && f.runs[run].to.to_u64() <= i { run += 1 }
+            if run < f.runs.len() && f.runs[run].from.to_u64() == i {
+                // Letters one by one, stretched to what the whole takes: letters move closer to some neighbours.
+                let to = f.runs[run].to.to_u64()
+                x = f.runs[run].x
+                let sum: f32 = 0.0
+                let from = i
+                while i < to {
+                    let next = i + 1
+                    while next < to && !f.text.is_char_boundary(next) { next += 1 }
+                    for b in i..next { out[b] = sum }
+                    sum += if bytes[i] == ' ' { gap } else { measure(bytes[i..next], look) }
+                    i = next
+                }
+                let stretch = if sum > 0.0 { f.runs[run].w / sum } else { 1.0 }
+                for b in from..to { out[b] = x + out[b] * stretch }
+                x += f.runs[run].w
+            } else {
+                out[i] = x
+                if bytes[i] == ' ' { x += gap }
+                i += 1
+            }
+        }
+        if r + 1 == f.rows.len() { out[n] = x }
+    }
+    out
+}

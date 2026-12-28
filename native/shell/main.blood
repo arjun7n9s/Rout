@@ -20,6 +20,7 @@ extern service Host {
     fn launch(app: u64) -> bool = "rout_host_launch"
     fn call() = "rout_host_call"
     fn copy(text: [u8]) -> bool = "rout_host_copy"
+    fn paste(mut out: [u8]) -> u64 = "rout_host_paste"
     fn terminal(command: [u8]) -> bool = "rout_host_terminal"
 }
 
@@ -281,7 +282,7 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             s.folders[s.active].chats[place].queued = ""
             s.folders[s.active].chats[place].version += 1
             let where_ = s.draft_place(agent)
-            if s.draft(agent).is_empty() { s.drafts.retain { d => d.place != where_ }; s.drafts.push(Draft { place: where_, text: words }) }
+            if s.draft(agent).is_empty() { s.drafts.retain { d => d.place != where_ }; s.drafts.push(Draft.new(where_, words)) }
         },
         .NewChat(agent) => {
             // An empty one that's there already will do.
@@ -331,11 +332,14 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Write { agent, text } => {
             let place = s.draft_place(agent)
-            let there = false
-            for draft in mut s.drafts { if draft.place == place { draft.text = text.clone(); there = true } }
-            if !there { s.drafts.push(Draft { place, text: text.clone() }) }
+            s.drafts.retain { d => d.place != place }
+            s.drafts.push(Draft.new(place, text))
+        },
+        .Pen { agent, act } => {
+            let words = act is .Put { .. } || act is .Paste
+            s.act(agent, move act)
             // Starting an agent takes a second or two, and so does finishing the first sentence to it.
-            if !text.trim().is_empty() && s.active < s.folders.len() { let _ = s.reach(s.active, agent, now_ms()) }
+            if words && s.active < s.folders.len() { let _ = s.reach(s.active, agent, now_ms()) }
         },
         .NewTab => {
             s.tabs.push(Tab { url: "", title: "New tab" })
@@ -520,7 +524,10 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     }
     let p = plan(state)
     let theme = state.theme
-    let _ = runner.with_window(.Main) { mut window => if state.lay_out(p, window) { changed = true } }
+    let _ = runner.with_window(.Main) { mut window =>
+        if state.lay_drafts(p, window) { changed = true }
+        if state.lay_out(p, window) { changed = true }
+    }
     let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, theme, p) { changed = true } }
     arrange(p)
     if state.ready {

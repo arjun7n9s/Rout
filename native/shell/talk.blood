@@ -12,7 +12,7 @@ priv const SANS: str = "Segoe UI Variable Text"
 /// The library's number for a face, and the family to measure it with.
 pub fn face_of(face: flow.Face) -> u8 { match face { .Regular => REGULAR, .Medium => MEDIUM, .Strong => SEMIBOLD, .Mono => ui.FACE_MONO } }
 
-priv fn Ruler.width(mut r: Ruler, window: ui.Window, words: [u8], look: flow.Look) -> f32 needs { ui.WindowHost } {
+pub fn Ruler.width(mut r: Ruler, window: ui.Window, words: [u8], look: flow.Look) -> f32 needs { ui.WindowHost } {
     // The color makes no difference.
     let plain = flow.Look { face: look.face, size: look.size, ink: .Text }
     let at = r.looks.find_index { l => l == plain } ?? {
@@ -85,7 +85,7 @@ pub fn column(pane: f32, dock: bool) -> (f32, f32) {
 }
 
 /// How high the part above the box to write in is.
-pub fn talk_height(pane: f32) -> f32 { std.f32.max(pane - PAD * 2.0 - HEAD_H - FOOT, 40.0) }
+pub fn talk_height(pane: f32, foot: f32) -> f32 { std.f32.max(pane - PAD * 2.0 - HEAD_H - foot, 40.0) }
 pub const FOOT: f32 = 98.8
 
 pub fn State.talk_of(s: State, chat: str) -> Option<u64> { s.talks.find_index { t => t.chat == chat } }
@@ -97,7 +97,7 @@ pub fn State.lay_out(mut s: State, p: Plan, window: ui.Window) -> bool needs { u
         let .Some(place) = s.current(s.active, agent) else { continue }
         let id = s.folders[s.active].chats[place].chat.id.clone()
         let (_, wide) = column(pane.w, dock)
-        let view = talk_height(pane.h)
+        let view = talk_height(pane.h, s.foot(agent))
         let at = s.talk_of(id) ?? {
             // Conversations nobody looked at for a while are laid out again when someone does.
             if s.talks.len() > 12 { let _ = s.talks.try_remove(0) }

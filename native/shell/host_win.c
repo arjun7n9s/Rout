@@ -382,6 +382,19 @@ bool rout_host_copy(const uint8_t *text, size_t len) {
     return ok;
 }
 
+uint64_t rout_host_paste(uint8_t *out, size_t cap) {
+    if (host.quiet || !OpenClipboard(host.main)) return 0;
+    HANDLE memory = GetClipboardData(CF_UNICODETEXT);
+    const wchar_t *text = memory ? GlobalLock(memory) : NULL;
+    size_t len = text ? wcslen(text) : 0;
+    // Too much of it: as much as surely fits.
+    if (len > cap / 3) len = cap / 3;
+    int n = len ? WideCharToMultiByte(CP_UTF8, 0, text, (int)len, (char *)out, (int)cap, NULL, NULL) : 0;
+    if (text) GlobalUnlock(memory);
+    CloseClipboard();
+    return n > 0 ? (uint64_t)n : 0;
+}
+
 /// Opens a terminal that runs a command and stays. The commands are Rout's own, written in agents/launch.blood.
 bool rout_host_terminal(const uint8_t *command, size_t len) {
     wchar_t line[512] = L"/k ";

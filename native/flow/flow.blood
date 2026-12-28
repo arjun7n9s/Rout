@@ -24,12 +24,17 @@ pub enum Shape { CodeBox, CodeSill, Chip, Rule, Quote, Dot, Box, Tick, Table, He
 @derive(Copy, Eq, Show)
 pub struct Mark { pub shape: Shape, pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
 
+/// A line as it came out: its first byte, and its top.
+@derive(Copy, Eq, Show)
+pub struct Row { pub from: u32, pub y: f32 }
+
 /// A block of code, to be copied in one go.
 pub struct Code { pub x: f32, pub y: f32, pub w: f32, pub text: str }
 
 pub struct Flow {
     pub text: str,
     pub runs: Vec<Run>,
+    pub rows: Vec<Row>,
     pub marks: Vec<Mark>,
     pub links: Vec<str>,
     pub codes: Vec<Code>,
@@ -56,7 +61,7 @@ pub fn ascent(face: Face) -> f32 { if face == .Mono { 0.93 } else { 1.079 } }
 /// How high a line of it is by itself.
 pub fn height(face: Face) -> f32 { if face == .Mono { 1.17 } else { 1.33 } }
 
-priv fn Flow.new() -> Flow { Flow { text: "", runs: [], marks: [], links: [], codes: [], w: 0.0, h: 0.0 } }
+priv fn Flow.new() -> Flow { Flow { text: "", runs: [], rows: [], marks: [], links: [], codes: [], w: 0.0, h: 0.0 } }
 
 priv fn blank(c: u8) -> bool { c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
@@ -154,6 +159,7 @@ priv fn Flow.place(mut f: Flow, atoms: Vec<Atom>, left: f32, right: f32, y: f32,
     let line = Line { x: left, y, started: false, chip: 0 }
     let gap: Option<Atom> = .None
     let i: u64 = 0
+    f.rows.push(Row { from: if atoms.len() > 0 { atoms[0].from } else { f.text.len().to_u32() }, y })
     while i < atoms.len() {
         let first = atoms[i]
         if first.kind == .Space {
@@ -163,6 +169,7 @@ priv fn Flow.place(mut f: Flow, atoms: Vec<Atom>, left: f32, right: f32, y: f32,
         }
         if first.kind == .Break {
             line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+            f.rows.push(Row { from: first.to, y: line.y })
             gap = .None
             i += 1
             continue
@@ -177,6 +184,7 @@ priv fn Flow.place(mut f: Flow, atoms: Vec<Atom>, left: f32, right: f32, y: f32,
         let between: f32 = match gap { .Some(space) if line.started => space.w, _ => 0.0 }
         if line.started && line.x + between + wide > right + 0.01 {
             line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+            f.rows.push(Row { from: first.from, y: line.y })
             between = 0.0
         }
         line.x += between
@@ -253,6 +261,7 @@ priv fn Flow.split(mut f: Flow, atom: Atom, mut line: Line, left: f32, right: f3
         if low == from {
             if line.started {
                 line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+                f.rows.push(Row { from: from.to_u32(), y: line.y })
                 continue
             }
             // Not even one letter: it sticks out, or this would never end.
@@ -268,7 +277,10 @@ priv fn Flow.split(mut f: Flow, atom: Atom, mut line: Line, left: f32, right: f3
         part.after = if low == to { atom.after } else { 0.0 }
         f.set(part, mut line, foot, pitch)
         from = low
-        if from < to { line = Line { x: left, y: line.y + pitch, started: false, chip: 0 } }
+        if from < to {
+            line = Line { x: left, y: line.y + pitch, started: false, chip: 0 }
+            f.rows.push(Row { from: from.to_u32(), y: line.y })
+        }
     }
 }
 

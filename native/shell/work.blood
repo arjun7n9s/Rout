@@ -160,15 +160,16 @@ priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f
             from = upto
         }
     }
-    composer(mut v, s, agent, dock)
+    composer(mut v, s, agent, wide, dock)
 }
 
 /// The box to write in, and what the agent is up to.
-priv fn composer(mut v: ui.View<Msg>, s: State, agent: u64, dock: bool) {
+priv fn composer(mut v: ui.View<Msg>, s: State, agent: u64, pane: f32, dock: bool) {
     let k = s.skin.inks
     let kind = AGENTS[agent]
     let draft = s.draft(agent)
-    let side: f32 = if dock { 14.0 } else { 18.0 }
+    let (left, wide) = column(pane, dock)
+    let tall = s.foot(agent)
     let status = "idle"
     let words = "Ready"
     let route = kind.product.clone()
@@ -192,15 +193,12 @@ priv fn composer(mut v: ui.View<Msg>, s: State, agent: u64, dock: bool) {
         }
     }
     let busy = status == "working" || status == "needs"
-    v.row("foot", ui.Box { h: px(FOOT), pad: ui.Insets { left: side, right: side } }) { mut v =>
-        v.col("box", ui.Box { h: px(84.8), style: v.style(ui.Style {
+    v.row("foot", ui.Box { h: px(tall), pad: ui.Insets { left } }) { mut v =>
+        v.col("box", ui.Box { w: px(wide), h: px(tall - 14.0), style: v.style(ui.Style {
             radius: 18.0, border_w: 1.0 / s.scale, border: .Some(k.edge(0.13)), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.12
             gradient: .Some(ui.Gradient { from: k.edge(0.075), to: k.edge(0.035), vertical: true })
         }), pad: ui.Insets { left: 14.0, right: 10.0, top: 11.0, bottom: 8.0 } }) { mut v =>
-            v.stack("typed", ui.Box { h: px(30.0) }) { mut v =>
-                plain_field(mut v, s, "field", if busy { "What's next? It goes out when ${kind.name} is done" } else { "Write to ${kind.name}…" }, draft, 30.0, 13.5, { move t => .Write { agent, text: t } })
-                v.on_key(.Enter, ui.Mods {}, .Send(agent))
-            }
+            writing_box(mut v, s, agent, if busy { "What's next? It goes out when ${kind.name} is done" } else { "Write to ${kind.name}…" }, wide - 26.0)
             v.spacer("g", px(1.0), px(4.0))
             v.row("bar", ui.Box { h: px(30.0), align: .Center, gap: 8.0 }) { mut v =>
                 state_dot(mut v, s, "dot", status, 12.0)
@@ -242,7 +240,7 @@ priv fn chat_view(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, r: ui.
         let thread = s.folders[s.active].chats[place]
         if thread.chat.messages.len() > 0 {
             if s.talk_of(thread.chat.id) is .Some(at) { conversation(mut v, s, s.talks[at], thread, r, dock) } else { v.spacer("soon", .Fill, .Fill) }
-            composer(mut v, s, agent, dock)
+            composer(mut v, s, agent, r.w, dock)
             return
         }
     }

@@ -1,0 +1,257 @@
+/// The box to write to an agent in. The UI library's own fields have one line, so this one is ours: the words and the
+/// caret are flow's, the drawing is here.
+namespace shell
+
+/// What the keyboard and the mouse do in it.
+@derive(Eq)
+pub enum Act {
+    Put { words: str }
+    Erase { back: bool, word: bool }
+    Go { step: flow.Step, keep: bool }
+    Press { x: f32, y: f32, clicks: u32, keep: bool }
+    Drag { x: f32, y: f32 }
+    Release
+    All
+    Copy
+    Cut
+    Paste
+    Undo
+    Redo
+    /// Letters an input method hasn't settled on yet.
+    Compose { words: str }
+    Focus
+    Blur
+}
+
+/// What's written to an agent and not sent yet, and how that's laid out.
+pub struct Draft {
+    pub place: str,
+    pub pen: flow.Writing,
+    /// Not in the text yet, but shown at the caret.
+    pub composing: str,
+    priv laid: Option<flow.Flow>,
+    priv spots: Vec<f32>,
+    priv wide: f32,
+    priv shown: str,
+    /// How far it's scrolled, when it's longer than the box gets.
+    priv top: f32,
+}
+
+pub fn Draft.new(place: str, words: str) -> Draft { Draft { place: place.clone(), pen: flow.Writing.new(words), composing: "", laid: .None, spots: [0.0], wide: 0.0, shown: "", top: 0.0 } }
+
+pub const PITCH: f32 = 20.25
+priv const SIZE: f32 = 13.5
+priv const ROOM_MOST: f32 = 150.0
+priv fn written() -> flow.Look { flow.Look { face: .Regular, size: SIZE, ink: .Text } }
+
+/// How high the words are, as much of them as is shown.
+priv fn Draft.tall(d: Draft) -> f32 { match d.laid { .Some(f) => std.f32.clamp(f.h, PITCH, ROOM_MOST), .None => PITCH } }
+
+pub fn State.draft_at(s: State, agent: u64) -> Option<u64> {
+    let place = s.draft_place(agent)
+    s.drafts.find_index { d => d.place == place }
+}
+
+/// How high the part with the box is: one line of writing, or as many as there are.
+pub fn State.foot(s: State, agent: u64) -> f32 { FOOT + match s.draft_at(agent) { .Some(at) => s.drafts[at].tall() - PITCH, .None => 0.0 } }
+
+/// Lays the drafts on screen out again where the words or the room changed.
+pub fn State.lay_drafts(mut s: State, p: Plan, window: ui.Window) -> bool needs { ui.WindowHost } {
+    let changed = false
+    for (agent, pane, dock) in s.on_screen(p) {
+        let at = s.draft_at(agent) ?? continue
+        let (_, column_w) = column(pane.w, dock)
+        let wide = column_w - 28.0
+        let words = s.drafts[at].text_shown()
+        if s.drafts[at].laid is .Some(_) && s.drafts[at].wide == wide && s.drafts[at].shown == words {
+            if s.drafts[at].keep_caret_in() { changed = true }
+            continue
+        }
+        let ruler = std.mem.replace(mut s.ruler, Ruler.new())
+        let laid = flow.plain(words, wide, written(), PITCH, { bytes, look => ruler.width(window, bytes, look) })
+        s.drafts[at].spots = laid.spots(written(), { bytes, look => ruler.width(window, bytes, look) })
+        s.ruler = move ruler
+        s.drafts[at].laid = .Some(move laid)
+        s.drafts[at].wide = wide
+        s.drafts[at].shown = words
+        let _ = s.drafts[at].keep_caret_in()
+        changed = true
+    }
+    changed
+}
+
+priv fn Draft.text_shown(d: Draft) -> str {
+    if d.composing.is_empty() { return d.pen.text.clone() }
+    let (from, to) = d.pen.range()
+    "${d.pen.text[0..from]}${d.composing}${d.pen.text[to..d.pen.text.len()]}"
+}
+
+/// Where the caret is shown: behind what's being composed.
+priv fn Draft.caret(d: Draft) -> u64 { if d.composing.is_empty() { d.pen.caret } else { d.pen.range().0 + d.composing.len() } }
+
+/// Scrolls so the caret can be seen. True when that took something.
+priv fn Draft.keep_caret_in(mut d: Draft) -> bool {
+    let .Some(f) = d.laid else { return false }
+    let y = f.rows[flow.row_of(f.rows, d.caret())].y
+    let view = std.f32.clamp(f.h, PITCH, ROOM_MOST)
+    let top = std.f32.clamp(d.top, y + PITCH - view, y)
+    top = std.f32.clamp(top, 0.0, std.f32.max(f.h - view, 0.0))
+    if top == d.top { return false }
+    d.top = top
+    true
+}
+
+/// Does what a key or the pointer asked for. The clipboard is Windows'.
+pub fn State.act(mut s: State, agent: u64, move act: Act) needs { Host } {
+    let at = s.draft_at(agent) ?? {
+        let place = s.draft_place(agent)
+        s.drafts.push(Draft.new(place, ""))
+        s.drafts.len() - 1
+    }
+    let place = s.drafts[at].place.clone()
+    match move act {
+        .Focus => { s.writing = place; return },
+        .Blur => { if s.writing == place { s.writing = "" }; s.drafts[at].composing = ""; return },
+        .Compose { words } => { s.drafts[at].composing = words; return },
+        .Put { words } => s.drafts[at].pen.put(words),
+        .Erase { back, word } => s.drafts[at].pen.erase(back, word),
+        .Undo => s.drafts[at].pen.undo(),
+        .Redo => s.drafts[at].pen.redo(),
+        .Release => { s.pressing = false; return },
+        .All => s.drafts[at].pen.choose_all(),
+        .Copy => { let _ = Host.copy(std.bytes.of_str(s.drafts[at].pen.chosen())) },
+        .Cut => if Host.copy(std.bytes.of_str(s.drafts[at].pen.chosen())) { s.drafts[at].pen.erase(true, false) },
+        .Paste => {
+            let buffer: Vec<u8> = Vec.filled(1 << 20, 0)
+            let used = Host.paste(mut buffer)
+            s.drafts[at].pen.put(std.text.from_utf8_lossy(buffer.view_of()[0..used]))
+        },
+        .Go { step, keep } => s.drafts[at].steer { mut pen, rows, spots => pen.go(step, keep, rows, spots) },
+        .Press { x, y, clicks, keep } => {
+            let down = y + s.drafts[at].top
+            s.pressing = true
+            s.drafts[at].steer { mut pen, rows, spots => {
+                pen.point(x, down, keep, rows, spots)
+                if clicks == 2 { pen.choose_word() }
+                if clicks > 2 { pen.choose_all() }
+            } }
+        },
+        .Drag { x, y } => {
+            let down = y + s.drafts[at].top
+            s.drafts[at].steer { mut pen, rows, spots => pen.point(x, down, true, rows, spots) }
+        },
+    }
+    s.drafts[at].composing = ""
+}
+
+/// Lends the pen out together with where everything is.
+priv fn Draft.steer(mut d: Draft, how: (mut flow.Writing, Vec<flow.Row>, Vec<f32>) -> ()) {
+    // Typed faster than it was drawn: the places are of the words before. The next key finds them right.
+    if d.shown != d.pen.text { return }
+    let .Some(f) = d.laid else { return }
+    let rows = f.rows.clone()
+    how(mut d.pen, rows, d.spots)
+}
+
+/// Which act a key stands for. Nothing for the ones that mean something elsewhere.
+priv fn act_of(key: ui.KeyIn, mods: ui.Mods) -> Option<Act> {
+    let word = mods.cmd
+    let keep = mods.shift
+    match key {
+        .Space => if word { .None } else { .Some(.Put { words: " " }) },
+        .Enter => if keep { .Some(.Put { words: "\n" }) } else { .None },
+        .Backspace => .Some(.Erase { back: true, word }),
+        .Delete => .Some(.Erase { back: false, word }),
+        .Left => .Some(.Go { step: if word { .WordLeft } else { .Left }, keep }),
+        .Right => .Some(.Go { step: if word { .WordRight } else { .Right }, keep }),
+        .Up => .Some(.Go { step: .Up, keep }),
+        .Down => .Some(.Go { step: .Down, keep }),
+        .Home => .Some(.Go { step: if word { .Start } else { .Home }, keep }),
+        .End => .Some(.Go { step: if word { .Finish } else { .End }, keep }),
+        .Char { ch } if mods.cmd && !mods.opt => match ch {
+            'a' => .Some(.All), 'c' => .Some(.Copy), 'x' => .Some(.Cut), 'v' => .Some(.Paste), 'z' => .Some(if keep { .Redo } else { .Undo }), 'y' => .Some(.Redo),
+            _ => .None,
+        },
+        _ => .None,
+    }
+}
+
+/// The words, the caret and what's chosen, `wide` wide.
+pub fn writing_box(mut v: ui.View<Msg>, s: State, agent: u64, hint: str, wide: f32) {
+    let k = s.skin.inks
+    let found = s.draft_at(agent)
+    let tall = match found { .Some(at) => s.drafts[at].tall(), .None => PITCH }
+    let here = !s.writing.is_empty() && s.writing == s.draft_place(agent)
+    v.stack("words", ui.Box { w: px(wide), h: px(tall + 9.75), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.describe(0, hint)
+        let caret = ui.Rect.new(0.0, 0.0, 0.0, 0.0)
+        let empty = true
+        if found is .Some(at) {
+            let d = s.drafts[at]
+            if d.laid is .Some(f) {
+                empty = d.shown.is_empty()
+                let dy = 5.0 - d.top
+                let n: u64 = 0
+                if d.composing.is_empty() && d.shown == d.pen.text {
+                    let (from, to) = d.pen.range()
+                    if from < to {
+                        for r in flow.row_of(f.rows, from)..flow.row_of(f.rows, to) + 1 {
+                            let y = f.rows[r].y + dy
+                            if y + PITCH < 0.0 || y > tall + 9.75 { continue }
+                            let left = if f.rows[r].from.to_u64() < from { d.spots[from] } else { 0.0 }
+                            let end = flow.row_end(d.shown, f.rows, r)
+                            let right = if to <= end { d.spots[to] } else { d.spots[end] + 5.0 }
+                            spot(mut v, n, left, y, right - left, PITCH, k.glow(0.28), 2.0)
+                            n += 1
+                        }
+                    }
+                }
+                for run in f.runs {
+                    let y = run.y + dy
+                    if y + PITCH < 0.0 || y > tall + 9.75 { continue }
+                    let words = f.text[run.from.to_u64()..run.to.to_u64()]
+                    // Partly above the box's edge it can't be placed, and is left out: a line is there or it isn't.
+                    if y >= 0.0 {
+                        let style = v.style(ui.Style { font: font(SIZE, REGULAR), color: .Some(k.text()), pad: ui.Insets { left: run.x, top: y } })
+                        v.item_styled(n, words, style)
+                        v.item_styled(n + 1, words, style)
+                        v.decorative()
+                    }
+                    n += 2
+                }
+                let place = std.num.min(d.caret(), d.spots.len() - 1)
+                caret = ui.Rect.new(d.spots[place], f.rows[flow.row_of(f.rows, place)].y + dy, 1.5, PITCH)
+                if !d.composing.is_empty() {
+                    let start = d.spots[std.num.min(d.pen.range().0, d.spots.len() - 1)]
+                    spot(mut v, 9000, start, caret.y + 18.0, std.f32.max(caret.x - start, 0.0), 1.0, k.accent(), 0.0)
+                }
+            }
+        }
+        if empty {
+            v.text_box("hint", hint, px(wide), .Hug, v.style(ui.Style { font: font(SIZE, REGULAR), color: .Some(k.faint()), pad: ui.Insets { top: 6.0 } }))
+            caret = ui.Rect.new(0.0, 5.0, 1.5, PITCH)
+        }
+        if here { spot(mut v, 9001, caret.x, caret.y + 1.5, 1.5, 17.0, k.accent(), 0.75) }
+    }
+    v.on_input({ move e =>
+        let act: Option<Act> = match e.kind {
+            .Down { button, clicks } => if button is .Left { .Some(.Press { x: e.x, y: e.y - 5.0, clicks, keep: e.mods.shift }) } else { .None },
+            // The pointer also moves over it without meaning anything.
+            .Move => if s.pressing && here { .Some(.Drag { x: e.x, y: e.y - 5.0 }) } else { .None },
+            .Up { .. } | .Cancel => .Some(.Release),
+            .Key { key, .. } => act_of(key, e.mods),
+            .Text { text } => .Some(.Put { words: text }),
+            .Composing { text, .. } => .Some(.Compose { words: text }),
+            .Focus => .Some(.Focus),
+            .Blur => .Some(.Blur),
+            _ => .None,
+        }
+        match move act { .Some(what) => .Send(.Pen { agent, act: move what }), .None => .Pass }
+    })
+    v.on_key(.Enter, ui.Mods {}, .Send(agent))
+}
+
+priv fn spot(mut v: ui.View<Msg>, n: u64, x: f32, y: f32, w: f32, h: f32, color: ui.Color, radius: f32) {
+    if y < 0.0 || w <= 0.0 { return }
+    v.stack_ix(n, ui.Box { w: px(x + w), h: px(y + h), pad: ui.Insets { left: x, top: y } }) { mut v => v.rect("spot", ui.Box { w: px(w), h: px(h), style: v.style(ui.Style { bg: .Some(color), radius }) }) }
+}

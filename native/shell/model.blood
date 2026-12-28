@@ -64,9 +64,6 @@ pub struct Folder {
     pub unfolded: Vec<u64>,
 }
 
-/// What's written to an agent and not sent yet.
-pub struct Draft { pub place: str, pub text: str }
-
 pub struct Tab { pub url: str, pub title: str }
 
 /// A line of a folder's tree in the IDE.
@@ -98,7 +95,9 @@ pub enum Msg {
     Wear { theme: u64 }
     Search { text: str }
     Go
+    /// Fills an agent's box, which one can still change.
     Write { agent: u64, text: str }
+    Pen { agent: u64, act: Act }
     NewTab
     PickTab { at: u64 }
     CloseTab { at: u64 }
@@ -157,6 +156,10 @@ pub struct State {
     pub grown: Option<u64>,
     pub search: str,
     pub drafts: Vec<Draft>,
+    /// The draft that has the keyboard, by its place.
+    pub writing: str,
+    /// The mouse went down in it and hasn't come up.
+    pub pressing: bool,
     pub links: Vec<Link>,
     pub talks: Vec<Talk>,
     /// What can be done about a chat that stopped with an error.
@@ -197,9 +200,7 @@ pub fn State.folder(s: State) -> Option<view Folder> { s.folders.get_view(s.acti
 pub fn State.draft_place(s: State, agent: u64) -> str { "${match s.folder() { .Some(folder) => folder.id.clone(), .None => "" }}/$agent" }
 
 pub fn State.draft(s: State, agent: u64) -> str {
-    let place = s.draft_place(agent)
-    for draft in s.drafts { if draft.place == place { return draft.text.clone() } }
-    ""
+    match s.draft_at(agent) { .Some(at) => s.drafts[at].pen.text.clone(), .None => "" }
 }
 
 /// The agents on screen, in the order Rout puts them.
@@ -303,7 +304,7 @@ priv fn currents(saved: std.json.Value, folder: str) -> Vec<(u64, str)> {
 pub fn load(path: str) -> State needs { std.sys.Fs } {
     let saved = read_json(path)
     let s = State {
-        mode: .Agents, theme: 0, side: true, peek: false, settings: Settings {}, folders: [], active: 0, grown: .None, search: "", drafts: [], links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: "", unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0
+        mode: .Agents, theme: 0, side: true, peek: false, settings: Settings {}, folders: [], active: 0, grown: .None, search: "", drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: "", unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0
         tabs: [], tab: 0, tree: [], file: "", lines: [], windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
     }

@@ -40,6 +40,7 @@ And how agents got into it:
 - `npx` needs 3 to 12 seconds to find out it already has an agent. Starting the copy it keeps takes 1 to 3 (Gemini CLI needs its 8 either way). Rout itself does that now too.
 - Only the last message is laid out again while an answer comes in, and only what's on screen is drawn. An answer of 36,000 letters arriving 65 times a second takes a tenth of one core, and nothing once it's there.
 - What you write while an agent is busy waits, and goes out when it's done.
+- The library's text fields have one line. The box to write in is our own: `flow/write.blood` knows the words, the caret and what's chosen, `shell/box.blood` draws it. An editor for the IDE can stand on the same.
 
 What else came up:
 
