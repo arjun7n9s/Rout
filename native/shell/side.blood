@@ -2,13 +2,14 @@
 namespace shell
 
 priv const LABELS: [(str, str, str, str); 3] = [
-    ("Agents", "New agent", "Search chats or ask…", "bot"), ("IDE", "New file", "Go to file…", "code"), ("Browser", "New tab", "Search Google or type a URL", "globe"),
+    ("Agents", "New agent", "Search folders and chats…", "bot"), ("IDE", "New file", "Go to file…", "code"), ("Browser", "New tab", "Search Google or type a URL", "globe"),
 ]
 priv fn mode_index(m: Mode) -> u64 { match m { .Agents => 0, .Ide => 1, .Browser => 2 } }
 
 pub fn sidebar(mut v: ui.View<Msg>, s: State, h: f32) {
     let k = s.skin.inks
     let names = LABELS[mode_index(s.mode)]
+    let find = ui.Id.none()
     v.col("side", ui.Box { w: px(SIDE_W), h: px(h), pad: ui.Insets.all(6.8) }) { mut v =>
         v.row("top", ui.Box { h: px(34.0), gap: 2.0, align: .Center }) { mut v =>
             icon_button(mut v, s, "menu", "dots", 30.0, 30.0, 9.0, 0.66, "Settings", .Open(.Settings))
@@ -24,13 +25,19 @@ pub fn sidebar(mut v: ui.View<Msg>, s: State, h: f32) {
             v.row("box", ui.Box { h: px(38.0), align: .Center, gap: 8.0, style: v.style(ui.Style { radius: 11.0, bg: .Some(k.edge(0.075)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.07)), pad: ui.Insets.xy(10.8, 0.0) }) }) { mut v =>
                 icon(mut v, s, "icon", "search", 18.0, 0.44)
                 v.stack("typed", ui.Box { h: px(36.0) }) { mut v =>
-                    plain_field(mut v, s, "field", names.2, s.search, 36.0, 13.0, { move t => .Search(t) })
+                    plain_field(mut v, s, "field", if s.creating { "Path, e.g. src/app.ts" } else if s.mode == .Browser { "Search ${ENGINES[s.settings.engine].name} or type a URL" } else { names.2 }, s.search, 36.0, 13.0, { move t => .Search(t) })
+                    find = v.last_id()
+                    v.key(ui.KeyIn.Char { ch: 'k' }, ui.Mods { cmd: true }, .Find { create: false, id: find })
+                    v.key(ui.KeyIn.Char { ch: 'p' }, ui.Mods { cmd: true }, .Find { create: false, id: find })
                     v.on_key(.Enter, ui.Mods {}, .Go)
                 }
-                text(mut v, "keys", "Ctrl K", 10.5, ui.FACE_MONO, k.faint())
+                if s.creating || !s.search.is_empty() { icon_button(mut v, s, "cancel", "close", 24.0, 24.0, 7.0, 0.66, "Cancel", .Close) } else { text(mut v, "keys", "Ctrl K", 10.5, ui.FACE_MONO, k.faint()) }
             }
         }
         v.spacer("s2", .Fill, px(8.0))
+        if s.creating || !s.search.trim().is_empty() {
+            v.scroll("matches", ui.Box { h: .Fill }) { mut v => results(mut v, s) }
+        } else {
         v.row("chats", ui.Box { h: px(44.0), gap: 6.0, pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
             for i in 0..3u64 {
                 let (name, url) = [("ic-rout", ""), ("ic-openai", "https://chatgpt.com/"), ("ic-gemini", "https://gemini.google.com/app")][i]
@@ -54,13 +61,14 @@ pub fn sidebar(mut v: ui.View<Msg>, s: State, h: f32) {
         }
         v.spacer("s4", .Fill, px(4.0))
         v.row("new", ui.Box { h: px(36.0), align: .Center, gap: 10.0, style: row_style(mut v, s, 10.0, false), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
-            v.on_click(match s.mode { .Agents => .Open(.Picker), .Ide => .FoldAll, .Browser => .NewTab })
+            v.on_click(match s.mode { .Agents => .Open(.Picker), .Ide => .Find { create: true, id: find }, .Browser => .NewTab })
             icon(mut v, s, "icon", "plus", 18.0, 0.66)
             text(mut v, "words", names.1, 13.0, REGULAR, k.soft())
         }
         v.spacer("s5", .Fill, px(2.0))
         v.scroll("list", ui.Box { h: .Fill }) { mut v =>
             match s.mode { .Agents => folders(mut v, s), .Ide => files(mut v, s), .Browser => tabs(mut v, s) }
+        }
         }
         line(mut v, s, "sill", .Fill, px(1.0), 0.07)
         v.row("bottom", ui.Box { h: px(41.0), align: .Center, pad: ui.Insets { top: 4.0 } }) { mut v =>
@@ -258,4 +266,111 @@ priv fn tabs(mut v: ui.View<Msg>, s: State) {
     v.row("marks", ui.Box { h: px(17.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
         text(mut v, "title", "BOOKMARKS", 11.0, SEMIBOLD, k.faint())
     }
+    for i in 0..s.marks.len() {
+        let group = s.marks[i]
+        v.row_at("group", i, ui.Box { h: px(34.0), gap: 7.0, align: .Center, style: row_style(mut v, s, 9.0, false), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            v.on_click(.Group(i))
+            arrow(mut v, s, 18.0, 16.0, group.open)
+            text_fill(mut v, "name", group.name, 13.0, MEDIUM, k.text())
+            text(mut v, "count", "${group.links.len()}", 11.0, REGULAR, k.faint())
+        }
+        if group.open { kids(mut v, s, "group$i") { mut v => for j in 0..group.links.len() { link_row(mut v, s, j, group.links[j]) } } }
+    }
+}
+
+pub struct Marks { pub id: str, pub name: str, pub links: Vec<(str, str)>, pub open: bool }
+pub struct Hit { pub icon: str, pub title: str, pub hint: str, pub action: Msg }
+
+pub fn web_address(url: str) -> bool { url.starts_with("https://") || url.starts_with("http://") }
+
+priv fn link_row(mut v: ui.View<Msg>, s: State, i: u64, link: (str, str)) {
+    v.row_at("link", i, ui.Box { h: px(31.0), align: .Center, gap: 9.0, style: row_style(mut v, s, 8.0, false) }) { mut v =>
+        v.on_click(.Visit(link.1.clone()))
+        icon(mut v, s, "icon", "bookmark", 14.0, 0.44)
+        text_fill(mut v, "title", if link.0.is_empty() { link.1 } else { link.0 }, 12.5, REGULAR, s.skin.inks.soft())
+    }
+}
+
+/// Search in the current folder only. Walk breadth first so a large subdirectory can't crowd out the root.
+priv fn files_like(root: str, q: str) -> Vec<Hit> needs { std.sys.Fs } {
+    let queue: Vec<str> = [""]
+    let i: u64 = 0
+    let seen: u64 = 0
+    let hits: Vec<Hit> = []
+    while i < queue.len() && seen < 6000 && hits.len() < 24 {
+        let dir = queue[i].clone()
+        i += 1
+        let found = std.sys.Fs.list(if dir.is_empty() { root.clone() } else { full_path(root, dir) }) ?? continue
+        for entry in found {
+            seen += 1
+            let path = if dir.is_empty() { entry.name.clone() } else { "$dir/${entry.name}" }
+            if entry.kind is .Dir {
+                match entry.name {
+                    ".git" | "dist" | "build" | "out" | "node_modules" | ".cache" | ".venv" | "__pycache__" | ".next" => continue,
+                    _ => if queue.len() < 1000 { queue.push(path) },
+                }
+            } else if entry.kind is .File && path.lower().contains(q) {
+                hits.push(Hit { icon: "file", title: entry.name.clone(), hint: path.clone(), action: .Follow(path) })
+                if hits.len() >= 24 { break }
+            }
+        }
+    }
+    hits
+}
+
+pub fn State.matches(s: State) -> Vec<Hit> needs { std.sys.Fs } {
+    let q = s.search.trim().lower()
+    if s.creating || q.is_empty() { return [] }
+    let hits: Vec<Hit> = []
+    match s.mode {
+        .Ide => if s.folder() is .Some(f) { return files_like(f.path, q) },
+        .Agents => for i in 0..s.folders.len() {
+            let f = s.folders[i]
+            if f.name.lower().contains(q) { hits.push(Hit { icon: "folder", title: f.name.clone(), hint: f.path.clone(), action: .PickFolder(i) }) }
+            for t in f.chats {
+                if hits.len() >= 24 { break }
+                let a = agent_index(t.chat.agent_id) ?? continue
+                if t.chat.title.lower().contains(q) || t.chat.sub.lower().contains(q) {
+                    hits.push(Hit { icon: AGENTS[a].icon.clone(), title: t.chat.title.clone(), hint: "${f.name} · ${AGENTS[a].name}", action: .PickChat { folder: i, agent: a, id: t.chat.id.clone() } })
+                }
+            }
+        },
+        .Browser => {
+            for i in 0..s.tabs.len() {
+                let tab = s.tabs[i]
+                if tab.title.lower().contains(q) || tab.url.lower().contains(q) { hits.push(Hit { icon: "globe", title: tab.title.clone(), hint: "Switch to tab", action: .PickTab(i) }) }
+            }
+            for m in s.marks {
+                for link in m.links {
+                    if hits.len() >= 20 { break }
+                    if link.0.lower().contains(q) || link.1.lower().contains(q) { hits.push(Hit { icon: "bookmark", title: link.0.clone(), hint: m.name.clone(), action: .Visit(link.1.clone()) }) }
+                }
+            }
+        },
+    }
+    hits
+}
+
+priv fn results(mut v: ui.View<Msg>, s: State) {
+    let k = s.skin.inks
+    if s.creating || s.mode == .Browser {
+        v.row("action", ui.Box { h: px(40.0), align: .Center, gap: 8.0, style: row_style(mut v, s, 9.0, true), pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+            v.on_click(.Go)
+            icon(mut v, s, "icon", if s.creating { "plus" } else { "search" }, 16.0, 0.66)
+            text_fill(mut v, "name", if s.creating { "Create or open file  ·  Enter" } else { "Go or search ${ENGINES[s.settings.engine].name}" }, 13.0, MEDIUM, k.text())
+        }
+    }
+    if s.creating { return }
+    for i in 0..s.hits.len() {
+        let hit = s.hits[i]
+        v.row_at("hit", i, ui.Box { h: px(48.0), gap: 10.0, align: .Center, style: row_style(mut v, s, 9.0, i == 0 && s.mode != .Browser), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            v.on_click(.Choose(i))
+            mark(mut v, s, "mark", hit.icon, 18.0)
+            v.col("words", ui.Box { gap: 2.0 }) { mut v =>
+                text_fill(mut v, "title", hit.title, 13.0, SEMIBOLD, k.text())
+                text_fill(mut v, "hint", hit.hint, 11.5, REGULAR, k.faint())
+            }
+        }
+    }
+    if s.hits.len() == 0 && s.mode != .Browser { text(mut v, "none", "  No matches", 12.5, REGULAR, k.soft()) }
 }

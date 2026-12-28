@@ -119,6 +119,10 @@ pub enum Msg {
     Close
     Section { at: u64 }
     Wear { theme: u64 }
+    Find { create: bool, id: ui.Id }
+    Choose { at: u64 }
+    Group { at: u64 }
+    Engine { at: u64 }
     Search { text: str }
     Go
     /// Fills an agent's box, which one can still change.
@@ -191,6 +195,9 @@ pub struct State {
     /// The agent that has the whole workspace to itself.
     pub grown: Option<u64>,
     pub search: str,
+    pub creating: bool,
+    pub hits: Vec<Hit>,
+    pub marks: Vec<Marks>,
     pub drafts: Vec<Draft>,
     /// The draft that has the keyboard, by its place.
     pub writing: str,

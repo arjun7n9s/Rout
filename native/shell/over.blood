@@ -5,8 +5,8 @@ priv const SECTIONS: [(str, str); 9] = [
     ("General", "gear"), ("Appearance", "palette"), ("Docked apps", "dock"), ("Agents", "bot"), ("Browser", "globe"), ("Chat", "chat"), ("Desktop apps", "window"), ("Shortcuts", "key"), ("About & updates", "help"),
 ]
 
-priv const SHORTCUTS: [(str, str); 9] = [
-    ("Ctrl 1 · 2 · 3", "Agents, IDE, Browser"), ("Ctrl N", "New agent in the current folder"), ("Ctrl T", "New browser tab"), ("Ctrl W", "Close the tab or file"), ("Ctrl B", "Hide or show the sidebar")
+priv const SHORTCUTS: [(str, str); 12] = [
+    ("Ctrl 1 · 2 · 3", "Agents, IDE, Browser"), ("Ctrl K", "Search folders, files, tabs and bookmarks"), ("Ctrl O", "Add a folder"), ("Ctrl S", "Save the file"), ("Ctrl N", "New agent in the current folder"), ("Ctrl T", "New browser tab"), ("Ctrl W", "Close the tab or file"), ("Ctrl B", "Hide or show the sidebar")
     ("Ctrl R", "Reload the page"), ("Alt ← · Alt →", "Back, forward"), ("Ctrl ,", "Settings"), ("Esc", "Close menus and dialogs"),
 ]
 
@@ -94,6 +94,19 @@ pub fn settings(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
                         from = upto
                     }
                     setting(mut v, s, "wall", "Wallpaper, accent, glass and blur", "Fine-tuning a theme isn't in the native window yet")
+                },
+                4 => {
+                    heading(mut v, s, "engines", "SEARCH ENGINE")
+                    v.row("engine-row", ui.Box { h: px(42.0), gap: 6.0, align: .Center }) { mut v =>
+                        for i in 0..ENGINES.len() {
+                            let on = i == s.settings.engine
+                            v.row_at("engine", i, ui.Box { w: .Hug, h: px(30.0), align: .Center, pad: ui.Insets.xy(12.0, 0.0), style: v.style(ui.Style { radius: 15.0, bg: if on { .Some(k.glow(0.16)) } else { .None }, hover_bg: .Some(k.edge(0.09)), border_w: 1.0 / s.scale, border: .Some(if on { k.glow(0.55) } else { k.edge(0.13) }) }) }) { mut v =>
+                                v.on_click(.Engine(i))
+                                text(mut v, "name", ENGINES[i].name, 12.5, if on { SEMIBOLD } else { REGULAR }, if on { k.text() } else { k.soft() })
+                            }
+                        }
+                    }
+                    setting(mut v, s, "marks", "Bookmarks", "Imported bookmarks appear under your tabs. Ctrl+K searches tabs and bookmarks.")
                 },
                 3 => {
                     choice(mut v, s, 4, "Share context between agents", "Agents in a folder can read its memory and each other's chats", on.share)

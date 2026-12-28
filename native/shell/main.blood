@@ -63,7 +63,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
             let front = panel.key == "over" || panel.key == "peek"
             glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), if panel.key == "peek" { out } else { 0.0 }) { mut v =>
                 if panel.key == "side" { sidebar(mut v, s, panel.at.h) }
-                if panel.key == "peek" && (s.peek || out > -SIDE_W) { sidebar(mut v, s, panel.at.h) }
+                if panel.key == "peek" { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "tools" { tools(mut v, s) }
                 if panel.key.starts_with("pane") { pane(mut v, s, p, index) }
                 if panel.key == "empty" { empty(mut v, s) }
@@ -368,14 +368,52 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             if over is .Windows { s.windows = open_windows() }
             s.over = if s.over == over { .Nothing } else { over }
         },
-        .Close => s.over = .Nothing,
+        .Close => {
+            s.over = .Nothing
+            s.creating = false
+            s.search = ""
+            s.hits.clear()
+        },
+        .Find { create, id } => {
+            s.over = .Nothing
+            s.creating = create
+            s.search = ""
+            s.hits.clear()
+            if !s.side { s.peek = true }
+            if !id.is_none() { cmds.focus(id) }
+        },
+        .Choose(at) => if at < s.hits.len() {
+            let next = s.hits[at].action.clone()
+            s.search = ""
+            s.hits.clear()
+            act_on(mut s, move next, mut cmds)
+        },
+        .Group(at) => if at < s.marks.len() { s.marks[at].open = !s.marks[at].open },
+        .Engine(at) => if at < ENGINES.len() { s.settings.engine = at },
         .Section(at) => { s.section = at; s.over = .Settings },
         .Wear(theme) => s.worn = theme_of(theme),
-        .Search(text) => s.search = text,
-        .Go => if s.mode is .Browser && !s.search.trim().is_empty() {
+        .Search(text) => {
+            s.search = text
+            if !s.creating && s.mode != .Browser { s.hits = s.matches() }
+            if s.mode == .Browser { s.hits = s.matches() }
+        },
+        .Go => if s.creating {
+            let name = s.search.clone()
+            if s.create_file(name) {
+                s.mode = .Ide
+                s.creating = false
+                s.search = ""
+            } else { say(mut s, mut cmds, "That isn't a file name inside this folder") }
+        } else if s.mode is .Browser && !s.search.trim().is_empty() {
             let url = address(s, s.search)
             s.search = ""
+            s.hits.clear()
             visit(mut s, url)
+        } else if s.hits.len() > 0 {
+            let next = s.hits[0].action.clone()
+            s.search = ""
+            s.hits.clear()
+            act_on(mut s, move next, mut cmds)
         },
         .Write { agent, text } => {
             let place = s.draft_place(agent)

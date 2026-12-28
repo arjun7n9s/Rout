@@ -105,7 +105,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
     let saved = read_json(path)
     let s = State {
         mode: .Agents, worn: read_theme(child(saved, "theme")), side: !flag_at(saved, "compact", false), peek: false, settings: read_settings(child(saved, "settings"))
-        folders: [], active: 0, grown: .None, search: "", drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: ""
+        folders: [], active: 0, grown: .None, search: "", creating: false, hits: [], marks: [], drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: ""
         unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0, tabs: [], tab: 0, next_tab: 1, pages: [], page: 0, changed: false, keeping: false, kept: "", saved: path.clone(), taken: false
         windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
@@ -146,7 +146,18 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
         if s.open_page(at, rel) && "${text_at(file, "folderId")}:$rel" == front { shown = s.page }
     }
     s.page = shown
+    s.active = s.folder_at(active) ?? 0
     let browser = child(saved, "browser")
+    let groups = child(browser, "openGroups")
+    for group in items(child(browser, "bookmarks")) {
+        let id = text_at(group, "id")
+        let links: Vec<(str, str)> = []
+        for mark in items(child(group, "items")) {
+            let url = text_at(mark, "url")
+            if web_address(url) { links.push((text_at(mark, "title"), url)) }
+        }
+        s.marks.push(Marks { id: id.clone(), name: text_at(group, "name"), open: flag_at(groups, id, false), links: move links })
+    }
     let current = text_at(browser, "active")
     for tab in items(child(browser, "tabs")) {
         if text_at(tab, "id") == current { s.tab = s.tabs.len() }
@@ -228,6 +239,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
         tabs.push(patched(before, [("id", quoted(tab.id)), ("url", quoted(tab.url)), ("title", quoted(tab.title))]))
     }
     let browser: Vec<(str, str)> = [
+        ("openGroups", patched(child(old, "openGroups"), [(m.id.clone(), yes(m.open)) for m in s.marks]))
         ("tabs", listed(tabs)), ("active", if s.tab < s.tabs.len() { quoted(s.tabs[s.tab].id) } else { "null" }), ("nextId", "${s.next_tab}")
     ]
     let look = s.worn.look
@@ -265,6 +277,7 @@ pub fn State.keep(mut s: State) -> Kept needs { Host, std.sys.Fs } {
     let text = if there { try { std.sys.Fs.read_text(s.saved)? } catch { _ => return .Failed } } else { "{}" }
     // Not something to write over blindly.
     let old = match try std.json.Value.parse(text) { .Ok(found) => found, .Err(_) => return .Failed }
+    if !old.is_object() { return .Failed }
     let next = s.written(old)
     if next == s.kept || next == text { return .Same }
     if there {

@@ -83,3 +83,17 @@ pub fn State.add_folder(mut s: State, path: str) -> str needs { std.sys.Fs } {
     s.changed = true
     "Opened ${s.folders[at].name}"
 }
+
+/// Creation is exclusive. A file with that name already there just opens.
+pub fn State.create_file(mut s: State, words: str) -> bool needs { std.sys.Fs } {
+    let root = match s.folder() { .Some(f) => f.path.clone(), .None => return false }
+    let rel = words.trim().replace("\\", "/")
+    if !inside(root, rel) { return false }
+    if (try rel.rfind("/")) is .Ok(at) {
+        if (try std.sys.Fs.make_dir_all(full_path(root, rel[0..at]))) is .Err(_) { return false }
+    }
+    if !seed(full_path(root, rel), "") || !s.open_page(s.active, rel) { return false }
+    s.pages[s.page].preview = false
+    s.tidy_tree()
+    true
+}
