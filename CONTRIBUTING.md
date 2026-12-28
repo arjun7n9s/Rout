@@ -7,6 +7,12 @@ Thanks for looking. Rout is young and things still move around, so:
 - Before pushing: `npm run typecheck` and `npm run build`. If you touched the UI, `node tests/smoke.mjs` should still pass.
 - Match the style around you: TypeScript, 2 spaces, single quotes, descriptive names. No new dependencies without a reason.
 
+## What makes a change worth it?
+
+Pick a task someone does every day and compare it with how they do it without Rout. Does it take fewer steps? Does their work stay in front of them? That's the bar for the whole workspace, not just the browser.
+
+Leave room for the long shots, too. If an idea could let someone do something they can't do today, even a small chance is worth a small experiment. Try it on a real task before promising it.
+
 ## Adding an agent
 
 1. Add how to start it to `LAUNCH` in `src/main/agents.ts`. It has to speak ACP over stdio.
