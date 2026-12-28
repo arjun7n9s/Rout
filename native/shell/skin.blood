@@ -9,7 +9,7 @@ priv const COLUMNS: u64 = 10
 /// holds 256 pictures at most.
 priv const INKED: [(str, Rgb); 2] = [("json", Rgb { r: 243.0, g: 178.0, b: 74.0 }), ("md", Rgb { r: 138.0, g: 180.0, b: 255.0 })]
 priv const LIT: [str; 13] = ["folder", "folderOpen", "terminal", "window", "file", "gear", "palette", "dock", "bot", "globe", "chat", "key", "help"]
-priv const DARK: [str; 2] = ["plus", "arrowUp"]
+priv const DARK: [str; 3] = ["plus", "arrowUp", "external"]
 
 pub struct Piece { pub key: str, pub at: ui.Rect, pub id: ui.ImageId }
 
@@ -40,12 +40,14 @@ pub struct Skin {
     pub glass: Vec<Piece>,
     /// The window out of focus, behind a dialog.
     pub away: Option<Piece>,
+    /// Pictures nobody shows any more, to be taken off the graphics card.
+    pub drop: Vec<ui.ImageId>,
 }
 
 pub fn Skin.empty() -> Skin {
     Skin {
         names: [], sheet: image.Image { w: 0, h: 0, pixels: [] }, small: [], large: [], bright: [], dark: [], wordmark: ui.ImageId.none(), closed: ui.ImageId.none(), inked: [], apps: [], assets: "", fetched: .None
-        backdrop: .None, worn: .None, inks: Inks { theme: THEMES[0].look, under: THEMES[0].look.tint }, wall: [], glass: [], away: .None
+        backdrop: .None, worn: .None, inks: Inks { theme: THEMES[0].look, under: THEMES[0].look.tint }, wall: [], glass: [], away: .None, drop: []
     }
 }
 
@@ -194,6 +196,8 @@ pub fn Skin.more(mut k: Skin, mut window: ui.Window) -> bool needs { ui.WindowHo
 /// Brings the pictures in line with the plan. True if anything changed.
 pub fn Skin.fit(mut k: Skin, mut window: ui.Window, theme: u64, p: Plan) -> bool needs { std.sys.Fs, ui.WindowHost } {
     let changed = false
+    for id in k.drop { window.release_image(id) }
+    k.drop.clear()
     let worn = k.worn is .Some(was) && was == theme
     let sized = match k.backdrop { .Some(d) => (d.w - p.w).abs() < 0.5 && (d.h - p.h).abs() < 0.5, .None => false }
     if !worn || !sized {

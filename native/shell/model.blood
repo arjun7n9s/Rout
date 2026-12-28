@@ -105,7 +105,15 @@ pub enum Msg {
     Forward
     Reload
     OpenEntry { at: u64 }
-    CloseFile
+    ShowPage { at: u64 }
+    ClosePage { at: u64 }
+    Save
+    /// Markdown as it reads, or as it's written.
+    Preview { on: bool }
+    Edit { act: Act }
+    /// The file on screen, with what Windows opens it with, or in Explorer.
+    Outside
+    Reveal
     Visit { url: str }
     DockApp { at: u64 }
     /// An app that was just started: docks its window once there is one.
@@ -178,8 +186,11 @@ pub struct State {
     pub tabs: Vec<Tab>,
     pub tab: u64,
     pub tree: Vec<Entry>,
-    pub file: str,
-    pub lines: Vec<str>,
+    /// Files that are open in the IDE, of any folder, and the one on screen.
+    pub pages: Vec<Page>,
+    pub page: u64,
+    /// Something that's kept in state.json is different.
+    pub changed: bool,
     pub windows: Vec<Choice>,
     pub apps: Vec<App>,
     pub docked: str,
@@ -251,7 +262,7 @@ pub fn State.crumbs(s: State) -> (str, str) {
             },
             .None => ("", ""),
         },
-        .Ide => (match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, s.file.clone()),
+        .Ide => (match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, s.file()),
         .Browser => match s.tabs.get_view(s.tab) { .Some(tab) => (tab.title.clone(), ""), .None => ("", "") },
     }
 }
@@ -305,7 +316,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
     let saved = read_json(path)
     let s = State {
         mode: .Agents, theme: 0, side: true, peek: false, settings: Settings {}, folders: [], active: 0, grown: .None, search: "", drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: "", unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0
-        tabs: [], tab: 0, tree: [], file: "", lines: [], windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
+        tabs: [], tab: 0, tree: [], pages: [], page: 0, changed: false, windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
     }
     s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
@@ -370,9 +381,25 @@ priv fn list_folder(root: str, rel: str, depth: u64) -> Vec<Entry> needs { std.s
 
 priv fn join(rel: str, name: str) -> str { if rel.is_empty() { name.clone() } else { "$rel/$name" } }
 
-pub fn State.read_tree(mut s: State) needs { std.sys.Fs } {
-    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return }
-    s.tree = list_folder(root, "", 0)
+/// Reads the folder's tree, as far as it's unfolded. True when it isn't what it was.
+pub fn State.read_tree(mut s: State) -> bool needs { std.sys.Fs } {
+    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return false }
+    let open: Vec<str> = []
+    for entry in s.tree { if entry.open { open.push(entry.path.clone()) } }
+    let tree: Vec<Entry> = []
+    unfold(root, "", 0, open, mut tree)
+    let same = tree.len() == s.tree.len()
+    if same { for i in 0..tree.len() { if tree[i].path != s.tree[i].path || tree[i].folder != s.tree[i].folder { same = false } } }
+    if !same { s.tree = move tree }
+    !same
+}
+
+priv fn unfold(root: str, rel: str, depth: u64, open: Vec<str>, mut out: Vec<Entry>) needs { std.sys.Fs } {
+    for entry in list_folder(root, rel, depth) {
+        let inside = entry.folder && open.contains(entry.path)
+        out.push(Entry { path: entry.path.clone(), name: entry.name.clone(), depth, folder: entry.folder, open: inside })
+        if inside && depth < 40 { unfold(root, entry.path, depth + 1, open, mut out) }
+    }
 }
 
 /// Opens or closes a folder in the tree, or shows a file.
@@ -381,7 +408,7 @@ pub fn State.open_entry(mut s: State, at: u64) needs { std.sys.Fs } {
     if at >= s.tree.len() { return }
     let path = s.tree[at].path.clone()
     if !s.tree[at].folder {
-        s.read_file(root, path)
+        let _ = s.open_page(s.active, path)
         return
     }
     if s.tree[at].open {
@@ -402,19 +429,4 @@ pub fn State.open_entry(mut s: State, at: u64) needs { std.sys.Fs } {
     }
     next[at].open = true
     s.tree = move next
-}
-
-/// More than this many lines are cut off: the viewer draws them all.
-priv const MOST_LINES: u64 = 1500
-
-pub fn State.read_file(mut s: State, root: str, path: str) needs { std.sys.Fs } {
-    let bytes = try { std.sys.Fs.read("$root\\${path.replace("/", "\\")}")? } catch { std.sys.IoError { .. } => return }
-    let text = std.text.from_utf8_lossy(bytes)
-    s.file = path.clone()
-    s.lines.clear()
-    for line in text.lines() {
-        if s.lines.len() == MOST_LINES { break }
-        s.lines.push(line.replace("\t", "    "))
-    }
-    if text.ends_with("\n") && s.lines.len() < MOST_LINES { s.lines.push("") }
 }

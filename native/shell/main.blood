@@ -22,6 +22,7 @@ extern service Host {
     fn copy(text: [u8]) -> bool = "rout_host_copy"
     fn paste(mut out: [u8]) -> u64 = "rout_host_paste"
     fn terminal(command: [u8]) -> bool = "rout_host_terminal"
+    fn open(path: [u8], reveal: bool) -> bool = "rout_host_open"
 }
 
 @derive(Copy, Eq)
@@ -30,8 +31,8 @@ pub enum Win { Main }
 priv fn draw(s: State, mut v: ui.View<Msg>) {
     let p = plan(s)
     let ctrl = ui.Mods { cmd: true }
-    let keys: [(u32, Msg); 9] = [
-        ('1', .SetMode(.Agents)), ('2', .SetMode(.Ide)), ('3', .SetMode(.Browser)), ('b', .ToggleSide), ('n', .Open(.Picker)), ('t', .NewTab), ('r', .Reload), (',', .Open(.Settings)), ('o', .Later),
+    let keys: [(u32, Msg); 11] = [
+        ('1', .SetMode(.Agents)), ('2', .SetMode(.Ide)), ('3', .SetMode(.Browser)), ('b', .ToggleSide), ('n', .Open(.Picker)), ('t', .NewTab), ('r', .Reload), (',', .Open(.Settings)), ('o', .Later), ('s', .Save), ('w', if s.mode is .Browser { .CloseTab(s.tab) } else { .ClosePage(s.page) }),
     ]
     v.stack("window", ui.Box { w: px(p.w), h: px(p.h) }) { mut v =>
         for i in 0..keys.len() { v.key(ui.KeyIn.Char { ch: keys[i].0 }, ctrl, keys[i].1.clone()) }
@@ -183,8 +184,8 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
         return
     }
     s.mode = .Ide
-    if s.tree.len() == 0 { s.read_tree() }
-    s.read_file(root, rel)
+    if s.tree.len() == 0 { let _ = s.read_tree() }
+    if !s.open_page(s.active, rel) { say(mut s, mut cmds, "That file couldn't be read") }
 }
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
@@ -193,7 +194,7 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             s.mode = mode
             s.over = .Nothing
             s.search = ""
-            if mode is .Ide && s.tree.len() == 0 { s.read_tree() }
+            if mode is .Ide { let _ = s.read_tree() }
             if mode is .Browser && s.tabs.len() > 0 {
                 let url = s.tabs[s.tab].url.clone()
                 visit(mut s, url)
@@ -219,9 +220,10 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 s.grown = .None
                 if s.over is .Nothing { s.folders[at].open = if again { !s.folders[at].open } else { true } }
             }
-            s.file = ""
-            s.lines.clear()
-            if s.mode is .Ide { s.read_tree() }
+            if s.mode is .Ide {
+                s.tree.clear()
+                let _ = s.read_tree()
+            }
         },
         .FoldFolder(at) => s.folders[at].open = !s.folders[at].open,
         .FoldAll => { for folder in mut s.folders { folder.open = false } },
@@ -305,7 +307,11 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Copy(words) => say(mut s, mut cmds, if Host.copy(std.bytes.of_str(words)) { "Copied" } else { "It couldn't be copied" }),
         .Follow(link) => follow(mut s, mut cmds, link),
-        .Tick => (),
+        .Tick => if s.mode is .Ide {
+            let news = s.check_pages()
+            if s.read_tree() { s.changed = true }
+            if !news.is_empty() { say(mut s, mut cmds, news) }
+        },
         .Grow(agent) => s.grown = if s.grown is .Some(_) { .None } else { .Some(agent) },
         .AddAgent(agent) => {
             s.over = .Nothing
@@ -364,9 +370,37 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Back => Host.go(0),
         .Forward => Host.go(1),
-        .Reload => if s.mode is .Browser { Host.go(2) } else if s.mode is .Ide { s.read_tree() },
+        .Reload => if s.mode is .Browser { Host.go(2) } else if s.mode is .Ide { let _ = s.read_tree() },
         .OpenEntry(at) => s.open_entry(at),
-        .CloseFile => { s.file = ""; s.lines.clear() },
+        .ShowPage(at) => if at < s.pages.len() {
+            s.page = at
+            s.changed = true
+            if s.folder_at(s.pages[at].folder) is .Some(folder) && folder != s.active {
+                s.active = folder
+                s.tree.clear()
+                let _ = s.read_tree()
+            }
+        },
+        .ClosePage(at) => if at < s.pages.len() {
+            // What isn't saved goes only when it's asked for twice.
+            if s.pages[at].dirty() && !s.pages[at].asked {
+                s.pages[at].asked = true
+                say(mut s, mut cmds, "${name_of(s.pages[at].path)} isn't saved. Ctrl+S saves it, closing it again drops the changes")
+            } else {
+                s.close_page(at)
+            }
+        },
+        .Save => if s.mode is .Ide && s.page < s.pages.len() {
+            let ok = !s.pages[s.page].is_open_text() || s.save_page(s.page)
+            if !ok { say(mut s, mut cmds, "${name_of(s.pages[s.page].path)} couldn't be saved") }
+        },
+        .Preview(on) => if s.page < s.pages.len() {
+            s.pages[s.page].preview = on
+            s.pages[s.page].top = 0.0
+        },
+        .Edit(act) => s.edit(move act, text_room(plan(s).ide, s.scale)),
+        .Outside => if s.page_place() is .Some(full) { if !Host.open(std.bytes.of_str(full), false) { say(mut s, mut cmds, "Windows doesn't know what to open it with") } },
+        .Reveal => if s.page_place() is .Some(full) { let _ = Host.open(std.bytes.of_str(full), true) },
         .DockApp(at) => if !dock_app(mut s, at) {
             let name = APPS[s.apps[at].kind].name.clone()
             if Host.launch(s.apps[at].place) {
@@ -490,7 +524,7 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
             if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
             if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
             // Agents wake the window when they say something. This is for the ones that don't.
-            if s.waits_on_agents() { shell.every("agents", std.time.millis(500), .Tick) } else if s.mode is .Agents { shell.every("clock", std.time.seconds(30), .Tick) }
+            if s.mode is .Ide { shell.every("files", std.time.millis(1500), .Tick) } else if s.waits_on_agents() { shell.every("agents", std.time.millis(500), .Tick) } else if s.mode is .Agents { shell.every("clock", std.time.seconds(30), .Tick) }
         },
         { _, s, mut v => draw(s, mut v) },
         { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
@@ -527,6 +561,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     let _ = runner.with_window(.Main) { mut window =>
         if state.lay_drafts(p, window) { changed = true }
         if state.lay_out(p, window) { changed = true }
+        if state.lay_page(p, mut window) { changed = true }
     }
     let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, theme, p) { changed = true } }
     arrange(p)

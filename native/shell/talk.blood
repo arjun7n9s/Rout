@@ -286,12 +286,39 @@ priv fn Talk.add_card(mut t: Talk, title: str, words: str, knobs: Vec<(str, Msg,
 
 /// How far above the visible part things may start. Nothing can be placed at a negative position, so the whole is
 /// drawn into a box that's this much higher and hangs over the top.
-priv const OVER: f32 = 80.0
+pub const OVER: f32 = 80.0
 
 /// Hands out keys, so each node keeps its own from frame to frame.
-priv struct Pencil { priv next: u64, priv from: f32, priv to: f32, priv dx: f32, priv dy: f32 }
+pub struct Pencil { priv next: u64, priv to: f32, priv dx: f32, priv dy: f32 }
 
-priv fn Pencil.box(mut e: Pencil, mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32, style: ui.Style) {
+/// What's drawn with it goes this far to the right and down, and not below `to`.
+pub fn Pencil.new(to: f32, dx: f32, dy: f32) -> Pencil { Pencil { next: 0, to, dx, dy } }
+
+/// Shows `w` by `h` of something that's longer than that. What's drawn in it is moved down by `OVER`.
+pub fn hanging(mut v: ui.View<Msg>, key: str, w: f32, h: f32, body: (mut ui.View<Msg>) -> ()) {
+    v.stack(key, ui.Box { w: px(w), h: px(h), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.col("hang", ui.Box { w: px(w), h: px(h), justify: .End }) { mut v =>
+            v.stack("sheet", ui.Box { w: px(w), h: px(h + OVER) }) { mut v => body(mut v) }
+        }
+    }
+}
+
+/// As much of a bar as of the whole can be seen, at its right edge. `top`: where that is in the window.
+pub fn scrollbar(mut v: ui.View<Msg>, s: State, w: f32, h: f32, y: f32, tall: f32, top: f32, slide: (f32) -> Msg) {
+    if tall <= h + 1.0 { return }
+    let k = s.skin.inks
+    let long = std.f32.max(h * h / tall, 36.0)
+    let at_y = std.f32.clamp((h - long) * y / (tall - h), 0.0, h - long)
+    let per = (tall - h) / (h - long)
+    v.stack("bar", ui.Box { w: px(w), h: px(at_y + long), pad: ui.Insets { left: w - 9.0, top: at_y } }) { mut v =>
+        v.stack("thumb", ui.Box { w: px(8.0), h: px(long), pad: ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 } }) { mut v =>
+            v.on_drag({ ev => .Some(slide((ev.rect.y + ev.dy - top) * per)) })
+            v.rect("line", ui.Box { w: px(4.0), h: px(long - 6.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(k.edge(0.18)), hover_bg: .Some(k.edge(0.32)), inherit_hover: true }) })
+        }
+    }
+}
+
+pub fn Pencil.box(mut e: Pencil, mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32, style: ui.Style) {
     let top = std.f32.max(y + e.dy, 0.0)
     let bottom = std.f32.min(y + e.dy + h, e.to)
     if bottom <= top || w <= 0.0 { return }
@@ -301,12 +328,17 @@ priv fn Pencil.box(mut e: Pencil, mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h
     e.next += 1
 }
 
-priv fn Pencil.words(mut e: Pencil, mut v: ui.View<Msg>, s: State, words: str, x: f32, y: f32, at: flow.Look) {
+pub fn Pencil.words(mut e: Pencil, mut v: ui.View<Msg>, s: State, words: str, x: f32, y: f32, at: flow.Look) {
     let top = y + e.dy
     if top < 0.0 || top > e.to { return }
     let k = s.skin.inks
-    let color = match at.ink { .Text => k.text(), .Soft => k.soft(), .Faint => k.faint(), .Accent => k.accent() }
-    let style = v.style(ui.Style { font: font(at.size, face_of(at.face)), color: .Some(color), pad: ui.Insets { left: x + e.dx, top } })
+    e.colored(mut v, words, x, y, at.size, face_of(at.face), match at.ink { .Text => k.text(), .Soft => k.soft(), .Faint => k.faint(), .Accent => k.accent() })
+}
+
+pub fn Pencil.colored(mut e: Pencil, mut v: ui.View<Msg>, words: str, x: f32, y: f32, size: f32, face: u8, color: ui.Color) {
+    let top = y + e.dy
+    if top < 0.0 || top > e.to { return }
+    let style = v.style(ui.Style { font: font(size, face), color: .Some(color), pad: ui.Insets { left: x + e.dx, top } })
     // Twice, as everywhere: see parts.blood.
     v.item_styled(e.next, words, style)
     v.item_styled(e.next + 1, words, style)
@@ -314,7 +346,7 @@ priv fn Pencil.words(mut e: Pencil, mut v: ui.View<Msg>, s: State, words: str, x
     e.next += 2
 }
 
-priv fn Pencil.flow(mut e: Pencil, mut v: ui.View<Msg>, s: State, f: flow.Flow, x: f32, y: f32) {
+pub fn Pencil.flow(mut e: Pencil, mut v: ui.View<Msg>, s: State, f: flow.Flow, x: f32, y: f32) {
     let k = s.skin.inks
     let hair = 1.0 / s.scale
     for m in f.marks {
@@ -357,7 +389,7 @@ priv fn Pencil.flow(mut e: Pencil, mut v: ui.View<Msg>, s: State, f: flow.Flow, 
 }
 
 /// A button with words on it. `quiet`: only visible as one under the pointer.
-priv fn Pencil.knob(mut e: Pencil, mut v: ui.View<Msg>, s: State, x: f32, y: f32, w: f32, h: f32, label: str, move msg: Msg, size: f32, main: bool, quiet: bool) {
+pub fn Pencil.knob(mut e: Pencil, mut v: ui.View<Msg>, s: State, x: f32, y: f32, w: f32, h: f32, label: str, move msg: Msg, size: f32, main: bool, quiet: bool) {
     let top = y + e.dy
     if top < 0.0 || top > e.to { return }
     let k = s.skin.inks
@@ -402,7 +434,7 @@ pub fn conversation(mut v: ui.View<Msg>, s: State, t: Talk, thread: agents.Threa
                     let p = t.pieces[i]
                     if p.y + p.h < y - OVER || p.y > y + t.view { continue }
                     v.stack_at("piece", i, ui.Box { w: px(w), h: px(t.view + OVER) }) { mut v =>
-                        let e = Pencil { next: 0, from: 0.0, to: t.view + OVER, dx: left + p.x, dy: p.y - y + OVER }
+                        let e = Pencil.new(t.view + OVER, left + p.x, p.y - y + OVER)
                         match p.what {
                             .User => e.box(mut v, 0.0, 0.0, p.w, p.h, ui.Style { radius: 14.0, bg: .Some(k.edge(0.09)), border_w: hair, border: .Some(k.edge(0.08)) }),
                             .Next => e.box(mut v, 0.0, 0.0, p.w, p.h, ui.Style { radius: 14.0, border_w: hair, border: .Some(k.edge(0.22)) }),
@@ -435,19 +467,8 @@ pub fn conversation(mut v: ui.View<Msg>, s: State, t: Talk, thread: agents.Threa
                 }
             }
         }
-        // As much of a bar as of the conversation can be seen.
-        if t.h > t.view + 1.0 {
-            let long = std.f32.max(t.view * t.view / t.h, 36.0)
-            let at_y = (t.view - long) * y / (t.h - t.view)
-            let chat = t.chat.clone()
-            let per = (t.h - t.view) / (t.view - long)
-            v.stack("bar", ui.Box { w: px(w), h: px(std.f32.max(at_y, 0.0) + long), pad: ui.Insets { left: w - 9.0, top: std.f32.max(at_y, 0.0) } }) { mut v =>
-                v.stack("thumb", ui.Box { w: px(8.0), h: px(long), pad: ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 } }) { mut v =>
-                    v.on_drag({ ev => .Some(.Slide { chat, to: (ev.rect.y + ev.dy - top) * per }) })
-                    v.rect("line", ui.Box { w: px(4.0), h: px(long - 6.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(k.edge(0.18)), hover_bg: .Some(k.edge(0.32)), inherit_hover: true }) })
-                }
-            }
-        }
+        let chat = t.chat.clone()
+        scrollbar(mut v, s, w, t.view, y, t.h, top, { to => .Slide { chat: chat.clone(), to } })
     }
     let chat = t.chat.clone()
     v.on_input({ move e => match e.kind {

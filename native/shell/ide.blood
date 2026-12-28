@@ -1,0 +1,567 @@
+/// Files that are open in the IDE: read, edited, saved, and watched for changes made by someone else.
+namespace shell
+
+/// How a file is shown. `Web`: by the WebView2 that comes with Windows, which knows PDFs, films and the like.
+@derive(Copy, Eq)
+pub enum Shows { Code, Words, Picture, Web, Nothing }
+
+pub struct Page {
+    pub folder: str,
+    pub path: str,
+    pub shows: Shows,
+    pub sheet: flow.Sheet,
+    /// What's on disk, to tell whether something isn't saved.
+    pub saved: str,
+    pub preview: bool,
+    /// Can't be changed: not text all through, or too much of it.
+    pub fixed: bool,
+    pub top: f32,
+    pub left: f32,
+    pub picture: Option<(ui.ImageId, f32, f32)>,
+    /// The preview of a text, laid out.
+    pub laid: Option<flow.Flow>,
+    /// The colors of the lines around the visible ones.
+    pub tints: Vec<Vec<syntax.Span>>,
+    pub tints_from: u64,
+    priv laid_for: (u64, f32),
+    priv tinted_for: (u64, u64, u64),
+    priv crlf: bool,
+    priv bom: bool,
+    priv stamp: i64,
+    priv warned: bool,
+    /// Was asked to close although it isn't saved.
+    pub asked: bool,
+}
+
+pub const LINE_H: f32 = 21.0
+pub const LETTER: f32 = 7.617
+pub const GUTTER: f32 = 68.0
+priv const MOST_BYTES: u64 = 4 << 20
+
+pub fn Page.dirty(p: Page) -> bool { p.sheet.pen.text != p.saved }
+
+pub fn Page.is_open_text(p: Page) -> bool { !p.fixed && (p.shows == .Code || p.shows == .Words) }
+
+/// Whether the text is what's on screen, not a preview or a picture.
+pub fn Page.is_text(p: Page) -> bool { p.shows == .Code || (p.shows == .Words && !p.preview) }
+
+pub fn ending(path: str) -> str {
+    let slash = path.rfind("/") ?? 0
+    let dot = path.rfind(".") ?? return ""
+    if dot <= slash { return "" }
+    path[dot + 1..path.len()].lower()
+}
+
+priv fn shows_of(path: str) -> Shows {
+    match ending(path) {
+        "md" | "markdown" | "mdx" => .Words,
+        "png" | "jpg" | "jpeg" | "webp" | "bmp" => .Picture,
+        "pdf" | "svg" | "gif" | "avif" | "ico" | "mp4" | "webm" | "mov" | "m4v" | "mp3" | "wav" | "ogg" | "flac" | "m4a" | "aac" | "opus" => .Web,
+        _ => .Code,
+    }
+}
+
+pub fn name_of(path: str) -> str { path[(match try path.rfind("/") { .Ok(slash) => slash + 1, .Err(_) => 0 })..path.len()].clone() }
+
+pub fn full_path(root: str, rel: str) -> str { "$root\\${rel.replace("/", "\\")}" }
+
+pub fn State.page_here(s: State) -> Option<view Page> { s.pages.get_view(s.page) }
+
+/// The path of the file on screen, when it's in the folder that's open.
+pub fn State.file(s: State) -> str {
+    let .Some(p) = s.page_here() else { return "" }
+    match s.folder() { .Some(folder) if folder.id == p.folder => p.path.clone(), _ => "" }
+}
+
+priv fn stamp_of_file(path: str) -> i64 needs { std.sys.Fs } {
+    match try std.sys.Fs.stat(path) { .Ok(found) => found.modified.ns ^ found.len.to_i64(), .Err(_) => 0 }
+}
+
+/// Where the file on screen is.
+pub fn State.page_place(s: State) -> Option<str> {
+    let .Some(p) = s.page_here() else { return .None }
+    match s.folder_at(p.folder) { .Some(at) => .Some(full_path(s.folders[at].path, p.path)), .None => .None }
+}
+
+/// Reads a file into a page. Nothing when it isn't there.
+priv fn read_page(folder: str, root: str, rel: str) -> Option<Page> needs { std.sys.Fs } {
+    let full = full_path(root, rel)
+    let stamp = stamp_of_file(full)
+    let shows = shows_of(rel)
+    let page = Page {
+        folder: folder.clone(), path: rel.clone(), shows, sheet: flow.Sheet.new("", ""), saved: "", preview: shows == .Words, fixed: false, top: 0.0, left: 0.0
+        picture: .None, laid: .None, tints: [], tints_from: 0, laid_for: (0, 0.0), tinted_for: (0, 0, 0), crlf: false, bom: false, stamp, warned: false, asked: false
+    }
+    if shows == .Web || shows == .Picture { return if stamp == 0 { .None } else { .Some(move page) } }
+    let size = match try std.sys.Fs.stat(full) { .Ok(found) => found.len, .Err(_) => return .None }
+    if size > MOST_BYTES {
+        page.shows = .Nothing
+        return .Some(move page)
+    }
+    let bytes = try { std.sys.Fs.read(full)? } catch { _ => return .None }
+    for i in 0..std.num.min(bytes.len(), 8000) { if bytes[i] == 0 { page.shows = .Nothing } }
+    if page.shows == .Nothing { return .Some(move page) }
+    page.bom = bytes.len() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+    let body = bytes.view_of()[if page.bom { 3 } else { 0 }..bytes.len()]
+    // Something in it isn't text. It can be read, but saving it would change that part.
+    page.fixed = !std.bytes.is_valid_utf8(body)
+    let text = std.text.from_utf8_lossy(body)
+    page.crlf = text.contains("\r\n")
+    page.sheet = flow.Sheet.new(text, ending(rel))
+    page.saved = page.sheet.pen.text.clone()
+    .Some(move page)
+}
+
+/// Shows a file of a folder, opening it if it isn't yet. False when it can't be read.
+pub fn State.open_page(mut s: State, folder: u64, rel: str) -> bool needs { std.sys.Fs } {
+    let id = s.folders[folder].id.clone()
+    if s.pages.find_index({ p => p.folder == id && p.path == rel }) is .Some(at) {
+        s.page = at
+        return true
+    }
+    let root = s.folders[folder].path.clone()
+    let .Some(page) = read_page(id, root, rel) else { return false }
+    s.pages.push(move page)
+    s.page = s.pages.len() - 1
+    s.changed = true
+    true
+}
+
+/// Writes a page to its file the way it was: same line ends, same mark at the start.
+pub fn State.save_page(mut s: State, at: u64) -> bool needs { std.sys.Fs } {
+    if at >= s.pages.len() || s.pages[at].fixed { return false }
+    let folder = s.folder_at(s.pages[at].folder) ?? return false
+    let full = full_path(s.folders[folder].path, s.pages[at].path)
+    let text = s.pages[at].sheet.pen.text.clone()
+    let shown = if s.pages[at].crlf { text.replace("\n", "\r\n") } else { text.clone() }
+    let out: Vec<u8> = if s.pages[at].bom { [0xEF, 0xBB, 0xBF] } else { [] }
+    out.append_cloned(std.bytes.of_str(shown))
+    if (try std.sys.Fs.write_atomic(full, out)) is .Err(_) { return false }
+    s.pages[at].saved = text
+    s.pages[at].stamp = stamp_of_file(full)
+    s.pages[at].warned = false
+    s.pages[at].asked = false
+    true
+}
+
+pub fn State.close_page(mut s: State, at: u64) {
+    if at >= s.pages.len() { return }
+    if s.pages[at].picture is .Some((id, _, _)) { s.skin.drop.push(id) }
+    let _ = s.pages.try_remove(at)
+    if s.page > at || s.page >= s.pages.len() { s.page = if s.page > 0 { s.page - 1 } else { 0 } }
+    s.changed = true
+}
+
+/// Files that someone else changed (an agent, mostly) are read again. Where there are changes of yours too, you're
+/// told. The words for that, or nothing.
+pub fn State.check_pages(mut s: State) -> str needs { std.sys.Fs } {
+    let news = ""
+    for at in 0..s.pages.len() {
+        let folder = s.folder_at(s.pages[at].folder) ?? continue
+        let root = s.folders[folder].path.clone()
+        let stamp = stamp_of_file(full_path(root, s.pages[at].path))
+        if stamp == s.pages[at].stamp || stamp == 0 { continue }
+        if s.pages[at].dirty() {
+            if !s.pages[at].warned { news = "${s.pages[at].path} was changed by someone else too. Saving keeps yours" }
+            s.pages[at].warned = true
+            continue
+        }
+        let id = s.pages[at].folder.clone()
+        let rel = s.pages[at].path.clone()
+        let .Some(fresh) = read_page(id, root, rel) else { continue }
+        // Everything stays where one was looking.
+        let caret = std.num.min(s.pages[at].sheet.pen.caret, fresh.sheet.pen.text.len())
+        fresh.sheet.pen.caret = fresh.sheet.pen.text.floor_char_boundary(caret)
+        fresh.sheet.pen.anchor = fresh.sheet.pen.caret
+        fresh.top = s.pages[at].top
+        fresh.left = s.pages[at].left
+        fresh.preview = s.pages[at].preview
+        if s.pages[at].picture is .Some((old, _, _)) { s.skin.drop.push(old) }
+        s.pages[at] = move fresh
+        s.changed = true
+    }
+    news
+}
+
+// ---------------------------------------------------------------- editing
+
+/// The part of the editor where the text is, in a pane this size.
+pub fn text_room(ide: ui.Rect, scale: f32) -> (f32, f32) { (ide.w - PAD * 2.0 - GUTTER, ide.h - PAD * 2.0 - 41.2 - 38.0 - 2.0 / scale) }
+
+/// Does what a key or the pointer asked for in the file on screen.
+pub fn State.edit(mut s: State, move act: Act, room: (f32, f32)) needs { Host, std.sys.Fs } {
+    let at = s.page
+    if at >= s.pages.len() { return }
+    let fixed = s.pages[at].fixed
+    if !(act is .Focus || act is .Blur || act is .Release || act is .Roll { .. }) { s.pages[at].asked = false }
+    match move act {
+        .Focus => { s.writing = "file"; return },
+        .Blur => { if s.writing == "file" { s.writing = "" }; return },
+        .Release => { s.pressing = false; return },
+        .Roll { dx, dy } => {
+            s.pages[at].top += dy
+            s.pages[at].left += dx
+            s.pages[at].bound(room)
+            return
+        },
+        .Copy => { let _ = Host.copy(std.bytes.of_str(s.pages[at].sheet.pen.chosen())); return },
+        .All => { s.pages[at].sheet.pen.choose_all(); return },
+        .Go { step, keep } => s.pages[at].sheet.go(step, keep),
+        .Turn { down, keep } => {
+            let lines = std.f32.max(room.1 / LINE_H - 2.0, 1.0).to_u64()
+            for _ in 0..lines { s.pages[at].sheet.go(if down { .Down } else { .Up }, keep) }
+        },
+        .Press { x, y, clicks, keep } => {
+            s.pressing = true
+            s.pages[at].sheet.point(x, y, keep)
+            if clicks == 2 { s.pages[at].sheet.pen.choose_word() }
+            if clicks > 2 {
+                let row = flow.row_of(s.pages[at].sheet.rows, s.pages[at].sheet.pen.caret)
+                s.pages[at].sheet.pen.anchor = s.pages[at].sheet.rows[row].from.to_u64()
+                s.pages[at].sheet.pen.caret = flow.row_end(s.pages[at].sheet.pen.text, s.pages[at].sheet.rows, row)
+            }
+        },
+        .Drag { x, y } => s.pages[at].sheet.point(x, y, true),
+        .Put { words } => if !fixed { s.pages[at].sheet.pen.put(words) },
+        .Enter => if !fixed { s.pages[at].sheet.enter() },
+        .Tab { back } => if !fixed { if back { s.pages[at].sheet.outdent() } else { s.pages[at].sheet.indent() } },
+        .Remark => if !fixed { s.pages[at].sheet.comment() },
+        .Erase { back, word } => if !fixed { s.pages[at].sheet.pen.erase(back, word) },
+        .Undo => s.pages[at].sheet.pen.undo(),
+        .Redo => s.pages[at].sheet.pen.redo(),
+        .Cut => if !fixed && Host.copy(std.bytes.of_str(s.pages[at].sheet.pen.chosen())) { s.pages[at].sheet.pen.erase(true, false) },
+        .Paste => if !fixed {
+            let buffer: Vec<u8> = Vec.filled(4 << 20, 0)
+            let used = Host.paste(mut buffer)
+            s.pages[at].sheet.pen.put(std.text.from_utf8_lossy(buffer.view_of()[0..used]))
+        },
+        .Compose { .. } => return,
+    }
+    s.pages[at].sheet.follow()
+    s.pages[at].keep_caret_in(room)
+}
+
+priv fn Page.lines(p: Page) -> u64 { p.sheet.rows.len() }
+
+/// How high everything in a page is.
+pub fn Page.tall(p: Page) -> f32 {
+    if p.is_text() { return p.lines().to_f32() * LINE_H + 20.0 }
+    match p.laid { .Some(f) => f.h + 104.0, .None => 0.0 }
+}
+
+pub fn Page.bound(mut p: Page, room: (f32, f32)) {
+    p.top = std.f32.clamp(p.top, 0.0, std.f32.max(p.tall() - room.1, 0.0))
+    // To the right as far as the longest line on screen goes.
+    let widest: f32 = 0.0
+    if p.is_text() {
+        let first = (p.top / LINE_H).to_u64()
+        let last = std.num.min(first + (room.1 / LINE_H).to_u64() + 2, p.lines())
+        for row in first..last { widest = std.f32.max(widest, p.sheet.column(flow.row_end(p.sheet.pen.text, p.sheet.rows, row))) }
+    }
+    p.left = std.f32.clamp(p.left, 0.0, std.f32.max(widest * LETTER + 60.0 - room.0, 0.0))
+}
+
+priv fn Page.keep_caret_in(mut p: Page, room: (f32, f32)) {
+    let caret = p.sheet.pen.caret
+    let y = flow.row_of(p.sheet.rows, caret).to_f32() * LINE_H + 10.0
+    let x = p.sheet.column(caret) * LETTER
+    p.top = std.f32.clamp(p.top, y + LINE_H * 2.0 - room.1, std.f32.max(y - LINE_H, 0.0))
+    if x < p.left + 20.0 || x > p.left + room.0 - 40.0 { p.left = std.f32.max(if x < p.left + 20.0 { x - 60.0 } else { x + 80.0 - room.0 }, 0.0) }
+    p.top = std.f32.clamp(p.top, 0.0, std.f32.max(p.tall() - room.1, 0.0))
+}
+
+// ---------------------------------------------------------------- between two frames
+
+/// Gets the page on screen ready to be drawn: colors, preview, picture. True when that changed something.
+pub fn State.lay_page(mut s: State, p: Plan, mut window: ui.Window) -> bool needs { std.sys.Fs, ui.WindowHost } {
+    if s.mode != .Ide || s.page >= s.pages.len() { return false }
+    let room = text_room(p.ide, s.scale)
+    let at = s.page
+    if s.pages[at].is_text() {
+        // Some more than can be seen, for while it's gliding.
+        let first = std.f32.max((s.pages[at].top - room.1 * 1.2) / LINE_H, 0.0).to_u64()
+        let last = std.num.min(((s.pages[at].top + room.1 * 2.2) / LINE_H).to_u64() + 1, s.pages[at].lines())
+        let wanted = (s.pages[at].sheet.pen.version, first, last)
+        if s.pages[at].tinted_for == wanted { return false }
+        s.pages[at].tinted_for = wanted
+        let tints: Vec<Vec<syntax.Span>> = []
+        for row in first..last {
+            let line: Vec<syntax.Span> = []
+            s.pages[at].sheet.colors(row, mut line)
+            tints.push(move line)
+        }
+        s.pages[at].tints = move tints
+        s.pages[at].tints_from = first
+        return true
+    }
+    if s.pages[at].shows == .Words {
+        let wide = std.f32.min(p.ide.w - PAD * 2.0 - 88.0, 772.0)
+        let wanted = (s.pages[at].sheet.pen.version + 1, wide)
+        if s.pages[at].laid_for == wanted { return false }
+        s.pages[at].laid_for = wanted
+        let ruler = std.mem.replace(mut s.ruler, Ruler.new())
+        let words = s.pages[at].sheet.pen.text.clone()
+        s.pages[at].laid = .Some(flow.markdown(flow.untagged(words), wide, 14.5, .Text, { bytes, look => ruler.width(window, bytes, look) }))
+        s.ruler = move ruler
+        s.pages[at].bound((room.0 + GUTTER, room.1))
+        return true
+    }
+    if s.pages[at].shows == .Picture && s.pages[at].picture is .None {
+        let folder = s.folder_at(s.pages[at].folder) ?? return false
+        let full = full_path(s.folders[folder].path, s.pages[at].path)
+        let found = read_picture(full)
+        if found is .Some(pic) {
+            s.pages[at].picture = .Some((window.upload_image(pic.rgba, pic.w, pic.h), pic.full_w, pic.full_h))
+        } else {
+            // One this can't read may still be one the web page can.
+            s.pages[at].shows = .Web
+        }
+        return true
+    }
+    false
+}
+
+pub struct Shrunk { pub w: u64, pub h: u64, pub full_w: f32, pub full_h: f32, pub rgba: Vec<u8> }
+
+/// A picture from a file, made smaller when it's huge.
+pub fn read_picture(path: str) -> Option<Shrunk> needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { _ => return .None }
+    let pic = match try image.decode(bytes, image.Caps.default()) { .Ok(found) => found, .Err(_) => return .None }
+    let w = pic.w.to_u64()
+    let h = pic.h.to_u64()
+    if w == 0 || h == 0 { return .None }
+    let step = std.num.max((std.num.max(w, h) + 2047) / 2048, 1)
+    if step == 1 { return .Some(Shrunk { w, h, full_w: w.to_f32(), full_h: h.to_f32(), rgba: pic.pixels.clone() }) }
+    let nw = w / step
+    let nh = h / step
+    let rgba: Vec<u8> = Vec.with_capacity(nw * nh * 4)
+    for y in 0..nh {
+        for x in 0..nw {
+            for c in 0..4u64 {
+                let sum: u64 = 0
+                for dy in 0..step { for dx in 0..step { sum += pic.pixels[((y * step + dy) * w + x * step + dx) * 4 + c].to_u64() } }
+                rgba.push((sum / (step * step)).to_u8())
+            }
+        }
+    }
+    .Some(Shrunk { w: nw, h: nh, full_w: w.to_f32(), full_h: h.to_f32(), rgba })
+}
+
+// ---------------------------------------------------------------- drawing
+
+priv fn tone_of(k: Inks, tone: syntax.Tone) -> ui.Color {
+    match tone {
+        .Keyword | .Operator => k.accent(),
+        .Comment => solid(mix(k.under, k.theme.text, 0.45)),
+        .StringLit => ui.Color.srgb(243, 201, 139, 1.0),
+        .Number | .Constant => ui.Color.srgb(243, 178, 74, 1.0),
+        .Type => ui.Color.srgb(143, 200, 255, 1.0),
+        .Function => ui.Color.srgb(222, 214, 160, 1.0),
+        .Addition => ui.Color.srgb(140, 220, 150, 1.0),
+        .Deletion => ui.Color.srgb(255, 140, 130, 1.0),
+        .Punctuation => k.soft(),
+        _ => k.text(),
+    }
+}
+
+pub fn editor(mut v: ui.View<Msg>, s: State, p: Plan) {
+    let k = s.skin.inks
+    let r = p.ide
+    let hair = 1.0 / s.scale
+    v.col("editor", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(PAD) }) { mut v =>
+        if s.page_here() is .None {
+            v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 6.0 }) { mut v =>
+                v.row("big", ui.Box { w: px(56.0), h: px(56.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 16.0, bg: .Some(k.edge(0.07)), border_w: hair, border: .Some(k.edge(0.14)) }) }) { mut v => icon(mut v, s, "icon", "code", 26.0, 0.66) }
+                v.spacer("g", px(1.0), px(8.0))
+                text(mut v, "a", "No file open", 18.0, SEMIBOLD, k.text())
+                text(mut v, "b", "Pick a file in the sidebar, or press Ctrl+K and type its name.", 13.0, REGULAR, k.soft())
+                text(mut v, "c", "Your agents stay docked on the left.", 13.0, REGULAR, k.soft())
+            }
+            return
+        }
+        v.row("tabs", ui.Box { h: px(41.2), align: .End, gap: 2.0, pad: ui.Insets { left: 8.0, right: 8.0 }, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+            for i in 0..s.pages.len() {
+                let on = i == s.page
+                let name = name_of(s.pages[i].path)
+                v.row_at("tab", i, ui.Box { w: .Hug, h: px(34.0), align: .Center, gap: 8.0, style: v.style(ui.Style { radii: .Some(ui.CornerRadii { tl: 10.0, tr: 10.0 }), bg: if on { .Some(k.edge(0.09)) } else { .None }, hover_bg: .Some(k.edge(if on { 0.09 } else { 0.05 })) }), pad: ui.Insets { left: 12.0, right: 6.0 } }) { mut v =>
+                    v.on_click(.ShowPage(i))
+                    file_icon(mut v, s, name)
+                    text(mut v, "name", short(name, 32), 13.0, REGULAR, if on { k.text() } else { k.soft() })
+                    if s.pages[i].dirty() { v.rect("dirty", ui.Box { w: px(8.0), h: px(8.0), style: v.style(ui.Style { radius: 4.0, bg: .Some(k.soft()) }) }) }
+                    icon_button(mut v, s, "close", "close", 20.0, 20.0, 6.0, 0.66, "Close", .ClosePage(i))
+                }
+            }
+        }
+        line(mut v, s, "r1", .Fill, px(hair), 0.08)
+        let page = s.pages[s.page]
+        v.row("where", ui.Box { h: px(38.0), align: .Center, gap: 8.0, pad: ui.Insets { left: 14.0, right: 10.0 } }) { mut v =>
+            icon(mut v, s, "icon", "folderSm", 16.0, 0.44)
+            let owner = match s.folder_at(page.folder) { .Some(f) => s.folders[f].name.clone(), .None => "" }
+            text(mut v, "path", short("$owner / ${page.path.replace("/", " / ")}", 90), 11.5, ui.FACE_MONO, k.faint())
+            v.spacer("gap", .Fill, px(1.0))
+            if page.fixed { text(mut v, "note", "read-only: not all of it is text", 11.5, REGULAR, k.faint()) } else if page.dirty() { text(mut v, "note", "unsaved · Ctrl+S", 11.5, REGULAR, k.soft()) }
+            if page.shows == .Words {
+                v.row("views", ui.Box { w: .Hug, h: px(26.0), gap: 2.0, align: .Center, style: v.style(ui.Style { radius: 9.0, bg: .Some(k.edge(0.06)) }), pad: ui.Insets.all(2.0) }) { mut v =>
+                    for i in 0..2u64 {
+                        let on = page.preview == (i == 0)
+                        v.row_at("view", i, ui.Box { w: .Hug, h: px(22.0), align: .Center, gap: 5.0, style: v.style(ui.Style { radius: 7.0, bg: if on { .Some(k.edge(0.13)) } else { .None } }), pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
+                            v.on_click(.Preview(i == 0))
+                            icon(mut v, s, "icon", if i == 0 { "eye" } else { "code" }, 14.0, if on { 1.0 } else { 0.44 })
+                            text(mut v, "name", if i == 0 { "Preview" } else { "Code" }, 11.5, REGULAR, if on { k.text() } else { k.faint() })
+                        }
+                    }
+                }
+            }
+            icon_button(mut v, s, "outside", "external", 26.0, 24.0, 7.0, 0.44, "Open with its usual app", .Outside)
+            icon_button(mut v, s, "reveal", "explorer", 26.0, 24.0, 7.0, 0.44, "Show in Explorer", .Reveal)
+        }
+        line(mut v, s, "r2", .Fill, px(hair), 0.06)
+        let (w, h) = text_room(r, s.scale)
+        match page.shows {
+            .Web => v.spacer("web", .Fill, .Fill),
+            .Nothing => v.col("nothing", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+                text(mut v, "a", "This isn't something Rout can show here", 16.0, SEMIBOLD, k.text())
+                text(mut v, "b", "Its usual app can.", 13.0, REGULAR, k.soft())
+                v.spacer("g", px(1.0), px(6.0))
+                primary(mut v, s, "open", "external", "Open it there", .Outside)
+            },
+            .Picture => v.row("picture", ui.Box { h: px(h), align: .Center, justify: .Center }) { mut v =>
+                if page.picture is .Some((id, pw, ph)) {
+                    let fit_in = std.f32.min(std.f32.min((w + GUTTER - 60.0) / pw, (h - 60.0) / ph), 1.0 / s.scale)
+                    v.image("image", ui.Size { w: pw * fit_in, h: ph * fit_in }, id)
+                }
+            },
+            .Words if page.preview => reading(mut v, s, page, w + GUTTER, h),
+            _ => code(mut v, s, page, w, h),
+        }
+    }
+}
+
+/// A page as it reads: Markdown the way it's meant.
+priv fn reading(mut v: ui.View<Msg>, s: State, page: Page, w: f32, h: f32) {
+    let quick = motion.Spring { duration: 0.16, bounce: 0.0 }
+    let y = v.spring("read-${page.path}", page.top, motion.Token { enter: quick, exit: quick })
+    hanging(mut v, "reading", w, h) { mut v =>
+        if page.laid is .Some(f) {
+            let e = Pencil.new(h + OVER, std.f32.max((w - 772.0) * 0.5, 44.0), OVER - y + 32.0)
+            e.flow(mut v, s, f, 0.0, 0.0)
+        }
+    }
+    v.on_input({ move e => match e.kind {
+        .Wheel { dy, dx, .. } => .Send(.Edit(.Roll { dx, dy })),
+        _ => .Pass,
+    } })
+}
+
+priv fn code(mut v: ui.View<Msg>, s: State, page: Page, w: f32, h: f32) {
+    let k = s.skin.inks
+    let quick = motion.Spring { duration: 0.12, bounce: 0.0 }
+    let y = v.spring("code-${page.folder}${page.path}", page.top, motion.Token { enter: quick, exit: quick })
+    let rows = page.sheet.rows.len()
+    let first = std.f32.max((y - 10.0) / LINE_H, 0.0).to_u64()
+    let last = std.num.min(((y + h) / LINE_H).to_u64() + 1, rows)
+    let caret_row = flow.row_of(page.sheet.rows, page.sheet.pen.caret)
+    let (from, to) = page.sheet.pen.range()
+    let here = s.writing == "file"
+    v.row("code", ui.Box { w: px(w + GUTTER), h: px(h) }) { mut v =>
+        hanging(mut v, "numbers", GUTTER - 8.0, h) { mut v =>
+            let e = Pencil.new(h + OVER, 0.0, OVER - y + 10.0)
+            for row in first..last {
+                let label = "${row + 1}"
+                e.colored(mut v, label, 42.0 - label.len().to_f32() * 7.324, row.to_f32() * LINE_H + 2.6, 12.5, ui.FACE_MONO, if row == caret_row { k.soft() } else { solid(mix(k.under, k.theme.text, 0.25)) })
+            }
+        }
+        v.stack("text", ui.Box { w: px(w + 8.0), h: px(h) }) { mut v =>
+            hanging(mut v, "lines", w + 8.0, h) { mut v =>
+                let e = Pencil.new(h + OVER, 8.0 - page.left, OVER - y + 10.0)
+                if from == to { e.box(mut v, page.left - 8.0, caret_row.to_f32() * LINE_H, w + 8.0, LINE_H, ui.Style { bg: .Some(k.edge(0.04)) }) }
+                for row in first..last {
+                    let top = row.to_f32() * LINE_H
+                    let start = page.sheet.rows[row].from.to_u64()
+                    let end = flow.row_end(page.sheet.pen.text, page.sheet.rows, row)
+                    if from < to && start <= to && end >= from && !(start == to && start != from) {
+                        let a = if from > start { page.sheet.column(from) } else { 0.0 }
+                        let b = if to <= end { page.sheet.column(to) } else { page.sheet.column(end) + 0.7 }
+                        e.box(mut v, a * LETTER, top, (b - a) * LETTER, LINE_H, ui.Style { bg: .Some(k.glow(0.26)) })
+                    }
+                    let line = page.sheet.line(row)
+                    let spans: Vec<syntax.Span> = if row >= page.tints_from && row - page.tints_from < page.tints.len() { page.tints[row - page.tints_from].clone() } else { [] }
+                    e.code_line(mut v, k, line, spans, top + 2.0, page.left, w)
+                }
+                if here && page.sheet.pen.caret <= page.sheet.pen.text.len() { e.box(mut v, page.sheet.column(page.sheet.pen.caret) * LETTER - 0.75, caret_row.to_f32() * LINE_H + 1.5, 1.8, LINE_H - 3.0, ui.Style { bg: .Some(k.accent()) }) }
+            }
+            scrollbar(mut v, s, w + 8.0, h, y, page.tall(), p_top(s), { to => .Edit(.Roll { dx: 0.0, dy: to - page.top }) })
+        }
+        v.on_input({ move e =>
+            let act: Option<Act> = match e.kind {
+                .Down { button, clicks } => if button is .Left { .Some(.Press { x: (e.x - 8.0 + page.left) / LETTER, y: (e.y - 10.0 + page.top) / LINE_H, clicks, keep: e.mods.shift }) } else { .None },
+                .Move => if s.pressing && here { .Some(.Drag { x: (e.x - 8.0 + page.left) / LETTER, y: (e.y - 10.0 + page.top) / LINE_H }) } else { .None },
+                .Up { .. } | .Cancel => .Some(.Release),
+                .Wheel { dx, dy, .. } => .Some(if e.mods.shift { .Roll { dx: dy, dy: 0.0 } } else { .Roll { dx, dy } }),
+                .Key { key, .. } => code_act(key, e.mods),
+                .Text { text } => .Some(.Put { words: text }),
+                .Focus => .Some(.Focus),
+                .Blur => .Some(.Blur),
+                _ => .None,
+            }
+            match move act { .Some(what) => .Send(.Edit(move what)), .None => .Pass }
+        })
+    }
+}
+
+/// Where the text starts in the window, for dragging the bar.
+priv fn p_top(s: State) -> f32 { 56.0 + PAD + 41.2 + 38.0 + 2.0 / s.scale }
+
+/// Keys that mean something else in a file than in the box for an agent.
+priv fn code_act(key: ui.KeyIn, mods: ui.Mods) -> Option<Act> {
+    match key {
+        .Enter if !mods.cmd => .Some(.Enter),
+        .Tab if !mods.cmd => .Some(.Tab { back: mods.shift }),
+        .PageUp => .Some(.Turn { down: false, keep: mods.shift }),
+        .PageDown => .Some(.Turn { down: true, keep: mods.shift }),
+        .Char { ch } if mods.cmd && ch == '/' => .Some(.Remark),
+        _ => act_of(key, mods),
+    }
+}
+
+/// The first place from here on where a letter starts.
+priv fn next_letter(words: str, at: u64) -> u64 {
+    let i = std.num.min(at, words.len())
+    while i < words.len() && !words.is_char_boundary(i) { i += 1 }
+    i
+}
+
+/// A line of code: parts of one color in one piece, spaces between them included, tabs left out.
+priv fn Pencil.code_line(mut e: Pencil, mut v: ui.View<Msg>, k: Inks, line: str, spans: Vec<syntax.Span>, y: f32, left: f32, wide: f32) {
+    if line.is_empty() { return }
+    // Lines can be a file long. Only the part near the window is drawn.
+    let near = std.f32.max(left / LETTER - 40.0, 0.0).to_u64()
+    let far = near + (wide / LETTER).to_u64() + 120
+    let i: u64 = 0
+    let plain: Vec<syntax.Span> = [syntax.Span { start: 0, end: line.len(), tone: .Plain }]
+    let parts = if spans.len() > 0 && spans[spans.len() - 1].end <= line.len() { spans } else { plain }
+    while i < parts.len() {
+        let tone = parts[i].tone
+        let start = parts[i].start
+        let end = parts[i].end
+        i += 1
+        if tone == .Space { continue }
+        if start > far * 4 { break }
+        while i < parts.len() && (parts[i].tone == tone || (parts[i].tone == .Space && i + 1 < parts.len() && parts[i + 1].tone == tone && !line[parts[i].start..parts[i].end].contains("\t"))) {
+            end = parts[i].end
+            i += 1
+        }
+        let color = tone_of(k, tone)
+        let from = start
+        while from < end {
+            let to = from
+            while to < end && line.byte(to) != '\t' { to += 1 }
+            if to > from {
+                let a = next_letter(line, std.num.min(std.num.max(from, if from == 0 && near > 0 { near } else { from }), to))
+                let b = line.floor_char_boundary(std.num.min(to, a + 600))
+                if b > a { e.colored(mut v, line[a..b], flow.column_in(line, 0, a) * LETTER, y, 13.0, ui.FACE_MONO, color) }
+            }
+            from = to + 1
+        }
+    }
+}

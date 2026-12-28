@@ -403,6 +403,18 @@ bool rout_host_terminal(const uint8_t *command, size_t len) {
     return (INT_PTR)ShellExecuteW(NULL, L"open", L"cmd.exe", line, NULL, SW_SHOWNORMAL) > 32;
 }
 
+/// Opens a file with whatever Windows opens it with, or shows it in Explorer.
+bool rout_host_open(const uint8_t *path, size_t len, bool reveal) {
+    wchar_t file[MAX_PATH * 4], line[MAX_PATH * 4 + 16] = L"/select,\"";
+    if (!len || len >= MAX_PATH * 4 - 1) return false;
+    to_wide(path, len, file, MAX_PATH * 4);
+    if (host.quiet) return true;
+    if (!reveal) return (INT_PTR)ShellExecuteW(host.main, L"open", file, NULL, NULL, SW_SHOWNORMAL) > 32;
+    wcscat_s(line, MAX_PATH * 4 + 16, file);
+    wcscat_s(line, MAX_PATH * 4 + 16, L"\"");
+    return (INT_PTR)ShellExecuteW(host.main, L"open", L"explorer.exe", line, NULL, SW_SHOWNORMAL) > 32;
+}
+
 /// 0 back, 1 forward, 2 reload.
 void rout_host_go(int32_t where) {
     if (!host.web) return;

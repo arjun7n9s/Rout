@@ -219,7 +219,7 @@ priv fn files(mut v: ui.View<Msg>, s: State) {
         kids(mut v, s, "kids$i") { mut v =>
             for e in 0..s.tree.len() {
                 let entry = s.tree[e]
-                let shown = !entry.folder && entry.path == s.file
+                let shown = !entry.folder && entry.path == s.file()
                 v.row_at("entry", e, ui.Box { h: px(28.0), align: .Center, gap: 7.0, style: row_style(mut v, s, 7.0, shown), pad: ui.Insets { left: 6.0 + entry.depth.to_f32() * 23.8, right: 6.0 } }) { mut v =>
                     v.on_click(.OpenEntry(e))
                     if entry.folder {
