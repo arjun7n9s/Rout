@@ -1,0 +1,203 @@
+/// A docked app is a real window, so it always paints over Rout's page. For a panel to show above it, the app gets a
+/// hole cut in it, and a picture of the app (the veil) goes under the panel. Windows takes a moment to hand over the
+/// picture, and anything can happen meanwhile: another app comes up, the panel is dragged off, the window is resized.
+///
+/// `Design.V014` is what 0.1.4 did, `Design.Now` is what the code does today.
+namespace slideover
+
+@derive(Copy, Eq)
+priv enum Design { V014, Now }
+
+@derive(Copy, Eq, Hash)
+priv enum Act {
+    Rest, PictureArrives, PictureFails, Leave, SlideDone, SwitchApp, StartDrag, EndDrag, ResizeWindow, PutBack,
+}
+
+/// App 2 is no app: a chat or a terminal, which are part of the page.
+priv const NO_APP: u8 = 2
+
+@derive(Copy, Eq, Hash)
+priv struct State {
+    /// What is docked where the panel goes, and where that is (it changes when the panel or the window moves).
+    priv app: u8, priv place: u8,
+    priv out: bool, priv dragging: bool,
+    /// A picture is on its way, asked for when this app was up and the panel went there.
+    priv opening: bool, priv asked_app: u8, priv asked_place: u8,
+    /// Something happened that makes that picture useless.
+    priv cancelled: bool,
+    /// The hole and the picture in it, and whether they go once the panel has slid back.
+    priv veil: bool, priv veil_app: u8, priv veil_place: u8, priv dropping: bool,
+}
+
+@derive(Copy, Eq)
+priv enum Rule { All, HoleInPlace, RightPicture }
+
+@derive(Copy)
+priv struct SlideOver { priv design: Design, priv rule: Rule }
+
+/// Forgetting fields that mean nothing right now keeps equal situations equal.
+priv fn tidy(s: State) -> State {
+    let n = s
+    if !n.opening { n.asked_app = 0; n.asked_place = 0; n.cancelled = false }
+    if !n.veil { n.veil_app = 0; n.veil_place = 0; n.dropping = false }
+    n
+}
+
+/// `dropVeil(key)`: the hole and its picture go now. Today it also calls off a picture still on its way.
+priv fn drop_veil(d: Design, s: State) -> State {
+    let n = s
+    n.veil = false
+    n.dropping = false
+    if d is .Now && n.opening { n.cancelled = true }
+    n
+}
+
+priv fn show(s: State) -> State {
+    let n = s
+    n.opening = false
+    n.out = !s.dragging
+    if s.dragging { n.veil = false }
+    n
+}
+
+impl verify.Model<State, Act> for SlideOver {
+    fn init(_m: Self, mut out: Vec<State>) {
+        for app in 0..3u8 {
+            out.push(State {
+                app, place: 0, out: false, dragging: false,
+                opening: false, asked_app: 0, asked_place: 0, cancelled: false,
+                veil: false, veil_app: 0, veil_place: 0, dropping: false,
+            })
+        }
+    }
+    fn actions(_m: Self, _s: State, mut out: Vec<Act>) {
+        out.push(.Rest)
+        out.push(.PictureArrives)
+        out.push(.PictureFails)
+        out.push(.Leave)
+        out.push(.SlideDone)
+        out.push(.SwitchApp)
+        out.push(.StartDrag)
+        out.push(.EndDrag)
+        out.push(.ResizeWindow)
+        out.push(.PutBack)
+    }
+    fn step(m: Self, s: State, a: Act) -> Option<State> {
+        let d = m.design
+        let n = s
+        match a {
+            // The pointer rests on the sliver: openPanel, then liftVeil.
+            .Rest => {
+                if s.out || s.opening || s.dragging { return .None }
+                n.dropping = false
+                if s.veil && s.veil_place == s.place && (d is .V014 || s.veil_app == s.app) {
+                    n.out = true
+                } else {
+                    n.veil = false
+                    if s.app == NO_APP {
+                        n.out = true
+                    } else {
+                        n.opening = true
+                        n.asked_app = s.app
+                        n.asked_place = s.place
+                    }
+                }
+            },
+            .PictureArrives => {
+                if !s.opening { return .None }
+                if s.cancelled {
+                    // Not of what's there any more: the panel comes out without it, and its hole follows it live.
+                    n.veil = false
+                } else {
+                    n.veil = true
+                    n.veil_app = s.asked_app
+                    n.veil_place = s.asked_place
+                }
+                n = show(n)
+            },
+            .PictureFails => {
+                if !s.opening { return .None }
+                n = show(s)
+            },
+            .Leave => {
+                if !s.out { return .None }
+                n.out = false
+                n.dropping = s.veil
+            },
+            .SlideDone => {
+                if !s.dropping { return .None }
+                n = drop_veil(d, s)
+            },
+            .SwitchApp => {
+                n.app = if s.app == NO_APP { 0 } else { s.app + 1 }
+                if d is .Now { n = drop_veil(d, n) }
+            },
+            .StartDrag => {
+                if s.dragging { return .None }
+                n = drop_veil(d, s)
+                n.out = false
+                n.dragging = true
+            },
+            .EndDrag => {
+                if !s.dragging { return .None }
+                n.dragging = false
+                n.place = 1 - s.place
+            },
+            .ResizeWindow => {
+                n = drop_veil(d, s)
+                n.place = 1 - s.place
+            },
+            // "Put the sidebar back" and the Reset buttons, with the panel out or not.
+            .PutBack => {
+                if d is .Now { n = drop_veil(d, s) }
+                n.place = 1 - s.place
+            },
+        }
+        .Some(tidy(n))
+    }
+    fn check(m: Self, s: State, mut broken: Vec<verify.FailureId>) {
+        // The app covers the panel, and there's a hole in it somewhere else.
+        if !(m.rule is .RightPicture) && s.out && s.veil && s.veil_place != s.place {
+            broken.push(verify.FailureId.invariant("hole", .Custom("somewhere_else")))
+        }
+        if !(m.rule is .HoleInPlace) && s.out && s.veil && s.veil_app != s.app {
+            broken.push(verify.FailureId.invariant("picture", .Custom("of_another_app")))
+        }
+        if m.rule is .All && s.veil && !s.out && !s.dropping {
+            broken.push(verify.FailureId.invariant("hole", .Custom("left_behind")))
+        }
+    }
+}
+
+impl verify.Named<Act> for SlideOver {
+    fn action_name(_m: Self, a: Act) -> str {
+        match a {
+            .Rest => "rest",
+            .PictureArrives => "picture_arrives",
+            .PictureFails => "picture_fails",
+            .Leave => "leave",
+            .SlideDone => "slide_done",
+            .SwitchApp => "switch_app",
+            .StartDrag => "start_drag",
+            .EndDrag => "end_drag",
+            .ResizeWindow => "resize_window",
+            .PutBack => "put_back",
+        }
+    }
+}
+
+priv fn verdict(design: Design, rule: Rule) -> verify.Proof<Act> {
+    verify.spec<SlideOver, State, Act>(SlideOver { design, rule }).try_explore(.{ name: "slideover" }).verdict
+}
+
+test "whatever happens, the panel shows, its picture is of the app that's there and no hole stays behind" {
+    verdict(.Now, .All).assert_proved()
+}
+
+test "0.1.4 could show a picture of another app under the panel" {
+    verify.breaks("v014", verdict(.V014, .RightPicture), .{}).assert_caught()
+}
+
+test "0.1.4 could cut the hole where the panel wasn't" {
+    verify.breaks("v014", verdict(.V014, .HoleInPlace), .{}).assert_caught()
+}

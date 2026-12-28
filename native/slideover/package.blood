@@ -1,0 +1,7 @@
+/// A model of how a Slide Over panel opens above a docked app, checked in every order things can happen.
+/// It follows src/renderer/src/slideover.ts and docks.ts.
+Package {
+    name: "slideover"
+    src: "."
+    deps: [Dep { name: "verify", source: .Blood }]
+}
