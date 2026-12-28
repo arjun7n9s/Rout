@@ -23,6 +23,7 @@ extern service Host {
     fn paste(mut out: [u8]) -> u64 = "rout_host_paste"
     fn terminal(command: [u8]) -> bool = "rout_host_terminal"
     fn open(path: [u8], reveal: bool) -> bool = "rout_host_open"
+    fn taken(folder: [u8]) -> bool = "rout_host_taken"
 }
 
 @derive(Copy, Eq)
@@ -97,15 +98,26 @@ priv fn say(mut s: State, mut cmds: ui.Cmds<Msg>, words: str) {
 }
 
 /// An address, or a search for what was typed.
-priv fn address(typed: str) -> str {
+priv fn address(s: State, typed: str) -> str {
     let text = typed.trim()
-    if text.contains("://") { return text.clone() }
-    if text.contains(".") && !text.contains(" ") { return "https://$text" }
-    "https://www.google.com/search?q=${text.replace(" ", "+")}"
+    if text.contains("://") || text == "about:blank" { return text.clone() }
+    if text.starts_with("localhost") && !text.contains(" ") { return "http://$text" }
+    if text.contains(".") && !text.contains(" ") && !text.starts_with(".") && !text.ends_with(".") { return "https://$text" }
+    "${ENGINES[s.settings.engine].search}${for_url(text)}"
+}
+
+/// Words as they go into an address.
+priv fn for_url(words: str) -> str {
+    let out = ""
+    for byte in std.bytes.of_str(words) {
+        let plain = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '-' || byte == '_' || byte == '.' || byte == '~'
+        if plain { out.push(std.text.from_utf8_lossy([byte])) } else { out.push("%${std.text.upper(std.enc.hex_str([byte]))}") }
+    }
+    out
 }
 
 priv fn visit(mut s: State, url: str) needs { Host } {
-    if s.tabs.len() == 0 { s.tabs.push(Tab { url: "", title: "" }) }
+    if s.tabs.len() == 0 { s.add_tab("", "") }
     s.tab = std.num.min(s.tab, s.tabs.len() - 1)
     s.tabs[s.tab].url = url.clone()
     s.mode = .Browser
@@ -160,8 +172,7 @@ priv fn ask(mut s: State, folder: u64, agent: u64, place: u64, move p: agents.Pr
 /// Where a link in a conversation leads: a page to the browser, a file of this folder to the IDE.
 priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, std.sys.Fs } {
     if link.starts_with("http://") || link.starts_with("https://") {
-        s.tabs.push(Tab { url: link.clone(), title: link.clone() })
-        s.tab = s.tabs.len() - 1
+        s.add_tab(link, link)
         visit(mut s, link)
         return
     }
@@ -184,17 +195,39 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
         return
     }
     s.mode = .Ide
-    if s.tree.len() == 0 { let _ = s.read_tree() }
-    if !s.open_page(s.active, rel) { say(mut s, mut cmds, "That file couldn't be read") }
+    if s.open_page(s.active, rel) { s.tidy_tree() } else { say(mut s, mut cmds, "That file couldn't be read") }
 }
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    // Most of what one does is worth keeping. These come by the dozen and aren't.
+    let passing = msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. }
+    if !passing { s.changed = true }
+    act_on(mut s, move msg, mut cmds)
+    if s.changed && !s.keeping {
+        s.keeping = true
+        cmds.after(std.time.millis(400), .Keep)
+    }
+}
+
+priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     match move msg {
+        .Keep => {
+            s.keeping = false
+            match s.keep() {
+                .Taken => say(mut s, mut cmds, "Rout is open too, so your layout and settings are its to keep"),
+                .Failed => say(mut s, mut cmds, "The layout couldn't be saved"),
+                _ => (),
+            }
+        },
         .SetMode(mode) => {
             s.mode = mode
             s.over = .Nothing
             s.search = ""
-            if mode is .Ide { let _ = s.read_tree() }
+            if mode is .Ide {
+                s.tidy_tree()
+                if s.page_here() is .None && s.active < s.folders.len() { s.folders[s.active].spread = true }
+                let _ = s.read_trees()
+            }
             if mode is .Browser && s.tabs.len() > 0 {
                 let url = s.tabs[s.tab].url.clone()
                 visit(mut s, url)
@@ -211,22 +244,21 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 4 => s.settings.share = !s.settings.share,
                 _ => s.settings.reader = !s.settings.reader,
             }
-            say(mut s, mut cmds, "Only in this window for now. Rout's own settings stay as they are")
         },
         .PickFolder(at) => {
-            if at != s.active || s.mode is .Agents {
+            if s.mode is .Ide && s.over is .Nothing {
+                s.folders[at].spread = at != s.active || !s.folders[at].spread
+                s.active = at
+                let _ = s.read_trees()
+            } else {
                 let again = at == s.active
                 s.active = at
                 s.grown = .None
                 if s.over is .Nothing { s.folders[at].open = if again { !s.folders[at].open } else { true } }
             }
-            if s.mode is .Ide {
-                s.tree.clear()
-                let _ = s.read_tree()
-            }
         },
         .FoldFolder(at) => s.folders[at].open = !s.folders[at].open,
-        .FoldAll => { for folder in mut s.folders { folder.open = false } },
+        .FoldAll => { for folder in mut s.folders { if s.mode is .Ide { folder.spread = false; folder.dirs.clear() } else { folder.open = false; folder.unfolded.clear() } } },
         .ShowAgent { folder, agent } => {
             s.active = folder
             s.grown = .None
@@ -309,7 +341,7 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .Follow(link) => follow(mut s, mut cmds, link),
         .Tick => if s.mode is .Ide {
             let news = s.check_pages()
-            if s.read_tree() { s.changed = true }
+            let _ = s.read_trees()
             if !news.is_empty() { say(mut s, mut cmds, news) }
         },
         .Grow(agent) => s.grown = if s.grown is .Some(_) { .None } else { .Some(agent) },
@@ -329,10 +361,10 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Close => s.over = .Nothing,
         .Section(at) => { s.section = at; s.over = .Settings },
-        .Wear(theme) => s.theme = theme,
+        .Wear(theme) => s.worn = theme_of(theme),
         .Search(text) => s.search = text,
         .Go => if s.mode is .Browser && !s.search.trim().is_empty() {
-            let url = address(s.search)
+            let url = address(s, s.search)
             s.search = ""
             visit(mut s, url)
         },
@@ -348,9 +380,8 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             if words && s.active < s.folders.len() { let _ = s.reach(s.active, agent, now_ms()) }
         },
         .NewTab => {
-            s.tabs.push(Tab { url: "", title: "New tab" })
-            s.tab = s.tabs.len() - 1
-            visit(mut s, "https://www.google.com/")
+            s.add_tab("", "New tab")
+            visit(mut s, engine_home(s.settings.engine))
         },
         .PickTab(at) => {
             s.tab = at
@@ -364,22 +395,18 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             visit(mut s, url)
         },
         .Visit(url) => if url.is_empty() { say(mut s, mut cmds, "Rout Chat isn't in the native window yet") } else {
-            s.tabs.push(Tab { url: url.clone(), title: url.clone() })
-            s.tab = s.tabs.len() - 1
+            s.add_tab(url, url)
             visit(mut s, url)
         },
         .Back => Host.go(0),
         .Forward => Host.go(1),
-        .Reload => if s.mode is .Browser { Host.go(2) } else if s.mode is .Ide { let _ = s.read_tree() },
-        .OpenEntry(at) => s.open_entry(at),
+        .Reload => if s.mode is .Browser { Host.go(2) } else if s.mode is .Ide { let _ = s.read_trees() },
+        .OpenEntry { folder, at } => s.open_entry(folder, at),
         .ShowPage(at) => if at < s.pages.len() {
             s.page = at
             s.changed = true
-            if s.folder_at(s.pages[at].folder) is .Some(folder) && folder != s.active {
-                s.active = folder
-                s.tree.clear()
-                let _ = s.read_tree()
-            }
+            if s.folder_at(s.pages[at].folder) is .Some(folder) { s.active = folder }
+            s.tidy_tree()
         },
         .ClosePage(at) => if at < s.pages.len() {
             // What isn't saved goes only when it's asked for twice.
@@ -421,6 +448,7 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             let text = std.text.from_utf8_lossy(buffer.view_of()[0..used])
             let lines = text.lines()
             if lines.len() >= 2 && !lines[1].is_empty() {
+                if s.tabs[s.tab].title != lines[0] || s.tabs[s.tab].url != lines[1] { s.changed = true }
                 s.tabs[s.tab].title = lines[0].clone()
                 s.tabs[s.tab].url = lines[1].clone()
             }
@@ -549,6 +577,8 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     let out = Host.drawer(!state.side, r.x, r.y, r.w, r.h, state.peek)
     let slid = out != state.peek
     state.peek = out
+    // The files around the one on screen are what one finds when it comes out again.
+    if slid && !out && state.mode is .Ide { state.tidy_tree() }
     state.now = now_ms()
     let changed = state.pump(state.now)
     if state.unsaved {
@@ -557,13 +587,13 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         state.toast_stamp += 1
     }
     let p = plan(state)
-    let theme = state.theme
+    let worn = state.worn.clone()
     let _ = runner.with_window(.Main) { mut window =>
         if state.lay_drafts(p, window) { changed = true }
         if state.lay_out(p, window) { changed = true }
         if state.lay_page(p, mut window) { changed = true }
     }
-    let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, theme, p) { changed = true } }
+    let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p) { changed = true } }
     arrange(p)
     if state.ready {
         // The window is there already: now the icons the first screen didn't need.
@@ -583,7 +613,7 @@ pub fn main() -> u8 {
         let quiet = false
         let data = "${std.sys.Env.var("LOCALAPPDATA") ?? ""}\\Rout native"
         let assets = "${own_folder()}\\assets"
-        // What the installed Rout saved: only read, never written.
+        // The installed Rout's own, unless told otherwise.
         let saved = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout\\state.json"
         // For tests: what to run instead of any agent.
         let stand_in = ""
@@ -608,7 +638,7 @@ pub fn main() -> u8 {
                 "--mode" => first.push(.SetMode(match next { "ide" => .Ide, "browser" => .Browser, _ => .Agents })),
                 "--over" => first.push(match next { "settings" => .Open(.Settings), "look" => .Section(1), "windows" => .Open(.Windows), _ => .Open(.Picker) }),
                 "--theme" => first.push(.Wear(theme_index(next))),
-                "--entry" => first.push(.OpenEntry(std.num.parse_u64(next) ?? 0)),
+                "--entry" => first.push(.OpenEntry { folder: 0, at: std.num.parse_u64(next) ?? 0 }),
                 "--open" => first.push(.Visit(next)),
                 "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),
                 "--side" => first.push(.ToggleSide),
@@ -623,15 +653,18 @@ pub fn main() -> u8 {
         state.programs = own_folder()
         state.rout_data = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout"
         state.stand_in = stand_in
+        state.skin.own_paper = "${state.rout_data}\\wallpaper.txt"
         Host.start(quiet, std.bytes.of_str(data))
         find_apps()
         let runner = ui.app.Runner.open<Win, Msg>()
         defer runner.close()
         // Reading and unpacking pictures takes about as long as opening a window, so they happen side by side.
-        let worn = state.theme
+        let worn = state.worn.clone()
+        let own_paper = state.skin.own_paper.clone()
+        let (wide, high) = wanted ?? (state.w, state.h)
         let open = false
         scope {
-            let preparing = fork { prepare(assets, worn) }
+            let preparing = fork { prepare(assets, own_paper, worn, wide, high) }
             while !open && turn(mut runner, mut state) { open = runner.is_open(.Main) }
             let pictures = preparing.join_ok()
             if open {
@@ -658,6 +691,7 @@ pub fn main() -> u8 {
         }
         Host.undock()
         for i in 0..state.folders.len() { state.save(i) }
+        let _ = state.keep()
         0
     }
 }

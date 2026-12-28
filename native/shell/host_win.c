@@ -415,6 +415,15 @@ bool rout_host_open(const uint8_t *path, size_t len, bool reveal) {
     return (INT_PTR)ShellExecuteW(host.main, L"open", L"explorer.exe", line, NULL, SW_SHOWNORMAL) > 32;
 }
 
+/// Whether Rout itself is running on this folder. Chromium marks the folder it keeps its data in with a window nobody
+/// sees, to notice when it's started twice.
+bool rout_host_taken(const uint8_t *folder, size_t len) {
+    wchar_t path[MAX_PATH * 4];
+    if (!len || len >= MAX_PATH * 4) return false;
+    to_wide(folder, len, path, MAX_PATH * 4);
+    return FindWindowExW(HWND_MESSAGE, NULL, L"Chrome_MessageWindow", path) != NULL;
+}
+
 /// 0 back, 1 forward, 2 reload.
 void rout_host_go(int32_t where) {
     if (!host.web) return;

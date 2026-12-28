@@ -67,12 +67,6 @@ pub fn full_path(root: str, rel: str) -> str { "$root\\${rel.replace("/", "\\")}
 
 pub fn State.page_here(s: State) -> Option<view Page> { s.pages.get_view(s.page) }
 
-/// The path of the file on screen, when it's in the folder that's open.
-pub fn State.file(s: State) -> str {
-    let .Some(p) = s.page_here() else { return "" }
-    match s.folder() { .Some(folder) if folder.id == p.folder => p.path.clone(), _ => "" }
-}
-
 priv fn stamp_of_file(path: str) -> i64 needs { std.sys.Fs } {
     match try std.sys.Fs.stat(path) { .Ok(found) => found.modified.ns ^ found.len.to_i64(), .Err(_) => 0 }
 }

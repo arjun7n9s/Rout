@@ -31,9 +31,11 @@ pub struct Skin {
     pub apps: Vec<ui.ImageId>,
     priv assets: str,
     /// A wallpaper that was read ahead, and whose it is.
-    priv fetched: Option<(u64, image.Image)>,
+    priv fetched: Option<(Worn, image.Image)>,
     priv backdrop: Option<Backdrop>,
-    priv worn: Option<u64>,
+    priv worn: Option<Worn>,
+    /// Where a wallpaper of one's own is, as Rout keeps it.
+    pub own_paper: str,
     pub inks: Inks,
     pub wall: Vec<Piece>,
     /// Glass, each panel's pieces under its key.
@@ -47,7 +49,7 @@ pub struct Skin {
 pub fn Skin.empty() -> Skin {
     Skin {
         names: [], sheet: image.Image { w: 0, h: 0, pixels: [] }, small: [], large: [], bright: [], dark: [], wordmark: ui.ImageId.none(), closed: ui.ImageId.none(), inked: [], apps: [], assets: "", fetched: .None
-        backdrop: .None, worn: .None, inks: Inks { theme: THEMES[0].look, under: THEMES[0].look.tint }, wall: [], glass: [], away: .None, drop: []
+        backdrop: .None, worn: .None, own_paper: "", inks: Inks { theme: THEMES[0].look, under: THEMES[0].look.tint }, wall: [], glass: [], away: .None, drop: []
     }
 }
 
@@ -92,13 +94,27 @@ priv fn picture(path: str) -> image.Image needs { std.sys.Fs } {
 priv fn upload(mut window: ui.Window, p: Picture) -> ui.ImageId needs { ui.WindowHost } { window.upload_image(p.rgba, p.w, p.h) }
 
 /// The slow part of getting ready, which needs no window: main has it done while that opens.
-pub struct Prepared { pub sheet: image.Image, pub wall: image.Image, pub theme: u64 }
+pub struct Prepared { pub sheet: image.Image, pub wall: image.Image, pub worn: Worn }
 
-pub fn prepare(assets: str, theme: u64) -> Prepared needs { std.sys.Fs } {
-    Prepared { sheet: picture("$assets\\icons.png"), wall: wallpaper(assets, theme), theme }
+pub fn prepare(assets: str, own_paper: str, worn: Worn, w: f32, h: f32) -> Prepared needs { std.sys.Fs } {
+    Prepared { sheet: picture("$assets\\icons.png"), wall: wallpaper(assets, own_paper, worn, w, h), worn: worn.clone() }
 }
 
-priv fn wallpaper(assets: str, theme: u64) -> image.Image needs { std.sys.Fs } { dimmed(picture("$assets\\wallpaper-${THEMES[theme].id}.jpg"), THEMES[theme].look.dim) }
+priv fn wallpaper(assets: str, own_paper: str, worn: Worn, w: f32, h: f32) -> image.Image needs { std.sys.Fs } {
+    if is_painted(worn.paper) { return dimmed(painted(worn.paper, w, h), worn.look.dim) }
+    if worn.paper == "custom" { if own_picture(own_paper) is .Some(found) { return dimmed(found, worn.look.dim) } }
+    let known = false
+    for theme in THEMES { if theme.id == worn.paper { known = true } }
+    dimmed(picture("$assets\\wallpaper-${if known { worn.paper } else { "katana" }}.jpg"), worn.look.dim)
+}
+
+/// Rout keeps a wallpaper of one's own as a data URL.
+priv fn own_picture(path: str) -> Option<image.Image> needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => return .None }
+    let comma = text.find(",") ?? return .None
+    let bytes = match try std.enc.base64_decode_vec(std.bytes.of_str(text[comma + 1..text.len()].trim()), .Standard) { .Ok(found) => found, .Err(_) => return .None }
+    match try image.decode(bytes, image.Caps.default()) { .Ok(found) => .Some(found), .Err(_) => .None }
+}
 
 /// What the first screen needs. The rest is sent to the graphics card once that's visible.
 priv const FIRST: [str; 34] = [
@@ -111,9 +127,9 @@ pub fn Skin.open(mut k: Skin, mut window: ui.Window, assets: str, move ready: Pr
     k.assets = assets.clone()
     let names = std.sys.Fs.read_text("$assets\\icons.txt") ?? ""
     for name in names.lines() { if !name.is_empty() { k.names.push(name.clone()) } }
-    let Prepared { sheet, wall, theme } = move ready
+    let Prepared { sheet, wall, worn } = move ready
     k.sheet = move sheet
-    k.fetched = .Some((theme, move wall))
+    k.fetched = .Some((move worn, move wall))
     for i in 0..k.names.len() {
         k.small.push(ui.ImageId.none())
         k.large.push(ui.ImageId.none())
@@ -167,12 +183,13 @@ priv fn same(a: ui.Rect, b: ui.Rect) -> bool {
 }
 
 /// The theme's wallpaper: the one that's on already, the one that was read ahead, or from its file.
-priv fn Skin.take_wall(mut k: Skin, theme: u64, worn: bool) -> image.Image needs { std.sys.Fs } {
+priv fn Skin.take_wall(mut k: Skin, next: Worn, w: f32, h: f32) -> image.Image needs { std.sys.Fs } {
     let old = std.mem.replace(mut k.backdrop, .None)
-    if worn { if move old is .Some(d) { let Backdrop { wall, .. } = move d; return wall } }
+    let same = k.worn is .Some(was) && was.paper == next.paper && was.look.dim == next.look.dim
+    if same && !is_painted(next.paper) { if move old is .Some(d) { let Backdrop { wall, .. } = move d; return wall } }
     let ahead = std.mem.replace(mut k.fetched, .None)
-    if move ahead is .Some(found) { let (whose, wall) = move found; if whose == theme { return wall } }
-    wallpaper(k.assets, theme)
+    if move ahead is .Some(found) { let (whose, wall) = move found; if whose.paper == next.paper && whose.look.dim == next.look.dim && !is_painted(next.paper) { return wall } }
+    wallpaper(k.assets, k.own_paper, next, w, h)
 }
 
 priv fn Skin.send(mut k: Skin, mut window: ui.Window, i: u64) needs { ui.WindowHost } {
@@ -194,15 +211,15 @@ pub fn Skin.more(mut k: Skin, mut window: ui.Window) -> bool needs { ui.WindowHo
 }
 
 /// Brings the pictures in line with the plan. True if anything changed.
-pub fn Skin.fit(mut k: Skin, mut window: ui.Window, theme: u64, p: Plan) -> bool needs { std.sys.Fs, ui.WindowHost } {
+pub fn Skin.fit(mut k: Skin, mut window: ui.Window, next_worn: Worn, p: Plan) -> bool needs { std.sys.Fs, ui.WindowHost } {
     let changed = false
     for id in k.drop { window.release_image(id) }
     k.drop.clear()
-    let worn = k.worn is .Some(was) && was == theme
+    let worn = k.worn is .Some(was) && was == next_worn
     let sized = match k.backdrop { .Some(d) => (d.w - p.w).abs() < 0.5 && (d.h - p.h).abs() < 0.5, .None => false }
     if !worn || !sized {
-        let wall = k.take_wall(theme, worn)
-        let d = Backdrop.new(move wall, THEMES[theme].look, p.w, p.h)
+        let wall = k.take_wall(next_worn, p.w, p.h)
+        let d = Backdrop.new(move wall, next_worn.look, p.w, p.h)
         k.inks = d.inks()
         k.backdrop = .Some(move d)
         if !worn {
@@ -210,10 +227,10 @@ pub fn Skin.fit(mut k: Skin, mut window: ui.Window, theme: u64, p: Plan) -> bool
             for id in k.dark { window.release_image(id) }
             k.bright.clear()
             k.dark.clear()
-            for name in LIT { k.bright.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(THEMES[theme].look.accent)))) }
-            for name in DARK { k.dark.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(THEMES[theme].look.tint)))) }
+            for name in LIT { k.bright.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(next_worn.look.accent)))) }
+            for name in DARK { k.dark.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(next_worn.look.tint)))) }
         }
-        k.worn = .Some(theme)
+        k.worn = .Some(next_worn.clone())
         for piece in k.wall { window.release_image(piece.id) }
         for piece in k.glass { window.release_image(piece.id) }
         k.wall.clear()

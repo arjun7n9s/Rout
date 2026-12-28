@@ -211,17 +211,18 @@ priv fn files(mut v: ui.View<Msg>, s: State) {
         v.spacer("above$i", .Fill, px(1.0))
         v.row_at("folder", i, ui.Box { h: px(36.0), align: .Center, gap: 6.0, style: row_style(mut v, s, 10.0, on), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
             v.on_click(.PickFolder(i))
-            arrow(mut v, s, 22.0, 18.0, on)
-            if on { lit(mut v, s, "icon", "folderOpen", 18.0) } else { icon(mut v, s, "icon", "folder", 18.0, 0.66) }
+            arrow(mut v, s, 22.0, 18.0, folder.spread)
+            let name = if folder.spread { "folderOpen" } else { "folder" }
+            if on { lit(mut v, s, "icon", name, 18.0) } else { icon(mut v, s, "icon", name, 18.0, 0.66) }
             text_fill(mut v, "name", folder.name, 13.0, SEMIBOLD, k.text())
         }
-        if !on { continue }
+        if !folder.spread { continue }
         kids(mut v, s, "kids$i") { mut v =>
-            for e in 0..s.tree.len() {
-                let entry = s.tree[e]
-                let shown = !entry.folder && entry.path == s.file()
+            for e in 0..folder.tree.len() {
+                let entry = folder.tree[e]
+                let shown = !entry.folder && s.page_here() is .Some(page) && page.folder == folder.id && page.path == entry.path
                 v.row_at("entry", e, ui.Box { h: px(28.0), align: .Center, gap: 7.0, style: row_style(mut v, s, 7.0, shown), pad: ui.Insets { left: 6.0 + entry.depth.to_f32() * 23.8, right: 6.0 } }) { mut v =>
-                    v.on_click(.OpenEntry(e))
+                    v.on_click(.OpenEntry { folder: i, at: e })
                     if entry.folder {
                         arrow(mut v, s, 16.0, 14.0, entry.open)
                         icon(mut v, s, "icon", if entry.open { "folderOpenSm" } else { "folderSm" }, 14.0, 0.66)

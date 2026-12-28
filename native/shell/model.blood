@@ -1,5 +1,4 @@
-/// What's in the window. Folders, agents, tabs and the theme come from what Rout saved, and only chats are written back:
-/// the rest stays as Rout left it, whatever is tried here.
+/// What's in the window. It starts out as Rout left it: keep.blood reads that and writes back what changes here.
 namespace shell
 
 @derive(Copy, Eq)
@@ -47,7 +46,29 @@ pub struct Settings {
     pub share: bool = true
     pub reader: bool = false
     pub auto_update: bool = true
+    pub shelf: bool = true
+    /// Docked apps close along with Rout instead of staying open on their own.
+    pub close_apps: bool = false
+    /// Links in answers open in the browser Windows uses.
+    pub links_outside: bool = false
+    /// The search engine, by number in `ENGINES`.
+    pub engine: u64 = 0
 }
+
+pub struct Engine { pub id: str, pub name: str, pub home: str, pub search: str }
+
+pub const ENGINES: [Engine; 4] = [
+    Engine { id: "google", name: "Google", home: "https://www.google.com/", search: "https://www.google.com/search?q=" }
+    Engine { id: "duckduckgo", name: "DuckDuckGo", home: "https://duckduckgo.com/", search: "https://duckduckgo.com/?q=" }
+    Engine { id: "bing", name: "Bing", home: "https://www.bing.com/", search: "https://www.bing.com/search?q=" }
+    Engine { id: "brave", name: "Brave Search", home: "https://search.brave.com/", search: "https://search.brave.com/search?q=" }
+]
+
+pub fn engine_index(id: str) -> u64 {
+    for i in 0..ENGINES.len() { if ENGINES[i].id == id { return i } }
+    0
+}
+pub fn engine_home(engine: u64) -> str { ENGINES[engine].home.clone() }
 
 pub struct Folder {
     pub id: str,
@@ -62,9 +83,13 @@ pub struct Folder {
     pub current: Vec<(u64, str)>,
     /// Agents whose chats are listed in the sidebar.
     pub unfolded: Vec<u64>,
+    /// In the IDE: whether its files are listed, the folders in it that are open, and the lines that makes.
+    pub spread: bool,
+    pub dirs: Vec<str>,
+    pub tree: Vec<Entry>,
 }
 
-pub struct Tab { pub url: str, pub title: str }
+pub struct Tab { pub id: str, pub url: str, pub title: str }
 
 /// A line of a folder's tree in the IDE.
 pub struct Entry { pub path: str, pub name: str, pub depth: u64, pub folder: bool, pub open: bool }
@@ -104,7 +129,7 @@ pub enum Msg {
     Back
     Forward
     Reload
-    OpenEntry { at: u64 }
+    OpenEntry { folder: u64, at: u64 }
     ShowPage { at: u64 }
     ClosePage { at: u64 }
     Save
@@ -144,6 +169,8 @@ pub enum Msg {
     Follow { link: str }
     /// Looks after the agents, and the time.
     Tick
+    /// Writes down what changed a moment ago.
+    Keep
     /// Asks the web page what it's called by now.
     Look
     ToastGone { stamp: u64 }
@@ -153,7 +180,7 @@ pub enum Msg {
 
 pub struct State {
     pub mode: Mode,
-    pub theme: u64,
+    pub worn: Worn,
     pub side: bool,
     /// The sidebar is put away and out for a moment.
     pub peek: bool,
@@ -185,12 +212,18 @@ pub struct State {
     pub section: u64,
     pub tabs: Vec<Tab>,
     pub tab: u64,
-    pub tree: Vec<Entry>,
+    /// The number the next tab gets.
+    pub next_tab: u64,
     /// Files that are open in the IDE, of any folder, and the one on screen.
     pub pages: Vec<Page>,
     pub page: u64,
-    /// Something that's kept in state.json is different.
+    /// Something is different that may have to be kept, and what was written last.
     pub changed: bool,
+    pub keeping: bool,
+    pub kept: str,
+    /// state.json, and whether Rout itself is open and looks after it.
+    pub saved: str,
+    pub taken: bool,
     pub windows: Vec<Choice>,
     pub apps: Vec<App>,
     pub docked: str,
@@ -262,27 +295,12 @@ pub fn State.crumbs(s: State) -> (str, str) {
             },
             .None => ("", ""),
         },
-        .Ide => (match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, s.file()),
+        .Ide => match s.page_here() {
+            .Some(page) => (match s.folder_at(page.folder) { .Some(at) => s.folders[at].name.clone(), .None => "" }, page.path.clone()),
+            .None => (match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, ""),
+        },
         .Browser => match s.tabs.get_view(s.tab) { .Some(tab) => (tab.title.clone(), ""), .None => ("", "") },
     }
-}
-
-// ---------------------------------------------------------------- what Rout saved
-
-priv fn text_at(v: std.json.Value, key: str) -> str {
-    match v.get_view(key) { .Some(found) => found.as_str() ?? "", .None => "" }
-}
-
-priv fn flag_at(v: std.json.Value, key: str, otherwise: bool) -> bool {
-    match v.get_view(key) { .Some(found) => found.as_bool() ?? otherwise, .None => otherwise }
-}
-
-/// The texts in a list, or nothing.
-priv fn texts_at(v: std.json.Value, key: str) -> Vec<str> {
-    let out: Vec<str> = []
-    let .Some(list) = v.get_view(key) else { return out }
-    for i in 0..list.len() { if list.at_view(i) is .Some(item) { out.push(item.as_str() ?? "") } }
-    out
 }
 
 pub fn agent_index(id: str) -> Option<u64> {
@@ -290,73 +308,11 @@ pub fn agent_index(id: str) -> Option<u64> {
     .None
 }
 
-priv fn numbers(ids: Vec<str>) -> Vec<u64> {
-    let out: Vec<u64> = []
-    for id in ids { if agent_index(id) is .Some(i) { out.push(i) } }
-    out
-}
-
-priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } {
-    let text = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } => return .Null, std.Malformed { .. } => return .Null }
-    try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => .Null }
-}
-
-/// Which chat each agent showed last, from "folder|agent" to its id.
-priv fn currents(saved: std.json.Value, folder: str) -> Vec<(u64, str)> {
-    let out: Vec<(u64, str)> = []
-    let .Some(all) = saved.get_view("current") else { return out }
-    for i in 0..AGENTS.len() {
-        let id = text_at(all, "$folder|${AGENTS[i].id}")
-        if !id.is_empty() { out.push((i, id)) }
-    }
-    out
-}
-
-pub fn load(path: str) -> State needs { std.sys.Fs } {
-    let saved = read_json(path)
-    let s = State {
-        mode: .Agents, theme: 0, side: true, peek: false, settings: Settings {}, folders: [], active: 0, grown: .None, search: "", drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: "", unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0
-        tabs: [], tab: 0, tree: [], pages: [], page: 0, changed: false, windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
-        w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
-    }
-    s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
-    if saved.get_view("theme") is .Some(theme) { s.theme = theme_index(text_at(theme, "preset")) }
-    s.side = !flag_at(saved, "compact", false)
-    if saved.get_view("settings") is .Some(on) {
-        s.settings = Settings {
-            notify: flag_at(on, "notify", true), confirm_quit: flag_at(on, "confirmQuit", true), redock: flag_at(on, "redock", true), adopt: flag_at(on, "adoptWindows", true)
-            share: flag_at(on, "shareContext", true), reader: flag_at(on, "webReader", false), auto_update: flag_at(on, "autoUpdate", true)
-        }
-    }
-    let active = text_at(saved, "active")
-    for id in texts_at(saved, "folderList") {
-        let .Some(folders) = saved.get_view("folders") else { break }
-        for i in 0..folders.len() {
-            let .Some(folder) = folders.at_view(i) else { continue }
-            if text_at(folder, "id") != id { continue }
-            let open = match saved.get_view("expandedFolders") {
-                .Some(all) => match all.get_view(id) { .Some(on) => on.as_bool() ?? false, .None => false },
-                .None => false,
-            }
-            let opened = match saved.get_view("open") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
-            let hidden = match saved.get_view("hidden") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
-            if id == active { s.active = s.folders.len() }
-            let at = text_at(folder, "path")
-            s.folders.push(Folder { id: id.clone(), name: text_at(folder, "name"), chats: agents.load_chats(at), path: at, open, agents: move opened, hidden: move hidden, current: currents(saved, id), unfolded: [] })
-        }
-    }
-    if saved.get_view("browser") is .Some(browser) {
-        if browser.get_view("tabs") is .Some(tabs) {
-            let current = text_at(browser, "active")
-            for i in 0..tabs.len() {
-                let .Some(tab) = tabs.at_view(i) else { continue }
-                if text_at(tab, "id") == current { s.tab = i }
-                s.tabs.push(Tab { url: text_at(tab, "url"), title: text_at(tab, "title") })
-            }
-        }
-    }
-    if s.tabs.len() == 0 { s.tabs.push(Tab { url: "https://www.google.com/", title: "Google" }) }
-    s
+/// A tab with a number of its own.
+pub fn State.add_tab(mut s: State, url: str, title: str) {
+    s.tabs.push(Tab { id: "t${s.next_tab}", url: url.clone(), title: title.clone() })
+    s.next_tab += 1
+    s.tab = s.tabs.len() - 1
 }
 
 // ---------------------------------------------------------------- files
@@ -381,17 +337,19 @@ priv fn list_folder(root: str, rel: str, depth: u64) -> Vec<Entry> needs { std.s
 
 priv fn join(rel: str, name: str) -> str { if rel.is_empty() { name.clone() } else { "$rel/$name" } }
 
-/// Reads the folder's tree, as far as it's unfolded. True when it isn't what it was.
-pub fn State.read_tree(mut s: State) -> bool needs { std.sys.Fs } {
-    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return false }
-    let open: Vec<str> = []
-    for entry in s.tree { if entry.open { open.push(entry.path.clone()) } }
-    let tree: Vec<Entry> = []
-    unfold(root, "", 0, open, mut tree)
-    let same = tree.len() == s.tree.len()
-    if same { for i in 0..tree.len() { if tree[i].path != s.tree[i].path || tree[i].folder != s.tree[i].folder { same = false } } }
-    if !same { s.tree = move tree }
-    !same
+/// Reads the files of the folders that are listed, as far as they're open. True when something isn't what it was.
+pub fn State.read_trees(mut s: State) -> bool needs { std.sys.Fs } {
+    let changed = false
+    for folder in mut s.folders {
+        let tree: Vec<Entry> = []
+        if folder.spread { unfold(folder.path, "", 0, folder.dirs, mut tree) }
+        let same = tree.len() == folder.tree.len()
+        if same { for i in 0..tree.len() { if tree[i].path != folder.tree[i].path || tree[i].folder != folder.tree[i].folder || tree[i].open != folder.tree[i].open { same = false } } }
+        if same { continue }
+        folder.tree = move tree
+        changed = true
+    }
+    changed
 }
 
 priv fn unfold(root: str, rel: str, depth: u64, open: Vec<str>, mut out: Vec<Entry>) needs { std.sys.Fs } {
@@ -403,30 +361,30 @@ priv fn unfold(root: str, rel: str, depth: u64, open: Vec<str>, mut out: Vec<Ent
 }
 
 /// Opens or closes a folder in the tree, or shows a file.
-pub fn State.open_entry(mut s: State, at: u64) needs { std.sys.Fs } {
-    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return }
-    if at >= s.tree.len() { return }
-    let path = s.tree[at].path.clone()
-    if !s.tree[at].folder {
-        let _ = s.open_page(s.active, path)
+pub fn State.open_entry(mut s: State, folder: u64, at: u64) needs { std.sys.Fs } {
+    if folder >= s.folders.len() || at >= s.folders[folder].tree.len() { return }
+    let path = s.folders[folder].tree[at].path.clone()
+    if !s.folders[folder].tree[at].folder {
+        if s.open_page(folder, path) { s.tidy_tree() }
         return
     }
-    if s.tree[at].open {
-        s.tree[at].open = false
-        let depth = s.tree[at].depth
-        let end = at + 1
-        while end < s.tree.len() && s.tree[end].depth > depth { end += 1 }
-        let kept: Vec<Entry> = []
-        for i in 0..s.tree.len() { if i <= at || i >= end { kept.push(s.tree[i].clone()) } }
-        s.tree = move kept
-        return
+    if s.folders[folder].dirs.contains(path) { s.folders[folder].dirs.retain { dir => dir != path } } else { s.folders[folder].dirs.push(path) }
+    let _ = s.read_trees()
+}
+
+/// Lists the files around the one on screen and folds every other folder away.
+pub fn State.tidy_tree(mut s: State) needs { std.sys.Fs } {
+    let .Some(page) = s.page_here() else { return }
+    let id = page.folder.clone()
+    let path = page.path.clone()
+    for folder in mut s.folders {
+        folder.spread = folder.id == id
+        if folder.id != id { continue }
+        for i in 0..path.len() {
+            if path.byte(i) != '/' { continue }
+            let dir = path[0..i].clone()
+            if !folder.dirs.contains(dir) { folder.dirs.push(dir) }
+        }
     }
-    let inside = list_folder(root, path, s.tree[at].depth + 1)
-    let next: Vec<Entry> = []
-    for i in 0..s.tree.len() {
-        next.push(s.tree[i].clone())
-        if i == at { for entry in inside { next.push(entry.clone()) } }
-    }
-    next[at].open = true
-    s.tree = move next
+    let _ = s.read_trees()
 }

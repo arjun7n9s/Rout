@@ -5,10 +5,10 @@
 /// the library mixes light and CSS mixes numbers, and the same settings would come out brighter.
 namespace shell
 
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Rgb { pub r: f32, pub g: f32, pub b: f32 }
 
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Look {
     pub tint: Rgb,
     pub glass: f32,
@@ -24,7 +24,7 @@ priv const WHITE: Rgb = Rgb { r: 255.0, g: 255.0, b: 255.0 }
 pub struct Theme { pub id: str, pub name: str, pub look: Look }
 
 /// The same numbers as in src/renderer/src/catalog.ts.
-pub const THEMES: [Theme; 7] = [
+pub const THEMES: [Theme; 11] = [
     Theme { id: "katana", name: "Katana", look: Look { tint: rgb(6, 26, 24), glass: 0.56, blur: 24.0, edge: WHITE, accent: rgb(124, 227, 195), text: rgb(238, 245, 242), dim: 0.10 } }
     Theme { id: "ronin", name: "Ronin", look: Look { tint: rgb(24, 5, 8), glass: 0.60, blur: 24.0, edge: rgb(255, 232, 228), accent: rgb(240, 189, 87), text: rgb(248, 238, 236), dim: 0.12 } }
     Theme { id: "lapis", name: "Lapis", look: Look { tint: rgb(5, 10, 32), glass: 0.58, blur: 24.0, edge: rgb(225, 232, 255), accent: rgb(232, 190, 90), text: rgb(238, 242, 255), dim: 0.10 } }
@@ -32,7 +32,82 @@ pub const THEMES: [Theme; 7] = [
     Theme { id: "sakura", name: "Sakura", look: Look { tint: rgb(30, 9, 22), glass: 0.58, blur: 24.0, edge: rgb(255, 226, 238), accent: rgb(246, 168, 200), text: rgb(251, 239, 244), dim: 0.08 } }
     Theme { id: "obsidian", name: "Obsidian", look: Look { tint: rgb(9, 8, 16), glass: 0.60, blur: 26.0, edge: rgb(228, 230, 255), accent: rgb(166, 227, 255), text: rgb(239, 240, 248), dim: 0.04 } }
     Theme { id: "amethyst", name: "Amethyst", look: Look { tint: rgb(18, 9, 32), glass: 0.56, blur: 26.0, edge: rgb(240, 230, 255), accent: rgb(255, 217, 160), text: rgb(245, 240, 255), dim: 0.08 } }
+    Theme { id: "zen", name: "Zen", look: Look { tint: rgb(12, 10, 22), glass: 0.86, blur: 18.0, edge: WHITE, accent: rgb(240, 138, 126), text: rgb(236, 235, 242), dim: 0.0 } }
+    Theme { id: "plum", name: "Plum", look: Look { tint: rgb(40, 20, 30), glass: 0.68, blur: 20.0, edge: rgb(255, 205, 222), accent: rgb(242, 167, 195), text: rgb(246, 234, 238), dim: 0.0 } }
+    Theme { id: "graphite", name: "Graphite", look: Look { tint: rgb(24, 24, 27), glass: 0.74, blur: 18.0, edge: WHITE, accent: rgb(138, 180, 255), text: rgb(236, 236, 239), dim: 0.0 } }
+    Theme { id: "aurora", name: "Aurora", look: Look { tint: rgb(14, 16, 36), glass: 0.52, blur: 28.0, edge: rgb(220, 225, 255), accent: rgb(179, 157, 255), text: rgb(238, 240, 255), dim: 0.0 } }
 ]
+
+/// What the window wears: a theme as it comes, or one that was changed. `paper` is the wallpaper's name.
+@derive(Eq)
+pub struct Worn { pub preset: str, pub paper: str, pub look: Look }
+
+pub fn theme_of(at: u64) -> Worn { Worn { preset: THEMES[at].id.clone(), paper: THEMES[at].id.clone(), look: THEMES[at].look } }
+
+/// Light from a point, fading out in an ellipse. Sizes in units of the window, places in parts of it.
+priv struct Glow { priv w: f32, priv h: f32, priv x: f32, priv y: f32, priv color: Rgb, priv strength: f32, priv reach: f32 }
+
+/// A wallpaper that's worked out instead of read: three lights over a slope of two colors. `right` and `down` say where
+/// the slope goes.
+priv struct Painting { priv id: str, priv glows: [Glow; 3], priv right: f32, priv down: f32, priv from: Rgb, priv to: Rgb }
+
+/// The gradients in src/renderer/src/catalog.ts, the one on top first.
+priv const PAINTINGS: [Painting; 4] = [
+    Painting { id: "zen", right: 0.8660254, down: 0.5, from: rgb(91, 28, 34), to: rgb(60, 74, 82), glows: [
+        Glow { w: 1200.0, h: 900.0, x: 0.0, y: 0.0, color: rgb(138, 35, 38), strength: 1.0, reach: 0.65 }
+        Glow { w: 1100.0, h: 900.0, x: 1.0, y: 0.0, color: rgb(77, 94, 102), strength: 1.0, reach: 0.60 }
+        Glow { w: 1000.0, h: 800.0, x: 0.25, y: 1.0, color: rgb(124, 32, 37), strength: 1.0, reach: 0.60 }
+    ] }
+    Painting { id: "plum", right: 0.3420201, down: 0.9396926, from: rgb(38, 20, 29), to: rgb(21, 12, 18), glows: [
+        Glow { w: 1100.0, h: 760.0, x: 0.12, y: 0.08, color: rgb(90, 40, 64), strength: 1.0, reach: 0.60 }
+        Glow { w: 900.0, h: 700.0, x: 0.88, y: 0.92, color: rgb(64, 27, 48), strength: 1.0, reach: 0.62 }
+        Glow { w: 700.0, h: 520.0, x: 0.70, y: 0.18, color: rgb(46, 21, 34), strength: 1.0, reach: 0.70 }
+    ] }
+    Painting { id: "graphite", right: 0.0, down: 1.0, from: rgb(23, 24, 27), to: rgb(13, 14, 16), glows: [
+        Glow { w: 1000.0, h: 700.0, x: 0.18, y: 0.0, color: rgb(46, 48, 53), strength: 1.0, reach: 0.60 }
+        Glow { w: 800.0, h: 600.0, x: 0.90, y: 1.0, color: rgb(33, 35, 39), strength: 1.0, reach: 0.60 }
+        Glow { w: 800.0, h: 600.0, x: 0.90, y: 1.0, color: rgb(33, 35, 39), strength: 0.0, reach: 0.60 }
+    ] }
+    Painting { id: "aurora", right: 0.0, down: 1.0, from: rgb(11, 16, 34), to: rgb(6, 9, 18), glows: [
+        Glow { w: 900.0, h: 640.0, x: 0.08, y: 0.18, color: rgb(56, 120, 255), strength: 0.60, reach: 0.60 }
+        Glow { w: 820.0, h: 620.0, x: 0.82, y: 0.26, color: rgb(150, 80, 255), strength: 0.55, reach: 0.60 }
+        Glow { w: 1000.0, h: 700.0, x: 0.50, y: 1.08, color: rgb(20, 190, 170), strength: 0.50, reach: 0.60 }
+    ] }
+]
+
+pub fn is_painted(paper: str) -> bool {
+    for p in PAINTINGS { if p.id == paper { return true } }
+    false
+}
+
+/// One pixel of it for this many units of the window. There's nothing sharp in it.
+priv const DAB: f32 = 4.0
+
+/// The painted wallpaper for a window this size.
+pub fn painted(paper: str, w: f32, h: f32) -> image.Image {
+    let cols = std.f32.max((w / DAB).ceil(), 2.0).to_u64()
+    let rows = std.f32.max((h / DAB).ceil(), 2.0).to_u64()
+    let pixels: Vec<u8> = Vec.with_capacity(cols * rows * 4)
+    for p in PAINTINGS {
+        if p.id != paper { continue }
+        let long = w * p.right.abs() + h * p.down.abs()
+        for row in 0..rows {
+            for col in 0..cols {
+                let x = (col.to_f32() + 0.5) * w / cols.to_f32()
+                let y = (row.to_f32() + 0.5) * h / rows.to_f32()
+                let c = mix(p.from, p.to, std.f32.clamp(((x - w * 0.5) * p.right + (y - h * 0.5) * p.down) / long + 0.5, 0.0, 1.0))
+                for i in 0..3u64 {
+                    let g = p.glows[2 - i]
+                    let dx = (x - g.x * w) / g.w
+                    let dy = (y - g.y * h) / g.h
+                    c = mix(c, g.color, g.strength * (1.0 - std.f32.min((dx * dx + dy * dy).sqrt() / g.reach, 1.0)))
+                }
+                put(mut pixels, c)
+            }
+        }
+    }
+    image.Image { w: cols.to_u32(), h: rows.to_u32(), pixels: move pixels }
+}
 
 priv fn rgb(r: u32, g: u32, b: u32) -> Rgb { Rgb { r: r.to_f32(), g: g.to_f32(), b: b.to_f32() } }
 

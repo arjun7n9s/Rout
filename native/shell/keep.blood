@@ -1,0 +1,278 @@
+/// What stays: Rout has its layout and its settings in one file, state.json, and this window reads and writes the same
+/// one. It only touches what it knows about. Everything else in there is written back letter for letter, so Rout finds
+/// its docked windows, bookmarks and whatever comes later the way it left them.
+///
+/// While Rout itself is open, the file is Rout's, and nothing is written.
+namespace shell
+
+// ---------------------------------------------------------------- reading
+
+priv fn text_at(v: std.json.Value, key: str) -> str {
+    match v.get_view(key) { .Some(found) => found.as_str() ?? "", .None => "" }
+}
+
+priv fn flag_at(v: std.json.Value, key: str, otherwise: bool) -> bool {
+    match v.get_view(key) { .Some(found) => found.as_bool() ?? otherwise, .None => otherwise }
+}
+
+priv fn number_at(v: std.json.Value, key: str, otherwise: f32) -> f32 {
+    match v.get_view(key) { .Some(found) => match found.as_f64() { .Some(n) => n.to_f32(), .None => otherwise }, .None => otherwise }
+}
+
+/// The texts in a list, or nothing.
+priv fn texts_at(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(list) = v.get_view(key) else { return out }
+    for i in 0..list.len() { if list.at_view(i) is .Some(item) { out.push(item.as_str() ?? "") } }
+    out
+}
+
+/// Something inside something, or null.
+priv fn child(v: std.json.Value, key: str) -> std.json.Value { match v.get_view(key) { .Some(found) => found.to_owned(), .None => .Null } }
+
+priv fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    for i in 0..v.len() { if v.at_view(i) is .Some(item) { out.push(item.to_owned()) } }
+    out
+}
+
+priv fn numbers(ids: Vec<str>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for id in ids { if agent_index(id) is .Some(i) { out.push(i) } }
+    out
+}
+
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => return .Null }
+    try { std.json.Value.parse(text)? } catch { _ => .Null }
+}
+
+/// "6, 26, 24"
+priv fn triple(words: str, otherwise: Rgb) -> Rgb {
+    let parts = words.split(",")
+    if parts.len() != 3 { return otherwise }
+    let n: [f32; 3] = [0.0; 3]
+    for i in 0..3u64 { n[i] = match try std.num.parse_f32(parts[i].trim()) { .Ok(x) => x, .Err(_) => return otherwise } }
+    Rgb { r: n[0], g: n[1], b: n[2] }
+}
+
+/// "#7ce3c3"
+priv fn hex_color(words: str, otherwise: Rgb) -> Rgb {
+    if words.len() != 7 || !words.starts_with("#") { return otherwise }
+    let bytes = match try std.enc.hex_decode_vec(words[1..7]) { .Ok(found) => found, .Err(_) => return otherwise }
+    Rgb { r: bytes[0].to_f32(), g: bytes[1].to_f32(), b: bytes[2].to_f32() }
+}
+
+priv fn read_theme(v: std.json.Value) -> Worn {
+    let base = theme_of(theme_index(text_at(v, "preset")))
+    if v is .Null { return base }
+    let paper = text_at(v, "wallpaper")
+    Worn {
+        preset: text_at(v, "preset"), paper: if paper.is_empty() { base.paper.clone() } else { paper }
+        look: Look {
+            tint: triple(text_at(v, "tint"), base.look.tint), edge: triple(text_at(v, "edge"), base.look.edge)
+            accent: hex_color(text_at(v, "accent"), base.look.accent), text: hex_color(text_at(v, "text"), base.look.text)
+            glass: number_at(v, "glass", base.look.glass), blur: number_at(v, "blur", base.look.blur), dim: number_at(v, "dim", base.look.dim)
+        }
+    }
+}
+
+priv fn read_settings(on: std.json.Value) -> Settings {
+    Settings {
+        notify: flag_at(on, "notify", true), confirm_quit: flag_at(on, "confirmQuit", true), redock: flag_at(on, "redock", true), adopt: flag_at(on, "adoptWindows", true)
+        share: flag_at(on, "shareContext", true), reader: flag_at(on, "webReader", false), auto_update: flag_at(on, "autoUpdate", true)
+        shelf: flag_at(on, "shelf", true), close_apps: text_at(on, "docksOnQuit") == "close", links_outside: text_at(on, "openLinksIn") == "system"
+        engine: engine_index(text_at(on, "searchEngine"))
+    }
+}
+
+/// Which chat each agent showed last, from "folder|agent" to its id.
+priv fn currents(all: std.json.Value, folder: str) -> Vec<(u64, str)> {
+    let out: Vec<(u64, str)> = []
+    for i in 0..AGENTS.len() {
+        let id = text_at(all, "$folder|${AGENTS[i].id}")
+        if !id.is_empty() { out.push((i, id)) }
+    }
+    out
+}
+
+/// A folder with its chats, nothing open in it.
+pub fn folder_from(id: str, name: str, path: str) -> Folder needs { std.sys.Fs } {
+    Folder { id: id.clone(), name: name.clone(), path: path.clone(), chats: agents.load_chats(path), open: false, agents: [], hidden: [], current: [], unfolded: [], spread: false, dirs: [], tree: [] }
+}
+
+pub fn load(path: str) -> State needs { std.sys.Fs } {
+    let saved = read_json(path)
+    let s = State {
+        mode: .Agents, worn: read_theme(child(saved, "theme")), side: !flag_at(saved, "compact", false), peek: false, settings: read_settings(child(saved, "settings"))
+        folders: [], active: 0, grown: .None, search: "", drafts: [], writing: "", pressing: false, links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: ""
+        unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0, tabs: [], tab: 0, next_tab: 1, pages: [], page: 0, changed: false, keeping: false, kept: "", saved: path.clone(), taken: false
+        windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
+        w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
+    }
+    s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
+    let active = text_at(saved, "active")
+    let known = items(child(saved, "folders"))
+    for id in texts_at(saved, "folderList") {
+        for one in known {
+            if text_at(one, "id") != id { continue }
+            let folder = folder_from(id, text_at(one, "name"), text_at(one, "path"))
+            folder.open = flag_at(child(saved, "expandedFolders"), id, false)
+            folder.agents = numbers(texts_at(child(saved, "open"), id))
+            folder.hidden = numbers(texts_at(child(saved, "hidden"), id))
+            folder.current = currents(child(saved, "current"), id)
+            let unfolded = child(saved, "expanded")
+            for a in 0..AGENTS.len() { if flag_at(unfolded, "$id|${AGENTS[a].id}", false) { folder.unfolded.push(a) } }
+            if id == active { s.active = s.folders.len() }
+            s.folders.push(move folder)
+            break
+        }
+    }
+    let ide = child(saved, "ide")
+    if child(ide, "expanded") is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if values.get(i).as_bool() != .Some(true) { continue }
+            let key = keys.get(i).clone()
+            let cut = key.find(":") ?? continue
+            let at = s.folder_at(key[0..cut].clone()) ?? continue
+            if cut + 1 == key.len() { s.folders[at].spread = true } else { s.folders[at].dirs.push(key[cut + 1..key.len()].clone()) }
+        }
+    }
+    let front = text_at(ide, "activeFile")
+    let shown: u64 = 0
+    for file in items(child(ide, "openFiles")) {
+        let at = s.folder_at(text_at(file, "folderId")) ?? continue
+        let rel = text_at(file, "path")
+        if s.open_page(at, rel) && "${text_at(file, "folderId")}:$rel" == front { shown = s.page }
+    }
+    s.page = shown
+    let browser = child(saved, "browser")
+    let current = text_at(browser, "active")
+    for tab in items(child(browser, "tabs")) {
+        if text_at(tab, "id") == current { s.tab = s.tabs.len() }
+        s.tabs.push(Tab { id: text_at(tab, "id"), url: text_at(tab, "url"), title: text_at(tab, "title") })
+    }
+    s.next_tab = number_at(browser, "nextId", 1.0).to_u64()
+    if s.tabs.len() == 0 { s.add_tab(engine_home(s.settings.engine), "New tab") }
+    s.changed = false
+    s
+}
+
+// ---------------------------------------------------------------- writing
+
+priv fn quoted(words: str) -> str { std.json.encode(words) }
+
+/// An object with some of its members written anew. What isn't named stays what it was.
+priv fn patched(v: std.json.Value, changes: Vec<(str, str)>) -> str {
+    let parts: Vec<str> = []
+    let done: Vec<bool> = Vec.filled(changes.len(), false)
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let words = ""
+            for c in 0..changes.len() {
+                if changes[c].0 != keys.get(i) { continue }
+                words = changes[c].1.clone()
+                done[c] = true
+            }
+            if words.is_empty() { words = values.get(i).encode() }
+            parts.push("${quoted(keys.get(i))}:$words")
+        }
+    }
+    for c in 0..changes.len() { if !done[c] { parts.push("${quoted(changes[c].0)}:${changes[c].1}") } }
+    "{${std.text.join(parts, ",")}}"
+}
+
+priv fn yes(flag: bool) -> str { if flag { "true" } else { "false" } }
+priv fn listed(parts: Vec<str>) -> str { "[${std.text.join(parts, ",")}]" }
+priv fn ids_of(numbers: Vec<u64>) -> str { listed([quoted(AGENTS[i].id) for i in numbers]) }
+priv fn byte_text(x: f32) -> str { "${x.round().to_u64()}" }
+priv fn spelled(c: Rgb) -> str { "${byte_text(c.r)}, ${byte_text(c.g)}, ${byte_text(c.b)}" }
+pub fn hex_of(c: Rgb) -> str { "#${std.enc.hex_str([c.r.round().to_u8(), c.g.round().to_u8(), c.b.round().to_u8()])}" }
+
+/// state.json as it should be now, made from what it is.
+priv fn State.written(s: State, was: std.json.Value) -> str {
+    let agents_open: Vec<(str, str)> = []
+    let hidden: Vec<(str, str)> = []
+    let current: Vec<(str, str)> = []
+    let open: Vec<(str, str)> = []
+    let unfolded: Vec<(str, str)> = []
+    let spread: Vec<(str, str)> = []
+    let folders: Vec<str> = []
+    let known = items(child(was, "folders"))
+    for one in known { folders.push(one.encode()) }
+    for f in s.folders {
+        let there = false
+        for one in known { if text_at(one, "id") == f.id { there = true } }
+        if !there { folders.push("{\"id\":${quoted(f.id)},\"name\":${quoted(f.name)},\"path\":${quoted(f.path)}}") }
+        agents_open.push((f.id.clone(), ids_of(f.agents)))
+        hidden.push((f.id.clone(), ids_of(f.hidden)))
+        open.push((f.id.clone(), if f.open { "true" } else { "false" }))
+        for (agent, id) in f.current {
+            // A chat nobody wrote in isn't kept, so nothing should point to it.
+            if f.chat_at(id) is .Some(at) { if f.chats[at].chat.messages.len() > 0 { current.push(("${f.id}|${AGENTS[agent].id}", quoted(id))) } }
+        }
+        for a in 0..AGENTS.len() { if f.agents.contains(a) { unfolded.push(("${f.id}|${AGENTS[a].id}", if f.unfolded.contains(a) { "true" } else { "false" })) } }
+        if f.spread { spread.push(("${f.id}:", "true")) }
+        for dir in f.dirs { spread.push(("${f.id}:$dir", "true")) }
+    }
+    let ide: Vec<(str, str)> = [
+        ("openFiles", listed(["{\"folderId\":${quoted(p.folder)},\"path\":${quoted(p.path)}}" for p in s.pages]))
+        ("activeFile", match s.page_here() { .Some(p) => quoted("${p.folder}:${p.path}"), .None => "null" })
+        ("expanded", patched(.Null, spread))
+    ]
+    let old = child(was, "browser")
+    let tabs: Vec<str> = []
+    for tab in s.tabs {
+        let before: std.json.Value = .Null
+        for one in items(child(old, "tabs")) { if text_at(one, "id") == tab.id { before = one.clone() } }
+        tabs.push(patched(before, [("id", quoted(tab.id)), ("url", quoted(tab.url)), ("title", quoted(tab.title))]))
+    }
+    let browser: Vec<(str, str)> = [
+        ("tabs", listed(tabs)), ("active", if s.tab < s.tabs.len() { quoted(s.tabs[s.tab].id) } else { "null" }), ("nextId", "${s.next_tab}")
+    ]
+    let look = s.worn.look
+    let theme: Vec<(str, str)> = [
+        ("preset", quoted(s.worn.preset)), ("wallpaper", quoted(s.worn.paper)), ("tint", quoted(spelled(look.tint))), ("glass", "${look.glass}"), ("blur", "${look.blur}")
+        ("edge", quoted(spelled(look.edge))), ("accent", quoted(hex_of(look.accent))), ("text", quoted(hex_of(look.text))), ("dim", "${look.dim}")
+    ]
+    let on = s.settings
+    let settings: Vec<(str, str)> = [
+        ("notify", yes(on.notify)), ("confirmQuit", yes(on.confirm_quit)), ("redock", yes(on.redock)), ("adoptWindows", yes(on.adopt)), ("shareContext", yes(on.share))
+        ("webReader", yes(on.reader)), ("autoUpdate", yes(on.auto_update)), ("shelf", yes(on.shelf)), ("docksOnQuit", if on.close_apps { "\"close\"" } else { "\"keep\"" })
+        ("openLinksIn", if on.links_outside { "\"system\"" } else { "\"rout\"" }), ("searchEngine", quoted(ENGINES[on.engine].id))
+    ]
+    patched(was, [
+        ("version", "1"), ("mode", match s.mode { .Agents => "\"agents\"", .Ide => "\"ide\"", .Browser => "\"browser\"" })
+        ("folders", listed(folders)), ("folderList", listed([quoted(f.id) for f in s.folders])), ("active", match s.folder() { .Some(f) => quoted(f.id), .None => "null" })
+        ("open", patched(child(was, "open"), agents_open)), ("hidden", patched(child(was, "hidden"), hidden)), ("current", patched(child(was, "current"), current))
+        ("expandedFolders", patched(child(was, "expandedFolders"), open)), ("expanded", patched(child(was, "expanded"), unfolded)), ("compact", yes(!s.side))
+        ("theme", patched(child(was, "theme"), theme)), ("settings", patched(child(was, "settings"), settings))
+        ("ide", patched(child(was, "ide"), ide)), ("browser", patched(old, browser))
+    ])
+}
+
+@derive(Copy, Eq)
+pub enum Kept { Same, Written, Taken, Failed }
+
+/// Writes state.json if something in it is different now.
+pub fn State.keep(mut s: State) -> Kept needs { Host, std.sys.Fs } {
+    s.changed = false
+    let folder = s.saved[0..(s.saved.rfind("\\") ?? 0)].clone()
+    let was = s.taken
+    s.taken = Host.taken(std.bytes.of_str(folder))
+    if s.taken { return if was { .Same } else { .Taken } }
+    let there = (try std.sys.Fs.exists(s.saved)) == .Ok(true)
+    let text = if there { try { std.sys.Fs.read_text(s.saved)? } catch { _ => return .Failed } } else { "{}" }
+    // Not something to write over blindly.
+    let old = match try std.json.Value.parse(text) { .Ok(found) => found, .Err(_) => return .Failed }
+    let next = s.written(old)
+    if next == s.kept || next == text { return .Same }
+    if there {
+        // The first time, what Rout had is put aside.
+        let aside = "$folder\\state.before-native.json"
+        if (try std.sys.Fs.exists(aside)) == .Ok(false) { if (try std.sys.Fs.write_atomic(aside, std.bytes.of_str(text))) is .Err(_) { return .Failed } }
+    } else { let _ = try std.sys.Fs.make_dir_all(folder) }
+    if (try std.sys.Fs.write_atomic(s.saved, std.bytes.of_str(next))) is .Err(_) { return .Failed }
+    s.kept = next
+    .Written
+}
