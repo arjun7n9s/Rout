@@ -89,6 +89,7 @@ function build(blood) {
   mkdirSync(out, { recursive: true });
   // Any 64-bit processor, not just ones as new as this one.
   const env = { BLOOD_CPU: 'x86-64' };
+  run(blood, ['pkg', 'fetch'], path.join(root, 'native', 'files'));
   run(blood, ['build', 'files', '--emit', 'cdylib', '-o', path.join(out, 'rout_files.dll')], path.join(root, 'native', 'files'), env);
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   for (const name of readdirSync(out)) {
@@ -101,6 +102,7 @@ const blood = await fetchBlood();
 if (command === 'test') {
   for (const name of PURE) {
     console.log(`\n${name}`);
+    run(blood, ['pkg', 'fetch'], path.join(root, 'native', name));
     run(blood, ['test', '--engine', 'vm'], path.join(root, 'native', name));
   }
 } else if (command === 'build') {
