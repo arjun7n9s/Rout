@@ -10,17 +10,93 @@ pub struct Shelf {
     pub dismissed: bool = false
     pub changed: bool = false
     pub armed: bool = false
+    pub place: ShelfPlace = ShelfPlace {}
+    pub moving: Option<ui.Rect> = .None
+    pub placed: bool = false
 }
 
 pub fn Shelf.close(mut shelf: Shelf) {
     shelf.pinned = false
     shelf.dismissed = true
     shelf.shown = false
+    shelf.moving = .None
 }
 
-pub fn shelf_rect(w: f32, h: f32) -> ui.Rect {
-    let height = std.f32.min(464.0, h - 104.0)
-    rect(w - 308.0, (h - height) * 0.5, 300.0, height)
+@derive(Copy, Eq)
+pub enum ShelfDock { Left, Right, Float }
+
+/// Same coordinates as the other window: center of the resting dot or the top of an edge drawer.
+@derive(Copy, Eq)
+pub struct ShelfPlace {
+    pub dock: ShelfDock = .Right
+    pub top: Option<f32> = .None
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub width: f32 = 300.0
+    pub height: f32 = 464.0
+}
+
+priv const HALF: f32 = 23.0
+
+pub fn ShelfPlace.panel(place: ShelfPlace, w: f32, h: f32) -> ui.Rect {
+    let width = std.f32.clamp(place.width, 260.0, 480.0)
+    let height = std.f32.clamp(place.height, 220.0, std.f32.max(220.0, h - 104.0))
+    let x = if place.dock is .Left { GAP } else { w - width - GAP }
+    let y = place.top ?? ((h - height) * 0.5)
+    if place.dock is .Float {
+        x = if place.x <= w * 0.5 { place.x - HALF } else { place.x + HALF - width }
+        y = if place.y <= h * 0.5 { place.y - HALF } else { place.y + HALF - height }
+    }
+    rect(std.f32.clamp(x, GAP, w - width - GAP), std.f32.clamp(y, 56.0, h - height - GAP), width, height)
+}
+
+pub fn State.tray(s: State) -> ui.Rect { s.shelf.moving ?? s.shelf.place.panel(s.w, s.h) }
+
+/// Edge tabs stay just inside the resize border. Leave the very left edge available for the sidebar.
+pub fn State.shelf_rest(s: State) -> ui.Rect {
+    let r = s.tray()
+    match s.shelf.place.dock {
+        .Left => rect(if s.side { 0.0 } else { 10.0 }, r.y, if s.side { 21.0 } else { 11.0 }, r.h),
+        .Right => rect(s.w - 21.0, r.y, 21.0, r.h),
+        .Float => {
+            let x = if s.shelf.place.x <= s.w * 0.5 { r.x } else { r.right() - HALF * 2.0 }
+            let y = if s.shelf.place.y <= s.h * 0.5 { r.y } else { r.bottom() - HALF * 2.0 }
+            rect(x, y, HALF * 2.0, HALF * 2.0)
+        },
+    }
+}
+
+pub fn Shelf.dot(shelf: Shelf) -> bool { shelf.place.dock is .Float && !shelf.shown && shelf.moving is .None }
+
+pub fn Shelf.shift(shelf: Shelf, reveal: f32) -> f32 {
+    if shelf.moving is .Some(_) || shelf.place.dock is .Float { return 0.0 }
+    let away = (shelf.place.width - 12.0) * (1.0 - reveal)
+    if shelf.place.dock is .Left { -away } else { away }
+}
+
+pub fn State.move_shelf(mut s: State, ev: ui.DragEvent) {
+    if ev.kind is .Cancel { s.shelf.moving = .None; return }
+    if ev.kind is .Start { s.shelf.moving = .Some(s.tray()); return }
+    if s.shelf.moving is .None { return }
+    let origin = s.shelf.place.panel(s.w, s.h)
+    let left = std.f32.clamp(origin.x + ev.dx, GAP, s.w - GAP - origin.w)
+    let top = std.f32.clamp(origin.y + ev.dy, 56.0, s.h - GAP - origin.h)
+    let at = rect(left, top, origin.w, origin.h)
+    if ev.kind is .Move { s.shelf.moving = .Some(at); return }
+    s.shelf.moving = .None
+    if ev.dx.abs() < 4.0 && ev.dy.abs() < 4.0 { return }
+    let place = s.shelf.place
+    if at.x <= 32.0 || at.right() >= s.w - 32.0 {
+        place.dock = if at.x <= 32.0 { .Left } else { .Right }
+        place.top = .Some(top.round())
+    } else {
+        place.dock = .Float
+        place.x = (if left + at.w * 0.5 <= s.w * 0.5 { left + HALF } else { at.right() - HALF }).round()
+        place.y = (if top + at.h * 0.5 <= s.h * 0.5 { top + HALF } else { at.bottom() - HALF }).round()
+    }
+    s.shelf.place = place
+    s.shelf.placed = true
+    s.changed = true
 }
 
 priv fn payload(item: std.json.Value) -> str {
@@ -101,12 +177,47 @@ pub fn State.share_shelf(s: State) needs { std.sys.Fs } {
     let _ = try std.sys.Fs.write_atomic(path, std.bytes.of_str(listed(rows)))
 }
 
-pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect, reveal: f32) {
     let k = s.skin.inks
+    if s.shelf.dot() {
+        v.row("dot", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            v.on_click(.Shelf)
+            v.describe_click_label("Open Shelf")
+            icon(mut v, s, "mark", "shelf", 22.0, 0.94)
+        }
+        return
+    }
+    if reveal < 0.06 && s.shelf.place.dock != .Float && s.shelf.moving is .None {
+        let left = s.shelf.place.dock is .Left
+        let inset = if left { r.w - 15.0 } else { 11.0 }
+        v.row("tab", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: inset } }) { mut v =>
+            v.on_click(.Shelf)
+            v.describe_click_label("Open Shelf")
+            v.rect("grip", ui.Box { w: px(3.2), h: px(36.0), style: v.style(ui.Style { radius: 1.6, bg: .Some(k.edge(0.55)) }) })
+        }
+        return
+    }
     v.col("inside", ui.Box { w: px(r.w), h: px(r.h), gap: 6.0, pad: ui.Insets.xy(12.0, 12.0) }) { mut v =>
         v.row("header", ui.Box { h: px(30.0), align: .Center, gap: 6.0 }) { mut v =>
-            icon(mut v, s, "tray", "shelf", 18.0, 0.88)
-            text_fill(mut v, "title", "Shelf · ${s.shelf.rows.len()}", 14.0, SEMIBOLD, k.text())
+            v.row("handle", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 6.0, style: row_style(mut v, s, 8.0, false) }) { mut v =>
+                v.on_drag({ ev => .Some(.MoveShelf(ev)) })
+                v.describe(0, "Drag to reposition the Shelf")
+                v.col("grip", ui.Box { w: px(10.0), h: .Hug, gap: 3.0 }) { mut v =>
+                    for i in 0..3u64 {
+                        v.row_at("pair", i, ui.Box { w: px(10.0), h: px(2.5), gap: 2.5, justify: .Center }) { mut v =>
+                            for j in 0..2u64 { v.rect("dot$j", ui.Box { w: px(2.5), h: px(2.5), style: v.style(ui.Style { radius: 1.25, bg: .Some(k.soft()) }) }) }
+                        }
+                    }
+                }
+                text_fill(mut v, "title", "Shelf · ${s.shelf.rows.len()}", 14.0, SEMIBOLD, k.text())
+            }
+            if s.shelf.place != (ShelfPlace {}) {
+                v.row("home", ui.Box { w: px(43.0), h: px(26.0), align: .Center, justify: .Center, style: row_style(mut v, s, 7.0, false) }) { mut v =>
+                    v.on_click(.ResetShelf)
+                    v.describe_click_label("Reset Shelf position")
+                    text(mut v, "reset", "Reset", 11.5, MEDIUM, k.soft())
+                }
+            }
             icon_button(mut v, s, "paste", "paste", 28.0, 28.0, 7.0, 0.8, "Paste onto the shelf", .PasteItem)
             icon_button(mut v, s, "pin", "pin", 28.0, 28.0, 7.0, if s.shelf.pinned { 1.0 } else { 0.5 }, if s.shelf.pinned { "Unpin" } else { "Pin" }, .PinShelf)
             icon_button(mut v, s, "close", "close", 28.0, 28.0, 7.0, 0.65, "Close Shelf", .CloseShelf)
@@ -129,7 +240,7 @@ pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
                             v.on_drag({ ev => .Some(.DragItem { at: i, ev }) })
                             icon(mut v, s, "icon", symbol, 17.0, 0.82)
                             v.col("detail", ui.Box { h: .Hug, gap: 2.0 }) { mut v =>
-                                let name = fit(mut v, short(text_at(item, "name"), 96), 165.0, 12.5, SEMIBOLD)
+                                let name = fit(mut v, short(text_at(item, "name"), 96), r.w - 135.0, 12.5, SEMIBOLD)
                                 text(mut v, "title", name, 12.5, SEMIBOLD, k.text())
                                 text(mut v, "kind", kind, 11.5, REGULAR, k.faint())
                             }

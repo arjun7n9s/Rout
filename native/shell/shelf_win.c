@@ -9,7 +9,8 @@
 #include <string.h>
 
 static HWND owner;
-static RECT area;
+static RECT area, landing;
+static bool dismissed;
 // An off-screen window gets a synthetic pointer instead of using the mouse on the desktop.
 static POINT pointer = {-1, -1};
 void shelf_pointer(int x, int y) { pointer = (POINT){x, y}; }
@@ -22,7 +23,7 @@ extern uint64_t rout_host_paste(uint8_t *, size_t);
 
 static bool inside(POINT p) {
     ScreenToClient(owner, &p);
-    return enabled && PtInRect(&area, p);
+    return enabled && (PtInRect(&area, p) || PtInRect(&landing, p));
 }
 
 static void CALLBACK watch(HWND window, UINT msg, UINT_PTR id, DWORD time) {
@@ -37,18 +38,27 @@ static void CALLBACK watch(HWND window, UINT msg, UINT_PTR id, DWORD time) {
     PostMessageW(window, WM_MOUSEMOVE, 0, MAKELPARAM(p.x, p.y));
 }
 
-bool rout_host_shelf(bool on, bool out, float x, float y, float w, float h) {
-    if (!owner) return false;
+static RECT box(const float *at, float scale) {
+    return (RECT){(LONG)(at[0] * scale), (LONG)(at[1] * scale),
+                  (LONG)((at[0] + at[2]) * scale + 0.5f), (LONG)((at[1] + at[3]) * scale + 0.5f)};
+}
+
+// The drawer can be on either edge or floating, in which case only its dot wakes it up.
+bool rout_host_shelf(bool on, bool out, bool blocked, const float *bounds, size_t len) {
+    if (!owner || len < 8) return false;
     if (!quiet && on != enabled) {
-        if (on) SetTimer(owner, 0x5253, 50, watch);
+        if (on) SetTimer(owner, 0x5253, 40, watch);
         else KillTimer(owner, 0x5253);
         hovering = false;
     }
     enabled = on;
+    dismissed = blocked;
     float k = GetDpiForWindow(owner) / 96.0f;
-    area = (RECT){(LONG)((x + (out ? -5 : w - 6)) * k), (LONG)(y * k),
-                  (LONG)((x + w + 10) * k), (LONG)((y + h) * k)};
-    return quiet ? enabled && PtInRect(&area, pointer) : hovering;
+    landing = box(bounds + 4, k);
+    area = (out || blocked) ? box(bounds, k) : landing;
+    if (out || blocked) InflateRect(&area, (int)(6 * k), (int)(6 * k));
+    if (quiet) return enabled && (PtInRect(&area, pointer) || PtInRect(&landing, pointer));
+    return hovering;
 }
 
 static FORMATETC format(CLIPFORMAT kind) {
@@ -144,7 +154,7 @@ static ULONG STDMETHODCALLTYPE ref(IDropTarget *self) { (void)self; return 1; }
 static HRESULT STDMETHODCALLTYPE over(IDropTarget *self, DWORD keys, POINTL pt, DWORD *effect) {
     (void)self;
     (void)keys;
-    *effect &= can_drop && inside((POINT){pt.x, pt.y}) ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+    *effect &= can_drop && !dismissed && inside((POINT){pt.x, pt.y}) ? DROPEFFECT_COPY : DROPEFFECT_NONE;
     return S_OK;
 }
 static HRESULT STDMETHODCALLTYPE enter(IDropTarget *self, IDataObject *obj, DWORD keys, POINTL pt, DWORD *effect) {

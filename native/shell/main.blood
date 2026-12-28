@@ -1,7 +1,7 @@
 namespace shell
 
 extern service Host {
-    fn shelf(on: bool, out: bool, x: f32, y: f32, w: f32, h: f32) -> bool = "rout_host_shelf"
+    fn shelf(on: bool, out: bool, dismissed: bool, bounds: [f32]) -> bool = "rout_host_shelf"
     fn pending(paste: bool) -> u64 = "rout_host_pending"
     fn take(mut data: [u8]) -> bool = "rout_host_take"
     fn drag(file: bool, data: [u8]) -> bool = "rout_host_drag"
@@ -69,21 +69,21 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
         }
         // How far out the sidebar is when it's put away: all of it, or a sliver at the edge.
         let out = v.spring("peek", if s.peek { 0.0 } else { -(SIDE_W + 1.0) }, motion.Token { enter: motion.Spring { duration: 0.38, bounce: 0.0 }, exit: motion.Spring { duration: 0.30, bounce: 0.0 } })
-        let tray = v.spring("tray", if s.shelf.shown { 0.0 } else { 301.0 }, motion.Token { enter: motion.Spring { duration: 0.28, bounce: 0.0 }, exit: motion.Spring { duration: 0.24, bounce: 0.0 } })
+        let reveal = v.spring("tray", if s.shelf.shown { 1.0 } else { 0.0 }, motion.Token { enter: motion.Spring { duration: 0.28, bounce: 0.0 }, exit: motion.Spring { duration: 0.24, bounce: 0.0 } })
         let pane_index: u64 = 0
         // A shadow would also fall on a page or an app, which nothing may be drawn on.
         let open_hole = p.page is .Some(_) || p.apps.len() > 0
         for panel in p.panels {
             let index = pane_index
             let front = panel.key == "over" || panel.key == "peek" || panel.key == "shelf"
-            let shift = if panel.key == "peek" { out } else if panel.key == "shelf" { tray } else { 0.0 }
+            let shift = if panel.key == "peek" { out } else if panel.key == "shelf" { s.shelf.shift(reveal) } else { 0.0 }
             if front && open_hole && s.skin.glass.find_index({ piece => piece.key == panel.key }) is .Some(_) {
                 let r = panel.at
                 put_rect(mut covers, ui.Rect.new(r.x + shift, r.y, r.w, r.h))
                 covers.push(panel.radius)
             }
             glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), shift) { mut v =>
-                if panel.key == "shelf" { draw_shelf(mut v, s, panel.at) }
+                if panel.key == "shelf" { draw_shelf(mut v, s, panel.at, reveal) }
                 if panel.key == "side" { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "peek" { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "tools" { tools(mut v, s) }
@@ -231,7 +231,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
+    let passing = msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     s.cancel_hidden()
@@ -454,6 +454,12 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .PinShelf => s.shelf.pinned = !s.shelf.pinned,
         .CloseShelf => s.shelf.close(),
+        .MoveShelf(ev) => s.move_shelf(ev),
+        .ResetShelf => {
+            s.shelf.place = ShelfPlace {}
+            s.shelf.placed = true
+            s.shelf.pinned = true
+        },
         .PasteItem => if !s.take_drop(Host.pending(true)) { say(mut s, mut cmds, "Couldn't add that to the shelf") },
         .DragItem { at, ev } => s.drag_item(at, ev),
         .RemoveItem(at) => s.remove_item(at),
@@ -780,17 +786,20 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         let _ = runner.with_window(.Main) { mut window => take_apps(mut state, mut window, count) }
     }
     let r = peek_rect(state.h)
-    let out = Host.drawer(!state.side, r.x, r.y, r.w, r.h, state.peek)
+    let at_left = state.shelf.place.dock is .Left && state.shelf.shown
+    let out = Host.drawer(!state.side && !at_left && state.shelf.moving is .None, r.x, r.y, r.w, r.h, state.peek)
     let slid = out != state.peek
     state.peek = out
     // The files around the one on screen are what one finds when it comes out again.
     if slid && !out && state.mode is .Ide { state.tidy_tree() }
     state.now = now_ms()
     let changed = state.pump(state.now)
-    let tray = shelf_rect(state.w, state.h)
-    let hover = Host.shelf(state.settings.shelf && state.over is .Nothing, state.shelf.shown || state.shelf.dismissed, tray.x, tray.y, tray.w, tray.h)
+    let tray: Vec<f32> = []
+    put_rect(mut tray, state.tray())
+    put_rect(mut tray, state.shelf_rest())
+    let hover = Host.shelf(state.settings.shelf && state.over is .Nothing, state.shelf.shown, state.shelf.dismissed, tray)
     if !hover { state.shelf.dismissed = false }
-    let shown = state.settings.shelf && ((hover && !state.shelf.dismissed) || state.shelf.pinned)
+    let shown = state.settings.shelf && ((hover && !state.shelf.dismissed) || state.shelf.pinned || state.shelf.moving is .Some(_))
     if shown != state.shelf.shown { state.shelf.shown = shown; changed = true }
     let size = Host.pending(false)
     if size > 0 {

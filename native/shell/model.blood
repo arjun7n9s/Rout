@@ -202,6 +202,8 @@ pub enum Msg {
     ReleaseText
     Shelf
     PinShelf
+    MoveShelf { ev: ui.DragEvent }
+    ResetShelf
     CloseShelf
     RemoveItem { at: u64 }
     PasteItem

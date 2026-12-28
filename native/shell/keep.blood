@@ -101,6 +101,17 @@ pub fn folder_from(id: str, name: str, path: str) -> Folder needs { std.sys.Fs }
     Folder { id: id.clone(), name: name.clone(), path: path.clone(), chats: agents.load_chats(path), open: false, agents: [], hidden: [], current: [], unfolded: [], spread: false, dirs: [], tree: [] }
 }
 
+priv fn read_shelf_place(v: std.json.Value) -> ShelfPlace {
+    let top = number_at(v, "top", -1.0)
+    ShelfPlace {
+        dock: match text_at(v, "dock") { "left" => .Left, "float" => .Float, _ => .Right }
+        top: if top >= 0.0 { .Some(top) } else { .None }
+        x: number_at(v, "x", 0.0), y: number_at(v, "y", 0.0)
+        width: std.f32.clamp(number_at(v, "width", 300.0), 260.0, 480.0)
+        height: number_at(v, "height", 464.0)
+    }
+}
+
 pub fn load(path: str) -> State needs { std.sys.Fs } {
     let saved = read_json(path)
     let s = State {
@@ -112,6 +123,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
     }
     s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
     let dock_agent = child(child(saved, "ide"), "dockAgent")
+    s.shelf.place = read_shelf_place(child(child(saved, "shelf"), "place"))
     let sizes = child(saved, "sizes")
     let rows = child(saved, "rowSizes")
     s.side_width = std.f32.clamp(number_at(saved, "sideWidth", SIDE_W), 252.0, 480.0)
@@ -283,9 +295,22 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
         ("theme", patched(child(was, "theme"), theme)), ("settings", patched(child(was, "settings"), settings))
         ("ide", patched(child(was, "ide"), ide)), ("browser", patched(old, browser))
     ]
-    if s.shelf.changed {
-        let shelf = patched(child(was, "shelf"), [("items", listed([item.encode() for item in s.shelf.rows]))])
-        changes.push(("shelf", shelf))
+    if s.shelf.changed || s.shelf.placed {
+        let old_shelf = child(was, "shelf")
+        let fields: Vec<(str, str)> = []
+        if s.shelf.changed { fields.push(("items", listed([item.encode() for item in s.shelf.rows]))) }
+        if s.shelf.placed {
+            let place = s.shelf.place
+            let dock = match place.dock { .Right => "right", .Left => "left", .Float => "float" }
+            let top = match place.top { .Some(y) => "$y", .None => "null" }
+            let pos = patched(child(old_shelf, "place"), [
+                ("dock", quoted(dock)), ("top", top), ("x", "${place.x}"), ("y", "${place.y}")
+                ("width", if place.width == 300.0 { "null" } else { "${place.width}" })
+                ("height", if place.height == 464.0 { "null" } else { "${place.height}" })
+            ])
+            fields.push(("place", pos))
+        }
+        changes.push(("shelf", patched(old_shelf, fields)))
     }
     patched(was, changes)
 }
@@ -314,6 +339,7 @@ pub fn State.keep(mut s: State) -> Kept needs { Host, std.sys.Fs } {
     } else { let _ = try std.sys.Fs.make_dir_all(folder) }
     if (try std.sys.Fs.write_atomic(s.saved, std.bytes.of_str(next))) is .Err(_) { return .Failed }
     if s.shelf.changed { s.share_shelf(); s.shelf.changed = false }
+    s.shelf.placed = false
     s.kept = next
     .Written
 }

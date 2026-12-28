@@ -193,8 +193,9 @@ pub fn plan(s: State) -> Plan {
     }
     if !s.side { p.panels.push(Panel { key: "peek", at: peek_rect(h), radius: 14.0, glass: .Side, hole: .None }) }
     if s.settings.shelf && !p.away {
-        let shelf = shelf_rect(w, h)
-        p.panels.push(Panel { key: "shelf", at: shelf, radius: 16.0, glass: .Strong, hole: .None })
+        let dot = s.shelf.dot()
+        let shelf = if dot { s.shelf_rest() } else { s.tray() }
+        p.panels.push(Panel { key: "shelf", at: shelf, radius: if dot { 23.0 } else { 16.0 }, glass: .Strong, hole: .None })
     }
     if over is .Some(found) {
         p.over = .Some(found.0)
