@@ -55,3 +55,51 @@ test "reader text and source citations agree" (seed: u64, mut t: std.Tape) {
     }
     assert tape(html) == expected
 }
+
+test "the same words get different citations in different places" {
+    let html = "<html><head><title>A &amp; B</title><style>p{}</style></head><body><nav>Menu</nav><h1>Field notes</h1><p>Same   words.</p><div>Other</div><p>Same words.</p></body></html>"
+    let .Some(doc) = article(html) else { assert false; return }
+    assert doc.title == "A & B"
+    let same = [p.clone() for p in doc.passages if p.words == "Same words."]
+    assert same.len() == 2 && same[0].first < same[1].first
+    assert html[same[1].first..same[1].end] == "Same words."
+    assert doc.passages[1].heading && doc.passages[1].words == "Field notes"
+    let snap = Snapshot { url: "https://example.org/notes", html: html.clone() }
+    let link = href(snap.id(), same[1])
+    let .Some(c) = citation(link) else { assert false; return }
+    assert c.id == snap.id() && c.first == same[1].first && c.end == same[1].end
+}
+
+test "a citation link is exact or nothing" {
+    let id = "a".repeat(64)
+    assert citation("rout-cite://$id/3-9") is .Some(_)
+    for bad in ["rout-cite://$id/9-3", "rout-cite://$id/3-3", "rout-cite://${"A".repeat(64)}/1-2", "rout-cite://$id/1-2/x", "rout-cite://$id/1-", "rout-cite://$id/-1-2", "rout-cite://$id/1-99999999", "https://example.org/1-2", "rout-cite://..\\x/1-2"] {
+        assert citation(bad) is .None
+    }
+    assert source_url("https://example.org/a") && !source_url("http://example.org/") && !source_url("https://a b") && !source_url("https://")
+}
+
+test "a snapshot names its page as well as its bytes" {
+    let a = Snapshot { url: "https://a.example/", html: "<p>x</p>" }
+    let b = Snapshot { url: "https://b.example/", html: "<p>x</p>" }
+    assert a.id() != b.id() && hex_id(a.id()) && !hex_id("x")
+}
+
+test "long text is split into citable pieces, never inside a letter" {
+    let body = "日本".repeat(900)
+    let html = "<p>$body</p>"
+    let .Some(doc) = article(html) else { assert false; return }
+    assert doc.passages.len() > 1
+    let joined = ""
+    for p in doc.passages {
+        assert p.end - p.first <= 2048 && html[p.first..p.end] == p.words
+        joined.push(p.words)
+    }
+    assert joined == body
+    assert article("x".repeat(MAX_SOURCE + 1)) is .None
+}
+
+test "character references read as the characters they stand for" {
+    let .Some(doc) = article("<p>&ldquo;Tolls&rdquo; &amp; &#x2014; caf&#233; &#0; &bogus; &#xFFFFFFFF; &amp</p>") else { assert false; return }
+    assert doc.passages[0].words == "\u{201C}Tolls\u{201D} & \u{2014} caf\u{E9} &#0; &bogus; &#xFFFFFFFF; &amp"
+}

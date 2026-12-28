@@ -1,0 +1,157 @@
+/// A local citation names an immutable source and one exact passage, not the
+/// first occurrence of a quote. Offsets refer to the original UTF-8 HTML.
+namespace page
+
+pub const MAX_SOURCE: u64 = 1_500_000
+pub const PREFIX: str = "rout-cite://"
+
+@derive(std.Json)
+pub struct Snapshot { pub url: str, pub html: str }
+
+pub struct Passage { pub first: u64, pub end: u64, pub words: str, pub heading: bool }
+pub struct Article { pub title: str, pub passages: Vec<Passage>, pub limited: bool = false }
+pub struct Citation { pub id: str, pub first: u64, pub end: u64 }
+
+pub fn Snapshot.id(s: Snapshot) -> str {
+    // A NUL can't occur in the URL we accept. Bind the URL as well as the content.
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str("${s.url}\u{0}${s.html}")))
+}
+
+pub fn hex_id(s: str) -> bool {
+    if s.len() != 64 { return false }
+    for c in std.bytes.of_str(s) { if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false } }
+    true
+}
+
+pub fn source_url(s: str) -> bool {
+    if !s.starts_with("https://") || s.len() <= 8 || s.len() > 4096 { return false }
+    for c in std.bytes.of_str(s) { if c <= 32 || c == 127 { return false } }
+    true
+}
+
+pub fn href(id: str, p: Passage) -> str { "$PREFIX$id/${p.first}-${p.end}" }
+
+pub fn citation(s: str) -> Option<Citation> {
+    if !s.starts_with(PREFIX) || s.len() > 100 { return .None }
+    let parts = s[PREFIX.len()..s.len()].clone().split("/")
+    if parts.len() != 2 || !hex_id(parts[0]) { return .None }
+    let bounds = parts[1].split("-")
+    if bounds.len() != 2 { return .None }
+    for word in bounds {
+        if word.is_empty() || word.len() > 8 { return .None }
+        for c in std.bytes.of_str(word) { if c < '0' || c > '9' { return .None } }
+    }
+    let first = std.num.parse_u64(bounds[0]) ?? return .None
+    let end = std.num.parse_u64(bounds[1]) ?? return .None
+    if first >= end || end > MAX_SOURCE { return .None }
+    .Some(Citation { id: parts[0].clone(), first, end })
+}
+
+priv const NAMED: [(str, u32); 26] = [
+    ("amp", 38), ("lt", 60), ("gt", 62), ("quot", 34), ("apos", 39), ("nbsp", 32), ("ldquo", 0x201C), ("rdquo", 0x201D), ("lsquo", 0x2018), ("rsquo", 0x2019)
+    ("mdash", 0x2014), ("ndash", 0x2013), ("hellip", 0x2026), ("middot", 0xB7), ("bull", 0x2022), ("copy", 0xA9), ("reg", 0xAE), ("trade", 0x2122)
+    ("laquo", 0xAB), ("raquo", 0xBB), ("times", 0xD7), ("deg", 0xB0), ("eacute", 0xE9), ("euro", 0x20AC), ("pound", 0xA3), ("shy", 0xAD)
+]
+
+/// One character reference at `at`, as (scalar, bytes used). Unknown ones stay text.
+priv fn reference(words: str, at: u64) -> Option<(u32, u64)> {
+    let end = at + 1
+    while end < words.len() && end < at + 12 && words.byte(end) != ';' { end += 1 }
+    if end >= words.len() || words.byte(end) != ';' || end == at + 1 { return .None }
+    let name = words[at + 1..end]
+    if name.starts_with("#") {
+        let hex = name.len() > 1 && (name.byte(1) == 'x' || name.byte(1) == 'X')
+        let digits = name[if hex { 2u64 } else { 1u64 }..name.len()]
+        if digits.is_empty() { return .None }
+        let n: u32 = 0
+        for c in std.bytes.of_str(digits) {
+            let d: u32 = if c >= '0' && c <= '9' { (c - '0').to_u32() } else if hex && c >= 'a' && c <= 'f' { (c - 'a').to_u32() + 10 } else if hex && c >= 'A' && c <= 'F' { (c - 'A').to_u32() + 10 } else { return .None }
+            n = n * (if hex { 16u32 } else { 10u32 }) + d
+            if n > 0x10FFFF { return .None }
+        }
+        // Controls and the null character would only cause trouble in a reader.
+        if n < 32 && n != 9 && n != 10 { return .None }
+        return .Some((n, end + 1 - at))
+    }
+    for (known, scalar) in NAMED { if known == name { return .Some((scalar, end + 1 - at)) } }
+    .None
+}
+
+priv fn display(words: str) -> str {
+    let decoded = ""
+    let at: u64 = 0
+    let plain: u64 = 0
+    while at < words.len() {
+        if words.byte(at) == '&' {
+            if reference(words, at) is .Some((scalar, used)) {
+                decoded.push(words[plain..at])
+                decoded.push(std.text.from_scalar(scalar))
+                at += used
+                plain = at
+                continue
+            }
+        }
+        at += 1
+    }
+    decoded.push(words[plain..words.len()])
+    std.text.join(std.text.split_whitespace(decoded), " ")
+}
+
+priv fn flush(mut doc: Article, mut text: str, first: u64, end: u64, heading: bool) {
+    if text.is_empty() { return }
+    let words = display(text)
+    if !words.is_empty() { doc.passages.push(Passage { first, end, words, heading }) }
+    text = ""
+}
+
+pub fn article(html: str) -> Option<Article> {
+    if html.len() > MAX_SOURCE { return .None }
+    let data = std.bytes.of_str(html)
+    let empty: Vec<u32> = []
+    let count = scan(data, mut empty)
+    if count < 0 || count > 150_000 { return .None }
+    let tape: Vec<u32> = Vec.filled(count.to_u64() * 4, 0)
+    let _ = scan(data, mut tape)
+    let doc = Article { title: "", passages: [] }
+    let heading = false
+    let head = false
+    let title = false
+    let text = ""
+    let first: u64 = 0
+    let end: u64 = 0
+    for i in 0..count.to_u64() {
+        let kind = tape[i * 4]
+        let tag = tape[i * 4 + 1]
+        let from = tape[i * 4 + 2].to_u64()
+        let to = tape[i * 4 + 3].to_u64()
+        if doc.passages.len() >= 1500 { doc.limited = true; break }
+        if kind != 3 {
+            if tag == 2 { head = kind == 1 }
+            if tag == 3 { head = false; title = false }
+            if tag == 4 { title = kind == 1 }
+            if tag == 3 || (tag >= 5 && tag <= 12) || (tag >= 14 && tag <= 19) || (tag >= 21 && tag <= 24) || tag == 26 {
+                flush(mut doc, mut text, first, end, heading)
+                if tag >= 14 && tag <= 19 { heading = kind == 1 }
+            }
+            continue
+        }
+        if title {
+            if doc.title.is_empty() { doc.title = display(html[from..html.floor_char_boundary(from + std.num.min(400, to - from))]) }
+            continue
+        }
+        if head { continue }
+        let pos = from
+        while pos < to {
+            if doc.passages.len() >= 1500 { doc.limited = true; break }
+            if text.len() >= 2048 { flush(mut doc, mut text, first, end, heading) }
+            if text.is_empty() { first = pos }
+            let cut = html.floor_char_boundary(std.num.min(to, pos + 2048 - text.len()))
+            if cut == pos { flush(mut doc, mut text, first, end, heading); continue }
+            text.push(html[pos..cut])
+            end = cut
+            pos = cut
+        }
+    }
+    flush(mut doc, mut text, first, end, heading)
+    .Some(move doc)
+}
