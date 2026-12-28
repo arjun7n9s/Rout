@@ -1,0 +1,122 @@
+/// One resize target for the entire gap, even when both neighbours are other apps' windows.
+namespace shell
+
+@derive(Copy, Eq)
+pub enum Track { Agent { at: u64 }, App { slot: u64 }, Row { at: u64 } }
+
+@derive(Copy, Eq)
+pub enum Split {
+    Side
+    Ide { start: f32 }
+    Reader { right: f32, width: f32 }
+    Pair { first: Track, second: Track, start: f32, length: f32, unit: f32 }
+}
+
+@derive(Copy, Eq)
+pub struct Divider { pub at: ui.Rect, pub split: Split, pub low: f32, pub high: f32 }
+
+pub fn Divider.across(d: Divider) -> bool { d.split is .Pair { first: .Row { .. }, .. } }
+
+priv fn Track.share(t: Track, s: State) -> f32 {
+    let part = match t {
+        .Agent(a) => s.folders[s.active].widths[a],
+        .App(slot) => match s.docked.find_index({ d => d.slot == slot }) { .Some(i) => s.docked[i].width, .None => 1.0 },
+        .Row(i) => match s.folder() { .Some(f) => f.heights[i], .None => s.loose[i] },
+    }
+    if part > 0.0 && std.f32.is_finite(part) { std.f32.clamp(part, 0.001, 1000.0) } else { 1.0 }
+}
+
+priv fn Track.set_share(t: Track, mut s: State, part: f32) {
+    match t {
+        .Agent(a) => if s.active < s.folders.len() { s.folders[s.active].widths[a] = part },
+        .App(slot) => if s.docked.find_index({ d => d.slot == slot }) is .Some(i) { s.docked[i].width = part },
+        .Row(i) => if s.active < s.folders.len() { s.folders[s.active].heights[i] = part } else { s.loose[i] = part },
+    }
+}
+
+/// The pointer is relative to the original press, never the last frame. Double-click restores the split.
+pub fn Divider.apply(d: Divider, mut s: State, position: Option<f32>) {
+    let edge = std.f32.clamp(position ?? d.low, d.low, d.high)
+    match d.split {
+        .Side => s.side_width = if position is .None { SIDE_W } else { edge - GAP },
+        .Ide(start) => s.dock_width = if position is .None { 380.0 } else { edge - start },
+        .Reader { right, width } => s.reader_part = if position is .None { 0.48 } else { (right - GAP - edge) / width },
+        .Pair { first, second, start, length, unit } => {
+            let a = if position is .None { length * 0.5 } else { edge - start }
+            first.set_share(mut s, a / unit)
+            second.set_share(mut s, (length - a) / unit)
+        },
+    }
+}
+
+/// Lay out a row or a column. Set aside anything already at its minimum, then share the rest.
+/// Using the resulting scale on drag keeps even a third, clamped neighbour still.
+pub fn tracks(s: State, mut p: Plan, room: ui.Rect, list: Vec<Track>, down: bool) -> Vec<ui.Rect> {
+    let n = list.len()
+    let space = (if down { room.h } else { room.w }) - (n - 1).to_f32() * GAP
+    let average = space / n.to_f32()
+    let least = std.f32.min(if down { std.f32.clamp(average * 0.9, 54.0, 180.0) } else { 260.0 }, average)
+    let shares = [t.share(s) for t in list]
+    let fixed = Vec.filled(n, false)
+    let left = space
+    let unit: f32 = 1.0
+    for _ in 0..n {
+        let sum: f32 = 0.0
+        for i in 0..n { if !fixed[i] { sum += shares[i] } }
+        if sum <= 0.0 { break }
+        unit = left / sum
+        let again = false
+        for i in 0..n {
+            if !fixed[i] && shares[i] * unit < least {
+                fixed[i] = true
+                left -= least
+                again = true
+            }
+        }
+        if !again { break }
+    }
+    let areas: Vec<ui.Rect> = []
+    let at = if down { room.y } else { room.x }
+    for i in 0..n {
+        let length = if fixed[i] { least } else { shares[i] * unit }
+        let r = if down { ui.Rect.new(room.x, at, room.w, length) } else { ui.Rect.new(at, room.y, length, room.h) }
+        if i > 0 {
+            let prev = areas[i - 1]
+            let start = if down { prev.y } else { prev.x }
+            let pair = (at - GAP - start) + length
+            if pair > least * 2.0 + 0.1 {
+                let gap = if down { ui.Rect.new(room.x, at - GAP, room.w, GAP) } else { ui.Rect.new(at - GAP, room.y, GAP, room.h) }
+                let split = Split.Pair { first: list[i - 1], second: list[i], start, length: pair, unit }
+                p.dividers.push(Divider { at: gap, split, low: start + least, high: start + pair - least })
+            }
+        }
+        areas.push(r)
+        at += length + GAP
+    }
+    areas
+}
+
+pub fn draw_dividers(mut v: ui.View<Msg>, s: State, p: Plan) {
+    let k = s.skin.inks
+    for i in 0..p.dividers.len() {
+        let d = p.dividers[i]
+        let across = d.across()
+        let r = d.at
+        let w = if across { 36.0 } else { 2.6 }
+        let h = if across { 2.6 } else { std.f32.min(36.0, r.h) }
+        let pad = ui.Insets.xy((r.w - w) * 0.5, (r.h - h) * 0.5)
+        // A neighbouring gap can disappear when both of its panes are at minimum size.
+        let key = match d.split {
+            .Side => "side", .Ide(_) => "editor", .Reader { .. } => "reader",
+            .Pair { first, .. } => match first { .Agent(a) => "agent$a", .App(slot) => "app$slot", .Row(row) => "row$row" },
+        }
+        at(mut v, "split-$key", r, v.style(ui.Style { radius: 4.0, hover_bg: .Some(k.edge(0.09)) })) { mut v =>
+            v.on_drag({ ev => .Some(.Resize { divider: d, ev }) })
+            v.stack("center", ui.Box { w: px(r.w), h: px(r.h), pad }) { mut v =>
+                v.rect("grip", ui.Box { w: px(w), h: px(h), style: v.style(ui.Style {
+                    radius: 1.3, bg: .Some(k.edge(0.40)), hover_bg: .Some(k.accent()), inherit_hover: true
+                }) })
+            }
+        }
+    }
+}

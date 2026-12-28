@@ -38,6 +38,7 @@ pub struct Draft {
     priv laid: Option<flow.Flow>,
     priv spots: Vec<f32>,
     priv wide: f32,
+    priv max_height: f32 = ROOM_MOST
     priv shown: str,
     /// How far it's scrolled, when it's longer than the box gets.
     priv top: f32,
@@ -51,7 +52,7 @@ priv const ROOM_MOST: f32 = 150.0
 priv fn written() -> flow.Look { flow.Look { face: .Regular, size: SIZE, ink: .Text } }
 
 /// How high the words are, as much of them as is shown.
-priv fn Draft.tall(d: Draft) -> f32 { match d.laid { .Some(f) => std.f32.clamp(f.h, PITCH, ROOM_MOST), .None => PITCH } }
+priv fn Draft.tall(d: Draft) -> f32 { match d.laid { .Some(f) => std.f32.clamp(f.h, PITCH, d.max_height), .None => PITCH } }
 
 pub fn State.draft_at(s: State, agent: u64) -> Option<u64> {
     let place = s.draft_place(agent)
@@ -68,6 +69,8 @@ pub fn State.lay_drafts(mut s: State, p: Plan, window: ui.Window) -> bool needs 
         let at = s.draft_at(agent) ?? continue
         let (_, column_w) = column(pane.w, dock)
         let wide = column_w - 28.0
+        let limit = std.f32.clamp(pane.h - HEAD_H - FOOT - 36.0 + PITCH, PITCH, ROOM_MOST)
+        if limit != s.drafts[at].max_height { s.drafts[at].max_height = limit; changed = true }
         let words = s.drafts[at].text_shown()
         if s.drafts[at].laid is .Some(_) && s.drafts[at].wide == wide && s.drafts[at].shown == words {
             if s.drafts[at].keep_caret_in() { changed = true }
@@ -99,7 +102,7 @@ priv fn Draft.caret(d: Draft) -> u64 { if d.composing.is_empty() { d.pen.caret }
 priv fn Draft.keep_caret_in(mut d: Draft) -> bool {
     let .Some(f) = d.laid else { return false }
     let y = f.rows[flow.row_of(f.rows, d.caret())].y
-    let view = std.f32.clamp(f.h, PITCH, ROOM_MOST)
+    let view = d.tall()
     let top = std.f32.clamp(d.top, y + PITCH - view, y)
     top = std.f32.clamp(top, 0.0, std.f32.max(f.h - view, 0.0))
     if top == d.top { return false }

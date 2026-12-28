@@ -85,7 +85,7 @@ pub fn column(pane: f32, dock: bool) -> (f32, f32) {
 }
 
 /// How high the part above the box to write in is.
-pub fn talk_height(pane: f32, foot: f32) -> f32 { std.f32.max(pane - PAD * 2.0 - HEAD_H - foot, 40.0) }
+pub fn talk_height(pane: f32, foot: f32) -> f32 { std.f32.max(pane - PAD * 2.0 - HEAD_H - foot - 1.0, 1.0) }
 pub const FOOT: f32 = 98.8
 
 pub fn State.talk_of(s: State, chat: str) -> Option<u64> { s.talks.find_index { t => t.chat == chat } }

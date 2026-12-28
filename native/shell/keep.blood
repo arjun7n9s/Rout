@@ -111,12 +111,17 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
     }
     s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
+    let sizes = child(saved, "sizes")
+    let rows = child(saved, "rowSizes")
+    s.side_width = std.f32.clamp(number_at(saved, "sideWidth", SIDE_W), 252.0, 480.0)
     let active = text_at(saved, "active")
     let known = items(child(saved, "folders"))
     for id in texts_at(saved, "folderList") {
         for one in known {
             if text_at(one, "id") != id { continue }
             let folder = folder_from(id, text_at(one, "name"), text_at(one, "path"))
+            for i in 0..folder.widths.len() { folder.widths[i] = number_at(sizes, "a:$id:${AGENTS[i].id}", 0.0) }
+            for i in 0..folder.heights.len() { folder.heights[i] = number_at(rows, "$id:$i", 0.0) }
             folder.open = flag_at(child(saved, "expandedFolders"), id, false)
             folder.agents = numbers(texts_at(child(saved, "open"), id))
             folder.hidden = numbers(texts_at(child(saved, "hidden"), id))
@@ -129,6 +134,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
         }
     }
     let ide = child(saved, "ide")
+    s.dock_width = std.f32.clamp(number_at(ide, "dockWidth", 380.0), 300.0, 900.0)
     if child(ide, "expanded") is .Object { keys, values } {
         for i in 0..keys.len() {
             if values.get(i).as_bool() != .Some(true) { continue }
@@ -208,6 +214,8 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
     let open: Vec<(str, str)> = []
     let unfolded: Vec<(str, str)> = []
     let spread: Vec<(str, str)> = []
+    let sizes: Vec<(str, str)> = []
+    let rows: Vec<(str, str)> = []
     let folders: Vec<str> = []
     let known = items(child(was, "folders"))
     for one in known { folders.push(one.encode()) }
@@ -215,6 +223,14 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
         let there = false
         for one in known { if text_at(one, "id") == f.id { there = true } }
         if !there { folders.push("{\"id\":${quoted(f.id)},\"name\":${quoted(f.name)},\"path\":${quoted(f.path)}}") }
+        for i in 0..f.widths.len() {
+            let part = f.widths[i]
+            if part > 0.0 && std.f32.is_finite(part) { sizes.push(("a:${f.id}:${AGENTS[i].id}", "$part")) }
+        }
+        for i in 0..f.heights.len() {
+            let part = f.heights[i]
+            if part > 0.0 && std.f32.is_finite(part) { rows.push(("${f.id}:$i", "$part")) }
+        }
         agents_open.push((f.id.clone(), ids_of(f.agents)))
         hidden.push((f.id.clone(), ids_of(f.hidden)))
         open.push((f.id.clone(), if f.open { "true" } else { "false" }))
@@ -229,7 +245,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
     let ide: Vec<(str, str)> = [
         ("openFiles", listed(["{\"folderId\":${quoted(p.folder)},\"path\":${quoted(p.path)}}" for p in s.pages]))
         ("activeFile", match s.page_here() { .Some(p) => quoted("${p.folder}:${p.path}"), .None => "null" })
-        ("expanded", patched(.Null, spread))
+        ("expanded", patched(.Null, spread)), ("dockWidth", "${s.dock_width}")
     ]
     let old = child(was, "browser")
     let tabs: Vec<str> = []
@@ -258,6 +274,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
         ("folders", listed(folders)), ("folderList", listed([quoted(f.id) for f in s.folders])), ("active", match s.folder() { .Some(f) => quoted(f.id), .None => "null" })
         ("open", patched(child(was, "open"), agents_open)), ("hidden", patched(child(was, "hidden"), hidden)), ("current", patched(child(was, "current"), current))
         ("expandedFolders", patched(child(was, "expandedFolders"), open)), ("expanded", patched(child(was, "expanded"), unfolded)), ("compact", yes(!s.side))
+        ("sizes", patched(child(was, "sizes"), sizes)), ("rowSizes", patched(child(was, "rowSizes"), rows)), ("sideWidth", "${s.side_width}")
         ("theme", patched(child(was, "theme"), theme)), ("settings", patched(child(was, "settings"), settings))
         ("ide", patched(child(was, "ide"), ide)), ("browser", patched(old, browser))
     ]

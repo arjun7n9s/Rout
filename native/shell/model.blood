@@ -78,6 +78,9 @@ pub struct Folder {
     /// Agents opened in it, by number in `AGENTS`, and which of those aren't on screen.
     pub agents: Vec<u64>,
     pub hidden: Vec<u64>,
+    /// One share per agent and row. Zero means no preference yet.
+    pub widths: [f32; 8] = [0.0; 8]
+    pub heights: [f32; 20] = [0.0; 20]
     pub chats: Vec<agents.Thread>,
     /// The chat each agent shows, by its id.
     pub current: Vec<(u64, str)>,
@@ -94,7 +97,11 @@ pub struct Tab { pub id: str, pub url: str, pub title: str }
 /// A line of a folder's tree in the IDE.
 pub struct Entry { pub path: str, pub name: str, pub depth: u64, pub folder: bool, pub open: bool }
 
-pub struct Docked { pub slot: u64, pub title: str }
+pub struct Docked {
+    pub slot: u64,
+    pub title: str,
+    pub width: f32 = 1.0
+}
 
 pub struct Choice { pub handle: u64, pub title: str }
 
@@ -105,6 +112,7 @@ pub enum Over { Nothing, Picker, Settings, Windows, Usage }
 pub enum Msg {
     SetMode { mode: Mode }
     ToggleSide
+    Resize { divider: Divider, ev: ui.DragEvent }
     /// Brings the hidden sidebar out.
     Peek
     Flip { which: u64 }
@@ -207,6 +215,12 @@ pub struct State {
     pub mode: Mode,
     pub worn: Worn,
     pub side: bool,
+    pub side_width: f32 = SIDE_W
+    pub tapped: Option<(Divider, i64)> = .None
+    pub dock_width: f32 = 380.0
+    pub reader_part: f32 = 0.48
+    /// Rows of loose desktop windows, before the first folder is open.
+    pub loose: [f32; 20] = [0.0; 20]
     /// The sidebar is put away and out for a moment.
     pub peek: bool,
     pub settings: Settings,

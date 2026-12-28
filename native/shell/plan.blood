@@ -34,6 +34,7 @@ pub struct Plan {
     /// Left edge of everything beside the sidebar.
     pub left: f32,
     pub panes: Vec<ui.Rect>,
+    pub dividers: Vec<Divider>,
     pub ide: ui.Rect,
     pub page: Option<ui.Rect>,
     pub apps: Vec<(u64, ui.Rect)>,
@@ -57,30 +58,47 @@ pub fn peek_rect(h: f32) -> ui.Rect { rect(GAP, GAP, SIDE_W, ((h - GAP * 2.0) * 
 priv fn body(r: ui.Rect) -> ui.Rect { rect(r.x + PAD, r.y + HEAD_H + PAD, r.w - PAD * 2.0, r.h - HEAD_H - PAD * 2.0) }
 
 /// The bar with the apps: two buttons, the apps and the window picker, one more button.
-pub fn tray_width(s: State) -> f32 { (s.apps.len() + 1).to_f32() * 30.0 - 2.0 }
+pub fn tray_count(s: State) -> u64 {
+    let available = s.w - (if s.side { s.sidebar_width() + GAP * 2.0 } else { 48.0 })
+    std.num.min(s.apps.len(), (std.f32.max(0.0, available - 284.0) / 30.0).to_u64())
+}
+pub fn tray_width(s: State) -> f32 { (tray_count(s) + 1).to_f32() * 30.0 - 2.0 }
 pub fn tools_width(s: State) -> f32 { 127.6 + tray_width(s) }
 
 pub fn plan(s: State) -> Plan {
     let w = s.w
     let h = s.h
     // Put away, it leaves a sliver at the edge. Touching that brings it out over everything else, three quarters high.
-    let side: Option<ui.Rect> = if s.side { .Some(rect(GAP, GAP, SIDE_W, h - GAP * 2.0)) } else { .Some(peek_rect(h)) }
-    let left = if s.side { GAP + SIDE_W + GAP } else { GAP }
+    let wide_side = s.sidebar_width()
+    let side: Option<ui.Rect> = if s.side { .Some(rect(GAP, GAP, wide_side, h - GAP * 2.0)) } else { .Some(peek_rect(h)) }
+    let left = if s.side { GAP + wide_side + GAP } else { GAP }
     let work = rect(left, 56.0, w - left - GAP, h - 56.0 - GAP)
     // A cited page sits beside what's there, or in place of it when that would leave neither readable.
+    let full = work
     let reader: Option<ui.Rect> = if s.reader is .None { .None } else if work.w >= 860.0 {
-        let wide = std.f32.clamp(work.w * 0.48, 400.0, 780.0).round()
+        let wide = std.f32.clamp(work.w * s.reader_part, 360.0, work.w - GAP - 420.0).round()
         .Some(rect(work.right() - wide, work.y, wide, work.h))
     } else { .Some(work) }
     let whole = reader is .Some(r) && r.w == work.w
     if reader is .Some(r) { if !whole { work = rect(work.x, work.y, work.w - r.w - GAP, work.h) } }
     let beside = work.w >= 750.0
+    let dock_max = std.f32.min(900.0, work.w - GAP - 360.0)
+    let dock_w = std.f32.clamp(s.dock_width, 300.0, std.f32.max(300.0, dock_max))
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
-        w, h, side, work, tools, left, panes: [], ide: if beside { rect(work.x + 388.0, work.y, work.w - 388.0, work.h) } else { work }
+        w, h, side, work, tools, left, panes: [], dividers: [], ide: if beside { rect(work.x + dock_w + GAP, work.y, work.w - dock_w - GAP, work.h) } else { work }
         page: .None, apps: [], reader, over: .None, away: s.over is .Settings || s.over is .Usage, covers: [], panels: [], drags: []
     }
-    if s.side { if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) } }
+    if s.side && side is .Some(at) {
+        p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None })
+        p.dividers.push(Divider { at: rect(at.right(), work.y, GAP, work.h), split: .Side, low: GAP + 252.0, high: GAP + s.side_max() })
+    }
+    if !whole && reader is .Some(r) {
+        p.dividers.push(Divider {
+            at: rect(work.right(), work.y, GAP, work.h), split: .Reader { right: r.right(), width: full.w }
+            low: work.x + 420.0, high: r.right() - GAP - 360.0
+        })
+    }
     p.panels.push(Panel { key: "tools", at: tools, radius: 12.0, glass: .Pane, hole: .None })
 
     if !whole { match s.mode {
@@ -96,23 +114,33 @@ pub fn plan(s: State) -> Plan {
             } else {
                 // As many side by side as stay readable, the rest underneath.
                 let most = std.num.clamp((work.w / 360.0).to_u64(), 1, 3)
+                // A short window fits more usable panes by narrowing them before stacking more rows.
+                while most < 3 && ((count + most - 1) / most).to_f32() * 188.0 > work.h + GAP &&
+                      work.w >= (most + 1).to_f32() * 260.0 + most.to_f32() * GAP { most += 1 }
                 let rows = (count + most - 1) / most
-                let tall = (work.h - (rows - 1).to_f32() * GAP) / rows.to_f32()
-                for i in 0..count {
-                    let row = i / most
-                    let in_row = std.num.min(most, count - row * most)
-                    let wide = (work.w - (in_row - 1).to_f32() * GAP) / in_row.to_f32()
-                    let at = rect(work.x + (i % most).to_f32() * (wide + GAP), work.y + row.to_f32() * (tall + GAP), wide, tall)
-                    p.panes.push(at)
-                    let last = i >= shown.len()
-                    if last { p.apps.push((s.docked[docked[i - shown.len()]].slot, body(at))) }
-                    p.panels.push(Panel { key: "pane$i", at, radius: 14.0, glass: .Pane, hole: if last { .Some(body(at)) } else { .None } })
+                let bands = tracks(s, mut p, work, [Track.Row(i) for i in 0..rows], true)
+                for row in 0..rows {
+                    let from = row * most
+                    let order: Vec<Track> = []
+                    for i in from..std.num.min(count, from + most) {
+                        if i < shown.len() { order.push(.Agent(shown[i])) } else { order.push(.App(s.docked[docked[i - shown.len()]].slot)) }
+                    }
+                    let cells = tracks(s, mut p, bands[row], order, false)
+                    for col in 0..cells.len() {
+                        let i = from + col
+                        let at = cells[col]
+                        p.panes.push(at)
+                        let last = i >= shown.len() && at.h > HEAD_H + PAD * 2.0
+                        if last { p.apps.push((s.docked[docked[i - shown.len()]].slot, body(at))) }
+                        p.panels.push(Panel { key: "pane$i", at, radius: 14.0, glass: .Pane, hole: if last { .Some(body(at)) } else { .None } })
+                    }
                 }
             }
         },
         .Ide => {
             if beside {
-                let dock = rect(work.x, work.y, 380.0, work.h)
+                let dock = rect(work.x, work.y, dock_w, work.h)
+                p.dividers.push(Divider { at: rect(dock.right(), work.y, GAP, work.h), split: .Ide(work.x), low: work.x + 300.0, high: work.x + dock_max })
                 p.panes.push(dock)
                 p.panels.push(Panel { key: "dock", at: dock, radius: 14.0, glass: .Pane, hole: .None })
             }
@@ -169,7 +197,7 @@ pub fn plan(s: State) -> Plan {
 
     // Empty parts of the top move the window, as a title bar does.
     if s.over is .Nothing || s.over is .Windows {
-        if s.side { p.drags.push(rect(80.0, GAP, 118.0, 44.0)) }
+        if s.side { p.drags.push(rect(80.0, GAP, wide_side - 174.0, 44.0)) }
         let from = if s.side { left } else { left + 40.0 }
         p.drags.push(rect(from, 5.0, tools.x - from - 6.0, 48.0))
     }

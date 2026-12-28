@@ -15,17 +15,20 @@ pub fn topbar(mut v: ui.View<Msg>, s: State, p: Plan) {
             icon_button(mut v, s, "side", "sidebar", 30.0, 30.0, 9.0, 0.66, "Show the sidebar", .ToggleSide)
         }
     }
-    at(mut v, "crumbs", ui.Rect.new(from, 8.0, std.f32.max(p.tools.x - from - 10.0, 10.0), 40.0), ui.StyleId.none()) { mut v =>
+    let clip = v.style(ui.Style { clip_children: true })
+    at(mut v, "crumbs", ui.Rect.new(from, 8.0, std.f32.max(p.tools.x - from - 10.0, 0.0), 40.0), clip) { mut v =>
         v.row("row", ui.Box { h: px(40.0), align: .Center, gap: 7.0 }) { mut v =>
             icon(mut v, s, "icon", icon_name, 15.0, 0.66)
-            text(mut v, "mode", name, 13.0, REGULAR, k.soft())
-            if !first.is_empty() {
+            let room = p.tools.x - from - 10.0
+            if room > 80.0 { text(mut v, "mode", name, 13.0, REGULAR, k.soft()) }
+            let show_second = !second.is_empty() && room > 200.0 + v.measure_text(first, font(13.0, SEMIBOLD))
+            if !first.is_empty() && room > 132.0 {
                 text(mut v, "a", "›", 13.0, REGULAR, k.soft())
-                text(mut v, "first", short(first, 60), 13.0, SEMIBOLD, k.text())
+                text(mut v, "first", fit(mut v, first, room - 100.0, 13.0, SEMIBOLD), 13.0, SEMIBOLD, k.text())
             }
-            if !second.is_empty() {
+            if show_second {
                 text(mut v, "b", "›", 13.0, REGULAR, k.soft())
-                text(mut v, "second", short(second, 60), 13.0, REGULAR, k.soft())
+                text_fill(mut v, "second", second, 13.0, REGULAR, k.soft())
             }
         }
     }
@@ -52,7 +55,7 @@ pub fn tools(mut v: ui.View<Msg>, s: State) {
         line(mut v, s, "s1", px(1.0), px(18.0), 0.12)
         v.spacer("g2", px(6.0), px(1.0))
         v.row("apps", ui.Box { w: px(tray_width(s)), h: px(28.0), gap: 2.0, align: .Center }) { mut v =>
-            for i in 0..s.apps.len() {
+            for i in 0..tray_count(s) {
                 let kind = APPS[s.apps[i].kind]
                 v.stack_at("app", i, ui.Box { w: px(28.0), h: px(28.0), style: v.style(ui.Style { radius: 8.0, hover_bg: .Some(s.skin.inks.edge(0.10)) }) }) { mut v =>
                     v.on_click(.DockApp(i))
@@ -101,14 +104,16 @@ priv fn view_switch(mut v: ui.View<Msg>, s: State, desktop: bool) {
 priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, folder: str, title: str, wide: f32, agent: Option<u64>, less: Msg, grow: Msg, close: Msg) {
     let k = s.skin.inks
     let desktop = agent is .None
-    let narrow = wide < 440.0
+    let narrow = wide < 460.0
     v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap: if narrow { 6.0 } else { 10.0 }, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
         mark(mut v, s, "mark", icon_name, 20.0)
-        text(mut v, "name", name, 14.0, SEMIBOLD, k.text())
-        // With three side by side there's no room for the folder's name, and the breadcrumbs have it.
-        if !folder.is_empty() { chip(mut v, s, "chip", "folderSm", if wide < 400.0 { "" } else { folder }) }
-        let beside = 22.0 + 20.0 + 66.6 + 118.0 + 10.0 * 5.0 + v.measure_text(name, font(14.0, SEMIBOLD)) + if folder.is_empty() { 0.0 } else { 43.0 + v.measure_text(folder, font(11.5, REGULAR)) }
-        text_fill(mut v, "title", if narrow { "" } else { fit(mut v, title, std.f32.max(wide - beside, 0.0), 12.0, REGULAR) }, 12.0, REGULAR, k.faint())
+        let space = wide - (if desktop { 220.0 } else { 260.0 })
+        let label = if space < 30.0 { "" } else { fit(mut v, name, space, 14.0, SEMIBOLD) }
+        if !label.is_empty() { text(mut v, "name", label, 14.0, SEMIBOLD, k.text()) }
+        let room = space - v.measure_text(label, font(14.0, SEMIBOLD))
+        let tag = 54.0 + v.measure_text(folder, font(11.5, REGULAR))
+        if !folder.is_empty() && room >= tag { chip(mut v, s, "chip", "folderSm", folder) }
+        text_fill(mut v, "title", if narrow { "" } else { title }, 12.0, REGULAR, k.faint())
         view_switch(mut v, s, desktop)
         v.row("buttons", ui.Box { w: .Hug, h: px(28.0), gap: 2.0 }) { mut v =>
             icon_button(mut v, s, "new", if desktop { "external" } else { "plus" }, 28.0, 28.0, 8.0, 0.66, if desktop { "Pop out" } else { "New chat" }, match agent { .Some(a) => .NewChat(a), .None => less.clone() })
@@ -121,12 +126,23 @@ priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, fold
 }
 
 /// A chat that hasn't started, with the box to write in.
-priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f32, dock: bool) {
+priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f32, tall: f32, dock: bool) {
     let k = s.skin.inks
     let kind = AGENTS[agent]
-    let draft = s.draft(agent)
     let side: f32 = if dock { 14.0 } else { 18.0 }
-    v.col("body", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top: 79.0 } }) { mut v =>
+    let room = tall - HEAD_H - s.foot(agent) - 4.0
+    let both = wide - side * 2.0 >= 376.0
+    let rows = std.num.min(if both { 2u64 } else { 3u64 }, (std.f32.max(room - 165.0, 0.0) / 40.0).to_u64())
+    let top = std.f32.clamp((room - 139.0 - 40.0 * rows.to_f32()) * 0.5, 0.0, 79.0)
+    v.col("body", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { top }, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        if room < 150.0 {
+            if room >= 44.0 {
+                v.row("hint", ui.Box { w: .Hug, h: .Fill, align: .Center }) { mut v =>
+                    text(mut v, "words", "New chat with ${kind.name}", 14.0, SEMIBOLD, k.soft())
+                }
+            }
+            return
+        }
         v.row("mark", ui.Box { w: px(48.0), h: px(48.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 16.0, bg: .Some(k.edge(0.07)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.12)) }) }) { mut v =>
             mark(mut v, s, "mark", kind.icon, 28.0)
         }
@@ -134,8 +150,9 @@ priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f
         v.row("hello", ui.Box { w: .Hug, h: px(23.2), align: .Center }) { mut v => text(mut v, "words", "New chat with ${kind.name}", 16.0, SEMIBOLD, k.text()) }
         v.spacer("g2", px(1.0), px(9.0))
         v.row("where", ui.Box { w: .Hug, h: px(22.0), gap: 6.0 }) { mut v =>
-            let places: [str; 3] = [folder.clone(), "AGENTS.md", ".rout memory"]
-            for i in 0..3u64 {
+            let places: [str; 3] = [fit(mut v, folder, wide - 80.0, 11.5, REGULAR), "AGENTS.md", ".rout memory"]
+            let count = if v.measure_text(folder, font(11.5, REGULAR)) + 250.0 < wide { 3u64 } else { 1u64 }
+            for i in 0..count {
                 v.row_at("place", i, ui.Box { w: .Hug, h: px(22.0), align: .Center, gap: 5.0, style: v.style(ui.Style { radius: 11.0, bg: .Some(k.edge(0.06)) }), pad: ui.Insets.xy(9.0, 0.0) }) { mut v =>
                     if i == 0 { icon(mut v, s, "icon", "folderSm", 12.0, 0.66) }
                     text(mut v, "words", places[i], 11.5, REGULAR, k.soft())
@@ -144,10 +161,9 @@ priv fn new_chat(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, wide: f
         }
         v.spacer("g3", px(1.0), px(23.0))
         // Two to a line when there's room for them, like words.
-        let both = wide - side * 2.0 >= 376.0
         let first: u64 = if both { 2 } else { 1 }
         let from: u64 = 0
-        while from < 3 {
+        while from < std.num.min(rows * first, 3) {
             let upto = std.num.min(from + first, 3)
             v.row_at("starters", from, ui.Box { w: .Hug, h: px(40.0), gap: 8.0 }) { mut v =>
                 for i in from..upto {
@@ -202,9 +218,8 @@ priv fn composer(mut v: ui.View<Msg>, s: State, agent: u64, pane: f32, dock: boo
             v.spacer("g", px(1.0), px(4.0))
             v.row("bar", ui.Box { h: px(30.0), align: .Center, gap: 8.0 }) { mut v =>
                 state_dot(mut v, s, "dot", status, 12.0)
-                text(mut v, "status", words, 11.5, REGULAR, k.soft())
-                v.spacer("gap", .Fill, px(1.0))
-                text(mut v, "route", short(route, 44), 11.5, REGULAR, k.faint())
+                text_fill(mut v, "status", words, 11.5, REGULAR, k.soft())
+                if wide >= 280.0 { text(mut v, "route", fit(mut v, route, wide * 0.36, 11.5, REGULAR), 11.5, REGULAR, k.faint()) }
                 if full is .Some(part) { meter(mut v, s, part) }
                 if busy && draft.is_empty() {
                     v.row("stop", ui.Box { w: px(30.0), h: px(30.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 15.0, bg: .Some(k.edge(0.90)) }) }) { mut v =>
@@ -236,6 +251,12 @@ priv fn meter(mut v: ui.View<Msg>, s: State, part: f32) {
 
 /// An agent's chat: what was said, or the start of a new one.
 priv fn chat_view(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, r: ui.Rect, dock: bool) {
+    if r.h < HEAD_H + FOOT + 3.0 {
+        v.row("compact", ui.Box { h: .Fill, align: .Center, justify: .Center }) { mut v =>
+            if r.h > HEAD_H + 32.0 { text(mut v, "expand", "Expand to write", 12.0, REGULAR, s.skin.inks.soft()) }
+        }
+        return
+    }
     if s.current(s.active, agent) is .Some(place) {
         let thread = s.folders[s.active].chats[place]
         if thread.chat.messages.len() > 0 {
@@ -244,7 +265,7 @@ priv fn chat_view(mut v: ui.View<Msg>, s: State, agent: u64, folder: str, r: ui.
             return
         }
     }
-    new_chat(mut v, s, agent, folder, r.w, dock)
+    new_chat(mut v, s, agent, folder, r.w, r.h, dock)
 }
 
 /// The title of the chat an agent shows.

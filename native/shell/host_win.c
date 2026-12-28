@@ -51,8 +51,8 @@ static struct {
     // Where the page and the docked app go; nothing shows while the width is 0 (96 dpi units, like everything here).
     Area web_at;
     // What moves the window when it's dragged, and what's drawn over the slots and wants the mouse for itself.
-    Area drags[MAX_RECTS], covers[MAX_RECTS];
-    size_t drag_count, cover_count;
+    Area drags[MAX_RECTS], covers[MAX_RECTS], dividers[MAX_RECTS];
+    size_t drag_count, cover_count, divider_count;
     ICoreWebView2Controller *controller;
     ICoreWebView2 *web;
     bool web_asked;
@@ -161,10 +161,22 @@ static LRESULT frame_hit(HWND window, LPARAM lp) {
     RECT client;
     GetClientRect(window, &client);
     if (!IsZoomed(window)) {
-        LONG edge = (LONG)(5.0f * scale());
-        bool left = at.x < edge, right = at.x >= client.right - edge, top = at.y < edge, bottom = at.y >= client.bottom - edge;
-        if (top) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
-        if (bottom) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+        // Use the full margin, not just the last few pixels. A corner extends along both edges.
+        UINT dpi = GetDpiForWindow(window);
+        LONG edge = GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+        if (edge < MulDiv(8, dpi, 96)) edge = MulDiv(8, dpi, 96);
+        LONG corner = 2 * edge;
+        bool left = at.x < edge, right = at.x >= client.right - edge;
+        bool top = at.y < edge, bottom = at.y >= client.bottom - edge;
+        if (top || bottom) {
+            if (at.x < corner) return top ? HTTOPLEFT : HTBOTTOMLEFT;
+            if (at.x >= client.right - corner) return top ? HTTOPRIGHT : HTBOTTOMRIGHT;
+            return top ? HTTOP : HTBOTTOM;
+        }
+        if (left || right) {
+            if (at.y < corner) return left ? HTTOPLEFT : HTTOPRIGHT;
+            if (at.y >= client.bottom - corner) return left ? HTBOTTOMLEFT : HTBOTTOMRIGHT;
+        }
         if (left) return HTLEFT;
         if (right) return HTRIGHT;
     }
@@ -188,6 +200,22 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
         return 0;
     }
     if (message == WM_NCHITTEST) return frame_hit(window, lp);
+    if (message == WM_SETCURSOR && (HWND)wp == window && LOWORD(lp) == HTCLIENT) {
+        POINT at;
+        GetCursorPos(&at);
+        ScreenToClient(window, &at);
+        for (size_t i = 0; i < host.cover_count; ++i) {
+            RECT cover = pixels(host.covers[i]);
+            if (PtInRect(&cover, at)) return DefSubclassProc(window, message, wp, lp);
+        }
+        for (size_t i = 0; i < host.divider_count; ++i) {
+            Area bar = host.dividers[i];
+            RECT r = pixels(bar);
+            if (!PtInRect(&r, at)) continue;
+            SetCursor(LoadCursorW(NULL, bar.w > bar.h ? IDC_SIZENS : IDC_SIZEWE));
+            return TRUE;
+        }
+    }
     if (message == WM_WINDOWPOSCHANGING && host.quiet) {
         WINDOWPOS *pos = (WINDOWPOS *)lp;
         pos->x = -4000;
@@ -389,7 +417,8 @@ void rout_host_start(bool quiet, const uint8_t *data, size_t data_len) {
 }
 
 /// What's in the window: the page, the docked app, what drags it and what's in front. Four numbers to an area.
-void rout_host_place(const float *web, size_t web_len, const float *app, size_t app_len, const float *drags, size_t drags_len, const float *covers, size_t covers_len) {
+void rout_host_place(const float *web, size_t web_len, const float *app, size_t app_len, const float *drags, size_t drags_len,
+                     const float *covers, size_t covers_len, const float *dividers, size_t dividers_len) {
     Area web_at = web_len >= 4 ? *(const Area *)web : (Area){0};
     Area apps[MAX_DOCKS] = {0};
     for (size_t j = 0; j + 4 < app_len; j += 5) {
@@ -398,6 +427,8 @@ void rout_host_place(const float *web, size_t web_len, const float *app, size_t 
     }
     host.drag_count = min(drags_len / 4, MAX_RECTS);
     if (host.drag_count) memcpy(host.drags, drags, host.drag_count * sizeof(Area));
+    host.divider_count = min(dividers_len / 4, MAX_RECTS);
+    if (host.divider_count) memcpy(host.dividers, dividers, host.divider_count * sizeof(Area));
     size_t count = min(covers_len / 4, MAX_RECTS);
     bool changed = memcmp(&web_at, &host.web_at, sizeof web_at) || count != host.cover_count ||
                    (count && memcmp(covers, host.covers, count * sizeof(Area)));

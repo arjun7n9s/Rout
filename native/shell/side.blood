@@ -6,11 +6,14 @@ priv const LABELS: [(str, str, str, str); 3] = [
 ]
 priv fn mode_index(m: Mode) -> u64 { match m { .Agents => 0, .Ide => 1, .Browser => 2 } }
 
+pub fn State.side_max(s: State) -> f32 { std.f32.clamp(s.w - 432.0, 252.0, 480.0) }
+pub fn State.sidebar_width(s: State) -> f32 { if s.side { std.f32.clamp(s.side_width, 252.0, s.side_max()) } else { SIDE_W } }
+
 pub fn sidebar(mut v: ui.View<Msg>, s: State, h: f32) {
     let k = s.skin.inks
     let names = LABELS[mode_index(s.mode)]
     let find = ui.Id.none()
-    v.col("side", ui.Box { w: px(SIDE_W), h: px(h), pad: ui.Insets.all(6.8) }) { mut v =>
+    v.col("side", ui.Box { w: px(s.sidebar_width()), h: px(h), pad: ui.Insets.all(6.8) }) { mut v =>
         v.row("top", ui.Box { h: px(34.0), gap: 2.0, align: .Center }) { mut v =>
             icon_button(mut v, s, "menu", "dots", 30.0, 30.0, 9.0, 0.66, "Settings", .Open(.Settings))
             icon_button(mut v, s, "hide", "sidebar", 30.0, 30.0, 9.0, 0.66, if s.side { "Hide the sidebar" } else { "Keep the sidebar open" }, .ToggleSide)
@@ -189,9 +192,8 @@ priv fn Folder.chats_of(f: Folder, agent: u64) -> Vec<u64> {
 }
 
 /// The room for words in a chat's row: the sidebar without its edges, two indents and the dot.
-priv const CHAT_W: f32 = SIDE_W - 13.6 - 23.8 * 2.0 - 16.0 - 21.0
-
 priv fn chat_row(mut v: ui.View<Msg>, s: State, folder: u64, agent: u64, t: agents.Thread) {
+    let chat_w = s.sidebar_width() - 13.6 - 23.8 * 2.0 - 16.0 - 21.0
     let k = s.skin.inks
     let shown = false
     for (who, id) in s.folders[folder].current { if who == agent && id == t.chat.id { shown = true } }
@@ -201,12 +203,12 @@ priv fn chat_row(mut v: ui.View<Msg>, s: State, folder: u64, agent: u64, t: agen
         v.col("words", ui.Box {}) { mut v =>
             v.row("first", ui.Box { h: px(18.1), align: .Center, gap: 9.0 }) { mut v =>
                 let time = briefly(t.chat.updated, s.now)
-                let room = CHAT_W - 9.0 - v.measure_text(time, font(11.5, REGULAR))
+                let room = chat_w - 9.0 - v.measure_text(time, font(11.5, REGULAR))
                 let face = if shown { SEMIBOLD } else { REGULAR }
                 text_fill(mut v, "title", fit(mut v, t.chat.title, room, 12.5, face), 12.5, face, if shown { k.text() } else { k.soft() })
                 text(mut v, "time", time, 11.5, REGULAR, k.faint())
             }
-            if shown { v.row("second", ui.Box { h: px(16.7), align: .Center }) { mut v => text_fill(mut v, "sub", fit(mut v, t.chat.sub, CHAT_W, 11.5, REGULAR), 11.5, REGULAR, k.faint()) } }
+            if shown { v.row("second", ui.Box { h: px(16.7), align: .Center }) { mut v => text_fill(mut v, "sub", fit(mut v, t.chat.sub, chat_w, 11.5, REGULAR), 11.5, REGULAR, k.faint()) } }
         }
     }
 }
