@@ -1,0 +1,26 @@
+/// rout-native.exe: an experiment. Rout's window without Electron: the interface drawn by Blood's own UI library, web
+/// pages in the WebView2 that comes with Windows, and other apps docked the way Rout docks them today.
+Package {
+    name: "shell"
+    version: "0.1.0"
+    entry: "shell.main"
+    src: "."
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "motion", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["rout_host_*"]
+        windows: Link {
+            c_sources: ["host_win.c"]
+            // vendor/ holds Microsoft's WebView2.h, fetched by scripts/native.mjs.
+            include_dirs: [".", "vendor"]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS", "-Wall", "-Wextra", "-Wno-unknown-pragmas"]
+            libs: ["user32", "gdi32", "ole32", "shell32", "comctl32", "dwmapi", "uuid"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
+        }
+    }
+    windows: Windows { icon: "rout.ico", product: "Rout native", description: "Rout native (experiment)", company: "Rout contributors" }
+}

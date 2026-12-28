@@ -2,10 +2,11 @@
 // between versions, so everyone builds with the one pinned here, downloaded once into .native/.
 //   node scripts/native.mjs test     run their tests
 //   node scripts/native.mjs build    build what ships with Rout into native/out/
+//   node scripts/native.mjs shell    build and open the native window experiment (native/shell)
 //   node scripts/native.mjs fetch    only download the compiler
 // BLOOD=<path to blood.exe> uses your own instead. Building needs LLVM (Clang) and the Visual Studio Build Tools with
 // the C++ tools and a Windows SDK, and so do the hub's tests.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -29,18 +30,23 @@ async function fetchBlood() {
   if (process.platform !== 'win32' || process.arch !== 'x64') {
     throw new Error('The pinned Blood is for 64-bit Windows. Set BLOOD to the path of your own.');
   }
-  const url = `https://github.com/anomalyco/blood/releases/download/v${VERSION}/blood-${VERSION}-windows-x86_64.zip`;
-  console.log(`Downloading Blood ${VERSION} (124 MB)`);
+  await download(`https://github.com/anomalyco/blood/releases/download/v${VERSION}/blood-${VERSION}-windows-x86_64.zip`, SHA256, toolchain);
+  return blood;
+}
+
+/** Downloads a zip, checks that it's the one we know, and unpacks it into a folder. */
+async function download(url, sha256, folder) {
+  console.log(`Downloading ${url}`);
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`${url}: HTTP ${response.status}`);
   }
   const archive = Buffer.from(await response.arrayBuffer());
   const digest = createHash('sha256').update(archive).digest('hex');
-  if (digest !== SHA256) {
-    throw new Error(`Blood ${VERSION} doesn't match its checksum (got ${digest})`);
+  if (digest !== sha256) {
+    throw new Error(`${url} doesn't match its checksum (got ${digest})`);
   }
-  const zip = path.join(home, 'blood.zip');
+  const zip = path.join(home, 'download.zip');
   const unpacked = path.join(home, 'unpacking');
   rmSync(unpacked, { recursive: true, force: true });
   mkdirSync(unpacked, { recursive: true });
@@ -48,11 +54,21 @@ async function fetchBlood() {
   // Windows' own tar reads zip files, and copes with the long names inside.
   const tar = spawnSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', unpacked], { stdio: 'inherit' });
   if (tar.status !== 0) {
-    throw new Error('Could not unpack Blood');
+    throw new Error(`Could not unpack ${url}`);
   }
   rmSync(zip);
-  renameSync(unpacked, toolchain);
-  return blood;
+  // Antivirus programs like to look at new files first, and Windows won't rename the folder until they're done.
+  for (let tries = 1; ; tries++) {
+    try {
+      renameSync(unpacked, folder);
+      return;
+    } catch (error) {
+      if (tries === 40) {
+        throw error;
+      }
+      await new Promise((done) => setTimeout(done, 250));
+    }
+  }
 }
 
 function run(blood, args, cwd, env = {}) {
@@ -67,6 +83,8 @@ const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
   { name: 'hub', pure: false },
+  // Nothing to test without a screen, but it should keep compiling.
+  { name: 'shell', check: true },
 ];
 
 /**
@@ -107,17 +125,43 @@ function build(blood) {
   }
 }
 
+// Microsoft's WebView2 SDK: a header to build with and a small loader. The browser itself comes with Windows.
+const WEBVIEW2 = { version: '1.0.4443.33', sha256: 'a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b' };
+
+async function buildShell(blood) {
+  const source = path.join(root, 'native', 'shell');
+  const out = path.join(home, 'shell');
+  const sdk = path.join(home, `webview2-${WEBVIEW2.version}`);
+  if (!existsSync(sdk)) {
+    const url = `https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/${WEBVIEW2.version}/microsoft.web.webview2.${WEBVIEW2.version}.nupkg`;
+    await download(url, WEBVIEW2.sha256, sdk);
+  }
+  mkdirSync(path.join(source, 'vendor'), { recursive: true });
+  mkdirSync(out, { recursive: true });
+  copyFileSync(path.join(sdk, 'build', 'native', 'include', 'WebView2.h'), path.join(source, 'vendor', 'WebView2.h'));
+  run(blood, ['pkg', 'fetch'], source);
+  run(blood, ['build', 'shell.main', '-o', path.join(out, 'rout-native.exe')], source, { BLOOD_CPU: 'x86-64' });
+  copyFileSync(path.join(sdk, 'build', 'native', 'x64', 'WebView2Loader.dll'), path.join(out, 'WebView2Loader.dll'));
+  copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
+  return path.join(out, 'rout-native.exe');
+}
+
 const command = process.argv[2];
 const blood = await fetchBlood();
 if (command === 'test') {
-  for (const { name, pure } of TESTS) {
+  for (const { name, pure, check } of TESTS) {
     console.log(`\n${name}`);
     run(blood, ['pkg', 'fetch'], path.join(root, 'native', name));
-    run(blood, ['test', ...(pure ? ['--engine', 'vm'] : [])], path.join(root, 'native', name));
+    run(blood, check ? ['check'] : ['test', ...(pure ? ['--engine', 'vm'] : [])], path.join(root, 'native', name));
   }
 } else if (command === 'build') {
   build(blood);
+} else if (command === 'shell') {
+  const program = await buildShell(blood);
+  if (process.argv[3] !== 'build') {
+    spawn(program, [], { cwd: path.dirname(program), detached: true, stdio: 'ignore' }).unref();
+  }
 } else if (command !== 'fetch') {
-  console.error('Usage: node scripts/native.mjs test | build | fetch');
+  console.error('Usage: node scripts/native.mjs test | build | shell | fetch');
   process.exitCode = 1;
 }
