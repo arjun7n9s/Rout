@@ -30,6 +30,7 @@ extraResources:
     to: native
     filter:
       - '*.dll'
+      - '*.exe'
 win:
   target:
     - target: nsis

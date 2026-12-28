@@ -1,0 +1,14 @@
+/// rout-hub.exe: what the agents in a folder share, as an MCP server. Rout gives it to every agent it starts, so they
+/// can read the folder's memory, each other's chats and the shelf, and leave notes for one another.
+Package {
+    name: "hub"
+    version: "0.1.0"
+    entry: "hub.main"
+    src: "."
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    deps: [
+        Dep { name: "mcp", source: .Blood }
+        Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
+    ]
+    windows: Windows { product: "Rout", description: "Rout hub", company: "Rout contributors" }
+}

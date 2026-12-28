@@ -4,7 +4,7 @@
 //   node scripts/native.mjs build    build what ships with Rout into native/out/
 //   node scripts/native.mjs fetch    only download the compiler
 // BLOOD=<path to blood.exe> uses your own instead. Building needs LLVM (Clang) and the Visual Studio Build Tools with
-// the C++ tools and a Windows SDK; the tests here don't.
+// the C++ tools and a Windows SDK, and so do the hub's tests.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -62,8 +62,12 @@ function run(blood, args, cwd, env = {}) {
   }
 }
 
-/** The packages with tests that need nothing from the computer: Blood runs those itself, no C compiler needed. */
-const PURE = ['slideover', 'files'];
+/** What there is to test. Packages that need nothing from the computer are run by Blood itself, no C compiler needed. */
+const TESTS = [
+  { name: 'slideover', pure: true },
+  { name: 'files', pure: true },
+  { name: 'hub', pure: false },
+];
 
 /**
  * Microsoft's C runtime, which what Blood builds needs and Windows doesn't come with. Microsoft lets apps ship this
@@ -89,8 +93,14 @@ function build(blood) {
   mkdirSync(out, { recursive: true });
   // Any 64-bit processor, not just ones as new as this one.
   const env = { BLOOD_CPU: 'x86-64' };
-  run(blood, ['pkg', 'fetch'], path.join(root, 'native', 'files'));
-  run(blood, ['build', 'files', '--emit', 'cdylib', '-o', path.join(out, 'rout_files.dll')], path.join(root, 'native', 'files'), env);
+  const products = [
+    { name: 'files', args: ['build', 'files', '--emit', 'cdylib', '-o', path.join(out, 'rout_files.dll')] },
+    { name: 'hub', args: ['build', 'hub.main', '-o', path.join(out, 'rout-hub.exe')] },
+  ];
+  for (const { name, args } of products) {
+    run(blood, ['pkg', 'fetch'], path.join(root, 'native', name));
+    run(blood, args, path.join(root, 'native', name), env);
+  }
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   for (const name of readdirSync(out)) {
     console.log(`${String(Math.round(statSync(path.join(out, name)).size / 1024)).padStart(6)} KB  native/out/${name}`);
@@ -100,10 +110,10 @@ function build(blood) {
 const command = process.argv[2];
 const blood = await fetchBlood();
 if (command === 'test') {
-  for (const name of PURE) {
+  for (const { name, pure } of TESTS) {
     console.log(`\n${name}`);
     run(blood, ['pkg', 'fetch'], path.join(root, 'native', name));
-    run(blood, ['test', '--engine', 'vm'], path.join(root, 'native', name));
+    run(blood, ['test', ...(pure ? ['--engine', 'vm'] : [])], path.join(root, 'native', name));
   }
 } else if (command === 'build') {
   build(blood);

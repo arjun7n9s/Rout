@@ -1,0 +1,63 @@
+namespace hub
+
+priv const CHATS: str = r#"[
+  {"id":"c1","agentId":"codex","title":"Fix the login","sub":"","sessionId":null,"status":"idle","created":1,"updated":10,
+   "messages":[{"id":"m1","role":"user","text":"Fix the login","at":1},{"id":"m2","role":"thought","text":"hmm","at":2},{"id":"m3","role":"agent","text":"Done: it was the cookie","at":3}]},
+  {"id":"c2","agentId":"kiro","title":"Docs","sub":"Writing","sessionId":"s","status":"working","created":2,"updated":20,"messages":[]}
+]"#
+
+priv fn at() -> Place { Place { folder: "app", agent: "Codex", shelf: "shelf.json" } }
+
+priv fn setup() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("app/.rout/memory")?
+    std.sys.write_text("app/.rout/memory/brief.md", "# Brief\n\nA shop.\n")?
+    std.sys.write_text("app/.rout/memory/decisions.md", "# Decisions\n\n- Postgres")?
+    std.sys.write_text("app/.rout/chats.json", CHATS)?
+}
+
+test "the context has the memory and the chats, newest first" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let text = folder_context(at())
+        assert text.contains("A shop.") && text.contains("- Postgres")
+        assert text.find("c2 · kiro · Docs · Writing")? < text.find("c1 · codex · Fix the login · idle")?
+    }
+}
+
+test "a folder without anything yet is fine" {
+    provide { std.sys.MemFs } {
+        assert !folder_context(at()).contains("##")
+        assert read_chat(at(), "c1") is .None
+        assert shelf(at()) == "The shelf is empty."
+    }
+}
+
+test "a chat reads as a conversation, without the thinking" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let .Some(text) = read_chat(at(), "c1") else { return }
+        assert text.ends_with("User: Fix the login\n\ncodex: Done: it was the cookie")
+        assert !text.contains("hmm")
+    }
+}
+
+test "notes are added at the end, signed, one line each" {
+    provide { std.sys.MemFs } {
+        setup()?
+        assert add_note(at(), "decision", "Cookies last\n  30 days", "2026-12-28 12:00")? == ".rout/memory/decisions.md"
+        assert std.sys.Fs.read_text("app/.rout/memory/decisions.md")? == "# Decisions\n\n- Postgres\n- 2026-12-28 12:00 · Codex: Cookies last 30 days\n"
+        assert add_note(at(), "task", "Write tests", "today")? == ".rout/memory/tasks.md"
+        assert std.sys.Fs.read_text("app/.rout/memory/tasks.md")? == "- [ ] Write tests (Codex, today)\n"
+        let empty: Option<str> = try add_note(at(), "note", " \n ", "today")
+        assert empty is .None
+    }
+}
+
+test "the shelf lists what's on it, and only when it's shared" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("shelf.json", r#"[{"id":"1","kind":"file","name":"a.png","path":"C:\\a.png","addedAt":1},{"id":"2","kind":"link","name":"Site","url":"https://x.y"}]"#)?
+        let text = shelf(at())
+        assert text.contains("- file · a.png · C:\\a.png\n- link · Site · https://x.y")
+        assert shelf(Place { folder: "app", agent: "Codex", shelf: "" }).contains("isn't shared")
+    }
+}

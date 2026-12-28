@@ -1,0 +1,105 @@
+namespace hub
+
+@derive(std.Json)
+priv struct ReadChatArgs { priv id: str }
+
+@derive(std.Json)
+priv struct NoteArgs { priv kind: str = "note", priv text: str }
+
+priv fn catalog() -> mcp.Catalog fails { mcp.Error } {
+    let nothing = r#"{"type":"object","properties":{}}"#
+    let looks = mcp.Tool.Annotations { read_only_hint: .Some(true), open_world_hint: .Some(false) }
+    let writes = mcp.Tool.Annotations { read_only_hint: .Some(false), destructive_hint: .Some(false), open_world_hint: .Some(false) }
+    mcp.Catalog.new(.{ tools: [
+        mcp.Tool.new(
+            "folder_context",
+            "What this folder is about: its brief, the decisions and tasks written down so far, what happened lately, and the chats other agents had here. Read it before starting on something big.",
+            mcp.Schema.parse(nothing)?,
+        ).with_annotations(looks.clone()),
+        mcp.Tool.new(
+            "read_chat",
+            "Reads one of the chats folder_context lists, another agent's included: what the user asked and what was answered.",
+            mcp.Schema.parse(r#"{"type":"object","properties":{"id":{"type":"string","description":"The chat's id, from folder_context"}},"required":["id"]}"#)?,
+        ).with_annotations(looks.clone()),
+        mcp.Tool.new(
+            "add_note",
+            "Leaves a note in the folder's memory for the user and the other agents. Use it for decisions that others need to know about, and for tasks that are left to do.",
+            mcp.Schema.parse(r#"{"type":"object","properties":{"kind":{"type":"string","enum":["decision","task","note"]},"text":{"type":"string","description":"One or two sentences"}},"required":["kind","text"]}"#)?,
+        ).with_annotations(writes),
+        mcp.Tool.new(
+            "shelf",
+            "What the user has put on Rout's shelf (files, folders, links and bits of text), with the path of each. When they mention \"the file on the shelf\", this is where to look.",
+            mcp.Schema.parse(nothing)?,
+        ).with_annotations(looks),
+    ] })?
+}
+
+/// `--folder C:\Work\app --agent Codex --shelf ...`
+priv fn place() -> Place needs { std.sys.Env } {
+    let at = Place { folder: "", agent: "An agent", shelf: "" }
+    let args = std.os.args()
+    let i: u64 = 0
+    while i + 1 < args.len() {
+        match args[i] {
+            "--folder" => at.folder = args[i + 1].clone(),
+            "--agent" => at.agent = args[i + 1].clone(),
+            "--shelf" => at.shelf = args[i + 1].clone(),
+            _ => (),
+        }
+        i += 2
+    }
+    at
+}
+
+priv fn now() -> str needs { std.sys.Clock } {
+    let wall = std.sys.Clock.wall()
+    let at = try { std.time.local(wall)? } catch { std.sys.IoError { .. } => std.time.utc(wall) }
+    std.time.format_civil(at, "%Y-%m-%d %H:%M")
+}
+
+priv fn answer(at: Place, call: mcp.Tool.Call) -> mcp.Tool.Result needs { std.sys.Fs, std.sys.Clock } {
+    match call.name {
+        "folder_context" => mcp.Tool.Result.text(folder_context(at)),
+        "shelf" => mcp.Tool.Result.text(shelf(at)),
+        "read_chat" => match try call.decode<ReadChatArgs>() {
+            .Ok(args) => match read_chat(at, args.id) {
+                .Some(text) => mcp.Tool.Result.text(text),
+                .None => mcp.Tool.Result.error("There's no chat ${args.id} in this folder. folder_context lists them."),
+            },
+            .Err(_) => mcp.Tool.Result.error("read_chat needs the chat's id"),
+        },
+        "add_note" => match try call.decode<NoteArgs>() {
+            .Ok(args) => try { mcp.Tool.Result.text("Noted in ${add_note(at, args.kind, args.text, now())?}") } catch {
+                Failure.Unreadable => mcp.Tool.Result.error("The note is empty")
+                std.sys.IoError { .. } => mcp.Tool.Result.error("The note couldn't be saved")
+            },
+            .Err(_) => mcp.Tool.Result.error("add_note needs a kind (decision, task or note) and a text"),
+        },
+        _ => mcp.Tool.Result.error("No tool called ${call.name}"),
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let at = place()
+        if at.folder.is_empty() {
+            std.sys.Stdio.eprintln("Usage: rout-hub --folder <path> --agent <name> [--shelf <file>]")
+            return 2
+        }
+        try {
+            let config = mcp.Session.Config.new("rout", "0.1.0")
+            config.instructions = .Some("Rout is the workspace you're running in. Other agents work in this folder too: folder_context shows what they and the user wrote down and did, read_chat what was said, and add_note leaves something for them.")
+            let session = mcp.Session.new(move config, catalog()?)?
+            let runner = mcp.stdio.Runner.new()
+            while runner.next(mut session)? is .Some(event) {
+                if event is .CallTool(call) {
+                    let _ = session.reply_tool(call.id, answer(at, call))
+                }
+            }
+            0
+        } catch {
+            mcp.Error { message, .. } => { std.sys.Stdio.eprintln("rout-hub: $message"); 1 }
+            mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("rout-hub: $message"); 1 }
+        }
+    }
+}
