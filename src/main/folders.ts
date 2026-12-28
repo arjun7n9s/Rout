@@ -4,8 +4,9 @@ import { existsSync, mkdirSync, promises as fs, renameSync, writeFileSync } from
 import { basename, join, relative, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { Chat, FileContent, FileEntry, FolderData } from '../shared/types';
+import { findInIndex } from './watcher';
 
-const IGNORED = new Set(['node_modules', '.git', '.next', 'dist', 'out', 'build', '.venv', 'venv', '__pycache__', '.turbo', '.cache']);
+export const IGNORED = new Set(['node_modules', '.git', '.next', 'dist', 'out', 'build', '.venv', 'venv', '__pycache__', '.turbo', '.cache']);
 const MAX_READ_BYTES = 512 * 1024;
 
 export function folderIdFor(path: string): string {
@@ -163,6 +164,11 @@ async function readText(root: string, rel: string): Promise<FileContent> {
 }
 
 async function findFiles(root: string, query: string, limit = 40): Promise<string[]> {
+  const indexed = await findInIndex(root, query, limit);
+  if (indexed) {
+    return indexed;
+  }
+  // No index: look through the folder itself, as far as that stays quick.
   const needle = query.toLowerCase();
   const found: string[] = [];
   const queue: string[] = [''];

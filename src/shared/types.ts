@@ -47,6 +47,25 @@ export interface FileEntry {
   dir: boolean;
 }
 
+/** Something that happened to a file or folder inside one of your folders. */
+export interface FileChange {
+  kind: 'made' | 'written' | 'gone';
+  rel: string;
+}
+
+export interface FolderChanges {
+  root: string;
+  changes: FileChange[];
+  /** Too much happened at once to keep track: read the folder again. */
+  lost: boolean;
+}
+
+/** What watches the folders, and how big each one is (Settings, tests). */
+export interface FilesStatus {
+  engine: 'blood' | 'node' | 'off';
+  folders: Record<string, { files: number; ms: number }>;
+}
+
 export interface FileContent {
   text: string;
   binary: boolean;

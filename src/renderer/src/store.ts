@@ -17,6 +17,7 @@ import type {
   FileContent,
   FileEntry,
   FolderData,
+  FolderChanges,
   FolderRecord,
   PermissionOptionInfo,
   Settings,
@@ -367,6 +368,8 @@ export interface Store {
   saveFile: (key: string, text: string) => Promise<boolean>;
   createFile: (folderId: string, rel: string) => Promise<void>;
   refreshFolderFiles: (folderId: string) => void;
+  /** Something changed in a folder (in Explorer, by an agent, by git): the tree and open files follow. */
+  folderChanged: (change: FolderChanges) => void;
   newTab: (url?: string) => void;
   closeTab: (id: string) => void;
   selectTab: (id: string) => void;
@@ -2121,6 +2124,40 @@ export const useStore = create<Store>()(
         }
       },
 
+      folderChanged: ({ root, changes, lost }) => {
+        const state = get();
+        const folder = listedFolders(state).find((item) => samePath(item.path, root));
+        if (!folder) {
+          return;
+        }
+        if (lost) {
+          state.refreshFolderFiles(folder.id);
+          return;
+        }
+        const dirs = new Set<string>();
+        const written = new Set<string>();
+        for (const change of changes) {
+          if (change.kind !== 'gone') {
+            written.add(fileKey(folder.id, change.rel));
+          }
+          if (change.kind !== 'written') {
+            dirs.add(change.rel.includes('/') ? change.rel.slice(0, change.rel.lastIndexOf('/')) : '');
+          }
+        }
+        for (const rel of dirs) {
+          // Only folders that were opened in the tree have anything to show.
+          if (Array.isArray(state.tree[fileKey(folder.id, rel)])) {
+            void state.loadDir(folder.id, rel);
+          }
+        }
+        for (const file of state.ui.ide.openFiles) {
+          const key = fileKey(file.folderId, file.path);
+          if (written.has(key) && !state.dirtyFiles[key] && state.files[key]) {
+            void state.loadFile(file.folderId, file.path);
+          }
+        }
+      },
+
       refreshFolderFiles: (folderId) => {
         const state = get();
         for (const file of state.ui.ide.openFiles) {
@@ -3230,6 +3267,26 @@ useStore.subscribe((state, previous) => {
     state.foldIdeTree();
   }
 });
+
+// Listed folders are watched, so the tree, open files and search keep up with whatever happens in them.
+function samePath(a: string, b: string): boolean {
+  const plain = (path: string) => path.replace(/[\\/]+$/, '').replace(/\//g, '\\').toLowerCase();
+  return plain(a) === plain(b);
+}
+let lastWatched = '';
+useStore.subscribe((state, previous) => {
+  if (state.loaded === previous.loaded && state.ui.folderList === previous.ui.folderList && state.ui.folders === previous.ui.folders) {
+    return;
+  }
+  const paths = listedFolders(state)
+    .filter((folder) => state.loaded[folder.id])
+    .map((folder) => folder.path);
+  if (paths.join('|') !== lastWatched) {
+    lastWatched = paths.join('|');
+    void window.rout.folders.watch(paths);
+  }
+});
+window.rout.folders.onChanged((change) => useStore.getState().folderChanged(change));
 
 // The main process asks before quitting while agents work, so it needs to know how many are.
 let lastBusy = -1;

@@ -25,6 +25,11 @@ extraResources:
     to: licenses/occt-import-js
     filter:
       - 'license*.txt'
+  # What native/ builds (npm run native:build). Rout does without when it isn't there.
+  - from: native/out
+    to: native
+    filter:
+      - '*.dll'
 win:
   target:
     - target: nsis

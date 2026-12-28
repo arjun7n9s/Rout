@@ -29,6 +29,8 @@ try {
   check('updater answers (off in test runs)', update?.status === 'off', JSON.stringify(update));
   const version = update?.version;
   check('reports its version', /^\d+\.\d+\.\d+/.test(version ?? ''), version);
+  const files = await app.waitFor("window.rout.folders.watchStatus().then((status) => (status.engine !== 'off' ? status : null))", 8000).catch(() => null);
+  check('folders are watched by rout_files.dll', files?.engine === 'blood', files?.engine ?? 'not at all');
   await app.shot('packaged.png');
   const errors = app.consoleLines.filter((line) => /^\[(error|exception)\]/.test(line));
   check('no renderer errors', errors.length === 0, errors.slice(0, 3).join(' | '));

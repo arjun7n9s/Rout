@@ -16,6 +16,7 @@ import { askToQuit, registerSettingsIpc, shouldConfirmQuit } from './settings';
 import { registerFileIpc, registerFileScheme } from './files';
 import { registerUsageIpc } from './usage';
 import { registerShelfIpc } from './shelf';
+import { registerWatcherIpc } from './watcher';
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -174,6 +175,7 @@ if (!singleInstance) {
     prepareWebSession(() => mainWindow, process.env.ROUT_NO_SHIELDS !== '1');
     app.on('web-contents-created', (_event, contents) => handleWebContents(contents, () => mainWindow));
     registerFolderIpc(() => mainWindow);
+    registerWatcherIpc(() => mainWindow);
     host.registerIpc();
     registerChatIpc(() => mainWindow);
     registerAppsIpc();
@@ -183,7 +185,7 @@ if (!singleInstance) {
     registerSettingsIpc(() => mainWindow);
     registerFileIpc();
     registerUsageIpc();
-  registerShelfIpc();
+    registerShelfIpc();
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {

@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
+import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -31,6 +31,10 @@ const api = {
     list: (path: string, rel: string) => ipcRenderer.invoke('folders:list', path, rel),
     read: (path: string, rel: string) => ipcRenderer.invoke('folders:read', path, rel),
     find: (path: string, query: string) => ipcRenderer.invoke('folders:find', path, query),
+    /** The folders to keep an eye on; what happens in them comes to onChanged. */
+    watch: (paths: string[]) => ipcRenderer.invoke('folders:watch', paths),
+    watchStatus: () => ipcRenderer.invoke('folders:watch-status') as Promise<FilesStatus>,
+    onChanged: (callback: (change: FolderChanges) => void) => subscribe<FolderChanges>('folders:changed', callback),
     reveal: (path: string, rel?: string) => ipcRenderer.invoke('folders:reveal', path, rel),
     openDefault: (path: string, rel: string) => ipcRenderer.invoke('files:open-default', path, rel) as Promise<string>,
     readAsset: (url: string) => ipcRenderer.invoke('files:read-asset', url) as Promise<Uint8Array>,
