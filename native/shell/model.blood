@@ -149,6 +149,9 @@ pub enum Msg {
     Visit { url: str }
     Browser { kind: u64 }
     StartBrowser { kind: u64, tries: u64 }
+    /// This page in Chrome or Brave, docked: only when someone clicks it.
+    TryIn { kind: u64 }
+    HintOff
     DockBrowser { kind: u64, handle: u64 }
     DockApp { at: u64 }
     /// An app that was just started: docks its window once there is one.
@@ -257,6 +260,11 @@ pub struct State {
     pub apps: Vec<App>,
     pub external: Option<u64> = .None
     pub picking: Option<u64> = .None
+    /// Windows of that browser that were open before a new one was asked for.
+    pub before: Vec<u64> = []
+    /// A player on the page wanted Widevine and got nothing, and whether that was waved away.
+    pub hint: bool = false
+    pub hint_off: bool = false
     pub browsers: [Option<u64>; 3] = [.None; 3]
     pub docked: Vec<Docked>,
     pub large_dock: Option<u64>,

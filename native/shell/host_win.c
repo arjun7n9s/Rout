@@ -56,6 +56,8 @@ static struct {
     ICoreWebView2Controller *controller;
     ICoreWebView2 *web;
     bool web_asked;
+    // A player on the page wanted Widevine and got nothing, says the page's watcher.
+    bool hint;
     wchar_t url[MAX_URL], data[MAX_PATH];
     // The sidebar that hides at the left edge: where it comes out to, whether it's out, whether it should be.
     Area drawer;
@@ -243,12 +245,100 @@ static void navigate(void) {
     if (host.web && host.url[0]) ICoreWebView2_Navigate(host.web, host.url);
 }
 
+// The watcher Rout's own tabs use too (resources/media-hint). It notices a player that asked for Widevine and got
+// nothing while you're trying to watch, and says one of two fixed words. A page could say them as well, and all
+// that happens then is a suggestion showing up or going away.
+static HRESULT STDMETHODCALLTYPE message_done(ICoreWebView2WebMessageReceivedEventHandler *self, ICoreWebView2 *sender, ICoreWebView2WebMessageReceivedEventArgs *args) {
+    (void)self;
+    (void)sender;
+    LPWSTR text = NULL;
+    if (SUCCEEDED(ICoreWebView2WebMessageReceivedEventArgs_TryGetWebMessageAsString(args, &text)) && text) {
+        if (!wcscmp(text, L"rout:widevine-unavailable")) host.hint = true;
+        if (!wcscmp(text, L"rout:widevine-clear")) host.hint = false;
+    }
+    CoTaskMemFree(text);
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE message_query(ICoreWebView2WebMessageReceivedEventHandler *self, REFIID iid, void **out) {
+    if (!IsEqualIID(iid, &IID_IUnknown) && !IsEqualIID(iid, &IID_ICoreWebView2WebMessageReceivedEventHandler)) {
+        *out = NULL;
+        return E_NOINTERFACE;
+    }
+    *out = self;
+    return S_OK;
+}
+static ULONG STDMETHODCALLTYPE message_ref(ICoreWebView2WebMessageReceivedEventHandler *self) {
+    (void)self;
+    return 1;
+}
+static ICoreWebView2WebMessageReceivedEventHandlerVtbl message_calls = {message_query, message_ref, message_ref, message_done};
+static ICoreWebView2WebMessageReceivedEventHandler message_handler = {&message_calls};
+
+/// Another page: whatever the last one wanted is over.
+static HRESULT STDMETHODCALLTYPE starting_done(ICoreWebView2NavigationStartingEventHandler *self, ICoreWebView2 *sender, ICoreWebView2NavigationStartingEventArgs *args) {
+    (void)self;
+    (void)sender;
+    (void)args;
+    host.hint = false;
+    return S_OK;
+}
+static HRESULT STDMETHODCALLTYPE starting_query(ICoreWebView2NavigationStartingEventHandler *self, REFIID iid, void **out) {
+    if (!IsEqualIID(iid, &IID_IUnknown) && !IsEqualIID(iid, &IID_ICoreWebView2NavigationStartingEventHandler)) {
+        *out = NULL;
+        return E_NOINTERFACE;
+    }
+    *out = self;
+    return S_OK;
+}
+static ULONG STDMETHODCALLTYPE starting_ref(ICoreWebView2NavigationStartingEventHandler *self) {
+    (void)self;
+    return 1;
+}
+static ICoreWebView2NavigationStartingEventHandlerVtbl starting_calls = {starting_query, starting_ref, starting_ref, starting_done};
+static ICoreWebView2NavigationStartingEventHandler starting_handler = {&starting_calls};
+
+/// assets\media-hint.js next to the program, as the wide text WebView2 takes. NULL when it isn't there.
+static wchar_t *hint_script(void) {
+    wchar_t path[MAX_PATH * 4];
+    DWORD len = GetModuleFileNameW(NULL, path, MAX_PATH * 4);
+    while (len && path[len - 1] != L'\\') len--;
+    if (!len || len + 24 >= MAX_PATH * 4) return NULL;
+    wcscpy_s(path + len, MAX_PATH * 4 - len, L"assets\\media-hint.js");
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return NULL;
+    LARGE_INTEGER size = {0};
+    char *bytes = NULL;
+    wchar_t *text = NULL;
+    DWORD read = 0;
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart < 256 * 1024 &&
+        (bytes = (char *)HeapAlloc(GetProcessHeap(), 0, (size_t)size.QuadPart)) &&
+        ReadFile(file, bytes, (DWORD)size.QuadPart, &read, NULL) && read == (DWORD)size.QuadPart) {
+        int wide = MultiByteToWideChar(CP_UTF8, 0, bytes, (int)read, NULL, 0);
+        text = wide > 0 ? (wchar_t *)HeapAlloc(GetProcessHeap(), 0, ((size_t)wide + 1) * sizeof(wchar_t)) : NULL;
+        if (text) {
+            MultiByteToWideChar(CP_UTF8, 0, bytes, (int)read, text, wide);
+            text[wide] = 0;
+        }
+    }
+    if (bytes) HeapFree(GetProcessHeap(), 0, bytes);
+    CloseHandle(file);
+    return text;
+}
+
 static HRESULT STDMETHODCALLTYPE controller_done(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler *self, HRESULT result, ICoreWebView2Controller *controller) {
     (void)self;
     if (FAILED(result) || !controller) return S_OK;
     ICoreWebView2Controller_AddRef(controller);
     host.controller = controller;
     ICoreWebView2Controller_get_CoreWebView2(controller, &host.web);
+    EventRegistrationToken token;
+    ICoreWebView2_add_WebMessageReceived(host.web, &message_handler, &token);
+    ICoreWebView2_add_NavigationStarting(host.web, &starting_handler, &token);
+    wchar_t *script = hint_script();
+    if (script) {
+        ICoreWebView2_AddScriptToExecuteOnDocumentCreated(host.web, script, NULL);
+        HeapFree(GetProcessHeap(), 0, script);
+    }
     layout();
     navigate();
     return S_OK;
@@ -502,6 +592,11 @@ void rout_host_go(int32_t where) {
     if (where == 2) ICoreWebView2_Reload(host.web);
 }
 
+/// Whether to suggest another browser: see message_done.
+bool rout_host_hint(void) {
+    return host.web && host.hint;
+}
+
 /// The page's title and address, each on a line of its own.
 uint64_t rout_host_page(uint8_t *out, size_t cap) {
     if (!host.web || !cap) return 0;
@@ -553,8 +648,17 @@ bool rout_host_browser_window(uint64_t handle, uint64_t kind) {
     return base && !_wcsicmp(base + 1, browsers[kind]);
 }
 
-bool rout_host_browser_start(uint64_t kind) {
+/// A new window of it, on this page (nothing: a blank one).
+bool rout_host_browser_start(uint64_t kind, const uint8_t *url, size_t url_len) {
     if (kind >= 3 || host.quiet) return false;
+    wchar_t address[MAX_URL], arguments[MAX_URL + 32];
+    to_wide(url, url_len < MAX_URL ? url_len : 0, address, MAX_URL);
+    // It goes on a command line: only a plain web address, nothing that could be read as another option.
+    bool plain = !wcsncmp(address, L"https://", 8) || !wcsncmp(address, L"http://", 7);
+    for (const wchar_t *c = address; plain && *c; c++) plain = *c > L' ' && *c < 127 && *c != L'"' && *c != L'\\';
+    wcscpy_s(arguments, MAX_URL + 32, L"--new-window \"");
+    wcscat_s(arguments, MAX_URL + 32, plain ? address : L"about:blank");
+    wcscat_s(arguments, MAX_URL + 32, L"\"");
     wchar_t key[160], path[2048];
     wsprintfW(key, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\%s", browsers[kind]);
     HKEY roots[] = {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
@@ -563,7 +667,7 @@ bool rout_host_browser_start(uint64_t kind) {
         if (RegGetValueW(roots[i], key, NULL, RRF_RT_REG_SZ, NULL, path, &size) != ERROR_SUCCESS) continue;
         const wchar_t *base = wcsrchr(path, L'\\');
         if (!base || _wcsicmp(base + 1, browsers[kind]) || path[1] != L':' || path[2] != L'\\') continue;
-        return (INT_PTR)ShellExecuteW(host.main, L"open", path, L"--new-window about:blank", NULL, SW_SHOWNOACTIVATE) > 32;
+        return (INT_PTR)ShellExecuteW(host.main, L"open", path, arguments, NULL, SW_SHOWNOACTIVATE) > 32;
     }
     return false;
 }

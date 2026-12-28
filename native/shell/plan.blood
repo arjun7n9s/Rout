@@ -9,6 +9,8 @@ pub const GAP: f32 = 8.0
 pub const SIDE_W: f32 = 292.0
 pub const HEAD_H: f32 = 46.0
 pub const PAD: f32 = 0.8
+/// The suggestion under the page's bar.
+pub const HINT_H: f32 = 50.0
 
 /// How see-through a panel is.
 @derive(Copy, Eq)
@@ -121,8 +123,10 @@ pub fn plan(s: State) -> Plan {
                 if s.browsers[i] is .Some(slot) { p.apps.push((slot, body(work))) }
                 p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
             } else {
-                p.page = .Some(body(work))
-                p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
+                let room = body(work)
+                if s.hinted() { room = rect(room.x, room.y + HINT_H, room.w, room.h - HINT_H) }
+                p.page = .Some(room)
+                p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(room) })
             }
         },
     } }

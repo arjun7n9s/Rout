@@ -14,7 +14,8 @@ extern service Host {
     fn go(where: i32) = "rout_host_go"
     fn page(mut out: [u8]) -> u64 = "rout_host_page"
     fn browser_window(handle: u64, kind: u64) -> bool = "rout_host_browser_window"
-    fn browser_start(kind: u64) -> bool = "rout_host_browser_start"
+    fn browser_start(kind: u64, url: [u8]) -> bool = "rout_host_browser_start"
+    fn hint() -> bool = "rout_host_hint"
     fn dock(handle: u64) -> i32 = "rout_host_dock"
     fn dock_live(slot: u64) -> bool = "rout_host_dock_live"
     fn release(slot: u64, close_app: bool) -> bool = "rout_host_release"
@@ -81,7 +82,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
                 if panel.key == "empty" { empty(mut v, s) }
                 if panel.key == "dock" { dock(mut v, s, p) }
                 if panel.key == "editor" { editor(mut v, s, p) }
-                if panel.key == "page" { page_bar(mut v, s) }
+                if panel.key == "page" { page_panel(mut v, s, panel.at.w) }
                 if panel.key == "reader" { if s.reader is .Some(r) { reader_view(mut v, s, r, panel.at) } }
                 if panel.key == "over" {
                     match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Usage => usage_page(mut v, s, panel.at), .Nothing => () }
@@ -546,20 +547,41 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             else if s.browsers[kind] is .Some(_) { s.external = .Some(kind) }
             else {
                 s.picking = .Some(kind)
+                s.before = []
                 s.windows = browser_windows(kind)
                 if s.windows.len() > 0 { s.over = .Windows }
-                else if Host.browser_start(kind) { cmds.after(std.time.millis(320), .StartBrowser { kind, tries: 24 }) }
+                else if Host.browser_start(kind, std.bytes.of_str("")) { cmds.after(std.time.millis(320), .StartBrowser { kind, tries: 24 }) }
                 else { say(mut s, mut cmds, "Open that browser first, then choose its window here") }
             }
         },
         .StartBrowser { kind, tries } => if s.picking == .Some(kind) && s.mode is .Browser && s.over is .Nothing {
             s.windows = browser_windows(kind)
-            if s.windows.len() == 1 {
-                attach_browser(mut s, kind, s.windows[0].handle)
-            } else if s.windows.len() > 1 { s.over = .Windows }
+            // The one that just opened, not one that was there before.
+            let fresh = [w.handle for w in s.windows if !s.before.contains(w.handle)]
+            if fresh.len() == 1 {
+                attach_browser(mut s, kind, fresh[0])
+            } else if fresh.len() > 1 { s.over = .Windows }
             else if tries > 0 { cmds.after(std.time.millis(320), .StartBrowser { kind, tries: tries - 1 }) }
             else { say(mut s, mut cmds, "No browser window appeared. Try again when it's open.") }
         },
+        .TryIn(kind) => {
+            let url = match s.tabs.get_view(s.tab) { .Some(tab) => tab.url.clone(), .None => "" }
+            // One window of each browser docks at a time. The one that's in goes back to being a window of its own.
+            if s.browsers[kind] is .Some(slot) {
+                let _ = Host.release(slot, false)
+                s.browsers[kind] = .None
+            }
+            s.over = .Nothing
+            s.before = [w.handle for w in browser_windows(kind)]
+            s.picking = .Some(kind)
+            if Host.browser_start(kind, std.bytes.of_str(url)) {
+                cmds.after(std.time.millis(320), .StartBrowser { kind, tries: 24 })
+            } else {
+                s.picking = .None
+                say(mut s, mut cmds, "${["Chrome", "Brave", "Edge"][kind]} isn't installed")
+            }
+        },
+        .HintOff => s.hint_off = true,
         .DockBrowser { kind, handle } => attach_browser(mut s, kind, handle),
         .Dock { handle, title } => dock_window(mut s, handle, title),
         .Undock { slot, close_app } => if Host.release(slot, close_app) {
@@ -573,6 +595,12 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .Frame(what) => Host.window(what),
         .Later => say(mut s, mut cmds, "That isn't in the native window yet"),
         .Look => if s.mode is .Browser && s.tab < s.tabs.len() {
+            let hint = Host.hint()
+            if hint != s.hint {
+                s.hint = hint
+                // Waved away for that page, not for the next one.
+                if !hint { s.hint_off = false }
+            }
             let buffer: Vec<u8> = Vec.filled(4096, 0)
             let used = Host.page(mut buffer)
             let text = std.text.from_utf8_lossy(buffer.view_of()[0..used])

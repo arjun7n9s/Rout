@@ -324,6 +324,34 @@ pub fn dock(mut v: ui.View<Msg>, s: State, p: Plan) {
 
 // ---------------------------------------------------------------- the browser
 
+/// Whether to show the suggestion under the page's bar.
+pub fn State.hinted(s: State) -> bool { s.mode is .Browser && s.external is .None && s.hint && !s.hint_off }
+
+/// The bar, and under it a suggestion when a player on the page wanted Widevine and got nothing. Nothing opens until
+/// one of its buttons is clicked.
+pub fn page_panel(mut v: ui.View<Msg>, s: State, wide: f32) {
+    if !s.hinted() { page_bar(mut v, s); return }
+    let k = s.skin.inks
+    v.col("page", ui.Box { w: px(wide), h: px(HEAD_H + PAD + HINT_H) }) { mut v =>
+        page_bar(mut v, s)
+        v.row("hint", ui.Box { w: .Fill, h: px(HINT_H), align: .Center, gap: 10.0, style: v.style(ui.Style { bg: .Some(k.edge(0.05)) }), pad: ui.Insets.xy(14.0, 0.0) }) { mut v =>
+            icon(mut v, s, "icon", "globe", 17.0, 0.8)
+            v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                text_fill(mut v, "what", "This page asked for Widevine playback, which this tab doesn't support.", 12.5, MEDIUM, k.text())
+                text_fill(mut v, "help", "Chrome supports Widevine. In Brave, you may need to enable it.", 11.5, REGULAR, k.soft())
+            }
+            for i in 0..2u64 {
+                v.row_at("try", i, ui.Box { w: .Hug, h: px(30.0), align: .Center, gap: 7.0, style: v.style(ui.Style { radius: 9.0, bg: .Some(k.shade(0.20)), hover_bg: .Some(k.edge(0.12)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.12)) }), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                    v.on_click(.TryIn(i))
+                    mark(mut v, s, "mark", ["ic-chrome", "ic-brave"][i], 16.0)
+                    text(mut v, "name", ["Try Chrome", "Try Brave"][i], 12.0, MEDIUM, k.text())
+                }
+            }
+            icon_button(mut v, s, "close", "close", 26.0, 26.0, 8.0, 0.66, "Not now", .HintOff)
+        }
+    }
+}
+
 pub fn page_bar(mut v: ui.View<Msg>, s: State) {
     let k = s.skin.inks
     v.row("bar", ui.Box { h: px(HEAD_H + PAD), align: .Center, gap: 8.0, pad: ui.Insets { left: 10.8, right: 10.8, top: PAD } }) { mut v =>

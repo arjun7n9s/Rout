@@ -157,6 +157,8 @@ async function buildShell(blood) {
     copyFileSync(path.join(shared, name), path.join(assets, name));
   }
   copyFileSync(path.join(shared, 'rout-wordmark.png'), path.join(assets, 'wordmark.png'));
+  // The same watcher Rout's own tabs use, for a page that wants Widevine.
+  copyFileSync(path.join(root, 'resources', 'media-hint', 'watch.js'), path.join(assets, 'media-hint.js'));
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   // Keep the citation protocol in sync even after a clean checkout.
   run(blood, ['build', 'web.main', '-o', path.join(out, 'rout-web.exe')], path.join(root, 'native', 'web'), { BLOOD_CPU: 'x86-64' });

@@ -45,6 +45,7 @@ And how agents got into it:
 - The library's text fields have one line. The box to write in is our own: `flow/write.blood` knows the words, the caret and what's chosen, `shell/box.blood` draws it. The IDE's editor stands on the same, with lines and colors from `flow/sheet.blood`.
 - Hover at the right edge for the shelf, or pin it from the toolbar. Drag in files or text, or use Paste (also takes PNG). Dragging out only removes the reference after an accepted copy. Hold Alt at the start to leave it there. The original file stays put.
 - Ctrl+Shift+U shows the usage snapshot from the last time you opened the usage page in Rout.
+- A player that asks for Widevine and gets nothing brings the same suggestion as Rout's tabs (`resources/media-hint` is loaded into the page). Try Chrome or Try Brave opens that page in a new window of the browser and docks it. Nothing switches on its own. On one laptop WebView2 granted Widevine anyway, so there it rarely shows.
 - Layout and settings go in Rout's own `state.json`, the same file Rout reads. The native window changes only the parts it knows, keeps a copy of the file from before its first write, and writes nothing while Rout itself is open.
 
 What else came up:
