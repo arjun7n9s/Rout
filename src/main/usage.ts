@@ -373,6 +373,9 @@ async function signOut(id: string): Promise<string | null> {
 
 let cached: { report: UsageReport; at: number } | null = null;
 
+let revision = 0;
+let pending = Promise.resolve();
+
 async function report(force: boolean): Promise<UsageReport> {
   // Tests can show the page with a fixed report (tests/fixtures/usage-report.json).
   if (process.env.ROUT_TEST === '1' && process.env.ROUT_USAGE_FIXTURE) {
@@ -400,32 +403,47 @@ async function report(force: boolean): Promise<UsageReport> {
     ),
   );
   const result: UsageReport = { accounts, updatedAt: Date.now() };
-  cached = { report: result, at: Date.now() };
   return result;
 }
 
-/** The numbers, for Rout's native window to show. No tokens are in a report. */
-async function share(result: UsageReport): Promise<void> {
+// Pass just the figures and public service information to the native window.
+// Project nested objects too: adding a field to a report must not save it here.
+function share(report: UsageReport | null): Promise<void> {
   const target = join(app.getPath('userData'), 'usage.json');
-  try {
+  pending = pending.then(async () => {
+    if (!report) {
+      await Promise.all([target, `${target}.tmp`].map((path) => fs.rm(path, { force: true })));
+      return;
+    }
+    const accounts = report.accounts.map(({ id, name, icon, covers, signedIn, plan, windows, balance, dashboard, signIn }) => ({
+      id, name, icon, covers, signedIn, plan, dashboard, signIn,
+      windows: windows.map(({ label, usedPercent, resetsAt }) => ({ label, usedPercent, resetsAt })),
+      balance: balance && { amount: balance.amount, currency: balance.currency },
+    }));
     await fs.mkdir(app.getPath('userData'), { recursive: true });
-    await fs.writeFile(`${target}.tmp`, JSON.stringify(result));
+    await fs.writeFile(`${target}.tmp`, JSON.stringify({ accounts, updatedAt: report.updatedAt }));
     await fs.rename(`${target}.tmp`, target);
-  } catch {
-    // The page still works; the native window just shows the last numbers it has.
-  }
+  }).catch(() => {
+    // A read-only profile shouldn't break the live usage page.
+  });
+  return pending;
 }
 
 export function registerUsageIpc(): void {
   ipcMain.handle('usage:report', async (_event, force?: boolean) => {
+    const before = revision;
     const result = await report(Boolean(force));
-    void share(result);
+    if (before === revision && result !== cached?.report) {
+      cached = { report: result, at: Date.now() };
+      void share(result);
+    }
     return result;
   });
   ipcMain.handle('usage:sign-out', async (_event, id: string) => {
     const error = await signOut(String(id));
+    revision++;
     cached = null;
+    await share(null);
     return error;
   });
 }
-

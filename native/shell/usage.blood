@@ -10,7 +10,6 @@ pub struct Account {
     pub icon: str,
     pub covers: str,
     pub signed_in: bool,
-    pub email: str,
     pub plan: str,
     pub limits: Vec<Limit>,
     pub balance: str,
@@ -45,8 +44,11 @@ pub fn read_usage(path: str) -> Usage needs { std.sys.Fs } {
         let a = Account {
             id: words_at(one, "id"), name: words_at(one, "name"), icon: words_at(one, "icon"), covers: words_at(one, "covers")
             signed_in: match one.get_view("signedIn") { .Some(on) => on.as_bool() ?? false, .None => false }
-            email: words_at(one, "email"), plan: words_at(one, "plan"), limits: [], balance: "", note: words_at(one, "note")
-            dashboard: words_at(one, "dashboard"), sign_in: words_at(one, "signIn")
+            plan: words_at(one, "plan"), limits: [], balance: "", note: words_at(one, "note")
+            dashboard: match words_at(one, "dashboard") {
+                "https://claude.ai/settings/usage" | "https://chatgpt.com/codex/settings/usage" | "https://aistudio.google.com/usage" | "https://chatgpt.com/#settings" | "https://gemini.google.com/" => words_at(one, "dashboard"),
+                _ => "",
+            }, sign_in: words_at(one, "signIn")
         }
         if one.get_view("windows") is .Some(windows) {
             for w in 0..windows.len() {
@@ -70,7 +72,8 @@ pub fn read_usage(path: str) -> Usage needs { std.sys.Fs } {
 pub fn until(then: i64, now: i64) -> str {
     let minutes = (then - now) / 60_000
     if then <= 0 { return "" }
-    if minutes < 1 { return "resets now" }
+    if then <= now { return "past reset · stale" }
+    if minutes < 1 { return "resets in <1m" }
     if minutes < 60 { return "resets in ${minutes}m" }
     if minutes < 1440 { return "resets in ${minutes / 60}h ${minutes % 60}m" }
     "resets in ${minutes / 1440}d ${(minutes % 1440) / 60}h"
@@ -116,7 +119,7 @@ pub fn usage_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
                                 }
                             }
                             v.spacer("gap", .Fill, px(1.0))
-                            text(mut v, "who", if a.signed_in { a.email } else { "Not signed in" }, 12.0, REGULAR, k.faint())
+                            text(mut v, "who", if a.signed_in { "Signed in" } else { "Not signed in" }, 12.0, REGULAR, k.faint())
                         }
                         if !a.covers.is_empty() { text(mut v, "covers", a.covers, 12.0, REGULAR, k.soft()) }
                         for l in 0..a.limits.len() {

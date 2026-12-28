@@ -40,6 +40,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
     ]
     v.stack("window", ui.Box { w: px(p.w), h: px(p.h) }) { mut v =>
         for i in 0..keys.len() { v.key(ui.KeyIn.Char { ch: keys[i].0 }, ctrl, keys[i].1.clone()) }
+        v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods { cmd: true, shift: true }, .Open(.Usage))
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
         // Nothing is drawn where a page or an app goes: they're under this window's surface and show through.
         for i in 0..s.skin.wall.len() {
@@ -453,6 +454,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             visit(mut s, url)
         },
         .Visit(url) => if url.is_empty() { say(mut s, mut cmds, "Rout Chat isn't in the native window yet") } else {
+            s.over = .Nothing
             s.add_tab(url, url)
             visit(mut s, url)
         },
