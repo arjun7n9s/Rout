@@ -95,6 +95,8 @@ pub fn Inks.accent(k: Inks) -> ui.Color { solid(k.theme.accent) }
 /// The theme's edge color this strong, for borders and lit rows.
 pub fn Inks.edge(k: Inks, strength: f32) -> ui.Color { veil(k.under, k.theme.edge, strength) }
 pub fn Inks.glow(k: Inks, strength: f32) -> ui.Color { veil(k.under, k.theme.accent, strength) }
+/// Any other color this strong.
+pub fn Inks.tinge(k: Inks, r: u32, g: u32, b: u32, strength: f32) -> ui.Color { veil(k.under, rgb(r, g, b), strength) }
 pub fn Inks.shade(k: Inks, strength: f32) -> ui.Color {
     ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - strength, 2.2))
 }

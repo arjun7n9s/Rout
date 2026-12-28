@@ -63,7 +63,9 @@ pub fn font(size: f32, face: u8) -> ui.Font { ui.Font.sized(size, face) }
 priv const INKING: f32 = 1.0
 
 priv fn ink_text(mut v: ui.View<Msg>, key: str, words: str, w: ui.Sizing, size: f32, face: u8, color: ui.Color) {
-    v.stack(key, ui.Box { w, h: .Hug }) { mut v =>
+    // What takes the room that's left stays on one line, and what doesn't fit is cut off.
+    let one = w is .Fill
+    v.stack(key, ui.Box { w, h: if one { px((size * 1.4).ceil()) } else { .Hug }, style: if one { v.style(ui.Style { clip_children: true }) } else { ui.StyleId.none() } }) { mut v =>
         v.text_box("text", words, w, .Hug, v.style(ui.Style { font: font(size, face), color: .Some(color) }))
         v.text_box("ink", words, w, .Hug, v.style(ui.Style { font: font(size, face), color: .Some(color.with_alpha(INKING)) }))
         v.decorative()
@@ -96,6 +98,20 @@ pub fn icon_button(mut v: ui.View<Msg>, s: State, key: str, name: str, w: f32, h
 
 pub fn line(mut v: ui.View<Msg>, s: State, key: str, w: ui.Sizing, h: ui.Sizing, strength: f32) {
     v.rect(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(s.skin.inks.edge(strength)) }) })
+}
+
+/// As much of a line as there's room for, with dots where it was cut.
+pub fn fit(mut v: ui.View<Msg>, words: str, room: f32, size: f32, face: u8) -> str {
+    let f = font(size, face)
+    if v.measure_text(words, f) <= room { return words.clone() }
+    let low: u64 = 0
+    let high = words.len()
+    while high - low > 1 {
+        let half = words.floor_char_boundary((low + high) / 2)
+        if half <= low { break }
+        if v.measure_text("${words[0..half]}…", f) <= room { low = half } else { high = half }
+    }
+    "${words[0..low].trim()}…"
 }
 
 /// Cut to about this many characters.

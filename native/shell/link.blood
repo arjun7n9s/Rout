@@ -1,0 +1,303 @@
+/// The agents that are running: one process for each folder and agent, started when you begin to write to it.
+namespace shell
+
+extern service Kids {
+    fn start(line: [u8], folder: [u8], changes: [u8]) -> i32 = "rout_child_start"
+    fn write(child: i32, data: [u8]) -> bool = "rout_child_write"
+    fn read(child: i32, which: i32, mut out: [u8]) -> u64 = "rout_child_read"
+    fn ended(child: i32) -> i64 = "rout_child_ended"
+    fn stop(child: i32) = "rout_child_stop"
+}
+
+/// How long an agent may take to start, and to stop when it's asked to.
+priv const START_MS: i64 = 180_000
+priv const STOP_MS: i64 = 5_000
+
+pub struct Link {
+    pub folder: str,
+    pub agent: u64,
+    pub talk: agents.Agent,
+    /// What it says it is, with its version.
+    pub name: str,
+    /// 0 while it waits for its turn with npx.
+    priv child: i32,
+    priv start: agents.Start,
+    priv tries: u64,
+    priv since: i64,
+    /// Output that isn't a whole line yet, and the end of what it complained about.
+    priv heard: Vec<u8>,
+    priv log: str,
+    /// When its turn was stopped, and in which chat, until it says it did.
+    priv halted: i64,
+    priv halted_chat: str,
+}
+
+pub fn now_ms() -> i64 needs { std.sys.Clock } { std.time.wall_ns() / 1_000_000 }
+
+pub fn State.link(s: State, folder: str, agent: u64) -> Option<u64> {
+    for i in 0..s.links.len() { if s.links[i].folder == folder && s.links[i].agent == agent { return .Some(i) } }
+    .None
+}
+
+/// Whether any of them needs looking at even when nothing happens: starting ones, and ones that were told to stop.
+pub fn State.waits_on_agents(s: State) -> bool {
+    for link in s.links { if link.talk.phase == .Starting || link.halted > 0 { return true } }
+    false
+}
+
+priv fn Link.run(mut l: Link, folder: str) -> bool needs { Kids } {
+    let changes = "NO_COLOR=1\nFORCE_COLOR=0"
+    if !l.start.path.is_empty() { changes.push("\nPATH+=${l.start.path}") }
+    l.child = Kids.start(std.bytes.of_str(l.start.line), std.bytes.of_str(folder), std.bytes.of_str(changes))
+    l.child > 0
+}
+
+/// npx breaks its own cache when two of it run at once, so they take turns.
+priv fn State.npx_free(s: State) -> bool {
+    for link in s.links { if link.child > 0 && link.start.through_npx && link.talk.phase == .Starting { return false } }
+    true
+}
+
+/// The agent's process in a folder, started if it isn't running. An error in words when that can't be.
+pub fn State.reach(mut s: State, folder: u64, agent: u64, now: i64) -> Result<u64, str> needs { Kids, std.sys.Env, std.sys.Fs } {
+    let id = s.folders[folder].id.clone()
+    if s.link(id, agent) is .Some(at) { return .Ok(at) }
+    let launch = s.launch_of(agent)
+    let found = if s.stand_in.is_empty() { agents.find_start(launch, false) } else { Option.Some(agents.Start { line: s.stand_in.clone(), path: "", through_npx: false }) }
+    let .Some(start) = found else {
+        return .Err(if launch.package.is_empty() { "${launch.name} isn't installed: there's no \"${launch.program}\" here." } else { "${launch.name} needs Node.js, which isn't installed." })
+    }
+    let path = s.folders[folder].path.clone()
+    let servers = agents.servers(s.programs, launch.name, path, "${s.rout_data}\\hub\\shelf.json", s.settings.share, s.settings.reader)
+    let link = Link { folder: id, agent, talk: agents.Agent.start(path, servers), name: "", child: 0, start, tries: 1, since: now, heard: [], log: "", halted: 0, halted_chat: "" }
+    if (!link.start.through_npx || s.npx_free()) && !link.run(path) { return .Err("${launch.name} didn't start (Windows says ${0 - link.child}).") }
+    link.send()
+    s.links.push(move link)
+    .Ok(s.links.len() - 1)
+}
+
+pub fn State.launch_of(s: State, agent: u64) -> agents.Launch {
+    let _ = s
+    for l in agents.LAUNCHES { if l.id == AGENTS[agent].id { return l.clone() } }
+    agents.LAUNCHES[0].clone()
+}
+
+/// Sends what the protocol has to say, once there's someone to say it to.
+pub fn Link.send(mut l: Link) needs { Kids } {
+    if l.child <= 0 { return }
+    let lines = l.talk.take()
+    if !lines.is_empty() { let _ = Kids.write(l.child, std.bytes.of_str(lines)) }
+}
+
+pub fn State.drop_link(mut s: State, at: u64) needs { Kids } {
+    let child = s.links[at].child
+    if child > 0 { Kids.stop(child) }
+    let _ = s.links.try_remove(at)
+}
+
+/// Stops the turn of a chat. An agent that doesn't react is ended a little later.
+pub fn State.halt(mut s: State, folder: u64, agent: u64, now: i64) needs { Kids } {
+    let .Some(place) = s.current(folder, agent) else { return }
+    s.folders[folder].chats[place].queued = ""
+    if !s.folders[folder].chats[place].busy() { return }
+    let chat = s.folders[folder].chats[place].chat.id.clone()
+    let id = s.folders[folder].id.clone()
+    let going = false
+    if s.link(id, agent) is .Some(at) {
+        going = s.links[at].talk.cancel(chat)
+        s.links[at].send()
+        if going && s.links[at].halted == 0 {
+            s.links[at].halted = now
+            s.links[at].halted_chat = chat
+        }
+    }
+    s.folders[folder].chats[place].asks.clear()
+    if !going { s.folders[folder].chats[place].stop(now) }
+}
+
+/// Everything the agents said since the last time. True when something changed.
+pub fn State.pump(mut s: State, now: i64) -> bool needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let changed = false
+    let i: u64 = 0
+    while i < s.links.len() {
+        if s.pump_one(i, now, mut changed) { i += 1 }
+    }
+    changed
+}
+
+/// One of them. False when it's gone afterwards.
+priv fn State.pump_one(mut s: State, i: u64, now: i64, mut changed: bool) -> bool needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let folder = s.folder_at(s.links[i].folder) ?? {
+        s.drop_link(i)
+        return false
+    }
+    if s.links[i].child == 0 {
+        // Its turn with npx.
+        if !s.npx_free() { return true }
+        let path = s.folders[folder].path.clone()
+        if !s.links[i].run(path) { return s.lost(i, folder, "it couldn't be started", now) }
+        s.links[i].since = now
+        s.links[i].send()
+        changed = true
+    }
+    let child = s.links[i].child
+    let code = Kids.ended(child)
+    let lines: Vec<str> = []
+    let chunk: Vec<u8> = Vec.filled(65536, 0)
+    loop {
+        let got = Kids.read(child, 0, mut chunk)
+        if got == 0 { break }
+        s.links[i].hear(chunk.view_of()[0..got], mut lines)
+        if got < chunk.len() { break }
+    }
+    let grumble = Kids.read(child, 1, mut chunk)
+    if grumble > 0 {
+        s.links[i].log.push(std.text.from_utf8_lossy(chunk.view_of()[0..grumble]))
+        let len = s.links[i].log.len()
+        if len > 6000 {
+            let from = s.links[i].log.floor_char_boundary(len - 4000)
+            s.links[i].log = s.links[i].log[from..len].clone()
+        }
+    }
+    for line in lines {
+        let events = s.links[i].talk.hear(line)
+        for event in move events {
+            changed = true
+            if !s.happened(i, folder, move event, now) { return false }
+        }
+    }
+    s.links[i].send()
+    if code >= 0 {
+        changed = true
+        return s.lost(i, folder, "exit code $code", now)
+    }
+    if s.links[i].talk.phase == .Starting && now - s.links[i].since > START_MS {
+        changed = true
+        return s.lost(i, folder, "it didn't answer within 3 minutes", now)
+    }
+    if s.links[i].halted > 0 && now - s.links[i].halted > STOP_MS {
+        changed = true
+        let chat = s.links[i].halted_chat.clone()
+        if s.folders[folder].chat_at(chat) is .Some(place) { if s.folders[folder].chats[place].busy() { s.folders[folder].chats[place].stop(now) } }
+        s.drop_link(i)
+        return false
+    }
+    true
+}
+
+/// Cuts output into lines. What's left of the last one waits for the rest.
+priv fn Link.hear(mut l: Link, bytes: [u8], mut lines: Vec<str>) {
+    let from: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] != '\n' { continue }
+        for b in bytes[from..i] { l.heard.push(b) }
+        lines.push(std.text.from_utf8_lossy(l.heard))
+        l.heard.clear()
+        from = i + 1
+    }
+    for b in bytes[from..bytes.len()] { l.heard.push(b) }
+}
+
+/// Puts an event into its chat, and does what goes with it. False when the agent is gone after it.
+priv fn State.happened(mut s: State, i: u64, folder: u64, move event: agents.Event, now: i64) -> bool needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let agent = s.links[i].agent
+    let name = AGENTS[agent].name.clone()
+    if event is .Ready { name: says } {
+        s.links[i].name = says.clone()
+        return true
+    }
+    let chat = event.chat()
+    if chat.is_empty() {
+        if event is .Failed { message, .. } { return s.lost(i, folder, message, now) }
+        return true
+    }
+    let .Some(place) = s.folders[folder].chat_at(chat) else { return true }
+    let done = event is .Done { .. }
+    let calls = done || event is .Asks { .. } || event is .SignIn { .. } || event is .Failed { .. }
+    if event is .Failed { message, .. } {
+        let (words, remedy) = agents.explain(s.launch_of(agent), message, s.links[i].log)
+        s.remedies.push((chat.clone(), remedy))
+        s.folders[folder].chats[place].fail(words, now)
+    } else {
+        s.folders[folder].chats[place].take(move event, name, now)
+    }
+    if calls { Host.call() }
+    if done {
+        if s.links[i].halted_chat == chat {
+            s.links[i].halted = 0
+            s.links[i].halted_chat = ""
+        }
+        s.note(folder, place)
+        s.save(folder)
+        if !s.folders[folder].chats[place].queued.is_empty() && s.folders[folder].chats[place].chat.status == "done" {
+            let next = s.folders[folder].chats[place].queued.clone()
+            s.folders[folder].chats[place].queued = ""
+            let p = s.folders[folder].chats[place].say(next, now)
+            s.links[i].talk.prompt(move p)
+        }
+    }
+    true
+}
+
+/// A line in the folder's log, which people and the other agents read.
+priv fn State.note(s: State, folder: u64, place: u64) needs { std.sys.Clock, std.sys.Fs } {
+    let chat = s.folders[folder].chats[place].chat.clone()
+    if chat.status != "done" { return }
+    let when = match try std.time.local(std.sys.Clock.wall()) { .Ok(t) => std.time.format_civil(t, "%Y-%m-%d %H:%M"), .Err(_) => return }
+    let agent = agent_index(chat.agent_id) ?? return
+    let memory = "${s.folders[folder].path}\\.rout\\memory"
+    let line = agents.log_line(when, AGENTS[agent].name, chat)
+    let _: Option<()> = try {
+        std.sys.Fs.make_dir_all(memory)?
+        let fd = std.sys.Fs.open("$memory\\log.md", .Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, std.bytes.of_str(line))?
+    }
+}
+
+pub fn State.save(mut s: State, folder: u64) needs { std.sys.Fs } {
+    let path = s.folders[folder].path.clone()
+    if !agents.save_chats(path, mut s.folders[folder].chats) { s.unsaved = true }
+}
+
+/// An agent's process ended, or never got going. Whoever was waiting for it hears why. False: it's gone.
+priv fn State.lost(mut s: State, i: u64, folder: u64, why: str, now: i64) -> bool needs { Host, Kids, std.sys.Env, std.sys.Fs } {
+    let agent = s.links[i].agent
+    let launch = s.launch_of(agent)
+    let starting = s.links[i].talk.phase == .Starting
+    let log = s.links[i].log.clone()
+    if starting && !launch.package.is_empty() && s.stand_in.is_empty() && s.links[i].tries < 4 {
+        // The copy npx had didn't run, or npx tripped over its own lock: npx gets to put it right.
+        let stumbled = !s.links[i].start.through_npx || log.contains("ECOMPROMISED") || log.contains("Lock compromised")
+        if stumbled && agents.find_start(launch, true) is .Some(start) {
+            Kids.stop(s.links[i].child)
+            s.links[i].child = 0
+            s.links[i].start = start
+            s.links[i].tries += 1
+            s.links[i].since = now
+            s.links[i].heard.clear()
+            s.links[i].log = ""
+            s.links[i].talk.greet()
+            return true
+        }
+    }
+    let message = if starting { "${launch.name} stopped before it was ready ($why).${tail(log)}" } else { "${launch.name} ended while it was working ($why).${tail(log)}" }
+    let (words, remedy) = agents.explain(launch, message, log)
+    for t in mut s.folders[folder].chats {
+        if t.chat.agent_id != AGENTS[agent].id || !t.busy() { continue }
+        s.remedies.push((t.chat.id.clone(), remedy))
+        t.fail(words, now)
+    }
+    s.drop_link(i)
+    Host.call()
+    false
+}
+
+/// The last few lines of what it complained about.
+priv fn tail(log: str) -> str {
+    let lines = log.trim().lines()
+    let from = if lines.len() > 6 { lines.len() - 6 } else { 0 }
+    let out = ""
+    for i in from..lines.len() { out.push("\n${lines[i]}") }
+    out
+}

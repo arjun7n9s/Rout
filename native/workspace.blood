@@ -1,0 +1,4 @@
+/// The packages that use each other. The ones that aren't here stand alone.
+Workspace {
+    members: ["agents", "flow", "shell"]
+}

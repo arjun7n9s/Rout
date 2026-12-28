@@ -356,6 +356,40 @@ bool rout_host_zoomed(void) {
     return host.main && IsZoomed(host.main);
 }
 
+/// Asks for attention in the taskbar, unless the window has it.
+void rout_host_call(void) {
+    if (!host.main || host.quiet || GetForegroundWindow() == host.main) return;
+    FLASHWINFO flash = {.cbSize = sizeof flash, .hwnd = host.main, .dwFlags = FLASHW_TRAY | FLASHW_TIMERNOFG, .uCount = 3};
+    FlashWindowEx(&flash);
+}
+
+bool rout_host_copy(const uint8_t *text, size_t len) {
+    int n = len ? MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)len, NULL, 0) : 0;
+    HGLOBAL memory = n && !host.quiet ? GlobalAlloc(GMEM_MOVEABLE, ((size_t)n + 1) * sizeof(wchar_t)) : NULL;
+    if (!memory) return false;
+    wchar_t *to = GlobalLock(memory);
+    MultiByteToWideChar(CP_UTF8, 0, (const char *)text, (int)len, to, n);
+    to[n] = 0;
+    GlobalUnlock(memory);
+    bool ok = OpenClipboard(host.main);
+    if (ok) {
+        EmptyClipboard();
+        ok = SetClipboardData(CF_UNICODETEXT, memory) != NULL;
+        CloseClipboard();
+    }
+    // The clipboard owns it only if it took it.
+    if (!ok) GlobalFree(memory);
+    return ok;
+}
+
+/// Opens a terminal that runs a command and stays. The commands are Rout's own, written in agents/launch.blood.
+bool rout_host_terminal(const uint8_t *command, size_t len) {
+    wchar_t line[512] = L"/k ";
+    if (len > 400) return false;
+    to_wide(command, len, line + 3, 500);
+    return (INT_PTR)ShellExecuteW(NULL, L"open", L"cmd.exe", line, NULL, SW_SHOWNORMAL) > 32;
+}
+
 /// 0 back, 1 forward, 2 reload.
 void rout_host_go(int32_t where) {
     if (!host.web) return;

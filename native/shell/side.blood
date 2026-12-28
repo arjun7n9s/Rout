@@ -152,16 +152,53 @@ priv fn folders(mut v: ui.View<Msg>, s: State) {
             for a in 0..AGENTS.len() {
                 if !folder.agents.contains(a) { continue }
                 let there = on && !folder.hidden.contains(a)
-                let chats: u64 = 0
-                for chat in folder.chats { if chat.agent == a { chats += 1 } }
+                let chats = folder.chats_of(a)
+                let unfolded = folder.unfolded.contains(a)
+                let status = ""
+                for c in chats { if folder.chats[c].busy() && status != "needs" { status = folder.chats[c].chat.status.clone() } }
                 v.row_at("agent", a, ui.Box { h: px(34.0), align: .Center, gap: 8.0, style: row_style(mut v, s, 9.0, false), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
                     v.on_click(.ShowAgent { folder: i, agent: a })
-                    arrow(mut v, s, 22.0, 18.0, false)
+                    v.stack("fold", ui.Box { w: px(22.0), h: px(22.0) }) { mut v =>
+                        v.on_click(.FoldAgent { folder: i, agent: a })
+                        arrow(mut v, s, 22.0, 18.0, unfolded)
+                    }
                     mark(mut v, s, "mark", AGENTS[a].icon, 18.0)
                     text_fill(mut v, "name", AGENTS[a].name, 13.5, if there { MEDIUM } else { REGULAR }, if there { k.text() } else { k.soft() })
-                    text(mut v, "count", count_text(chats), 11.0, REGULAR, k.faint())
+                    if status.is_empty() { text(mut v, "count", count_text(chats.len()), 11.0, REGULAR, k.faint()) } else { state_dot(mut v, s, "dot", status, 10.0) }
                 }
+                if unfolded { kids(mut v, s, "chats$a") { mut v => for c in chats { chat_row(mut v, s, i, a, folder.chats[c]) } } }
             }
+        }
+    }
+}
+
+/// The chats an agent has in a folder, by place, the last one used first.
+priv fn Folder.chats_of(f: Folder, agent: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..f.chats.len() { if f.chats[i].chat.agent_id == AGENTS[agent].id && f.chats[i].chat.messages.len() > 0 { out.push(i) } }
+    out.sort_by { a, b => f.chats[b].chat.updated.cmp(f.chats[a].chat.updated) }
+    out
+}
+
+/// The room for words in a chat's row: the sidebar without its edges, two indents and the dot.
+priv const CHAT_W: f32 = SIDE_W - 13.6 - 23.8 * 2.0 - 16.0 - 21.0
+
+priv fn chat_row(mut v: ui.View<Msg>, s: State, folder: u64, agent: u64, t: agents.Thread) {
+    let k = s.skin.inks
+    let shown = false
+    for (who, id) in s.folders[folder].current { if who == agent && id == t.chat.id { shown = true } }
+    v.row(t.chat.id, ui.Box { h: px(if shown { 46.8 } else { 30.1 }), align: .Center, gap: 9.0, style: row_style(mut v, s, 9.0, shown), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+        v.on_click(.PickChat { folder, agent, id: t.chat.id.clone() })
+        state_dot(mut v, s, "dot", t.chat.status, 12.0)
+        v.col("words", ui.Box {}) { mut v =>
+            v.row("first", ui.Box { h: px(18.1), align: .Center, gap: 9.0 }) { mut v =>
+                let time = briefly(t.chat.updated, s.now)
+                let room = CHAT_W - 9.0 - v.measure_text(time, font(11.5, REGULAR))
+                let face = if shown { SEMIBOLD } else { REGULAR }
+                text_fill(mut v, "title", fit(mut v, t.chat.title, room, 12.5, face), 12.5, face, if shown { k.text() } else { k.soft() })
+                text(mut v, "time", time, 11.5, REGULAR, k.faint())
+            }
+            if shown { v.row("second", ui.Box { h: px(16.7), align: .Center }) { mut v => text_fill(mut v, "sub", fit(mut v, t.chat.sub, CHAT_W, 11.5, REGULAR), 11.5, REGULAR, k.faint()) } }
         }
     }
 }

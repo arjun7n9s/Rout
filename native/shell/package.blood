@@ -11,11 +11,13 @@ Package {
         Dep { name: "ui.tokens", source: .Blood }
         Dep { name: "motion", source: .Blood }
         Dep { name: "image", source: .Blood }
+        Dep { name: "agents", source: .Path { path: "../agents" }, caps: [.Env, .Fs] }
+        Dep { name: "flow", source: .Path { path: "../flow" } }
     ]
     ffi: Ffi {
-        symbols: ["rout_host_*"]
+        symbols: ["rout_host_*", "rout_child_*"]
         windows: Link {
-            c_sources: ["host_win.c"]
+            c_sources: ["host_win.c", "child_win.c"]
             // vendor/ holds Microsoft's WebView2.h, fetched by scripts/native.mjs.
             include_dirs: [".", "vendor"]
             c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS", "-Wall", "-Wextra", "-Wno-unknown-pragmas"]

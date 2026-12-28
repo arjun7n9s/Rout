@@ -1,5 +1,5 @@
-/// What's in the window. Folders, agents, chats, tabs and the theme come from what Rout saved; nothing is written back
-/// yet, so trying things here can't disturb the real one.
+/// What's in the window. Folders, agents, tabs and the theme come from what Rout saved, and only chats are written back:
+/// the rest stays as Rout left it, whatever is tried here.
 namespace shell
 
 @derive(Copy, Eq)
@@ -57,10 +57,12 @@ pub struct Folder {
     /// Agents opened in it, by number in `AGENTS`, and which of those aren't on screen.
     pub agents: Vec<u64>,
     pub hidden: Vec<u64>,
-    pub chats: Vec<Chat>,
+    pub chats: Vec<agents.Thread>,
+    /// The chat each agent shows, by its id.
+    pub current: Vec<(u64, str)>,
+    /// Agents whose chats are listed in the sidebar.
+    pub unfolded: Vec<u64>,
 }
-
-pub struct Chat { pub agent: u64, pub title: str }
 
 /// What's written to an agent and not sent yet.
 pub struct Draft { pub place: str, pub text: str }
@@ -114,6 +116,27 @@ pub enum Msg {
     Frame { what: i32 }
     /// Something the native window can't do yet.
     Later
+    /// What's written to an agent goes to it.
+    Send { agent: u64 }
+    Stop { agent: u64 }
+    /// Once more, after something went wrong or someone signed in.
+    Again { agent: u64 }
+    Answer { agent: u64, ask: str, choice: str }
+    SignIn { agent: u64, method: str }
+    /// Signing in or updating happens in a terminal.
+    Terminal { agent: u64, update: bool }
+    Unqueue { agent: u64 }
+    NewChat { agent: u64 }
+    PickChat { folder: u64, agent: u64, id: str }
+    FoldAgent { folder: u64, agent: u64 }
+    /// Scrolls a conversation: by this much, or to there.
+    Roll { chat: str, by: f32 }
+    Slide { chat: str, to: f32 }
+    Unfold { chat: str, message: str }
+    Copy { text: str }
+    Follow { link: str }
+    /// Looks after the agents, and the time.
+    Tick
     /// Asks the web page what it's called by now.
     Look
     ToastGone { stamp: u64 }
@@ -134,6 +157,19 @@ pub struct State {
     pub grown: Option<u64>,
     pub search: str,
     pub drafts: Vec<Draft>,
+    pub links: Vec<Link>,
+    pub talks: Vec<Talk>,
+    /// What can be done about a chat that stopped with an error.
+    pub remedies: Vec<(str, agents.Remedy)>,
+    /// Where the hub is, and where Rout keeps its things.
+    pub programs: str,
+    pub rout_data: str,
+    /// For tests: what to start instead of any agent.
+    pub stand_in: str,
+    /// Chats couldn't be written to their file.
+    pub unsaved: bool,
+    pub now: i64,
+    pub ruler: Ruler,
     pub over: Over,
     pub section: u64,
     pub tabs: Vec<Tab>,
@@ -175,6 +211,36 @@ pub fn State.shown(s: State) -> Vec<u64> {
     out
 }
 
+pub fn State.folder_at(s: State, id: str) -> Option<u64> { s.folders.find_index { f => f.id == id } }
+
+pub fn Folder.chat_at(f: Folder, id: str) -> Option<u64> { f.chats.find_index { t => t.chat.id == id } }
+
+/// The chat an agent shows in a folder.
+pub fn State.current(s: State, folder: u64, agent: u64) -> Option<u64> {
+    let f = s.folders.get_view(folder) ?? return .None
+    for (who, id) in f.current { if who == agent { return f.chat_at(id) } }
+    .None
+}
+
+pub fn State.show_chat(mut s: State, folder: u64, agent: u64, id: str) {
+    s.folders[folder].current.retain { pair => pair.0 != agent }
+    s.folders[folder].current.push((agent, id.clone()))
+}
+
+/// The agents whose conversation can be seen, with the pane it's in.
+pub fn State.on_screen(s: State, p: Plan) -> Vec<(u64, ui.Rect, bool)> {
+    let out: Vec<(u64, ui.Rect, bool)> = []
+    match s.mode {
+        .Agents => {
+            let shown = s.shown()
+            for i in 0..std.num.min(shown.len(), p.panes.len()) { out.push((shown[i], p.panes[i], false)) }
+        },
+        .Ide => if s.folder() is .Some(folder) { if folder.agents.len() > 0 && p.panes.len() > 0 { out.push((folder.agents[0], p.panes[0], true)) } },
+        .Browser => (),
+    }
+    out
+}
+
 pub fn State.crumbs(s: State) -> (str, str) {
     match s.mode {
         .Agents => match s.folder() {
@@ -207,7 +273,7 @@ priv fn texts_at(v: std.json.Value, key: str) -> Vec<str> {
     out
 }
 
-priv fn agent_index(id: str) -> Option<u64> {
+pub fn agent_index(id: str) -> Option<u64> {
     for i in 0..AGENTS.len() { if AGENTS[i].id == id { return .Some(i) } }
     .None
 }
@@ -223,12 +289,13 @@ priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } {
     try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => .Null }
 }
 
-priv fn chats_of(folder: str) -> Vec<Chat> needs { std.sys.Fs } {
-    let saved = read_json("$folder\\.rout\\chats.json")
-    let out: Vec<Chat> = []
-    for i in 0..saved.len() {
-        let .Some(chat) = saved.at_view(i) else { continue }
-        if agent_index(text_at(chat, "agentId")) is .Some(agent) { out.push(Chat { agent, title: text_at(chat, "title") }) }
+/// Which chat each agent showed last, from "folder|agent" to its id.
+priv fn currents(saved: std.json.Value, folder: str) -> Vec<(u64, str)> {
+    let out: Vec<(u64, str)> = []
+    let .Some(all) = saved.get_view("current") else { return out }
+    for i in 0..AGENTS.len() {
+        let id = text_at(all, "$folder|${AGENTS[i].id}")
+        if !id.is_empty() { out.push((i, id)) }
     }
     out
 }
@@ -236,7 +303,7 @@ priv fn chats_of(folder: str) -> Vec<Chat> needs { std.sys.Fs } {
 pub fn load(path: str) -> State needs { std.sys.Fs } {
     let saved = read_json(path)
     let s = State {
-        mode: .Agents, theme: 0, side: true, peek: false, settings: Settings {}, folders: [], active: 0, grown: .None, search: "", drafts: [], over: .Nothing, section: 0
+        mode: .Agents, theme: 0, side: true, peek: false, settings: Settings {}, folders: [], active: 0, grown: .None, search: "", drafts: [], links: [], talks: [], remedies: [], programs: "", rout_data: "", stand_in: "", unsaved: false, now: 0, ruler: Ruler.new(), over: .Nothing, section: 0
         tabs: [], tab: 0, tree: [], file: "", lines: [], windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
     }
@@ -259,11 +326,11 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
                 .Some(all) => match all.get_view(id) { .Some(on) => on.as_bool() ?? false, .None => false },
                 .None => false,
             }
-            let agents = match saved.get_view("open") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
+            let opened = match saved.get_view("open") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
             let hidden = match saved.get_view("hidden") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
             if id == active { s.active = s.folders.len() }
             let at = text_at(folder, "path")
-            s.folders.push(Folder { id: id.clone(), name: text_at(folder, "name"), chats: chats_of(at), path: at, open, agents: move agents, hidden: move hidden })
+            s.folders.push(Folder { id: id.clone(), name: text_at(folder, "name"), chats: agents.load_chats(at), path: at, open, agents: move opened, hidden: move hidden, current: currents(saved, id), unfolded: [] })
         }
     }
     if saved.get_view("browser") is .Some(browser) {

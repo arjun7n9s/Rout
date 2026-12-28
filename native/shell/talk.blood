@@ -1,0 +1,497 @@
+/// A conversation, laid out. That happens between two frames and only for what changed; drawing it takes the part that
+/// can be seen, so a chat of a thousand messages costs as much as one of ten.
+namespace shell
+
+/// Widths of words that were asked for before. Windows needs a while to measure one.
+pub struct Ruler { priv looks: Vec<flow.Look>, priv widths: Vec<Map<str, f32>> }
+
+pub fn Ruler.new() -> Ruler { Ruler { looks: [], widths: [] } }
+
+priv const SANS: str = "Segoe UI Variable Text"
+
+/// The library's number for a face, and the family to measure it with.
+pub fn face_of(face: flow.Face) -> u8 { match face { .Regular => REGULAR, .Medium => MEDIUM, .Strong => SEMIBOLD, .Mono => ui.FACE_MONO } }
+
+priv fn Ruler.width(mut r: Ruler, window: ui.Window, words: [u8], look: flow.Look) -> f32 needs { ui.WindowHost } {
+    // The color makes no difference.
+    let plain = flow.Look { face: look.face, size: look.size, ink: .Text }
+    let at = r.looks.find_index { l => l == plain } ?? {
+        r.looks.push(plain)
+        r.widths.push(Map.new())
+        r.looks.len() - 1
+    }
+    let key = std.text.from_utf8_lossy(words)
+    if r.widths[at].get_view(key) is .Some(known) { return known.to_owned() }
+    let (weight, family): (u8, str) = match look.face { .Regular => (ui.FACE_REGULAR, SANS), .Medium => (ui.FACE_MEDIUM, SANS), .Strong => (ui.FACE_SEMIBOLD, SANS), .Mono => (ui.FACE_MONO, "") }
+    let w = window.measure_bytes(words, look.size, weight, std.bytes.of_str(family))
+    let _ = r.widths[at].insert(key, w)
+    w
+}
+
+@derive(Copy, Eq)
+pub enum What { User, Answer, Thought, Tool, Plan, Note, Card, Next }
+
+/// Words in a piece, from its top left corner.
+pub struct Block { pub x: f32, pub y: f32, pub flow: flow.Flow }
+
+pub struct Knob { pub x: f32, pub y: f32, pub w: f32, pub label: str, pub msg: Msg, pub main: bool }
+
+/// A message, or a card at the end. Its place is in the conversation, `x` from the left edge of the column.
+pub struct Said {
+    pub what: What,
+    /// Which message it is.
+    pub at: u64,
+    pub id: str,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    pub blocks: Vec<Block>,
+    pub knobs: Vec<Knob>,
+    pub tone: Tone,
+    /// Changes when what it says does.
+    priv stamp: u64,
+}
+
+@derive(Copy, Eq)
+pub enum Tone { Plain, Asking, Trouble }
+
+pub struct Talk {
+    pub chat: str,
+    pub pieces: Vec<Said>,
+    /// The column's width, all of its height, and how much of that can be seen.
+    pub wide: f32,
+    pub h: f32,
+    pub view: f32,
+    /// How far it's scrolled down. At the end it stays at the end.
+    pub y: f32,
+    pub stuck: bool,
+    pub open: Vec<str>,
+    priv version: u64,
+    priv folds: u64,
+}
+
+priv const COLUMN: f32 = 660.0
+priv const GAP_Y: f32 = 14.0
+priv const TOP: f32 = 16.0
+priv const BOTTOM: f32 = 14.0
+priv const KNOB_H: f32 = 28.0
+
+/// The width of what's said in a pane this wide, and where it starts.
+pub fn column(pane: f32, dock: bool) -> (f32, f32) {
+    let side: f32 = if dock { 14.0 } else { 18.0 }
+    let wide = std.f32.min(pane - PAD * 2.0 - side * 2.0, COLUMN)
+    (((pane - PAD * 2.0 - wide) * 0.5), wide)
+}
+
+/// How high the part above the box to write in is.
+pub fn talk_height(pane: f32) -> f32 { std.f32.max(pane - PAD * 2.0 - HEAD_H - FOOT, 40.0) }
+pub const FOOT: f32 = 98.8
+
+pub fn State.talk_of(s: State, chat: str) -> Option<u64> { s.talks.find_index { t => t.chat == chat } }
+
+/// Lays out the conversations on screen that changed. True when one did.
+pub fn State.lay_out(mut s: State, p: Plan, window: ui.Window) -> bool needs { ui.WindowHost } {
+    let changed = false
+    for (agent, pane, dock) in s.on_screen(p) {
+        let .Some(place) = s.current(s.active, agent) else { continue }
+        let id = s.folders[s.active].chats[place].chat.id.clone()
+        let (_, wide) = column(pane.w, dock)
+        let view = talk_height(pane.h)
+        let at = s.talk_of(id) ?? {
+            // Conversations nobody looked at for a while are laid out again when someone does.
+            if s.talks.len() > 12 { let _ = s.talks.try_remove(0) }
+            s.talks.push(Talk { chat: id.clone(), pieces: [], wide: 0.0, h: 0.0, view, y: 0.0, stuck: true, open: [], version: 0, folds: 0 })
+            s.talks.len() - 1
+        }
+        let version = s.folders[s.active].chats[place].version
+        if s.talks[at].version == version && s.talks[at].wide == wide && s.talks[at].view == view && s.talks[at].folds == s.talks[at].open.len() { continue }
+        let remedy: agents.Remedy = .Retry
+        for (chat, what) in s.remedies { if chat == id { remedy = what } }
+        let launch = s.launch_of(agent)
+        let ruler = std.mem.replace(mut s.ruler, Ruler.new())
+        s.talks[at].arrange(s.folders[s.active].chats[place], agent, launch, remedy, wide, { words, look => ruler.width(window, words, look) })
+        s.ruler = move ruler
+        s.talks[at].version = version
+        s.talks[at].view = view
+        s.talks[at].folds = s.talks[at].open.len()
+        s.talks[at].settle()
+        changed = true
+    }
+    changed
+}
+
+/// Keeps the scroll position somewhere sensible.
+pub fn Talk.settle(mut t: Talk) {
+    let most = std.f32.max(t.h - t.view, 0.0)
+    if t.stuck { t.y = most }
+    t.y = std.f32.clamp(t.y, 0.0, most)
+}
+
+pub fn Talk.roll(mut t: Talk, to: f32) {
+    let most = std.f32.max(t.h - t.view, 0.0)
+    t.y = std.f32.clamp(to, 0.0, most)
+    t.stuck = t.y > most - 24.0
+}
+
+/// A number that's different when the text is, near enough.
+priv fn stamp_of(words: str, more: u64) -> u64 { std.hash.fnv1a(std.bytes.of_str(words)) ^ (more * 0x9E37_79B9) }
+
+priv fn Talk.arrange(mut t: Talk, thread: agents.Thread, agent: u64, launch: agents.Launch, remedy: agents.Remedy, wide: f32, measure: ([u8], flow.Look) -> f32) {
+    let name = AGENTS[agent].name
+    let old = std.mem.replace(mut t.pieces, [])
+    if t.wide != wide { old.clear() }
+    t.wide = wide
+    let y = TOP
+    let messages = thread.chat.messages
+    for i in 0..messages.len() {
+        let m = messages[i]
+        let what: What = match m.role { "user" => .User, "agent" => .Answer, "thought" => .Thought, "tool" => .Tool, "plan" => .Plan, _ => .Note }
+        let live = m.streaming == .Some(true)
+        let open = t.open.contains(m.id)
+        let stamp = match what {
+            .Tool => stamp_of("${m.tool_status.clone() ?? ""} ${m.tool_kind.clone() ?? ""} ${m.text}", 1),
+            .Plan => { let all = ""; for e in m.entries.clone() ?? [] { all.push("${e.status} ${e.content}\n") }; stamp_of(all, 2) },
+            _ => stamp_of(m.text, 3 + (if open { 1 } else { 0 }) + (if live { 2 } else { 0 })),
+        }
+        // Almost always it's the same as last time, at the same place in the list.
+        let found: Option<Said> = .None
+        if i < old.len() && old[i].id == m.id && old[i].stamp == stamp { found = .Some(std.mem.replace(mut old[i], Said.none())) }
+        let piece = move found ?? compose(m, what, i, live, open, wide, stamp, measure)
+        piece.y = y
+        piece.at = i
+        y += piece.h + GAP_Y
+        t.pieces.push(move piece)
+    }
+    for ask in thread.asks {
+        let knobs: Vec<(str, Msg, bool)> = []
+        for c in ask.choices { knobs.push((c.name.clone(), .Answer { agent, ask: ask.id.clone(), choice: c.id.clone() }, c.allows)) }
+        t.add_card("$name wants to: ${ask.title}", "Allow it?", knobs, .Asking, mut y, measure)
+    }
+    if thread.signing {
+        let knobs: Vec<(str, Msg, bool)> = []
+        for m in thread.methods { knobs.push((m.name.clone(), .SignIn { agent, method: m.id.clone() }, true)) }
+        if !launch.sign_in.is_empty() { knobs.push(("Sign in in a terminal", .Terminal { agent, update: false }, false)) }
+        knobs.push(("I've signed in · Retry", .Again(agent), false))
+        t.add_card("Sign in to $name", "$name needs you to sign in before it can answer. Rout will send your message again after.", knobs, .Asking, mut y, measure)
+    }
+    if !thread.trouble.is_empty() {
+        let knobs: Vec<(str, Msg, bool)> = [("Retry", .Again(agent), true)]
+        if remedy == .Update { knobs.push(("Update $name", .Terminal { agent, update: true }, false)) }
+        if remedy == .SignIn { knobs.push(("Sign in", .Terminal { agent, update: false }, false)) }
+        t.add_card("$name stopped with an error", thread.trouble, knobs, .Trouble, mut y, measure)
+    }
+    if !thread.queued.is_empty() {
+        let piece = bubble(thread.queued, wide, measure)
+        piece.what = .Next
+        piece.y = y
+        piece.knobs.push(Knob { x: piece.x - 92.0, y: piece.h * 0.5 - 14.0, w: 80.0, label: "Take back", msg: .Unqueue(agent), main: false })
+        y += piece.h + GAP_Y
+        t.pieces.push(move piece)
+    }
+    t.h = y - GAP_Y + BOTTOM
+}
+
+priv fn Said.none() -> Said { Said { what: .Note, at: 0, id: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0, blocks: [], knobs: [], tone: .Plain, stamp: 0 } }
+
+priv fn look(face: flow.Face, size: f32, ink: flow.Ink) -> flow.Look { flow.Look { face, size, ink } }
+
+priv fn bubble(words: str, wide: f32, measure: ([u8], flow.Look) -> f32) -> Said {
+    let said = flow.plain(words, wide * 0.86 - 28.0, look(.Regular, 13.0, .Text), 18.85, measure)
+    let p = Said.none()
+    p.what = .User
+    p.w = said.w + 28.0
+    p.h = said.h + 20.0
+    p.x = wide - p.w
+    p.blocks.push(Block { x: 14.0, y: 10.0, flow: move said })
+    p
+}
+
+priv fn compose(m: agents.Message, what: What, at: u64, live: bool, open: bool, wide: f32, stamp: u64, measure: ([u8], flow.Look) -> f32) -> Said {
+    let p = if what == .User { bubble(m.text, wide, measure) } else { Said.none() }
+    p.what = what
+    p.at = at
+    p.id = m.id.clone()
+    p.stamp = stamp
+    if what != .User { p.w = wide }
+    match what {
+        .Answer => {
+            let words = flow.markdown(m.text, wide, 13.0, .Text, measure)
+            p.h = std.f32.max(words.h, 21.0)
+            p.blocks.push(Block { x: 0.0, y: 0.0, flow: move words })
+        },
+        .Thought => {
+            p.h = 20.0
+            if open || live {
+                let words = flow.plain(m.text, wide - 12.0, look(.Regular, 12.0, .Faint), 17.4, measure)
+                // While it's thinking the last few lines are what counts.
+                let room = if open { words.h } else { std.f32.min(words.h, 87.0) }
+                p.blocks.push(Block { x: 12.0, y: 20.0 + room - words.h, flow: move words })
+                p.h = 22.0 + room
+            }
+        },
+        .Tool => p.h = 31.4,
+        .Plan => {
+            let y: f32 = 13.0
+            for e in m.entries.clone() ?? [] {
+                let words = flow.plain(e.content, wide - 26.0 - 17.0, look(.Regular, 12.5, match e.status { "completed" => .Faint, "in_progress" => .Text, _ => .Soft }), 18.1, measure)
+                let h = words.h
+                p.blocks.push(Block { x: 30.0, y, flow: move words })
+                y += h + 4.0
+            }
+            p.h = y + 9.0
+        },
+        .Note => {
+            let words = flow.plain(m.text, wide, look(.Regular, 12.0, .Faint), 17.4, measure)
+            p.h = words.h
+            p.x = std.f32.max((wide - words.w) * 0.5, 0.0)
+            p.blocks.push(Block { x: 0.0, y: 0.0, flow: move words })
+        },
+        _ => (),
+    }
+    p
+}
+
+/// Something the agent waits for, at the end of the conversation.
+priv fn Talk.add_card(mut t: Talk, title: str, words: str, knobs: Vec<(str, Msg, bool)>, tone: Tone, mut y: f32, measure: ([u8], flow.Look) -> f32) {
+    let p = Said.none()
+    p.what = .Card
+    p.id = "card${t.pieces.len()}"
+    p.w = t.wide
+    p.y = y
+    p.tone = tone
+    let inner = t.wide - 30.0
+    let head = flow.plain(title, inner, look(.Strong, 13.0, .Text), 18.85, measure)
+    let at = 13.0 + head.h + 4.0
+    p.blocks.push(Block { x: 15.0, y: 13.0, flow: move head })
+    let more = flow.plain(words, inner, look(.Regular, 12.5, .Soft), 18.1, measure)
+    let row = at + more.h + 10.0
+    p.blocks.push(Block { x: 15.0, y: at, flow: move more })
+    let x: f32 = 15.0
+    for (label, msg, main) in knobs {
+        let w = measure(std.bytes.of_str(label), look(if main { .Strong } else { .Regular }, 12.0, .Text)) + 22.0
+        if x > 15.0 && x + w > 15.0 + inner {
+            x = 15.0
+            row += KNOB_H + 6.0
+        }
+        p.knobs.push(Knob { x, y: row, w, label: label.clone(), msg: msg.clone(), main })
+        x += w + 6.0
+    }
+    p.h = row + KNOB_H + 13.0
+    y += p.h + GAP_Y
+    t.pieces.push(move p)
+}
+
+// ---------------------------------------------------------------- drawing
+
+/// How far above the visible part things may start. Nothing can be placed at a negative position, so the whole is
+/// drawn into a box that's this much higher and hangs over the top.
+priv const OVER: f32 = 80.0
+
+/// Hands out keys, so each node keeps its own from frame to frame.
+priv struct Pencil { priv next: u64, priv from: f32, priv to: f32, priv dx: f32, priv dy: f32 }
+
+priv fn Pencil.box(mut e: Pencil, mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32, style: ui.Style) {
+    let top = std.f32.max(y + e.dy, 0.0)
+    let bottom = std.f32.min(y + e.dy + h, e.to)
+    if bottom <= top || w <= 0.0 { return }
+    let left = std.f32.max(x + e.dx, 0.0)
+    let shape = v.style(style)
+    v.stack_ix(e.next, ui.Box { w: px(left + w), h: px(bottom), pad: ui.Insets { left, top } }) { mut v => v.rect("box", ui.Box { w: px(w), h: px(bottom - top), style: shape }) }
+    e.next += 1
+}
+
+priv fn Pencil.words(mut e: Pencil, mut v: ui.View<Msg>, s: State, words: str, x: f32, y: f32, at: flow.Look) {
+    let top = y + e.dy
+    if top < 0.0 || top > e.to { return }
+    let k = s.skin.inks
+    let color = match at.ink { .Text => k.text(), .Soft => k.soft(), .Faint => k.faint(), .Accent => k.accent() }
+    let style = v.style(ui.Style { font: font(at.size, face_of(at.face)), color: .Some(color), pad: ui.Insets { left: x + e.dx, top } })
+    // Twice, as everywhere: see parts.blood.
+    v.item_styled(e.next, words, style)
+    v.item_styled(e.next + 1, words, style)
+    v.decorative()
+    e.next += 2
+}
+
+priv fn Pencil.flow(mut e: Pencil, mut v: ui.View<Msg>, s: State, f: flow.Flow, x: f32, y: f32) {
+    let k = s.skin.inks
+    let hair = 1.0 / s.scale
+    for m in f.marks {
+        if y + m.y + m.h + e.dy < 0.0 || y + m.y + e.dy > e.to { continue }
+        let style = match m.shape {
+            .CodeBox => ui.Style { radius: 10.0, bg: .Some(k.shade(0.30)), border_w: hair, border: .Some(k.edge(0.09)) },
+            .CodeSill => ui.Style { bg: .Some(k.edge(0.07)) },
+            .Chip => ui.Style { radius: 6.0, bg: .Some(k.edge(0.09)) },
+            .Rule => ui.Style { bg: .Some(k.edge(0.12)) },
+            .Quote => ui.Style { bg: .Some(k.edge(0.20)) },
+            .Dot => ui.Style { radius: 2.3, bg: .Some(k.faint()) },
+            .Box => ui.Style { radius: 3.0, border_w: 1.2, border: .Some(k.edge(0.35)) },
+            .Tick => ui.Style { radius: 3.0, bg: .Some(k.accent()) },
+            .Table => ui.Style { radius: 10.0, border_w: hair, border: .Some(k.edge(0.10)) },
+            .Head => ui.Style { radii: .Some(ui.CornerRadii { tl: 9.0, tr: 9.0 }), bg: .Some(k.edge(0.05)) },
+            .Row => ui.Style { bg: .Some(k.edge(0.08)) },
+        }
+        e.box(mut v, x + m.x, y + m.y, m.w, if m.h == 1.0 { hair } else { m.h }, style)
+        if m.shape == .Tick { e.words(mut v, s, "✓", x + m.x + 2.0, y + m.y - 1.5, flow.Look { face: .Strong, size: 11.0, ink: .Text }) }
+    }
+    for r in f.runs {
+        let top = y + r.y + e.dy
+        if top < 0.0 || top > e.to { continue }
+        let words = f.text[r.from.to_u64()..r.to.to_u64()]
+        if r.link > 0 {
+            // Only the words themselves take the click.
+            let link = f.links[r.link.to_u64() - 1].clone()
+            v.stack_ix(e.next, ui.Box { w: px(x + e.dx + r.x + r.w), h: px(top + 18.0), pad: ui.Insets { left: x + e.dx + r.x, top } }) { mut v =>
+                v.stack("link", ui.Box { w: px(r.w), h: px(18.0) }) { mut v => v.on_click(.Follow(link)) }
+            }
+            e.next += 1
+        }
+        e.words(mut v, s, words, x + r.x, y + r.y, r.look)
+    }
+    for c in f.codes {
+        let top = y + c.y + e.dy
+        if top + flow.CODE_BAR < 0.0 || top > e.to { continue }
+        e.knob(mut v, s, x + c.x + c.w - 52.0, y + c.y + 4.0, 46.0, 20.0, "Copy", .Copy(c.text.clone()), 11.0, false, true)
+    }
+}
+
+/// A button with words on it. `quiet`: only visible as one under the pointer.
+priv fn Pencil.knob(mut e: Pencil, mut v: ui.View<Msg>, s: State, x: f32, y: f32, w: f32, h: f32, label: str, move msg: Msg, size: f32, main: bool, quiet: bool) {
+    let top = y + e.dy
+    if top < 0.0 || top > e.to { return }
+    let k = s.skin.inks
+    let look = if main { ui.Style { radius: 10.0, bg: .Some(k.text()), hover_bg: .Some(solid(mix(k.theme.text, Rgb { r: 255.0, g: 255.0, b: 255.0 }, 0.5))) } } else if quiet { ui.Style { radius: 6.0, hover_bg: .Some(k.edge(0.10)) } } else { ui.Style { radius: 10.0, border_w: 1.0 / s.scale, border: .Some(k.edge(0.20)), hover_bg: .Some(k.edge(0.08)) } }
+    let style = v.style(look)
+    let left = std.f32.max(x + e.dx, 0.0)
+    v.stack_ix(e.next, ui.Box { w: px(left + w), h: px(top + h), pad: ui.Insets { left, top } }) { mut v =>
+        v.row("knob", ui.Box { w: px(w), h: px(h), align: .Center, justify: .Center, style }) { mut v =>
+            v.on_click(move msg)
+            v.describe_click_label(label)
+            text(mut v, "label", label, size, if main { SEMIBOLD } else { REGULAR }, if main { solid(k.theme.tint) } else if quiet { k.faint() } else { k.text() })
+        }
+    }
+    e.next += 1
+}
+
+/// The state of something as a little circle: open, turning, waiting for you, or done.
+pub fn state_dot(mut v: ui.View<Msg>, s: State, key: str, status: str, side: f32) {
+    let k = s.skin.inks
+    let amber = ui.Color.srgb(243, 178, 74, 1.0)
+    match status {
+        "working" | "pending" | "in_progress" => ui.kit.spinner(mut v, key, side, k.accent()),
+        "needs" | "error" | "failed" => v.rect(key, ui.Box { w: px(side), h: px(side), style: v.style(ui.Style { radius: side * 0.5, bg: .Some(amber) }) }),
+        "done" | "completed" => v.rect(key, ui.Box { w: px(side), h: px(side), style: v.style(ui.Style { radius: side * 0.5, border_w: 1.5, border: .Some(k.soft()) }) }),
+        _ => v.rect(key, ui.Box { w: px(side), h: px(side), style: v.style(ui.Style { radius: side * 0.5, border_w: 1.2, border: .Some(k.edge(0.3)) }) }),
+    }
+}
+
+/// The conversation in a pane, between its head and the box to write in.
+pub fn conversation(mut v: ui.View<Msg>, s: State, t: Talk, thread: agents.Thread, pane: ui.Rect, dock: bool) {
+    let k = s.skin.inks
+    let (left, _) = column(pane.w, dock)
+    let w = pane.w - PAD * 2.0
+    let top = pane.y + PAD + HEAD_H
+    let hair = 1.0 / s.scale
+    let quick = motion.Spring { duration: 0.16, bounce: 0.0 }
+    let y = v.spring("y-${t.chat}", t.y, motion.Token { enter: quick, exit: quick })
+    v.stack("talk", ui.Box { w: px(w), h: px(t.view), style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        v.col("hang", ui.Box { w: px(w), h: px(t.view), justify: .End }) { mut v =>
+            v.stack("sheet", ui.Box { w: px(w), h: px(t.view + OVER) }) { mut v =>
+                for i in 0..t.pieces.len() {
+                    let p = t.pieces[i]
+                    if p.y + p.h < y - OVER || p.y > y + t.view { continue }
+                    v.stack_at("piece", i, ui.Box { w: px(w), h: px(t.view + OVER) }) { mut v =>
+                        let e = Pencil { next: 0, from: 0.0, to: t.view + OVER, dx: left + p.x, dy: p.y - y + OVER }
+                        match p.what {
+                            .User => e.box(mut v, 0.0, 0.0, p.w, p.h, ui.Style { radius: 14.0, bg: .Some(k.edge(0.09)), border_w: hair, border: .Some(k.edge(0.08)) }),
+                            .Next => e.box(mut v, 0.0, 0.0, p.w, p.h, ui.Style { radius: 14.0, border_w: hair, border: .Some(k.edge(0.22)) }),
+                            .Plan => e.box(mut v, 0.0, 0.0, p.w, p.h, ui.Style { radius: 11.0, bg: .Some(k.edge(0.03)), border_w: hair, border: .Some(k.edge(0.10)) }),
+                            .Card => {
+                                let line = if p.tone == .Trouble { k.tinge(255, 110, 110, 0.55) } else { k.tinge(243, 178, 74, 0.55) }
+                                e.box(mut v, 0.0, 0.0, p.w, p.h, ui.Style { radius: 13.0, bg: .Some(if p.tone == .Trouble { k.tinge(255, 80, 80, 0.07) } else { k.edge(0.05) }), border_w: 1.0, border: .Some(line) })
+                            },
+                            .Tool => tool_row(mut v, mut e, s, thread.chat.messages[p.at], p.w),
+                            .Thought => {
+                                let open = t.open.contains(p.id)
+                                if p.blocks.len() > 0 { e.box(mut v, 0.0, 0.0, 2.0, p.h, ui.Style { bg: .Some(k.edge(0.14)) }) }
+                                e.knob(mut v, s, 4.0, 0.0, 74.0, 18.0, if open { "Thinking ▾" } else { "Thinking ▸" }, .Unfold { chat: t.chat.clone(), message: p.id.clone() }, 11.0, false, true)
+                            },
+                            _ => (),
+                        }
+                        if p.what == .Plan {
+                            let entries = thread.chat.messages[p.at].entries.clone() ?? []
+                            for b in 0..std.num.min(p.blocks.len(), entries.len()) {
+                                let (sign, ink): (str, flow.Ink) = match entries[b].status { "completed" => ("✓", .Faint), "in_progress" => ("•", .Accent), _ => ("○", .Faint) }
+                                e.words(mut v, s, sign, 13.0, p.blocks[b].y, flow.Look { face: .Regular, size: 12.5, ink })
+                            }
+                        }
+                        for b in p.blocks {
+                            // What a thought has said before is above its own top while it goes on.
+                            if p.what == .Thought && b.y < 20.0 { part(mut v, mut e, s, b, 20.0) } else { e.flow(mut v, s, b.flow, b.x, b.y) }
+                        }
+                        for knob in p.knobs { e.knob(mut v, s, knob.x, knob.y, knob.w, KNOB_H, knob.label, knob.msg.clone(), 12.0, knob.main, false) }
+                    }
+                }
+            }
+        }
+        // As much of a bar as of the conversation can be seen.
+        if t.h > t.view + 1.0 {
+            let long = std.f32.max(t.view * t.view / t.h, 36.0)
+            let at_y = (t.view - long) * y / (t.h - t.view)
+            let chat = t.chat.clone()
+            let per = (t.h - t.view) / (t.view - long)
+            v.stack("bar", ui.Box { w: px(w), h: px(std.f32.max(at_y, 0.0) + long), pad: ui.Insets { left: w - 9.0, top: std.f32.max(at_y, 0.0) } }) { mut v =>
+                v.stack("thumb", ui.Box { w: px(8.0), h: px(long), pad: ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 } }) { mut v =>
+                    v.on_drag({ ev => .Some(.Slide { chat, to: (ev.rect.y + ev.dy - top) * per }) })
+                    v.rect("line", ui.Box { w: px(4.0), h: px(long - 6.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(k.edge(0.18)), hover_bg: .Some(k.edge(0.32)), inherit_hover: true }) })
+                }
+            }
+        }
+    }
+    let chat = t.chat.clone()
+    v.on_input({ move e => match e.kind {
+        .Wheel { dy, .. } => .Send(.Roll { chat, by: dy }),
+        _ => .Pass,
+    } })
+}
+
+/// The lines of a block from `top` on.
+priv fn part(mut v: ui.View<Msg>, mut e: Pencil, s: State, b: Block, top: f32) {
+    for r in b.flow.runs {
+        if b.y + r.y < top - 1.0 { continue }
+        e.words(mut v, s, b.flow.text[r.from.to_u64()..r.to.to_u64()], b.x + r.x, b.y + r.y, r.look)
+    }
+}
+
+/// One line for something the agent did.
+priv fn tool_row(mut v: ui.View<Msg>, mut e: Pencil, s: State, m: agents.Message, w: f32) {
+    let k = s.skin.inks
+    let top = e.dy
+    if top < 0.0 || top > e.to { return }
+    let failed = m.tool_status == .Some("failed")
+    let kind = match m.tool_kind { .Some(kind) if kind != "other" && !kind.is_empty() => std.text.upper(kind), _ => "TOOL" }
+    let style = v.style(ui.Style { radius: 9.0, bg: .Some(k.edge(0.045)), border_w: 1.0 / s.scale, border: .Some(if failed { k.tinge(255, 120, 110, 0.35) } else { k.edge(0.06) }) })
+    v.stack_ix(e.next, ui.Box { w: px(e.dx + w), h: px(top + 31.4), pad: ui.Insets { left: e.dx, top } }) { mut v =>
+        v.row("tool", ui.Box { w: px(w), h: px(31.4), align: .Center, gap: 8.0, style, pad: ui.Insets.xy(10.8, 0.0) }) { mut v =>
+            state_dot(mut v, s, "dot", m.tool_status.clone() ?? "", 10.0)
+            text(mut v, "kind", kind, 10.5, ui.FACE_MONO, k.faint())
+            text_fill(mut v, "title", short(m.text.replace("\n", " "), 200), 12.0, REGULAR, k.soft())
+        }
+    }
+    e.next += 1
+}
+
+/// How long ago, in as few letters as possible.
+pub fn briefly(then: i64, now: i64) -> str {
+    let minutes = (now - then) / 60_000
+    if minutes < 1 { "now" } else if minutes < 60 { "${minutes}m" } else if minutes < 1440 { "${minutes / 60}h" } else { "${minutes / 1440}d" }
+}
+
+/// How long ago, in words.
+pub fn ago(then: i64, now: i64) -> str {
+    let seconds = (now - then) / 1000
+    if seconds < 60 { return "just now" }
+    let (n, word) = if seconds < 3600 { (seconds / 60, "min") } else if seconds < 86400 { (seconds / 3600, "hour") } else { (seconds / 86400, "day") }
+    "$n $word${if n == 1 || word == "min" { "" } else { "s" }} ago"
+}

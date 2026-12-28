@@ -83,8 +83,8 @@ const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
   { name: 'hub', pure: false },
+  // These two and the shell share a workspace, so this runs the tests of both.
   { name: 'agents', pure: false },
-  { name: 'flow', pure: true },
   { name: 'web', pure: true },
   // Nothing to test without a screen, but it should keep compiling.
   { name: 'shell', check: true },
@@ -158,6 +158,13 @@ async function buildShell(blood) {
   }
   copyFileSync(path.join(shared, 'rout-wordmark.png'), path.join(assets, 'wordmark.png'));
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
+  // What agents share a folder through, if it's been built.
+  for (const name of ['rout-hub.exe', 'rout-web.exe']) {
+    const program = path.join(root, 'native', 'out', name);
+    if (existsSync(program)) {
+      copyFileSync(program, path.join(out, name));
+    }
+  }
   return path.join(out, 'rout-native.exe');
 }
 

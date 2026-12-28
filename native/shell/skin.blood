@@ -9,7 +9,7 @@ priv const COLUMNS: u64 = 10
 /// holds 256 pictures at most.
 priv const INKED: [(str, Rgb); 2] = [("json", Rgb { r: 243.0, g: 178.0, b: 74.0 }), ("md", Rgb { r: 138.0, g: 180.0, b: 255.0 })]
 priv const LIT: [str; 13] = ["folder", "folderOpen", "terminal", "window", "file", "gear", "palette", "dock", "bot", "globe", "chat", "key", "help"]
-priv const DARK: [str; 1] = ["plus"]
+priv const DARK: [str; 2] = ["plus", "arrowUp"]
 
 pub struct Piece { pub key: str, pub at: ui.Rect, pub id: ui.ImageId }
 

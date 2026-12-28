@@ -5,7 +5,9 @@ Parts of Rout written in [Blood](https://blood-lang.org), a young language that 
 - `files` becomes `rout_files.dll`. It watches your folders and keeps an index of the file names in them, which is how the IDE's tree stays current and how Ctrl+K finds a file from a few letters. Rout loads it on a thread of its own (`src/main/files-worker.ts`).
 - `hub` becomes `rout-hub.exe`, an MCP server that Rout hands to every agent it starts. It's how agents in a folder share its memory, read each other's chats, leave notes and see the shelf. It reads Rout's own files and only ever appends to them. `node tests/hub-test.mjs` runs it with a stand-in agent.
 - `web` becomes `rout-web.exe`, a second MCP server, which reads web pages for agents: up to a dozen at once, as Markdown, without a browser. It fetches with Blood's own HTTP client and hands the HTML to parts of [Crimson](https://github.com/nyfeblade/crimson-browser), a browser engine written in Blood, that aren't allowed to touch anything. Off unless you turn it on in Settings > Agents, because Blood's TLS hasn't been audited. `node tests/web-test.mjs` tries it on real pages.
-- `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood's UI library draws the interface, web pages run in the WebView2 that comes with Windows, and other apps are docked like in Rout. `npm run native:shell` builds and opens it. It looks like Rout and shows your folders, but agents don't answer in it yet, files are only for reading, and it saves nothing.
+- `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood's UI library draws the interface, web pages run in the WebView2 that comes with Windows, and other apps are docked like in Rout. `npm run native:shell` builds and opens it. It looks like Rout, shows your folders, and agents answer in it; the chats are the same ones. Files are still only for reading, and apart from chats it saves nothing.
+- `agents` is how it talks to them: the Agent Client Protocol, the chats in `.rout/chats.json`, and which program each agent is. It never touches a window or a process, so its tests don't need either.
+- `flow` turns Markdown into a flat list of positioned pieces of text. The shell draws the ones that are on screen.
 - `slideover` is a model, not code that ships. It describes how a panel opens above a docked app (the picture, the hole, what can go wrong halfway) and checks every order things can happen in. It found three ways to break 0.1.4, which are now in `tests/veil-test.mjs`. If you change the rules in `docks.ts` or `slideover.ts`, change them here too and see if it still holds.
 
 ```
@@ -30,6 +32,14 @@ How it looks the same without a browser to draw it:
 - Sizes come from the app itself, which was asked for the place of everything on each screen (`plan.blood`). Icons are its own drawings, put in one picture by `scripts/native-icons.mjs`.
 - The UI library can't blur on Windows. The wallpaper never moves, though, so it's blurred once at an eighth of its size, and each panel shows its part of that (`look.blood`). What's behind a dialog is the same idea: the window, painted in cells of 8 pixels and blurred.
 - The library mixes colors as light, CSS mixes the numbers. Borders and lit rows are converted, or they'd come out too bright. Text is drawn twice, the second time to get the contrast Chromium adds.
+
+And how agents got into it:
+
+- An agent is a program that reads and writes lines of JSON. Blood can start one but, on Windows, not yet hold a conversation with it, so `child_win.c` does that part: three threads per agent, a queue in each direction, and a job that takes everything the agent started down with it. That also covers Rout being killed.
+- It starts when you type the first letter, not when you press Enter. Most are ready before the sentence is.
+- `npx` needs 3 to 12 seconds to find out it already has an agent. Starting the copy it keeps takes 1 to 3 (Gemini CLI needs its 8 either way). Rout itself does that now too.
+- Only the last message is laid out again while an answer comes in, and only what's on screen is drawn. An answer of 36,000 letters arriving 65 times a second takes a tenth of one core, and nothing once it's there.
+- What you write while an agent is busy waits, and goes out when it's done.
 
 What else came up:
 

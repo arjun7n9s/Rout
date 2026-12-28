@@ -18,6 +18,9 @@ extern service Host {
     fn apps() -> i32 = "rout_host_apps"
     fn app(place: u64, mut icon: [u8]) -> i32 = "rout_host_app"
     fn launch(app: u64) -> bool = "rout_host_launch"
+    fn call() = "rout_host_call"
+    fn copy(text: [u8]) -> bool = "rout_host_copy"
+    fn terminal(command: [u8]) -> bool = "rout_host_terminal"
 }
 
 @derive(Copy, Eq)
@@ -109,7 +112,81 @@ priv fn visit(mut s: State, url: str) needs { Host } {
 
 priv fn drop_number(mut from: Vec<u64>, x: u64) { from.retain { y => y != x } }
 
-priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, std.sys.Fs } {
+/// Sends what's written to an agent. While it's busy, that waits its turn.
+priv fn send(mut s: State, agent: u64) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let words = s.draft(agent).trim().clone()
+    let folder = s.active
+    if words.is_empty() || folder >= s.folders.len() { return }
+    let where_ = s.draft_place(agent)
+    s.drafts.retain { d => d.place != where_ }
+    let now = now_ms()
+    let place = s.current(folder, agent) ?? new_chat_in(mut s, folder, agent, now)
+    if s.folders[folder].chats[place].busy() {
+        let waiting = s.folders[folder].chats[place].queued.clone()
+        s.folders[folder].chats[place].queued = if waiting.is_empty() { words } else { "$waiting\n\n$words" }
+        s.folders[folder].chats[place].version += 1
+    } else {
+        let p = s.folders[folder].chats[place].say(words, now)
+        ask(mut s, folder, agent, place, move p, now)
+    }
+    let id = s.folders[folder].chats[place].chat.id.clone()
+    if s.talk_of(id) is .Some(at) { s.talks[at].stuck = true }
+}
+
+priv fn new_chat_in(mut s: State, folder: u64, agent: u64, now: i64) -> u64 {
+    let t = agents.Thread.new(AGENTS[agent].id, now)
+    let id = t.chat.id.clone()
+    s.folders[folder].chats.push(move t)
+    s.show_chat(folder, agent, id)
+    if !s.folders[folder].unfolded.contains(agent) { s.folders[folder].unfolded.push(agent) }
+    s.folders[folder].chats.len() - 1
+}
+
+/// Hands a prompt to the agent's process, which is started if need be.
+priv fn ask(mut s: State, folder: u64, agent: u64, place: u64, move p: agents.Prompt, now: i64) needs { Kids, std.sys.Env, std.sys.Fs } {
+    s.remedies.retain { pair => pair.0 != p.chat }
+    match s.reach(folder, agent, now) {
+        .Ok(at) => {
+            s.links[at].talk.prompt(move p)
+            s.links[at].send()
+        },
+        .Err(why) => s.folders[folder].chats[place].fail(why, now),
+    }
+    s.save(folder)
+}
+
+/// Where a link in a conversation leads: a page to the browser, a file of this folder to the IDE.
+priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, std.sys.Fs } {
+    if link.starts_with("http://") || link.starts_with("https://") {
+        s.tabs.push(Tab { url: link.clone(), title: link.clone() })
+        s.tab = s.tabs.len() - 1
+        visit(mut s, link)
+        return
+    }
+    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return }
+    let path = link.replace("file:///", "").replace("%20", " ").replace("\\", "/")
+    let end = path.find("#") ?? path.len()
+    path = path[0..end].clone()
+    // "main.ts:12" is the file and a line in it.
+    loop {
+        let at = path.rfind(":") ?? break
+        let number: Option<u64> = if at + 1 < path.len() { try std.num.parse_u64(path[at + 1..path.len()]) } else { .None }
+        if number is .None { break }
+        path = path[0..at].clone()
+    }
+    let base = "${root.replace("\\", "/")}/"
+    let inside = path.len() > base.len() && path[0..path.floor_char_boundary(base.len())].lower() == base.lower()
+    let rel = if inside { path[base.len()..path.len()].clone() } else { path }
+    if rel.contains("..") || rel.contains(":") || rel.is_empty() || (try std.sys.Fs.exists("$root\\${rel.replace("/", "\\")}")) != .Ok(true) {
+        say(mut s, mut cmds, "That isn't a file in this folder")
+        return
+    }
+    s.mode = .Ide
+    if s.tree.len() == 0 { s.read_tree() }
+    s.read_file(root, rel)
+}
+
+priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     match move msg {
         .SetMode(mode) => {
             s.mode = mode
@@ -153,7 +230,81 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             drop_number(mut s.folders[folder].hidden, agent)
         },
         .HideAgent { folder, agent } => { s.grown = .None; s.folders[folder].hidden.push(agent) },
-        .CloseAgent { folder, agent } => { s.grown = .None; drop_number(mut s.folders[folder].agents, agent) },
+        .CloseAgent { folder, agent } => {
+            s.grown = .None
+            drop_number(mut s.folders[folder].agents, agent)
+            // Its process goes too. The chats stay.
+            s.halt(folder, agent, now_ms())
+            let id = s.folders[folder].id.clone()
+            if s.link(id, agent) is .Some(at) {
+                let now = now_ms()
+                for t in mut s.folders[folder].chats { if t.chat.agent_id == AGENTS[agent].id && t.busy() { t.stop(now) } }
+                s.drop_link(at)
+            }
+            s.save(folder)
+        },
+        .Send(agent) => send(mut s, agent),
+        .Stop(agent) => s.halt(s.active, agent, now_ms()),
+        .Again(agent) => if s.current(s.active, agent) is .Some(place) {
+            let folder = s.active
+            let now = now_ms()
+            // A new process notices a sign-in or an update that happened outside.
+            let id = s.folders[folder].id.clone()
+            if s.link(id, agent) is .Some(at) { s.drop_link(at) }
+            if s.folders[folder].chats[place].again(now) is .Some(p) { ask(mut s, folder, agent, place, move p, now) }
+        },
+        .Answer { agent, ask, choice } => if s.current(s.active, agent) is .Some(place) {
+            let id = s.folders[s.active].id.clone()
+            if s.link(id, agent) is .Some(at) {
+                s.links[at].talk.answer(ask, choice)
+                s.links[at].send()
+            }
+            s.folders[s.active].chats[place].answered(ask, now_ms())
+        },
+        .SignIn { agent, method } => if s.current(s.active, agent) is .Some(place) {
+            let id = s.folders[s.active].id.clone()
+            let chat = s.folders[s.active].chats[place].chat.id.clone()
+            if s.link(id, agent) is .Some(at) {
+                s.links[at].talk.sign_in(chat, method)
+                s.links[at].send()
+                s.folders[s.active].chats[place].signing_in(now_ms())
+            }
+        },
+        .Terminal { agent, update: newer } => {
+            let launch = s.launch_of(agent)
+            let command = if newer { launch.update } else { launch.sign_in }
+            let ok = !command.is_empty() && Host.terminal(std.bytes.of_str(command))
+            say(mut s, mut cmds, if ok { "It's in the terminal that just opened. Press Retry when it's done" } else { "The terminal didn't open" })
+        },
+        .Unqueue(agent) => if s.current(s.active, agent) is .Some(place) {
+            let words = s.folders[s.active].chats[place].queued.clone()
+            s.folders[s.active].chats[place].queued = ""
+            s.folders[s.active].chats[place].version += 1
+            let where_ = s.draft_place(agent)
+            if s.draft(agent).is_empty() { s.drafts.retain { d => d.place != where_ }; s.drafts.push(Draft { place: where_, text: words }) }
+        },
+        .NewChat(agent) => {
+            // An empty one that's there already will do.
+            let folder = s.active
+            let empty = s.current(folder, agent) is .Some(place) && s.folders[folder].chats[place].chat.messages.len() == 0
+            if folder < s.folders.len() && !empty { let _ = new_chat_in(mut s, folder, agent, now_ms()) }
+        },
+        .PickChat { folder, agent, id } => {
+            s.active = folder
+            s.mode = .Agents
+            s.grown = .None
+            drop_number(mut s.folders[folder].hidden, agent)
+            s.show_chat(folder, agent, id)
+        },
+        .FoldAgent { folder, agent } => if s.folders[folder].unfolded.contains(agent) { drop_number(mut s.folders[folder].unfolded, agent) } else { s.folders[folder].unfolded.push(agent) },
+        .Roll { chat, by } => if s.talk_of(chat) is .Some(at) { let to = s.talks[at].y + by; s.talks[at].roll(to) },
+        .Slide { chat, to } => if s.talk_of(chat) is .Some(at) { s.talks[at].roll(to) },
+        .Unfold { chat, message } => if s.talk_of(chat) is .Some(at) {
+            if s.talks[at].open.contains(message) { s.talks[at].open.retain { other => other != message } } else { s.talks[at].open.push(message) }
+        },
+        .Copy(words) => say(mut s, mut cmds, if Host.copy(std.bytes.of_str(words)) { "Copied" } else { "It couldn't be copied" }),
+        .Follow(link) => follow(mut s, mut cmds, link),
+        .Tick => (),
         .Grow(agent) => s.grown = if s.grown is .Some(_) { .None } else { .Some(agent) },
         .AddAgent(agent) => {
             s.over = .Nothing
@@ -180,8 +331,11 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Write { agent, text } => {
             let place = s.draft_place(agent)
-            for draft in mut s.drafts { if draft.place == place { draft.text = text.clone(); return } }
-            s.drafts.push(Draft { place, text })
+            let there = false
+            for draft in mut s.drafts { if draft.place == place { draft.text = text.clone(); there = true } }
+            if !there { s.drafts.push(Draft { place, text: text.clone() }) }
+            // Starting an agent takes a second or two, and so does finishing the first sentence to it.
+            if !text.trim().is_empty() && s.active < s.folders.len() { let _ = s.reach(s.active, agent, now_ms()) }
         },
         .NewTab => {
             s.tabs.push(Tab { url: "", title: "New tab" })
@@ -222,7 +376,7 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .Dock { handle, title } => dock_window(mut s, handle, title),
         .Undock => { Host.undock(); s.docked = "" },
         .Frame(what) => Host.window(what),
-        .Later => say(mut s, mut cmds, "Agents don't answer in the native window yet. That's the next step"),
+        .Later => say(mut s, mut cmds, "That isn't in the native window yet"),
         .Look => if s.mode is .Browser && s.tab < s.tabs.len() {
             let buffer: Vec<u8> = Vec.filled(4096, 0)
             let used = Host.page(mut buffer)
@@ -323,7 +477,7 @@ priv fn own_folder() -> str needs { Host } {
 }
 
 /// One round of the window: waits for something to happen, handles it and draws. False when it's over.
-priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool needs { Host, std.sys.Fs, ui.WindowHost } {
+priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs, ui.WindowHost } {
     runner.next(
         mut state,
         { s, mut shell =>
@@ -331,6 +485,8 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
             shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
             if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
             if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
+            // Agents wake the window when they say something. This is for the ones that don't.
+            if s.waits_on_agents() { shell.every("agents", std.time.millis(500), .Tick) } else if s.mode is .Agents { shell.every("clock", std.time.seconds(30), .Tick) }
         },
         { _, s, mut v => draw(s, mut v) },
         { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
@@ -338,7 +494,7 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
 }
 
 /// Between two rounds: pictures and Windows catch up with what changed.
-priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut looking: bool) needs { Host, std.sys.Fs, ui.WindowHost } {
+priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut looking: bool) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs, ui.WindowHost } {
     if runner.window(.Main) is .Some(info) {
         state.w = info.w
         state.h = info.h
@@ -355,10 +511,17 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     let out = Host.drawer(!state.side, r.x, r.y, r.w, r.h, state.peek)
     let slid = out != state.peek
     state.peek = out
+    state.now = now_ms()
+    let changed = state.pump(state.now)
+    if state.unsaved {
+        state.unsaved = false
+        state.toast = "This folder's chats couldn't be saved"
+        state.toast_stamp += 1
+    }
     let p = plan(state)
     let theme = state.theme
-    let changed = false
-    let _ = runner.with_window(.Main) { mut window => changed = state.skin.fit(mut window, theme, p) }
+    let _ = runner.with_window(.Main) { mut window => if state.lay_out(p, window) { changed = true } }
+    let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, theme, p) { changed = true } }
     arrange(p)
     if state.ready {
         // The window is there already: now the icons the first screen didn't need.
@@ -374,12 +537,14 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
 priv const ICON: u64 = 48
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, ui.WindowHost, Host, std.tasks.PoolTasks } {
+    provide { std.sys.Host, ui.WindowHost, Host, Kids, std.tasks.PoolTasks } {
         let quiet = false
         let data = "${std.sys.Env.var("LOCALAPPDATA") ?? ""}\\Rout native"
         let assets = "${own_folder()}\\assets"
         // What the installed Rout saved: only read, never written.
         let saved = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout\\state.json"
+        // For tests: what to run instead of any agent.
+        let stand_in = ""
         let wanted: Option<(f32, f32)> = .None
         let shot = ""
         let first: Vec<Msg> = []
@@ -392,6 +557,7 @@ pub fn main() -> u8 {
                 "--data" => data = next,
                 "--state" => saved = next,
                 "--assets" => assets = next,
+                "--agent" => stand_in = next,
                 "--shot" => shot = next,
                 "--size" => {
                     let cut = next.find("x") ?? 0
@@ -412,6 +578,9 @@ pub fn main() -> u8 {
             i += 1
         }
         let state = load(saved)
+        state.programs = own_folder()
+        state.rout_data = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout"
+        state.stand_in = stand_in
         Host.start(quiet, std.bytes.of_str(data))
         find_apps()
         let runner = ui.app.Runner.open<Win, Msg>()
@@ -446,6 +615,7 @@ pub fn main() -> u8 {
             if !runner.is_open(.Main) { runner.request_quit(); let _ = turn(mut runner, mut state); break }
         }
         Host.undock()
+        for i in 0..state.folders.len() { state.save(i) }
         0
     }
 }

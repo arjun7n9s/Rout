@@ -192,6 +192,14 @@ pub fn Thread.answered(mut t: Thread, ask: str, now: i64) {
     t.touch(now)
 }
 
+/// A sign-in is on its way.
+pub fn Thread.signing_in(mut t: Thread, now: i64) {
+    t.signing = false
+    t.chat.status = "working"
+    t.chat.sub = "Signing in…"
+    t.touch(now)
+}
+
 /// Something the agent did, in this chat. `name` is what the agent is called.
 pub fn Thread.take(mut t: Thread, move event: Event, name: str, now: i64) {
     match move event {

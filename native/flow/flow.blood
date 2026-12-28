@@ -40,7 +40,7 @@ pub struct Flow {
 
 priv const LINE: f32 = 1.62
 priv const CODE: f32 = 12.0
-priv const CODE_LINE: f32 = 18.6
+priv const CODE_LINE: f32 = 21.06
 pub const CODE_BAR: f32 = 28.0
 priv const CHIP: f32 = 6.0
 

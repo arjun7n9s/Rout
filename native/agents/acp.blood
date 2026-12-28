@@ -42,6 +42,22 @@ pub enum Event {
     Failed { chat: str, message: str }
 }
 
+/// The chat it's about. Empty for what's about the agent itself.
+pub fn Event.chat(e: Event) -> str {
+    match e {
+        .Ready { .. } => "",
+        .Session { chat, .. } => chat.clone(),
+        .Said { chat, .. } => chat.clone(),
+        .Tool { chat, .. } => chat.clone(),
+        .Plan { chat, .. } => chat.clone(),
+        .Asks { ask } => ask.chat.clone(),
+        .SignIn { chat, .. } => chat.clone(),
+        .Room { chat, .. } => chat.clone(),
+        .Done { chat, .. } => chat.clone(),
+        .Failed { chat, .. } => chat.clone(),
+    }
+}
+
 /// A message for an agent. `recap` is what was said before, for an agent that doesn't have the chat itself.
 pub struct Prompt { pub chat: str, pub session: str, pub text: str, pub recap: str }
 
@@ -91,6 +107,14 @@ pub fn Agent.start(folder: str, servers: str) -> Agent {
     }
     a.request("initialize", HELLO, .Hello)
     a
+}
+
+/// Says hello once more, to a new process that takes the old one's place. What was waiting still waits.
+pub fn Agent.greet(mut a: Agent) {
+    a.phase = .Starting
+    a.out = ""
+    a.waiting.clear()
+    a.request("initialize", HELLO, .Hello)
 }
 
 /// The lines to send, which are the caller's from here on.
