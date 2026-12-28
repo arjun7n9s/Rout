@@ -61,7 +61,7 @@ pub fn tools(mut v: ui.View<Msg>, s: State) {
                     v.on_click(.DockApp(i))
                     v.describe_click_label(kind.name)
                     v.row("at", ui.Box { w: px(28.0), h: px(28.0), align: .Center, justify: .Center }) { mut v => v.image("mark", ui.Size { w: 19.0, h: 19.0 }, s.skin.apps[i]) }
-                    if s.docked.find_index({ d => d.title.ends_with(kind.title) }) is .Some(_) {
+                    if s.docked.find_index({ d => d.kind == .Some(s.apps[i].kind) }) is .Some(_) {
                         v.stack("dot", ui.Box { w: px(16.0), h: px(27.0), pad: ui.Insets { left: 12.0, top: 23.0 } }) { mut v =>
                             v.rect("on", ui.Box { w: px(4.0), h: px(4.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(s.skin.inks.accent()) }) })
                         }
@@ -88,14 +88,31 @@ priv fn chip(mut v: ui.View<Msg>, s: State, key: str, icon_name: str, words: str
 }
 
 /// Terminal or desktop app: what a pane shows.
-priv fn view_switch(mut v: ui.View<Msg>, s: State, desktop: bool) {
+/// Full labels while they fit, the same two targets with icons in a narrow pane.
+priv fn view_switch(mut v: ui.View<Msg>, s: State, agent: u64, labels: bool) {
+    let .Some(kind) = AGENTS[agent].desktop else { return }
+    let desktop = s.desktop(agent) is .Some(_)
+    let opening = s.opening.find_index({ r => r.owner == .Some((s.active, agent)) }) is .Some(_)
     let k = s.skin.inks
-    v.row("view", ui.Box { w: px(66.6), h: px(26.0), align: .Center, gap: 1.0, style: v.style(ui.Style { radius: 8.0, bg: .Some(k.shade(0.18)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.08)) }), pad: ui.Insets.xy(2.8, 0.0) }) { mut v =>
+    let button = if labels { 84.0 } else { 30.0 }
+    let frame = v.style(ui.Style { radius: 9.0, bg: .Some(k.shade(0.18)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.10)) })
+    v.row("view", ui.Box { w: px(button * 2.0 + 6.6), h: px(30.0), align: .Center, gap: 1.0, style: frame, pad: ui.Insets.xy(2.8, 0.0) }) { mut v =>
         for i in 0..2u64 {
             let on = (i == 1) == desktop
-            v.row_at("side", i, ui.Box { w: px(30.0), h: px(20.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 6.0, bg: if on { .Some(k.edge(0.13)) } else { .None } }) }) { mut v =>
+            let style = v.style(ui.Style {
+                radius: 7.0, bg: if on { .Some(k.edge(0.14)) } else { .None }
+                hover_bg: .Some(k.edge(if on { 0.19 } else { 0.10 }))
+            })
+            v.row_at("side", i, ui.Box { w: px(button), h: px(24.0), align: .Center, justify: .Center, gap: 5.0, style }) { mut v =>
+                v.on_click(.ViewAgent { agent, desktop: i == 1 })
+                v.describe_click_label(if i == 0 { "Terminal · ${AGENTS[agent].name}" } else { "Desktop · ${APPS[kind].name}" })
                 let name = if i == 0 { "terminal" } else { "window" }
-                if on { lit(mut v, s, "icon", name, 18.0) } else { icon(mut v, s, "icon", name, 18.0, 0.44) }
+                let side = if labels { 16.0 } else { 18.0 }
+                if on { lit(mut v, s, "icon", name, side) } else { icon(mut v, s, "icon", name, side, 0.72) }
+                if labels {
+                    let label = if i == 0 { "Terminal" } else if opening { "Opening…" } else { "Desktop" }
+                    text(mut v, "label", label, 11.5, if on { SEMIBOLD } else { REGULAR }, if on { k.text() } else { k.soft() })
+                }
             }
         }
     }
@@ -103,22 +120,35 @@ priv fn view_switch(mut v: ui.View<Msg>, s: State, desktop: bool) {
 
 priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, folder: str, title: str, wide: f32, agent: Option<u64>, less: Msg, grow: Msg, close: Msg) {
     let k = s.skin.inks
-    let desktop = agent is .None
-    let narrow = wide < 460.0
-    v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap: if narrow { 6.0 } else { 10.0 }, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
+    let slot: Option<u64> = match agent { .Some(a) => s.desktop(a), .None => .None }
+    let desktop = agent is .None || slot is .Some(_)
+    let paired = agent is .Some(a) && AGENTS[a].desktop is .Some(_)
+    let labels = wide >= 446.0
+    let gap = if wide < 500.0 { 5.0 } else { 9.0 }
+    let controls = if !paired { 0.0 } else if labels { 174.6 } else { 66.6 }
+    let buttons = if agent is .Some(_) { 118.0 } else { 88.0 }
+    let room = wide - 44.0 - gap * 4.0 - controls - buttons
+    v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
         mark(mut v, s, "mark", icon_name, 20.0)
-        let space = wide - (if desktop { 220.0 } else { 260.0 })
-        let label = if space < 30.0 { "" } else { fit(mut v, name, space, 14.0, SEMIBOLD) }
-        if !label.is_empty() { text(mut v, "name", label, 14.0, SEMIBOLD, k.text()) }
-        let room = space - v.measure_text(label, font(14.0, SEMIBOLD))
-        let tag = 54.0 + v.measure_text(folder, font(11.5, REGULAR))
-        if !folder.is_empty() && room >= tag { chip(mut v, s, "chip", "folderSm", folder) }
-        text_fill(mut v, "title", if narrow { "" } else { title }, 12.0, REGULAR, k.faint())
-        view_switch(mut v, s, desktop)
+        if room < 110.0 || agent is .None {
+            text_fill(mut v, "name", if room < 28.0 { "" } else { fit(mut v, name, room, 14.0, SEMIBOLD) }, 14.0, SEMIBOLD, k.text())
+        } else {
+            text(mut v, "name", name, 14.0, SEMIBOLD, k.text())
+            let rest = room - v.measure_text(name, font(14.0, SEMIBOLD))
+            let tag = 55.0 + v.measure_text(folder, font(11.5, REGULAR))
+            if !folder.is_empty() && rest > tag { chip(mut v, s, "chip", "folderSm", folder) }
+            text_fill(mut v, "title", if rest > tag + 60.0 && !desktop { title } else { "" }, 12.0, REGULAR, k.faint())
+        }
+        if agent is .Some(a) { view_switch(mut v, s, a, labels) }
         v.row("buttons", ui.Box { w: .Hug, h: px(28.0), gap: 2.0 }) { mut v =>
-            icon_button(mut v, s, "new", if desktop { "external" } else { "plus" }, 28.0, 28.0, 8.0, 0.66, if desktop { "Pop out" } else { "New chat" }, match agent { .Some(a) => .NewChat(a), .None => less.clone() })
-            if !desktop { icon_button(mut v, s, "less", "minus", 28.0, 28.0, 8.0, 0.66, "Hide", less.clone()) }
-            icon_button(mut v, s, "grow", if s.grown is .Some(_) || s.large_dock is .Some(_) { "restore" } else { "max" }, 28.0, 28.0, 8.0, 0.66, "Maximize", grow.clone())
+            if slot is .Some(id) {
+                icon_button(mut v, s, "pop", "external", 28.0, 28.0, 8.0, 0.66, "Pop out", .Undock { slot: id, close_app: false })
+            } else if agent is .Some(a) {
+                icon_button(mut v, s, "new", "plus", 28.0, 28.0, 8.0, 0.66, "New chat", .NewChat(a))
+            } else { icon_button(mut v, s, "pop", "external", 28.0, 28.0, 8.0, 0.66, "Pop out", less.clone()) }
+            if agent is .Some(_) { icon_button(mut v, s, "less", "minus", 28.0, 28.0, 8.0, 0.66, "Hide", less.clone()) }
+            let full = s.grown is .Some(_) || s.large_dock is .Some(_)
+            icon_button(mut v, s, "grow", if full { "restore" } else { "max" }, 28.0, 28.0, 8.0, 0.66, if full { "Restore" } else { "Maximize" }, grow.clone())
             icon_button(mut v, s, "close", "close", 28.0, 28.0, 8.0, 0.66, "Close", close.clone())
         }
     }
@@ -286,7 +316,7 @@ pub fn pane(mut v: ui.View<Msg>, s: State, p: Plan, at_index: u64) {
             let folder = match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }
             let kind = AGENTS[agent]
             pane_head(mut v, s, kind.icon, kind.name, short(folder, if r.w < 440.0 { 10 } else { 24 }), chat_title(s, agent), r.w, .Some(agent), .HideAgent { folder: s.active, agent }, .Grow(agent), .CloseAgent { folder: s.active, agent })
-            chat_view(mut v, s, agent, folder, r, false)
+            if s.desktop(agent) is .None { chat_view(mut v, s, agent, folder, r, false) }
         }
     }
 }
@@ -324,16 +354,35 @@ pub fn dock(mut v: ui.View<Msg>, s: State, p: Plan) {
     let r = p.panes[0]
     let open: Vec<u64> = match s.folder() { .Some(folder) => folder.agents.clone(), .None => [] }
     v.col("dock", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(PAD) }) { mut v =>
-        v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap: 6.0, pad: ui.Insets { left: 14.0, right: 8.0 } }) { mut v =>
-            text(mut v, "name", "Agents", 13.0, SEMIBOLD, k.text())
-            text_fill(mut v, "where", "· ${match s.folder() { .Some(folder) => folder.name.clone(), .None => "no folder" }}", 13.0, REGULAR, k.soft())
-            for i in 0..std.num.min(open.len(), 4) {
-                v.row_at("tab", i, ui.Box { w: px(32.0), h: px(30.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 8.0, bg: if i == 0 { .Some(k.edge(0.13)) } else { .None }, hover_bg: .Some(k.edge(0.10)) }) }) { mut v => mark(mut v, s, "mark", AGENTS[open[i]].icon, 19.0) }
+        let active = s.ide_agent()
+        let labels = r.w >= 310.0 + open.len().to_f32() * 32.0
+        let button = if open.len() > 5 && r.w < 380.0 { 20.0 } else { 28.0 }
+        let room = r.w - open.len().to_f32() * (button + 2.0) - (if labels { 238.0 } else { 130.0 })
+        v.row("head", ui.Box { h: px(HEAD_H), align: .Center, gap: 2.0, pad: ui.Insets { left: 10.0, right: 8.0 } }) { mut v =>
+            for i in 0..open.len() {
+                let agent = open[i]
+                let selected = active == .Some(agent)
+                let style = v.style(ui.Style { radius: 8.0, bg: if selected { .Some(k.edge(0.13)) } else { .None }, hover_bg: .Some(k.edge(0.10)) })
+                v.row_at("tab", agent, ui.Box { w: px(button), h: px(29.0), align: .Center, justify: .Center, style }) { mut v =>
+                    v.on_click(.IdeAgent(agent))
+                    v.describe_click_label(AGENTS[agent].name)
+                    mark(mut v, s, "mark", AGENTS[agent].icon, if button < 24.0 { 16.0 } else { 19.0 })
+                }
+            }
+            let label = match active { .Some(a) => AGENTS[a].name.clone(), .None => "Agents" }
+            text_fill(mut v, "where", if room > 66.0 { "  $label" } else { "" }, 13.0, SEMIBOLD, k.soft())
+            if active is .Some(agent) {
+                view_switch(mut v, s, agent, labels)
+                if s.desktop(agent) is .Some(slot) {
+                    icon_button(mut v, s, "pop", "external", 26.0, 28.0, 8.0, 0.66, "Pop out", .Undock { slot, close_app: false })
+                } else {
+                    icon_button(mut v, s, "new", "plus", 26.0, 28.0, 8.0, 0.66, "New chat", .NewChat(agent))
+                }
             }
         }
         line(mut v, s, "rule", .Fill, px(1.0 / s.scale), 0.08)
-        if open.len() > 0 {
-            chat_view(mut v, s, open[0], match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, r, true)
+        if active is .Some(agent) {
+            if s.desktop(agent) is .None { chat_view(mut v, s, agent, match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, r, true) }
         } else {
             v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 14.0 }) { mut v =>
                 text(mut v, "words", "No agents in this folder yet", 13.0, REGULAR, k.soft())

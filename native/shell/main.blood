@@ -5,7 +5,7 @@ extern service Host {
     fn pending(paste: bool) -> u64 = "rout_host_pending"
     fn take(mut data: [u8]) -> bool = "rout_host_take"
     fn drag(file: bool, data: [u8]) -> bool = "rout_host_drag"
-    fn start(quiet: bool, data: [u8]) = "rout_host_start"
+    fn start(quiet: bool, data: [u8], test_window: u64) = "rout_host_start"
     fn place(web: [f32], app: [f32], drags: [f32], covers: [f32], dividers: [f32]) = "rout_host_place"
     fn size(w: f32, h: f32) = "rout_host_size"
     fn window(what: i32) = "rout_host_window"
@@ -27,6 +27,8 @@ extern service Host {
     fn find_apps(lines: [u8]) = "rout_host_find_apps"
     fn apps() -> i32 = "rout_host_apps"
     fn app(place: u64, mut icon: [u8]) -> i32 = "rout_host_app"
+    fn app_kind(handle: u64) -> i32 = "rout_host_app_kind"
+    fn editor_start(kind: u64, folder: [u8]) -> bool = "rout_host_editor_start"
     fn launch(app: u64) -> bool = "rout_host_launch"
     fn call() = "rout_host_call"
     fn copy(text: [u8]) -> bool = "rout_host_copy"
@@ -107,7 +109,7 @@ priv fn index_of_last(p: Plan) -> str {
     out
 }
 
-priv fn say(mut s: State, mut cmds: ui.Cmds<Msg>, words: str) {
+pub fn say(mut s: State, mut cmds: ui.Cmds<Msg>, words: str) {
     s.toast = words.clone()
     s.toast_stamp += 1
     cmds.after(std.time.millis(3200), .ToastGone(s.toast_stamp))
@@ -225,6 +227,7 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
     let passing = msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
+    s.cancel_hidden()
     if s.changed && !s.keeping {
         s.keeping = true
         cmds.after(std.time.millis(400), .Keep)
@@ -293,6 +296,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             if !picked.is_empty() { say(mut s, mut cmds, s.add_folder(picked)) }
         },
         .PickFolder(at) => {
+            s.large_dock = .None
             if s.mode is .Ide && s.over is .Nothing {
                 s.folders[at].spread = at != s.active || !s.folders[at].spread
                 s.active = at
@@ -307,12 +311,20 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .FoldFolder(at) => s.folders[at].open = !s.folders[at].open,
         .FoldAll => { for folder in mut s.folders { if s.mode is .Ide { folder.spread = false; folder.dirs.clear() } else { folder.open = false; folder.unfolded.clear() } } },
         .ShowAgent { folder, agent } => {
+            s.large_dock = .None
             s.active = folder
+            s.folders[folder].ide_agent = .Some(agent)
             s.grown = .None
             drop_number(mut s.folders[folder].hidden, agent)
         },
         .HideAgent { folder, agent } => { s.grown = .None; s.folders[folder].hidden.push(agent) },
         .CloseAgent { folder, agent } => {
+            if s.bound(folder, agent) is .Some(i) {
+                let slot = s.docked[i].slot
+                if !Host.release(slot, false) { say(mut s, mut cmds, "Couldn't release this window"); return }
+                s.docked.retain { d => d.slot != slot }
+            }
+            s.terminal(folder, agent)
             s.grown = .None
             drop_number(mut s.folders[folder].agents, agent)
             // Its process goes too. The chats stay.
@@ -372,6 +384,9 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             if folder < s.folders.len() && !empty { let _ = new_chat_in(mut s, folder, agent, now_ms()) }
         },
         .PickChat { folder, agent, id } => {
+            s.large_dock = .None
+            s.terminal(folder, agent)
+            s.folders[folder].ide_agent = .Some(agent)
             s.active = folder
             s.mode = .Agents
             s.grown = .None
@@ -409,7 +424,10 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .Grow(agent) => s.grown = if s.grown is .Some(_) { .None } else { .Some(agent) },
         .AddAgent(agent) => {
             s.over = .Nothing
-            s.mode = .Agents
+            s.grown = .None
+            s.large_dock = .None
+            if s.mode != .Ide { s.mode = .Agents }
+            if s.active < s.folders.len() { s.folders[s.active].ide_agent = .Some(agent) }
             if s.active < s.folders.len() {
                 let folder = s.active
                 if !s.folders[folder].agents.contains(agent) { s.folders[folder].agents.push(agent) }
@@ -418,7 +436,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             }
         },
         .Open(over) => {
-            if over is .Windows { s.picking = .None; s.windows = open_windows() }
+            if over is .Windows { s.picking = .None; s.choosing = .None; s.windows = open_windows() }
             if over is .Usage { s.usage = read_usage("${s.rout_data}\\usage.json") }
             s.over = if s.over == over { .Nothing } else { over }
         },
@@ -545,16 +563,17 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .Edit(act) => s.edit(move act, text_room(plan(s).ide, s.scale)),
         .Outside => if s.page_place() is .Some(full) { if !Host.open(std.bytes.of_str(full), false) { say(mut s, mut cmds, "Windows doesn't know what to open it with") } },
         .Reveal => if s.page_place() is .Some(full) { let _ = Host.open(std.bytes.of_str(full), true) },
-        .DockApp(at) => if !dock_app(mut s, at) {
-            let name = APPS[s.apps[at].kind].name.clone()
-            if Host.launch(s.apps[at].place) {
-                say(mut s, mut cmds, "Starting $name…")
-                cmds.after(std.time.millis(500), .Await { at, tries: 60 })
-            } else {
-                say(mut s, mut cmds, "$name didn't start")
-            }
+        .DockApp(at) => if at < s.apps.len() {
+            let kind = s.apps[at].kind
+            show_desktop(mut s, mut cmds, kind, .None)
         },
-        .Await { at, tries } => if !dock_app(mut s, at) && tries > 0 { cmds.after(std.time.millis(500), .Await { at, tries: tries - 1 }) },
+        .ViewAgent { agent, desktop } => {
+            let folder = s.active
+            if !desktop { s.terminal(folder, agent) }
+            else if AGENTS[agent].desktop is .Some(kind) { show_desktop(mut s, mut cmds, kind, .Some((folder, agent))) }
+        },
+        .IdeAgent(agent) => if s.active < s.folders.len() { s.folders[s.active].ide_agent = .Some(agent) },
+        .Await { ticket, tries } => await_window(mut s, mut cmds, ticket, tries),
         .Browser(kind) => {
             s.over = .Nothing
             s.picking = .None
@@ -598,7 +617,10 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .HintOff => s.hint_off = true,
         .DockBrowser { kind, handle } => attach_browser(mut s, kind, handle),
-        .Dock { handle, title } => dock_window(mut s, handle, title),
+        .Dock { handle, title } => {
+            let owner = s.choosing
+            dock_window(mut s, mut cmds, handle, title, owner)
+        },
         .Undock { slot, close_app } => if Host.release(slot, close_app) {
             for i in 0..3u64 {
                 if s.browsers[i] == .Some(slot) { s.browsers[i] = .None; s.external = .None }
@@ -631,19 +653,6 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
     }
 }
 
-/// Docks the app's window, if it has one.
-priv fn dock_app(mut s: State, at: u64) -> bool needs { Host } {
-    for d in s.docked { if d.title.ends_with(APPS[s.apps[at].kind].title) { s.mode = .Agents; s.large_dock = .Some(d.slot); s.grown = .None; return true } }
-    s.windows = open_windows()
-    for i in 0..s.windows.len() {
-        if !s.windows[i].title.ends_with(APPS[s.apps[at].kind].title) { continue }
-        let title = s.windows[i].title.clone()
-        dock_window(mut s, s.windows[i].handle, title)
-        return true
-    }
-    false
-}
-
 /// Asks for the apps Rout knows by the names they may have.
 priv fn find_apps() needs { Host } {
     let wanted = ""
@@ -669,17 +678,6 @@ priv fn take_apps(mut s: State, mut window: ui.Window, count: u64) needs { Host,
     }
 }
 
-priv fn dock_window(mut s: State, handle: u64, title: str) needs { Host } {
-    s.over = .Nothing
-    let slot = Host.dock(handle)
-    if slot >= 0 {
-        if s.docked.find_index({ d => d.slot == slot.to_u64() }) is .None { s.docked.push(Docked { slot: slot.to_u64(), title: title.clone() }) }
-        s.mode = .Agents
-        s.grown = .None
-        s.large_dock = .None
-    }
-}
-
 priv fn browser_windows(kind: u64) -> Vec<Choice> needs { Host } {
     let found: Vec<Choice> = []
     for window in open_windows() { if Host.browser_window(window.handle, kind) { found.push(window.clone()) } }
@@ -696,7 +694,7 @@ priv fn attach_browser(mut s: State, kind: u64, handle: u64) needs { Host } {
     s.external = .Some(kind)
 }
 
-priv fn open_windows() -> Vec<Choice> needs { Host } {
+pub fn open_windows() -> Vec<Choice> needs { Host } {
     let buffer: Vec<u8> = Vec.filled(16384, 0)
     let used = Host.windows(mut buffer)
     let out: Vec<Choice> = []
@@ -844,6 +842,7 @@ pub fn main() -> u8 {
         let saved = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout\\state.json"
         // For tests: what to run instead of any agent.
         let stand_in = ""
+        let test_window: u64 = 0
         let rout_data = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout"
         let wanted: Option<(f32, f32)> = .None
         let shot = ""
@@ -858,6 +857,7 @@ pub fn main() -> u8 {
                 "--state" => saved = next,
                 "--assets" => assets = next,
                 "--agent" => stand_in = next,
+                "--test-window" => test_window = std.num.parse_u64(next) ?? 0,
                 "--rout-data" => rout_data = next,
                 "--shot" => shot = next,
                 "--size" => {
@@ -888,7 +888,7 @@ pub fn main() -> u8 {
         state.rout_data = rout_data
         state.stand_in = stand_in
         state.skin.own_paper = "${state.rout_data}\\wallpaper.txt"
-        Host.start(quiet, std.bytes.of_str(data))
+        Host.start(quiet, std.bytes.of_str(data), test_window)
         find_apps()
         let runner = ui.app.Runner.open<Win, Msg>()
         defer runner.close()

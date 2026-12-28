@@ -111,6 +111,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
     }
     s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
+    let dock_agent = child(child(saved, "ide"), "dockAgent")
     let sizes = child(saved, "sizes")
     let rows = child(saved, "rowSizes")
     s.side_width = std.f32.clamp(number_at(saved, "sideWidth", SIDE_W), 252.0, 480.0)
@@ -124,6 +125,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
             for i in 0..folder.heights.len() { folder.heights[i] = number_at(rows, "$id:$i", 0.0) }
             folder.open = flag_at(child(saved, "expandedFolders"), id, false)
             folder.agents = numbers(texts_at(child(saved, "open"), id))
+            folder.ide_agent = agent_index(text_at(dock_agent, id))
             folder.hidden = numbers(texts_at(child(saved, "hidden"), id))
             folder.current = currents(child(saved, "current"), id)
             let unfolded = child(saved, "expanded")
@@ -214,6 +216,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
     let open: Vec<(str, str)> = []
     let unfolded: Vec<(str, str)> = []
     let spread: Vec<(str, str)> = []
+    let dock_agent: Vec<(str, str)> = []
     let sizes: Vec<(str, str)> = []
     let rows: Vec<(str, str)> = []
     let folders: Vec<str> = []
@@ -231,6 +234,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
             let part = f.heights[i]
             if part > 0.0 && std.f32.is_finite(part) { rows.push(("${f.id}:$i", "$part")) }
         }
+        if f.ide_agent is .Some(a) && f.agents.contains(a) { dock_agent.push((f.id.clone(), quoted(AGENTS[a].id))) }
         agents_open.push((f.id.clone(), ids_of(f.agents)))
         hidden.push((f.id.clone(), ids_of(f.hidden)))
         open.push((f.id.clone(), if f.open { "true" } else { "false" }))
@@ -246,6 +250,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
         ("openFiles", listed(["{\"folderId\":${quoted(p.folder)},\"path\":${quoted(p.path)}}" for p in s.pages]))
         ("activeFile", match s.page_here() { .Some(p) => quoted("${p.folder}:${p.path}"), .None => "null" })
         ("expanded", patched(.Null, spread)), ("dockWidth", "${s.dock_width}")
+        ("dockAgent", patched(child(child(was, "ide"), "dockAgent"), dock_agent))
     ]
     let old = child(was, "browser")
     let tabs: Vec<str> = []

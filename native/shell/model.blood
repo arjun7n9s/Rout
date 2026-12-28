@@ -4,36 +4,40 @@ namespace shell
 @derive(Copy, Eq)
 pub enum Mode { Agents, Ide, Browser }
 
-pub struct AgentKind { pub id: str, pub name: str, pub product: str, pub icon: str }
+pub struct AgentKind {
+    pub id: str, pub name: str, pub product: str, pub icon: str,
+    /// Which of APPS can share this agent's pane. Some only run in a terminal.
+    pub desktop: Option<u64> = .None
+}
 
 pub const AGENTS: [AgentKind; 8] = [
-    AgentKind { id: "claude-code", name: "Claude", product: "Claude Code", icon: "ic-claude" }
-    AgentKind { id: "codex", name: "Codex", product: "Codex CLI", icon: "ic-codex" }
-    AgentKind { id: "antigravity", name: "Antigravity", product: "Antigravity CLI", icon: "ic-antigravity" }
-    AgentKind { id: "grok-build", name: "Grok Build", product: "Grok Build CLI", icon: "ic-grok" }
-    AgentKind { id: "kiro", name: "Kiro", product: "Kiro CLI", icon: "ic-kiro" }
+    AgentKind { id: "claude-code", name: "Claude", product: "Claude Code", icon: "ic-claude", desktop: .Some(1) }
+    AgentKind { id: "codex", name: "Codex", product: "Codex CLI", icon: "ic-codex", desktop: .Some(0) }
+    AgentKind { id: "antigravity", name: "Antigravity", product: "Antigravity CLI", icon: "ic-antigravity", desktop: .Some(6) }
+    AgentKind { id: "grok-build", name: "Grok Build", product: "Grok Build CLI", icon: "ic-grok", desktop: .Some(4) }
+    AgentKind { id: "kiro", name: "Kiro", product: "Kiro CLI", icon: "ic-kiro", desktop: .Some(5) }
     AgentKind { id: "hermes", name: "Hermes", product: "Hermes Agent", icon: "ic-hermes" }
-    AgentKind { id: "bob", name: "IBM Bob", product: "Bob Shell", icon: "ic-bob" }
-    AgentKind { id: "gemini", name: "Gemini CLI", product: "Gemini CLI · API key", icon: "ic-geminicli" }
+    AgentKind { id: "bob", name: "IBM Bob", product: "Bob Shell", icon: "ic-bob", desktop: .Some(7) }
+    AgentKind { id: "gemini", name: "Gemini CLI", product: "Gemini CLI · API key", icon: "ic-geminicli", desktop: .Some(2) }
 ]
 
-/// Desktop apps Rout knows: their names in the Start menu and how their window's title ends.
-pub struct AppKind { pub name: str, pub called: [str; 2], pub title: str }
+/// Desktop apps Rout knows: their names in the Start menu, in the same order as desktop_apps in the host.
+pub struct AppKind { pub name: str, pub called: [str; 2] }
 
 /// One of them that's installed, by number in `APPS`, with its place in Windows' list.
 @derive(Copy)
 pub struct App { pub kind: u64, pub place: u64 }
 
 pub const APPS: [AppKind; 9] = [
-    AppKind { name: "ChatGPT", called: ["ChatGPT", ""], title: "ChatGPT" }
-    AppKind { name: "Claude", called: ["Claude", ""], title: "Claude" }
-    AppKind { name: "Gemini", called: ["Gemini", ""], title: "Gemini" }
-    AppKind { name: "Grok Bot", called: ["Grok", "Grok Bot"], title: "Grok" }
-    AppKind { name: "Cursor", called: ["Cursor", ""], title: "Cursor" }
-    AppKind { name: "Kiro", called: ["Kiro", ""], title: "Kiro" }
-    AppKind { name: "Antigravity", called: ["Antigravity", "Antigravity IDE"], title: "Antigravity" }
-    AppKind { name: "IBM Bob", called: ["IBM Bob", "Bob"], title: "Bob" }
-    AppKind { name: "Vector", called: ["Vector", ""], title: "Vector" }
+    AppKind { name: "ChatGPT", called: ["ChatGPT", "Codex"] }
+    AppKind { name: "Claude", called: ["Claude", ""] }
+    AppKind { name: "Gemini", called: ["Gemini", ""] }
+    AppKind { name: "Grok Bot", called: ["Grok", "Grok Bot"] }
+    AppKind { name: "Cursor", called: ["Cursor", ""] }
+    AppKind { name: "Kiro", called: ["Kiro", ""] }
+    AppKind { name: "Antigravity", called: ["Antigravity", "Antigravity IDE"] }
+    AppKind { name: "IBM Bob", called: ["IBM Bob", "Bob"] }
+    AppKind { name: "Vector", called: ["Vector", ""] }
 ]
 
 /// The switches in Settings, as Rout saved them.
@@ -78,6 +82,7 @@ pub struct Folder {
     /// Agents opened in it, by number in `AGENTS`, and which of those aren't on screen.
     pub agents: Vec<u64>,
     pub hidden: Vec<u64>,
+    pub ide_agent: Option<u64> = .None
     /// One share per agent and row. Zero means no preference yet.
     pub widths: [f32; 8] = [0.0; 8]
     pub heights: [f32; 20] = [0.0; 20]
@@ -101,6 +106,10 @@ pub struct Docked {
     pub slot: u64,
     pub title: str,
     pub width: f32 = 1.0
+    pub kind: Option<u64> = .None
+    /// Folder and agent. A pane keeps its slot even while showing the terminal.
+    pub owner: Option<(u64, u64)> = .None
+    pub parked: bool = false
 }
 
 pub struct Choice { pub handle: u64, pub title: str }
@@ -162,8 +171,10 @@ pub enum Msg {
     HintOff
     DockBrowser { kind: u64, handle: u64 }
     DockApp { at: u64 }
+    ViewAgent { agent: u64, desktop: bool }
+    IdeAgent { agent: u64 }
     /// An app that was just started: docks its window once there is one.
-    Await { at: u64, tries: u64 }
+    Await { ticket: u64, tries: u64 }
     Dock { handle: u64, title: str }
     Undock { slot: u64, close_app: bool }
     EnlargeDock { slot: u64 }
@@ -271,6 +282,9 @@ pub struct State {
     pub saved: str,
     pub taken: bool,
     pub windows: Vec<Choice>,
+    pub choosing: Option<(u64, u64)> = .None
+    pub opening: Vec<Opening> = []
+    pub ticket: u64 = 0
     pub apps: Vec<App>,
     pub external: Option<u64> = .None
     pub picking: Option<u64> = .None
@@ -306,7 +320,7 @@ pub fn State.draft(s: State, agent: u64) -> str {
 pub fn State.shown(s: State) -> Vec<u64> {
     if s.large_dock is .Some(_) { return [] }
     let .Some(folder) = s.folder() else { return [] }
-    if s.grown is .Some(agent) { return [agent] }
+    if s.grown is .Some(agent) && folder.agents.contains(agent) && !folder.hidden.contains(agent) { return [agent] }
     let out: Vec<u64> = []
     for i in 0..AGENTS.len() { if folder.agents.contains(i) && !folder.hidden.contains(i) { out.push(i) } }
     out
@@ -334,9 +348,13 @@ pub fn State.on_screen(s: State, p: Plan) -> Vec<(u64, ui.Rect, bool)> {
     match s.mode {
         .Agents => {
             let shown = s.shown()
-            for i in 0..std.num.min(shown.len(), p.panes.len()) { out.push((shown[i], p.panes[i], false)) }
+            for i in 0..std.num.min(shown.len(), p.panes.len()) {
+                if s.desktop(shown[i]) is .None { out.push((shown[i], p.panes[i], false)) }
+            }
         },
-        .Ide => if s.folder() is .Some(folder) { if folder.agents.len() > 0 && p.panes.len() > 0 { out.push((folder.agents[0], p.panes[0], true)) } },
+        .Ide => if s.ide_agent() is .Some(agent) && p.panes.len() > 0 && s.desktop(agent) is .None {
+            out.push((agent, p.panes[0], true))
+        },
         .Browser => (),
     }
     out
@@ -450,6 +468,7 @@ pub fn State.shown_apps(s: State) -> Vec<u64> {
     let out: Vec<u64> = []
     if s.grown is .Some(_) { return out }
     for i in 0..s.docked.len() {
+        if s.docked[i].owner is .Some(_) { continue }
         if s.large_dock is .None || s.large_dock == .Some(s.docked[i].slot) { out.push(i) }
     }
     out

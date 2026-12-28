@@ -178,7 +178,17 @@ pub fn picker(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
 pub fn windows(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
     let k = s.skin.inks
     v.col("windows", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(6.8) }) { mut v =>
-        v.row("title", ui.Box { h: px(36.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => text(mut v, "words", "Dock an open window", 12.0, REGULAR, k.soft()) }
+        let title = match s.choosing {
+            .Some((folder, agent)) => {
+                let name = match AGENTS[agent].desktop { .Some(kind) => APPS[kind].name.clone(), .None => AGENTS[agent].name.clone() }
+                "Choose a window for $name · ${s.folders[folder].name}"
+            },
+            .None => "Dock an open window",
+        }
+        v.row("title", ui.Box { h: px(36.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            text_fill(mut v, "words", title, 12.0, MEDIUM, k.soft())
+            icon_button(mut v, s, "close", "close", 26.0, 26.0, 7.0, 0.66, "Cancel", .Close)
+        }
         v.scroll("list", ui.Box { h: .Fill }) { mut v =>
             if s.windows.len() == 0 { text(mut v, "none", "  No other windows are open", 13.0, REGULAR, k.faint()) }
             for i in 0..s.windows.len() {

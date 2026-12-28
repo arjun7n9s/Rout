@@ -1,0 +1,201 @@
+/// A desktop app can have its own pane or borrow an agent's. It never replaces the agent's chat or process.
+namespace shell
+
+/// A late window must not take over a pane that's since switched back to the terminal.
+pub struct Opening {
+    pub ticket: u64,
+    pub kind: u64,
+    pub owner: Option<(u64, u64)>,
+    pub before: Vec<u64>,
+    pub started: bool,
+}
+
+pub fn State.ide_agent(s: State) -> Option<u64> {
+    let .Some(folder) = s.folder() else { return .None }
+    if folder.ide_agent is .Some(a) && folder.agents.contains(a) { return .Some(a) }
+    if folder.agents.len() > 0 { .Some(folder.agents[0]) } else { .None }
+}
+
+pub fn State.bound(s: State, folder: u64, agent: u64) -> Option<u64> {
+    s.docked.find_index { d => d.owner == .Some((folder, agent)) }
+}
+
+/// The host slot in this pane, only when it's on screen.
+pub fn State.desktop(s: State, agent: u64) -> Option<u64> {
+    let at = s.bound(s.active, agent) ?? return .None
+    if s.docked[at].parked { .None } else { .Some(s.docked[at].slot) }
+}
+
+pub fn State.terminal(mut s: State, folder: u64, agent: u64) {
+    s.opening.retain { request => request.owner != .Some((folder, agent)) }
+    if s.bound(folder, agent) is .Some(at) { s.docked[at].parked = true }
+}
+
+priv fn visible(s: State, owner: Option<(u64, u64)>) -> bool {
+    let .Some((folder, agent)) = owner else { return true }
+    if folder != s.active || folder >= s.folders.len() { return false }
+    match s.mode {
+        .Agents => s.shown().contains(agent),
+        .Ide => s.ide_agent() == .Some(agent),
+        .Browser => false,
+    }
+}
+
+pub fn State.cancel_hidden(mut s: State) {
+    if s.opening.len() > 0 {
+        let gone = [r.ticket for r in s.opening if !visible(s, r.owner)]
+        s.opening.retain { r => !gone.contains(r.ticket) }
+    }
+    if s.over != .Windows { s.choosing = .None }
+}
+
+priv fn editor_app(kind: u64) -> bool { kind >= 4 && kind <= 7 }
+
+priv fn app_of(handle: u64) -> Option<u64> needs { Host } {
+    let kind = Host.app_kind(handle)
+    if kind >= 0 && kind.to_u64() < APPS.len() { .Some(kind.to_u64()) } else { .None }
+}
+
+/// If an app already belongs to a pane, its toolbar shortcut takes us there instead of showing a duplicate.
+priv fn present(mut s: State, at: u64, owner: Option<(u64, u64)>, focus: bool) {
+    s.docked[at].parked = false
+    s.over = .Nothing
+    s.large_dock = .None
+    if owner is .Some((folder, agent)) {
+        s.docked[at].owner = owner
+        if s.writing == s.draft_place(agent) { s.writing = ""; s.pressing = false }
+    } else {
+        s.mode = .Agents
+        s.grown = .None
+        if s.docked[at].owner is .Some((folder, agent)) {
+            s.active = folder
+            s.folders[folder].hidden.retain { a => a != agent }
+            s.grown = .Some(agent)
+        } else if focus { s.large_dock = .Some(s.docked[at].slot) }
+    }
+}
+
+/// A choice can be an app Windows doesn't recognise, e.g. a web app. Only an explicit click can assign one.
+pub fn dock_window(mut s: State, mut cmds: ui.Cmds<Msg>, handle: u64, title: str, owner: Option<(u64, u64)>) needs { Host } {
+    s.over = .Nothing
+    s.choosing = .None
+    if !visible(s, owner) { return }
+    let kind = app_of(handle)
+    let slot = Host.dock(handle)
+    if slot < 0 {
+        say(mut s, mut cmds, "Couldn't dock that window. Try another, or check that both apps have the same permissions.")
+        return
+    }
+    let id = slot.to_u64()
+    if s.docked.find_index({ d => d.slot == id }) is .None {
+        s.docked.push(Docked { slot: id, title: title.clone(), kind, owner })
+    }
+    if s.docked.find_index({ d => d.slot == id }) is .Some(at) { present(mut s, at, owner, false) }
+}
+
+priv fn choose_window(mut s: State, mut cmds: ui.Cmds<Msg>, kind: u64, owner: Option<(u64, u64)>, move choices: Vec<Choice>) needs { Host } {
+    if choices.len() == 0 && owner is .Some(_) { choices = open_windows() }
+    if choices.len() == 0 {
+        say(mut s, mut cmds, "Open ${APPS[kind].name} first, then try again")
+        return
+    }
+    s.picking = .None
+    s.choosing = owner
+    s.windows = move choices
+    s.over = .Windows
+}
+
+priv fn matching(kind: u64) -> Vec<Choice> needs { Host } {
+    let list: Vec<Choice> = []
+    for w in open_windows() { if app_of(w.handle) == .Some(kind) { list.push(w.clone()) } }
+    list
+}
+
+/// For a singleton, move its one host slot between panes. An editor has a different window for each folder.
+pub fn show_desktop(mut s: State, mut cmds: ui.Cmds<Msg>, kind: u64, owner: Option<(u64, u64)>) needs { Host } {
+    if !visible(s, owner) { return }
+    if owner is .Some((folder, agent)) && s.bound(folder, agent) is .Some(at) && Host.dock_live(s.docked[at].slot) {
+        present(mut s, at, owner, false)
+        return
+    }
+    if s.opening.find_index({ r => r.kind == kind }) is .Some(_) {
+        say(mut s, mut cmds, "${APPS[kind].name} is already opening")
+        return
+    }
+    let editor = editor_app(kind) && owner is .Some(_)
+    for at in 0..s.docked.len() {
+        let d = s.docked[at]
+        if d.kind != .Some(kind) || !Host.dock_live(d.slot) { continue }
+        // An unbound editor window may be someone else's project. Only reuse an exact binding above.
+        if editor { continue }
+        present(mut s, at, owner, true)
+        return
+    }
+    let found = matching(kind)
+    if !editor && found.len() == 1 {
+        dock_window(mut s, mut cmds, found[0].handle, found[0].title, owner)
+        return
+    }
+    if !editor && found.len() > 1 {
+        choose_window(mut s, mut cmds, kind, owner, move found)
+        return
+    }
+    let started = false
+    if editor {
+        started = Host.editor_start(kind, std.bytes.of_str(s.folders[s.active].path))
+    } else if s.apps.find_index({ app => app.kind == kind }) is .Some(at) {
+        started = Host.launch(s.apps[at].place)
+    }
+    if !started && (editor || !s.waiting) {
+        choose_window(mut s, mut cmds, kind, owner, move found)
+        return
+    }
+    s.ticket += 1
+    s.opening.push(Opening { ticket: s.ticket, kind, owner, before: [w.handle for w in found], started })
+    say(mut s, mut cmds, "Opening ${APPS[kind].name}…")
+    cmds.after(std.time.millis(300), .Await { ticket: s.ticket, tries: 60 })
+}
+
+pub fn await_window(mut s: State, mut cmds: ui.Cmds<Msg>, ticket: u64, tries: u64) needs { Host } {
+    let i = s.opening.find_index({ r => r.ticket == ticket }) ?? return
+    let request = s.opening[i].clone()
+    let kind = request.kind
+    let owner = request.owner
+    if !visible(s, owner) || s.over != .Nothing {
+        s.opening.retain { r => r.ticket != ticket }
+        return
+    }
+    // The Start menu may still have been loading on the first click.
+    if !request.started && !s.waiting {
+        s.opening.retain { r => r.ticket != ticket }
+        show_desktop(mut s, mut cmds, kind, owner)
+        return
+    }
+    let found = matching(kind)
+    let fresh = [w.clone() for w in found if !request.before.contains(w.handle)]
+    let wait = fresh.len() == 0 && tries > 0
+    if editor_app(kind) && owner is .Some((folder, _)) {
+        // A welcome window can arrive first. Only a new window for this folder is safe to pick automatically.
+        let name = s.folders[folder].name.lower()
+        let here = [w.clone() for w in fresh if !name.is_empty() && w.title.lower().contains(name)]
+        if here.len() == 1 {
+            fresh = move here
+            wait = false
+        } else {
+            // The editor may have brought an existing project forward, or kept a generic title. Ask rather than guess.
+            let existing = found.find_index({ w => !name.is_empty() && w.title.lower().contains(name) }) is .Some(_)
+            wait = if existing { tries > 51 } else if fresh.len() > 0 { tries > 42 } else { wait }
+            fresh.clear()
+        }
+    }
+    if wait {
+        cmds.after(std.time.millis(300), .Await { ticket, tries: tries - 1 })
+        return
+    }
+    s.opening.retain { r => r.ticket != ticket }
+    if fresh.len() == 1 {
+        dock_window(mut s, mut cmds, fresh[0].handle, fresh[0].title, owner)
+    } else {
+        choose_window(mut s, mut cmds, kind, owner, move found)
+    }
+}

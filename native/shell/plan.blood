@@ -57,6 +57,15 @@ pub fn peek_rect(h: f32) -> ui.Rect { rect(GAP, GAP, SIDE_W, ((h - GAP * 2.0) * 
 /// A pane without its head.
 priv fn body(r: ui.Rect) -> ui.Rect { rect(r.x + PAD, r.y + HEAD_H + PAD, r.w - PAD * 2.0, r.h - HEAD_H - PAD * 2.0) }
 
+/// Keep the pane header and the dividers in Rout. The window gets the rest.
+priv fn Plan.hosted(mut p: Plan, at: ui.Rect, slot: Option<u64>) -> Option<ui.Rect> {
+    let .Some(id) = slot else { return .None }
+    let r = body(at)
+    if r.h <= 0.0 || r.w <= 0.0 { return .None }
+    p.apps.push((id, r))
+    .Some(r)
+}
+
 /// The bar with the apps: two buttons, the apps and the window picker, one more button.
 pub fn tray_count(s: State) -> u64 {
     let available = s.w - (if s.side { s.sidebar_width() + GAP * 2.0 } else { 48.0 })
@@ -130,9 +139,9 @@ pub fn plan(s: State) -> Plan {
                         let i = from + col
                         let at = cells[col]
                         p.panes.push(at)
-                        let last = i >= shown.len() && at.h > HEAD_H + PAD * 2.0
-                        if last { p.apps.push((s.docked[docked[i - shown.len()]].slot, body(at))) }
-                        p.panels.push(Panel { key: "pane$i", at, radius: 14.0, glass: .Pane, hole: if last { .Some(body(at)) } else { .None } })
+                        let slot: Option<u64> = if i < shown.len() { s.desktop(shown[i]) } else { .Some(s.docked[docked[i - shown.len()]].slot) }
+                        let hole = p.hosted(at, slot)
+                        p.panels.push(Panel { key: "pane$i", at, radius: 14.0, glass: .Pane, hole })
                     }
                 }
             }
@@ -142,7 +151,9 @@ pub fn plan(s: State) -> Plan {
                 let dock = rect(work.x, work.y, dock_w, work.h)
                 p.dividers.push(Divider { at: rect(dock.right(), work.y, GAP, work.h), split: .Ide(work.x), low: work.x + 300.0, high: work.x + dock_max })
                 p.panes.push(dock)
-                p.panels.push(Panel { key: "dock", at: dock, radius: 14.0, glass: .Pane, hole: .None })
+                let slot: Option<u64> = match s.ide_agent() { .Some(agent) => s.desktop(agent), .None => .None }
+                let hole = p.hosted(dock, slot)
+                p.panels.push(Panel { key: "dock", at: dock, radius: 14.0, glass: .Pane, hole })
             }
             p.panels.push(Panel { key: "editor", at: p.ide, radius: 14.0, glass: .Pane, hole: .None })
         },

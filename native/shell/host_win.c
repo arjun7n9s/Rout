@@ -47,7 +47,7 @@ static struct {
     HWND main, web_slot;
     // Automated runs: off-screen, and whoever had the keyboard gets it straight back.
     bool quiet;
-    HWND before;
+    HWND before, test_window;
     // Where the page and the docked app go; nothing shows while the width is 0 (96 dpi units, like everything here).
     Area web_at;
     // What moves the window when it's dragged, and what's drawn over the slots and wants the mouse for itself.
@@ -126,6 +126,7 @@ static void layout(void) {
     for (size_t i = 0; i < MAX_DOCKS; ++i) {
         DockSlot *dock = &slots[i];
         if (!dock->slot) continue;
+        if (dock->at.w <= 0 && !host.quiet && GetForegroundWindow() == host.main && IsChild(dock->slot, GetFocus())) SetFocus(host.main);
         put(dock->slot, dock->at);
         if (!dock->window || dock->at.w <= 0 || GetParent(dock->window) != dock->slot) continue;
         RECT at = pixels(dock->at);
@@ -198,6 +199,20 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
             InflateRect(&((NCCALCSIZE_PARAMS *)lp)->rgrc[0], -frame, -frame);
         }
         return 0;
+    }
+    // Coming back from another app's child window should also bring the keyboard back to Rout.
+    if (message == WM_LBUTTONDOWN && !host.quiet && GetForegroundWindow() == window && GetFocus() != window) SetFocus(window);
+    if (message == WM_PARENTNOTIFY && LOWORD(wp) == WM_LBUTTONDOWN && !host.quiet && GetForegroundWindow() == window) {
+        // Clicking a child doesn't activate a new top-level window. Give its app the keyboard, not the previous pane.
+        POINT at = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        for (size_t i = 0; i < MAX_DOCKS; ++i) {
+            DockSlot *dock = &slots[i];
+            if (!dock->window || !IsWindowVisible(dock->slot) || GetParent(dock->window) != dock->slot) continue;
+            RECT bounds = pixels(dock->at);
+            if (!PtInRect(&bounds, at)) continue;
+            if (!IsChild(dock->slot, GetFocus())) SetFocus(dock->window);
+            break;
+        }
     }
     if (message == WM_NCHITTEST) return frame_hit(window, lp);
     if (message == WM_SETCURSOR && (HWND)wp == window && LOWORD(lp) == HTCLIENT) {
@@ -409,8 +424,9 @@ static ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler environment_ha
 // ---------------------------------------------------------------- what Blood calls
 
 // Before the window opens. `data` is where the web pages keep their cookies and cache.
-void rout_host_start(bool quiet, const uint8_t *data, size_t data_len) {
+void rout_host_start(bool quiet, const uint8_t *data, size_t data_len, uint64_t test_window) {
     host.quiet = quiet;
+    if (quiet) host.test_window = (HWND)(uintptr_t)test_window;
     host.before = GetForegroundWindow();
     to_wide(data, data_len, host.data, MAX_PATH);
     host.watch = SetWindowsHookExW(WH_CALLWNDPROCRET, on_message, NULL, GetCurrentThreadId());
@@ -659,6 +675,76 @@ bool rout_host_web(const uint8_t *url, size_t len) {
     return host.web_asked;
 }
 
+// Match the process, never just the end of a window title. Keep these in APPS order.
+static const wchar_t *desktop_apps[][4] = {
+    {L"ChatGPT.exe", L"Codex.exe"}, {L"Claude.exe"}, {L"Gemini.exe"}, {L"Grok.exe", L"Grok Bot.exe"},
+    {L"Cursor.exe"}, {L"Kiro.exe"}, {L"Antigravity.exe", L"Antigravity IDE.exe"},
+    {L"IBM Bob.exe", L"IBM-Bob.exe", L"Bob.exe"}, {L"Vector.exe"}
+};
+
+static bool image_name(HWND window, wchar_t *path, DWORD size) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    if (!pid || pid == GetCurrentProcessId()) return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    bool read = QueryFullProcessImageNameW(process, 0, path, &size);
+    CloseHandle(process);
+    return read;
+}
+
+int32_t rout_host_app_kind(uint64_t handle) {
+    HWND window = (HWND)(uintptr_t)handle;
+    wchar_t path[2048];
+    if (!image_name(window, path, 2048)) return -1;
+    const wchar_t *base = wcsrchr(path, L'\\');
+    if (!base) return -1;
+    for (int32_t i = 0; i < (int32_t)ARRAYSIZE(desktop_apps); ++i) {
+        for (int j = 0; desktop_apps[i][j]; ++j) {
+            if (!_wcsicmp(base + 1, desktop_apps[i][j])) return i;
+        }
+    }
+    return -1;
+}
+
+// A folder is one argument, never a command. Use known install locations, not a program from the project or PATH.
+bool rout_host_editor_start(uint64_t kind, const uint8_t *folder, size_t len) {
+    if (host.quiet || kind < 4 || kind > 7 || !len || len >= 8192) return false;
+    wchar_t directory[8192], args[8224];
+    if (memchr(folder, 0, len)) return false;
+    to_wide(folder, len, directory, ARRAYSIZE(directory));
+    if (!directory[0] || directory[1] != L':' || directory[2] != L'\\' || wcspbrk(directory, L"\"\r\n")) return false;
+    DWORD attr = GetFileAttributesW(directory);
+    if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY)) return false;
+    wcscpy_s(args, ARRAYSIZE(args), L"--new-window \"");
+    wcscat_s(args, ARRAYSIZE(args), directory);
+    // Avoid an escape before the closing quote for paths such as a drive root.
+    if (directory[wcslen(directory) - 1] == L'\\') wcscat_s(args, ARRAYSIZE(args), L".");
+    wcscat_s(args, ARRAYSIZE(args), L"\"");
+    const KNOWNFOLDERID *roots[] = {&FOLDERID_LocalAppData, &FOLDERID_ProgramFiles, &FOLDERID_ProgramFilesX86};
+    const wchar_t *editors[][3] = {
+        {L"Cursor\\Cursor.exe"}, {L"Kiro\\Kiro.exe"},
+        {L"Antigravity IDE\\Antigravity IDE.exe", L"Antigravity\\Antigravity.exe"}, {L"IBM Bob\\IBM Bob.exe"}
+    };
+    for (size_t root = 0; root < ARRAYSIZE(roots); ++root) {
+        PWSTR base = NULL;
+        if (FAILED(SHGetKnownFolderPath(roots[root], KF_FLAG_DEFAULT, NULL, &base))) continue;
+        for (int j = 0; editors[kind - 4][j]; ++j) {
+            wchar_t exe[2048];
+            if (wcslen(base) + 64 >= ARRAYSIZE(exe)) continue;
+            wcscpy_s(exe, ARRAYSIZE(exe), base);
+            wcscat_s(exe, ARRAYSIZE(exe), root == 0 ? L"\\Programs\\" : L"\\");
+            wcscat_s(exe, ARRAYSIZE(exe), editors[kind - 4][j]);
+            DWORD found = GetFileAttributesW(exe);
+            if (found == INVALID_FILE_ATTRIBUTES || (found & FILE_ATTRIBUTE_DIRECTORY)) continue;
+            CoTaskMemFree(base);
+            return (INT_PTR)ShellExecuteW(host.main, L"open", exe, args, NULL, SW_SHOWNOACTIVATE) > 32;
+        }
+        CoTaskMemFree(base);
+    }
+    return false;
+}
+
 // The picker only offers windows of the exact browser. A page title isn't
 // enough to identify an app, and the user chooses which profile to dock.
 static const wchar_t *browsers[] = {L"chrome.exe", L"brave.exe", L"msedge.exe"};
@@ -668,14 +754,8 @@ bool rout_host_browser_window(uint64_t handle, uint64_t kind) {
     HWND window = (HWND)(uintptr_t)handle;
     wchar_t name[128];
     if (!GetClassNameW(window, name, 128) || wcscmp(name, L"Chrome_WidgetWin_1")) return false;
-    DWORD pid = 0, size = 2048;
-    GetWindowThreadProcessId(window, &pid);
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return false;
     wchar_t path[2048];
-    bool read = QueryFullProcessImageNameW(process, 0, path, &size);
-    CloseHandle(process);
-    const wchar_t *base = read ? wcsrchr(path, L'\\') : NULL;
+    const wchar_t *base = image_name(window, path, 2048) ? wcsrchr(path, L'\\') : NULL;
     return base && !_wcsicmp(base + 1, browsers[kind]);
 }
 
@@ -725,7 +805,7 @@ int32_t rout_host_dock(uint64_t handle) {
     dock->maximized = IsZoomed(window);
     if (IsIconic(window) || dock->maximized) ShowWindow(window, SW_SHOWNOACTIVATE);
     GetWindowRect(window, &dock->place);
-    LONG_PTR child = (dock->style & ~(LONG_PTR)(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_CLIPSIBLINGS;
+    LONG_PTR child = (dock->style & ~(LONG_PTR)(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_MINIMIZE | WS_MAXIMIZE)) | WS_CHILD | WS_CLIPSIBLINGS;
     SetWindowLongPtrW(window, GWL_STYLE, child);
     SetLastError(ERROR_SUCCESS);
     if (!SetParent(window, dock->slot) && GetLastError() != ERROR_SUCCESS) {
@@ -773,6 +853,8 @@ static BOOL CALLBACK list_window(HWND window, LPARAM lp) {
     if (!IsWindowVisible(window) || cloaked || pid == GetCurrentProcessId() || GetWindow(window, GW_OWNER) ||
         (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) || !GetWindowTextW(window, title, 160) || !wcscmp(title, L"Program Manager"))
         return TRUE;
+    // A title cannot insert another handle in the list.
+    for (wchar_t *c = title; *c; ++c) if (*c < L' ') *c = L' ';
     char line[700];
     int head = wsprintfA(line, "%I64u ", (unsigned __int64)(uintptr_t)window);
     int text = WideCharToMultiByte(CP_UTF8, 0, title, -1, line + head, (int)sizeof line - head - 1, NULL, NULL);
@@ -788,7 +870,11 @@ static BOOL CALLBACK list_window(HWND window, LPARAM lp) {
 // Open windows that could be docked, one per line: the handle, a space, the title.
 uint64_t rout_host_windows(uint8_t *out, size_t cap) {
     Listing list = {out, cap, 0};
-    EnumWindows(list_window, (LPARAM)&list);
+    if (host.quiet) {
+        if (host.test_window && GetAncestor(host.test_window, GA_ROOT) == host.test_window) list_window(host.test_window, (LPARAM)&list);
+    } else {
+        EnumWindows(list_window, (LPARAM)&list);
+    }
     return list.used;
 }
 
@@ -921,6 +1007,10 @@ static DWORD WINAPI look_for_apps(void *unused) {
 
 /// Starts looking for apps in the Start menu's list: lines of a number, a space and a name.
 void rout_host_find_apps(const uint8_t *lines, size_t len) {
+    if (host.quiet && host.test_window) {
+        InterlockedExchange(&apps.ready, 1);
+        return;
+    }
     size_t at = 0;
     while (at < len && apps.wanted_count < MAX_WANTED) {
         size_t end = at;
@@ -950,7 +1040,7 @@ int32_t rout_host_app(uint64_t app, uint8_t *out, size_t cap) {
 }
 
 bool rout_host_launch(uint64_t app) {
-    if (!apps.ready || app >= apps.found_count) return false;
+    if (host.quiet || !apps.ready || app >= apps.found_count) return false;
     wchar_t path[540] = L"shell:AppsFolder\\";
     wcscat_s(path, 540, apps.found[app].id);
     return (INT_PTR)ShellExecuteW(NULL, L"open", path, NULL, NULL, SW_SHOWNORMAL) > 32;
