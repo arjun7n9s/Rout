@@ -147,6 +147,9 @@ pub enum Msg {
     Outside
     Reveal
     Visit { url: str }
+    Browser { kind: u64 }
+    StartBrowser { kind: u64, tries: u64 }
+    DockBrowser { kind: u64, handle: u64 }
     DockApp { at: u64 }
     /// An app that was just started: docks its window once there is one.
     Await { at: u64, tries: u64 }
@@ -247,6 +250,9 @@ pub struct State {
     pub taken: bool,
     pub windows: Vec<Choice>,
     pub apps: Vec<App>,
+    pub external: Option<u64> = .None
+    pub picking: Option<u64> = .None
+    pub browsers: [Option<u64>; 3] = [.None; 3]
     pub docked: Vec<Docked>,
     pub large_dock: Option<u64>,
     pub toast: str,

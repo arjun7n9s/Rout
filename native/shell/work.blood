@@ -327,25 +327,37 @@ pub fn dock(mut v: ui.View<Msg>, s: State, p: Plan) {
 pub fn page_bar(mut v: ui.View<Msg>, s: State) {
     let k = s.skin.inks
     v.row("bar", ui.Box { h: px(HEAD_H + PAD), align: .Center, gap: 8.0, pad: ui.Insets { left: 10.8, right: 10.8, top: PAD } }) { mut v =>
-        v.row("nav", ui.Box { w: px(130.0), h: px(30.0), gap: 3.0, align: .Center }) { mut v =>
-            icon_button(mut v, s, "back", "back", 30.0, 30.0, 9.0, 0.66, "Back", .Back)
-            icon_button(mut v, s, "forward", "forward", 30.0, 30.0, 9.0, 0.66, "Forward", .Forward)
-            icon_button(mut v, s, "reload", "reload", 30.0, 30.0, 9.0, 0.66, "Reload", .Reload)
-            icon_button(mut v, s, "new", "plus", 30.0, 30.0, 9.0, 1.0, "New tab", .NewTab)
-        }
-        v.row("url", ui.Box { h: px(32.0), align: .Center, gap: 9.0, style: v.style(ui.Style { radius: 10.0, bg: .Some(k.shade(0.20)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.07)) }), pad: ui.Insets.xy(10.8, 0.0) }) { mut v =>
-            icon(mut v, s, "icon", "globe", 16.0, 0.66)
-            let shown = match s.tabs.get_view(s.tab) { .Some(tab) => tab.url.clone(), .None => "" }
-            let bare = if shown.starts_with("https://") { shown[8..shown.len()].clone() } else { shown }
-            text_fill(mut v, "address", bare, 12.5, REGULAR, k.soft())
+        if s.external is .Some(kind) {
+            text_fill(mut v, "browser", ["Google Chrome", "Brave", "Microsoft Edge"][kind], 13.0, SEMIBOLD, k.text())
+            if s.browsers[kind] is .Some(slot) {
+                icon_button(mut v, s, "out", "external", 28.0, 28.0, 8.0, 0.8, "Pop out", .Undock { slot, close_app: false })
+                icon_button(mut v, s, "close", "close", 28.0, 28.0, 8.0, 0.8, "Close browser window", .Undock { slot, close_app: true })
+            }
+        } else {
+            v.row("nav", ui.Box { w: px(130.0), h: px(30.0), gap: 3.0, align: .Center }) { mut v =>
+                icon_button(mut v, s, "back", "back", 30.0, 30.0, 9.0, 0.66, "Back", .Back)
+                icon_button(mut v, s, "forward", "forward", 30.0, 30.0, 9.0, 0.66, "Forward", .Forward)
+                icon_button(mut v, s, "reload", "reload", 30.0, 30.0, 9.0, 0.66, "Reload", .Reload)
+                icon_button(mut v, s, "new", "plus", 30.0, 30.0, 9.0, 1.0, "New tab", .NewTab)
+            }
+            v.row("url", ui.Box { h: px(32.0), align: .Center, gap: 9.0, style: v.style(ui.Style { radius: 10.0, bg: .Some(k.shade(0.20)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.07)) }), pad: ui.Insets.xy(10.8, 0.0) }) { mut v =>
+                icon(mut v, s, "icon", "globe", 16.0, 0.66)
+                let shown = match s.tabs.get_view(s.tab) { .Some(tab) => tab.url.clone(), .None => "" }
+                let bare = if shown.starts_with("https://") { shown[8..shown.len()].clone() } else { shown }
+                text_fill(mut v, "address", bare, 12.5, REGULAR, k.soft())
+            }
         }
         v.row("engines", ui.Box { w: px(161.3), h: px(32.0), align: .Center, gap: 2.0, style: v.style(ui.Style { radius: 10.0, bg: .Some(k.shade(0.20)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.08)) }), pad: ui.Insets.xy(2.8, 0.0) }) { mut v =>
-            v.row("rout", ui.Box { w: .Hug, h: px(26.0), align: .Center, gap: 6.0, style: v.style(ui.Style { radius: 7.0, bg: .Some(k.edge(0.14)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.2)) }), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            v.row("rout", ui.Box { w: .Hug, h: px(26.0), align: .Center, gap: 6.0, style: v.style(ui.Style { radius: 7.0, bg: if s.external is .None { .Some(k.edge(0.14)) } else { .None }, hover_bg: .Some(k.edge(0.12)) }), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                v.on_click(.Browser(3))
                 mark(mut v, s, "mark", "ic-rout", 16.0)
                 text(mut v, "name", "Rout", 12.0, MEDIUM, k.text())
             }
             for i in 0..3u64 {
-                v.row_at("other", i, ui.Box { w: px(29.0), h: px(26.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 7.0, hover_bg: .Some(k.edge(0.10)) }) }) { mut v => mark(mut v, s, "mark", ["ic-chrome", "ic-brave", "ic-edge"][i], 18.0) }
+                v.row_at("other", i, ui.Box { w: px(29.0), h: px(26.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 7.0, bg: if s.external == .Some(i) { .Some(k.edge(0.16)) } else { .None }, hover_bg: .Some(k.edge(0.10)) }) }) { mut v =>
+                    v.on_click(.Browser(i))
+                    mark(mut v, s, "mark", ["ic-chrome", "ic-brave", "ic-edge"][i], 18.0)
+                }
             }
         }
     }

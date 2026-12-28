@@ -533,6 +533,41 @@ bool rout_host_web(const uint8_t *url, size_t len) {
     return host.web_asked;
 }
 
+// The picker only offers windows of the exact browser. A page title isn't
+// enough to identify an app, and the user chooses which profile to dock.
+static const wchar_t *browsers[] = {L"chrome.exe", L"brave.exe", L"msedge.exe"};
+
+bool rout_host_browser_window(uint64_t handle, uint64_t kind) {
+    if (kind >= 3 || host.quiet) return false;
+    HWND window = (HWND)(uintptr_t)handle;
+    wchar_t name[128];
+    if (!GetClassNameW(window, name, 128) || wcscmp(name, L"Chrome_WidgetWin_1")) return false;
+    DWORD pid = 0, size = 2048;
+    GetWindowThreadProcessId(window, &pid);
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return false;
+    wchar_t path[2048];
+    bool read = QueryFullProcessImageNameW(process, 0, path, &size);
+    CloseHandle(process);
+    const wchar_t *base = read ? wcsrchr(path, L'\\') : NULL;
+    return base && !_wcsicmp(base + 1, browsers[kind]);
+}
+
+bool rout_host_browser_start(uint64_t kind) {
+    if (kind >= 3 || host.quiet) return false;
+    wchar_t key[160], path[2048];
+    wsprintfW(key, L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\%s", browsers[kind]);
+    HKEY roots[] = {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    for (int i = 0; i < 2; ++i) {
+        DWORD size = sizeof(path);
+        if (RegGetValueW(roots[i], key, NULL, RRF_RT_REG_SZ, NULL, path, &size) != ERROR_SUCCESS) continue;
+        const wchar_t *base = wcsrchr(path, L'\\');
+        if (!base || _wcsicmp(base + 1, browsers[kind]) || path[1] != L':' || path[2] != L'\\') continue;
+        return (INT_PTR)ShellExecuteW(host.main, L"open", path, L"--new-window about:blank", NULL, SW_SHOWNOACTIVATE) > 32;
+    }
+    return false;
+}
+
 int32_t rout_host_dock(uint64_t handle) {
     HWND window = (HWND)(uintptr_t)handle;
     DWORD pid = 0;

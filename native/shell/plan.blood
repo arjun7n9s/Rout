@@ -108,7 +108,9 @@ pub fn plan(s: State) -> Plan {
             p.panels.push(Panel { key: "editor", at: p.ide, radius: 14.0, glass: .Pane, hole: .None })
         },
         .Browser => {
-            p.page = .Some(body(work))
+            if s.external is .Some(i) {
+                if s.browsers[i] is .Some(slot) { p.apps.push((slot, body(work))) }
+            } else { p.page = .Some(body(work)) }
             p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
         },
     }
