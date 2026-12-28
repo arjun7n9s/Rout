@@ -290,7 +290,7 @@ pub fn empty(mut v: ui.View<Msg>, s: State) {
             text(mut v, "a", "Add it once. Every agent you open in it starts right there,", 13.0, REGULAR, k.soft())
             text(mut v, "b", "with its previous chats.", 13.0, REGULAR, k.soft())
             v.spacer("g3", px(1.0), px(16.0))
-            primary(mut v, s, "add", "plus", "New folder", .Later)
+            primary(mut v, s, "add", "plus", "New folder", .AddFolder(""))
         }
     }
 }

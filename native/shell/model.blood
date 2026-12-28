@@ -106,6 +106,7 @@ pub enum Msg {
     /// Brings the hidden sidebar out.
     Peek
     Flip { which: u64 }
+    AddFolder { path: str }
     PickFolder { at: u64 }
     FoldFolder { at: u64 }
     FoldAll

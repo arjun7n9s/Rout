@@ -23,6 +23,7 @@ extern service Host {
     fn paste(mut out: [u8]) -> u64 = "rout_host_paste"
     fn terminal(command: [u8]) -> bool = "rout_host_terminal"
     fn open(path: [u8], reveal: bool) -> bool = "rout_host_open"
+    fn pick_folder(mut out: [u8]) -> u64 = "rout_host_pick_folder"
     fn taken(folder: [u8]) -> bool = "rout_host_taken"
 }
 
@@ -33,7 +34,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
     let p = plan(s)
     let ctrl = ui.Mods { cmd: true }
     let keys: [(u32, Msg); 11] = [
-        ('1', .SetMode(.Agents)), ('2', .SetMode(.Ide)), ('3', .SetMode(.Browser)), ('b', .ToggleSide), ('n', .Open(.Picker)), ('t', .NewTab), ('r', .Reload), (',', .Open(.Settings)), ('o', .Later), ('s', .Save), ('w', if s.mode is .Browser { .CloseTab(s.tab) } else { .ClosePage(s.page) }),
+        ('1', .SetMode(.Agents)), ('2', .SetMode(.Ide)), ('3', .SetMode(.Browser)), ('b', .ToggleSide), ('n', .Open(.Picker)), ('t', .NewTab), ('r', .Reload), (',', .Open(.Settings)), ('o', .AddFolder("")), ('s', .Save), ('w', if s.mode is .Browser { .CloseTab(s.tab) } else { .ClosePage(s.page) }),
     ]
     v.stack("window", ui.Box { w: px(p.w), h: px(p.h) }) { mut v =>
         for i in 0..keys.len() { v.key(ui.KeyIn.Char { ch: keys[i].0 }, ctrl, keys[i].1.clone()) }
@@ -244,6 +245,14 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 4 => s.settings.share = !s.settings.share,
                 _ => s.settings.reader = !s.settings.reader,
             }
+        },
+        .AddFolder(path) => {
+            let picked = if path.is_empty() {
+                let buffer: Vec<u8> = Vec.filled(32768, 0)
+                let n = Host.pick_folder(mut buffer)
+                std.text.from_utf8_lossy(buffer.view_of()[0..n])
+            } else { path }
+            if !picked.is_empty() { say(mut s, mut cmds, s.add_folder(picked)) }
         },
         .PickFolder(at) => {
             if s.mode is .Ide && s.over is .Nothing {
@@ -638,6 +647,7 @@ pub fn main() -> u8 {
                 "--mode" => first.push(.SetMode(match next { "ide" => .Ide, "browser" => .Browser, _ => .Agents })),
                 "--over" => first.push(match next { "settings" => .Open(.Settings), "look" => .Section(1), "windows" => .Open(.Windows), _ => .Open(.Picker) }),
                 "--theme" => first.push(.Wear(theme_index(next))),
+                "--folder" => first.push(.AddFolder(next)),
                 "--entry" => first.push(.OpenEntry { folder: 0, at: std.num.parse_u64(next) ?? 0 }),
                 "--open" => first.push(.Visit(next)),
                 "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),

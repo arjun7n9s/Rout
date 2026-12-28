@@ -87,7 +87,7 @@ pub fn sidebar(mut v: ui.View<Msg>, s: State, h: f32) {
                 }
             }
             v.spacer("gap", .Fill, px(1.0))
-            icon_button(mut v, s, "add", "plus", 30.0, 30.0, 9.0, 0.66, "New agent", .Open(.Picker))
+            icon_button(mut v, s, "add", "plus", 30.0, 30.0, 9.0, 0.66, "Add a folder", .AddFolder(""))
         }
     }
 }

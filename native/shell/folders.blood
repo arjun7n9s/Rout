@@ -1,0 +1,85 @@
+/// A folder is added once, for every agent. Its id and its memory files are the same as the desktop app's.
+namespace shell
+
+priv const NOTES: [(str, str); 4] = [
+    ("brief.md", "# Brief\n\nWhat this folder is, in a few lines. Every agent opened here can read this.\n")
+    ("decisions.md", "# Decisions\n\nDecisions any agent or you made in this folder.\n")
+    ("tasks.md", "# Tasks\n\n- [ ] \n")
+    ("log.md", "# Activity log\n\nRout adds one line here after every agent turn.\n\n")
+]
+
+/// Refuse absolute paths, named streams, device names and links leading out of the user's folder.
+pub fn inside(root: str, rel: str) -> bool needs { std.sys.Fs } {
+    if rel.is_empty() || rel.starts_with("/") || rel.contains("\\") || rel.contains(":") { return false }
+    for name in rel.split("/") {
+        if name.is_empty() || name.ends_with(".") || name.ends_with(" ") { return false }
+        let first = name.split(".")[0].lower()
+        if first == "con" || first == "nul" || first == "prn" || first == "aux" || first == "conin$" || first == "conout$" { return false }
+        if first.len() == 4 && (first.starts_with("com") || first.starts_with("lpt")) && first.byte(3) >= '0' && first.byte(3) <= '9' { return false }
+    }
+    let parent = std.sys.Fs.resolve(root) ?? return false
+    let target = std.sys.Fs.resolve(full_path(root, rel)) ?? return false
+    let base = parent.replace("/", "\\").lower()
+    target.replace("/", "\\").lower().starts_with(if base.ends_with("\\") { base.clone() } else { "$base\\" })
+}
+
+/// Create, never truncate. A second window might be opening this folder too.
+priv fn seed(path: str, words: str) -> bool needs { std.sys.Fs } {
+    let fd = match try std.sys.Fs.open(path, .CreateNew) {
+        .Ok(file) => move file,
+        .Err(_) => return (try std.sys.Fs.stat(path)) is .Ok(info) && info.kind is .File,
+    }
+    let ok = (try std.sys.Fs.write_all(fd, std.bytes.of_str(words))) is .Ok(_)
+    let closed = (try std.sys.Fs.close(move fd)) is .Ok(_)
+    ok && closed
+}
+
+priv fn notebook(root: str) -> bool needs { std.sys.Fs } {
+    if !inside(root, ".rout/memory") { return false }
+    let memory = full_path(root, ".rout/memory")
+    if (try std.sys.Fs.make_dir_all(memory)) is .Err(_) { return false }
+    for (name, words) in NOTES {
+        if !inside(root, ".rout/memory/$name") || !seed(full_path(memory, name), words) { return false }
+    }
+    if !((try std.sys.Fs.stat(full_path(root, ".git"))) is .Ok(info) && info.kind is .Dir) { return true }
+    if !inside(root, ".git/info/exclude") { return false }
+    let info = full_path(root, ".git/info")
+    if (try std.sys.Fs.make_dir_all(info)) is .Err(_) { return false }
+    let path = full_path(info, "exclude")
+    let before = try { std.sys.Fs.read_text(path)? } catch { _ => if (try std.sys.Fs.exists(path)) == .Ok(false) { "" } else { return false } }
+    for line in before.lines() { if line.trim() == ".rout/" { return true } }
+    let fd = std.sys.Fs.open(path, .Append) ?? return false
+    let bytes = std.bytes.of_str(if before.is_empty() || before.ends_with("\n") { ".rout/\n" } else { "\n.rout/\n" })
+    let ok = (try std.sys.Fs.write_all(fd, bytes)) is .Ok(_)
+    let closed = (try std.sys.Fs.close(move fd)) is .Ok(_)
+    ok && closed
+}
+
+pub fn State.add_folder(mut s: State, path: str) -> str needs { std.sys.Fs } {
+    if !((try std.sys.Fs.stat(path)) is .Ok(info) && info.kind is .Dir) { return "That folder isn't there" }
+    let id = "f-${std.enc.hex_str(std.crypto.sha1(std.bytes.of_str(path.lower())))[0..12]}"
+    let at = s.folder_at(id) ?? {
+        if !notebook(path) { return "Couldn't set up this folder's memory" }
+        let leaf = name_of(path.replace("\\", "/"))
+        let f = folder_from(id, if leaf.is_empty() { path } else { leaf }, path)
+        let latest: Map<u64, i64> = Map.new()
+        for t in f.chats {
+            let a = agent_index(t.chat.agent_id) ?? continue
+            if !f.agents.contains(a) { f.agents.push(a) }
+            if t.chat.updated < (latest.get(a) ?? 0) { continue }
+            let _ = latest.insert(a, t.chat.updated)
+            f.current.retain { pair => pair.0 != a }
+            f.current.push((a, t.chat.id.clone()))
+        }
+        s.folders.push(move f)
+        s.folders.len() - 1
+    }
+    s.active = at
+    s.grown = .None
+    s.folders[at].open = true
+    s.folders[at].spread = true
+    if s.mode == .Browser { s.mode = .Agents }
+    if s.mode == .Ide { let _ = s.read_trees() }
+    s.changed = true
+    "Opened ${s.folders[at].name}"
+}

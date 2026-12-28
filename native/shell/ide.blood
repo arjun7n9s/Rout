@@ -108,6 +108,8 @@ priv fn read_page(folder: str, root: str, rel: str) -> Option<Page> needs { std.
 
 /// Shows a file of a folder, opening it if it isn't yet. False when it can't be read.
 pub fn State.open_page(mut s: State, folder: u64, rel: str) -> bool needs { std.sys.Fs } {
+    if folder >= s.folders.len() || !inside(s.folders[folder].path, rel) { return false }
+    s.active = folder
     let id = s.folders[folder].id.clone()
     if s.pages.find_index({ p => p.folder == id && p.path == rel }) is .Some(at) {
         s.page = at
@@ -126,6 +128,7 @@ pub fn State.save_page(mut s: State, at: u64) -> bool needs { std.sys.Fs } {
     if at >= s.pages.len() || s.pages[at].fixed { return false }
     let folder = s.folder_at(s.pages[at].folder) ?? return false
     let full = full_path(s.folders[folder].path, s.pages[at].path)
+    if !inside(s.folders[folder].path, s.pages[at].path) { return false }
     let text = s.pages[at].sheet.pen.text.clone()
     let shown = if s.pages[at].crlf { text.replace("\n", "\r\n") } else { text.clone() }
     let out: Vec<u8> = if s.pages[at].bom { [0xEF, 0xBB, 0xBF] } else { [] }

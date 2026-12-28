@@ -415,6 +415,33 @@ bool rout_host_open(const uint8_t *path, size_t len, bool reveal) {
     return (INT_PTR)ShellExecuteW(host.main, L"open", L"explorer.exe", line, NULL, SW_SHOWNORMAL) > 32;
 }
 
+/// Only a deliberate click opens the system picker. Cancel is not an empty folder.
+uint64_t rout_host_pick_folder(uint8_t *out, size_t cap) {
+    if (host.quiet || !host.main || !cap) return 0;
+    HRESULT init = OleInitialize(NULL);
+    if (FAILED(init)) return 0;
+    IFileOpenDialog *dialog = NULL;
+    IShellItem *item = NULL;
+    PWSTR path = NULL;
+    int count = 0;
+    if (SUCCEEDED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER,
+                                   &IID_IFileOpenDialog, (void **)&dialog))) {
+        FILEOPENDIALOGOPTIONS flags = 0;
+        IFileOpenDialog_GetOptions(dialog, &flags);
+        IFileOpenDialog_SetOptions(dialog, flags | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_DONTADDTORECENT);
+        IFileOpenDialog_SetTitle(dialog, L"Add a folder to Rout");
+        if (SUCCEEDED(IFileOpenDialog_Show(dialog, host.main)) && SUCCEEDED(IFileOpenDialog_GetResult(dialog, &item)) &&
+            SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_FILESYSPATH, &path))) {
+            count = WideCharToMultiByte(CP_UTF8, 0, path, (int)wcslen(path), (char *)out, (int)cap, NULL, NULL);
+        }
+    }
+    CoTaskMemFree(path);
+    if (item) IShellItem_Release(item);
+    if (dialog) IFileOpenDialog_Release(dialog);
+    OleUninitialize();
+    return count > 0 ? (uint64_t)count : 0;
+}
+
 /// Whether Rout itself is running on this folder. Chromium marks the folder it keeps its data in with a window nobody
 /// sees, to notice when it's started twice.
 bool rout_host_taken(const uint8_t *folder, size_t len) {
