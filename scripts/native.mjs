@@ -83,6 +83,7 @@ const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
   { name: 'hub', pure: false },
+  { name: 'web', pure: true },
   // Nothing to test without a screen, but it should keep compiling.
   { name: 'shell', check: true },
 ];
@@ -114,6 +115,7 @@ function build(blood) {
   const products = [
     { name: 'files', args: ['build', 'files', '--emit', 'cdylib', '-o', path.join(out, 'rout_files.dll')] },
     { name: 'hub', args: ['build', 'hub.main', '-o', path.join(out, 'rout-hub.exe')] },
+    { name: 'web', args: ['build', 'web.main', '-o', path.join(out, 'rout-web.exe')] },
   ];
   for (const { name, args } of products) {
     run(blood, ['pkg', 'fetch'], path.join(root, 'native', name));

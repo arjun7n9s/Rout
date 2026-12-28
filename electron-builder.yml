@@ -25,6 +25,9 @@ extraResources:
     to: licenses/occt-import-js
     filter:
       - 'license*.txt'
+  # Blood and the packages the native parts are built with are MIT.
+  - from: native/licenses
+    to: licenses/native
   # What native/ builds (npm run native:build). Rout does without when it isn't there.
   - from: native/out
     to: native

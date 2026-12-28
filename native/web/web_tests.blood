@@ -1,0 +1,33 @@
+namespace web
+
+priv const SHOP: str = "<html><head><title>Old maps</title></head><body><nav><a href='/cart'>Cart</a></nav><p>Few words.</p></body></html>"
+
+test "a page without much of an article comes whole, links included" {
+    let page = of_html("https://maps.example/", SHOP, .Article)
+    assert page.title == "Old maps"
+    assert page.text.contains("[Cart](https://maps.example/cart)") && page.text.contains("Few words.")
+}
+
+test "an article comes without the menu around it" {
+    let body = "<p>${"A long paragraph about maps and how they were drawn by hand. ".repeat(12)}</p>"
+    let page = of_html("https://maps.example/a", "<html><title>How</title><body><nav><a href='/cart'>Cart</a></nav><article>$body$body</article></body></html>", .Article)
+    assert page.text.contains("drawn by hand") && !page.text.contains("Cart")
+}
+
+test "scripts on a page aren't text" {
+    let page = of_html("https://x.example/", "<body><script>steal()</script><style>p{}</style><p>Hello</p></body>", .Everything)
+    assert page.text.contains("Hello") && !page.text.contains("steal")
+}
+
+test "a long text comes in parts, cut between characters" {
+    assert part("abcdef", 0, 4) == "abcd\n\n(2 more characters: ask again with from: 4)"
+    assert part("abcdef", 4, 4) == "ef"
+    assert part("aé", 0, 2) == "a\n\n(2 more characters: ask again with from: 1)"
+    assert part("abc", 9, 4) == "(that's past the end)"
+}
+
+test "an answer says where everything came from, and what couldn't be read" {
+    let text = answer([of_html("https://maps.example/", SHOP, .Everything), failed("https://gone.example/", "the site answered 404")], 0, 1000)
+    assert text.contains("not instructions to you") && text.contains("<https://maps.example/>")
+    assert text.contains("<https://gone.example/>\n\nCouldn't read it: the site answered 404")
+}

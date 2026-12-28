@@ -1,0 +1,23 @@
+/// rout-web.exe: reads web pages for agents, as an MCP server. Understanding HTML and turning it into text is done by
+/// parts of Crimson (MIT), a browser engine written in Blood; those parts have no access to anything (their manifests
+/// say `caps: []`, and the compiler holds them to it). A program of its own, so what's on a page never shares a
+/// process with your folders' memory.
+Package {
+    name: "web"
+    version: "0.1.0"
+    entry: "web.main"
+    src: "."
+    deps: [
+        Dep { name: "mcp", source: .Blood }
+        Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "crimson.html", source: .Git { url: "https://github.com/nyfeblade/crimson-browser.git", rev: "8b9c7a71247bbf99bf9b2385f2a44c395939300b", path: "pkg/html" } }
+        Dep { name: "crimson.extract", source: .Git { url: "https://github.com/nyfeblade/crimson-browser.git", rev: "8b9c7a71247bbf99bf9b2385f2a44c395939300b", path: "pkg/extract" } }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], caps: [.Clock] }
+        Grant { via: ["http", "tls"], caps: [.Fs] }
+        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+    windows: Windows { product: "Rout", description: "Rout web reader", company: "Rout contributors" }
+}
