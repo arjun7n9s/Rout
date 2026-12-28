@@ -61,7 +61,7 @@ static struct {
     Area drawer;
     bool drawer_out, drawer_wanted;
     UINT_PTR drawer_timer;
-    bool close_apps;
+    bool close_apps, dirty, busy;
 } host;
 
 static float scale(void) {
@@ -191,6 +191,11 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
         pos->x = -4000;
         pos->y = 60;
         pos->flags = (pos->flags & ~(UINT)SWP_NOMOVE) | SWP_NOACTIVATE;
+    }
+    if (message == WM_CLOSE && !host.quiet && (host.dirty || host.busy)) {
+        const wchar_t *warning = host.dirty && host.busy ? L"Discard unsaved edits and stop working agents?" :
+                                 host.dirty ? L"Discard your unsaved edits and quit?" : L"Stop working agents and quit?";
+        if (MessageBoxW(window, warning, L"Quit Rout", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return 0;
     }
     if (message == WM_DESTROY) shelf_stop();
     if (message == WM_CLOSE || message == WM_DESTROY) {
@@ -572,7 +577,16 @@ bool rout_host_release(uint64_t i, bool close_app) {
     return i < MAX_DOCKS && give_back(&slots[i], close_app);
 }
 
-void rout_host_close_apps(bool on) { host.close_apps = on; }
+void rout_host_close_apps(bool on, bool dirty, bool busy) {
+    host.close_apps = on;
+    host.dirty = dirty;
+    host.busy = busy;
+}
+
+bool rout_host_overwrite(void) {
+    return !host.quiet && MessageBoxW(host.main, L"The file changed on disk or was deleted. Replace it with your edits?",
+                                      L"Save file", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES;
+}
 
 typedef struct {
     uint8_t *out;

@@ -1,7 +1,7 @@
 /// Files that are open in the IDE: read, edited, saved, and watched for changes made by someone else.
 namespace shell
 
-/// How a file is shown. `Web`: by the WebView2 that comes with Windows, which knows PDFs, films and the like.
+/// Web formats use the system viewer until there is an isolated preview.
 @derive(Copy, Eq)
 pub enum Shows { Code, Words, Picture, Web, Nothing }
 
@@ -124,11 +124,15 @@ pub fn State.open_page(mut s: State, folder: u64, rel: str) -> bool needs { std.
 }
 
 /// Writes a page to its file the way it was: same line ends, same mark at the start.
-pub fn State.save_page(mut s: State, at: u64) -> bool needs { std.sys.Fs } {
+pub fn State.save_page(mut s: State, at: u64) -> bool needs { Host, std.sys.Fs } {
     if at >= s.pages.len() || s.pages[at].fixed { return false }
     let folder = s.folder_at(s.pages[at].folder) ?? return false
     let full = full_path(s.folders[folder].path, s.pages[at].path)
     if !inside(s.folders[folder].path, s.pages[at].path) { return false }
+    let disk = stamp_of_file(full)
+    if disk != s.pages[at].stamp {
+        if !Host.overwrite() || disk != stamp_of_file(full) { return false }
+    }
     let text = s.pages[at].sheet.pen.text.clone()
     let shown = if s.pages[at].crlf { text.replace("\n", "\r\n") } else { text.clone() }
     let out: Vec<u8> = if s.pages[at].bom { [0xEF, 0xBB, 0xBF] } else { [] }
@@ -159,7 +163,7 @@ pub fn State.check_pages(mut s: State) -> str needs { std.sys.Fs } {
         let stamp = stamp_of_file(full_path(root, s.pages[at].path))
         if stamp == s.pages[at].stamp || stamp == 0 { continue }
         if s.pages[at].dirty() {
-            if !s.pages[at].warned { news = "${s.pages[at].path} was changed by someone else too. Saving keeps yours" }
+            if !s.pages[at].warned { news = "${s.pages[at].path} changed on disk. Save to review before replacing it" }
             s.pages[at].warned = true
             continue
         }
@@ -415,8 +419,7 @@ pub fn editor(mut v: ui.View<Msg>, s: State, p: Plan) {
         line(mut v, s, "r2", .Fill, px(hair), 0.06)
         let (w, h) = text_room(r, s.scale)
         match page.shows {
-            .Web => v.spacer("web", .Fill, .Fill),
-            .Nothing => v.col("nothing", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+            .Web | .Nothing => v.col("nothing", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
                 text(mut v, "a", "This isn't something Rout can show here", 16.0, SEMIBOLD, k.text())
                 text(mut v, "b", "Its usual app can.", 13.0, REGULAR, k.soft())
                 v.spacer("g", px(1.0), px(6.0))

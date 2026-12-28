@@ -63,9 +63,10 @@ pub fn plan(s: State) -> Plan {
     let side: Option<ui.Rect> = if s.side { .Some(rect(GAP, GAP, SIDE_W, h - GAP * 2.0)) } else { .Some(peek_rect(h)) }
     let left = if s.side { GAP + SIDE_W + GAP } else { GAP }
     let work = rect(left, 56.0, w - left - GAP, h - 56.0 - GAP)
+    let beside = work.w >= 750.0
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
-        w, h, side, work, tools, left, panes: [], ide: rect(work.x + 388.0, work.y, work.w - 388.0, work.h)
+        w, h, side, work, tools, left, panes: [], ide: if beside { rect(work.x + 388.0, work.y, work.w - 388.0, work.h) } else { work }
         page: .None, apps: [], over: .None, away: s.over is .Settings || s.over is .Usage, covers: [], panels: [], drags: []
     }
     if s.side { if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) } }
@@ -99,9 +100,11 @@ pub fn plan(s: State) -> Plan {
             }
         },
         .Ide => {
-            let dock = rect(work.x, work.y, 380.0, work.h)
-            p.panes.push(dock)
-            p.panels.push(Panel { key: "dock", at: dock, radius: 14.0, glass: .Pane, hole: .None })
+            if beside {
+                let dock = rect(work.x, work.y, 380.0, work.h)
+                p.panes.push(dock)
+                p.panels.push(Panel { key: "dock", at: dock, radius: 14.0, glass: .Pane, hole: .None })
+            }
             p.panels.push(Panel { key: "editor", at: p.ide, radius: 14.0, glass: .Pane, hole: .None })
         },
         .Browser => {

@@ -364,8 +364,8 @@ pub fn Backdrop.away_size(d: Backdrop) -> ui.Size { ui.Size { w: d.cols.to_f32()
 /// The sharp wallpaper under `r`, as many pixels as it has there.
 pub fn Backdrop.sharp(d: Backdrop, r: ui.Rect) -> Picture {
     let from = cover(d.wall, d.w, d.h)
-    let left = std.f32.max((from.left + r.x / from.zoom).round(), 0.0).to_u64()
-    let top = std.f32.max((from.top + r.y / from.zoom).round(), 0.0).to_u64()
+    let left = std.num.min(std.f32.max((from.left + r.x / from.zoom).round(), 0.0).to_u64(), d.wall.w.to_u64() - 1)
+    let top = std.num.min(std.f32.max((from.top + r.y / from.zoom).round(), 0.0).to_u64(), d.wall.h.to_u64() - 1)
     let right = std.num.min((from.left + (r.x + r.w) / from.zoom).round().to_u64(), d.wall.w.to_u64())
     let bottom = std.num.min((from.top + (r.y + r.h) / from.zoom).round().to_u64(), d.wall.h.to_u64())
     let w = std.num.max(right.saturating_sub(left), 1)

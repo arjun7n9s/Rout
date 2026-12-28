@@ -16,7 +16,8 @@ extern service Host {
     fn dock(handle: u64) -> i32 = "rout_host_dock"
     fn dock_live(slot: u64) -> bool = "rout_host_dock_live"
     fn release(slot: u64, close_app: bool) -> bool = "rout_host_release"
-    fn close_apps(on: bool) = "rout_host_close_apps"
+    fn overwrite() -> bool = "rout_host_overwrite"
+    fn close_apps(on: bool, dirty: bool, busy: bool) = "rout_host_close_apps"
     fn windows(mut out: [u8]) -> u64 = "rout_host_windows"
     fn drawer(hiding: bool, x: f32, y: f32, w: f32, h: f32, out: bool) -> bool = "rout_host_drawer"
     fn folder(mut out: [u8]) -> u64 = "rout_host_folder"
@@ -484,7 +485,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             if s.folder_at(s.pages[at].folder) is .Some(folder) { s.active = folder }
             s.tidy_tree()
         },
-        .ClosePage(at) => if at < s.pages.len() {
+        .ClosePage(at) => if s.mode is .Ide && at < s.pages.len() {
             // What isn't saved goes only when it's asked for twice.
             if s.pages[at].dirty() && !s.pages[at].asked {
                 s.pages[at].asked = true
@@ -675,7 +676,9 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         if state.take_drop(size) { let _ = state.keep() }
         changed = true
     }
-    Host.close_apps(state.settings.close_apps)
+    let editing = state.pages.find_index({ p => p.dirty() }) is .Some(_)
+    let busy = state.settings.confirm_quit && state.folders.find_index({ f => f.chats.find_index({ t => t.busy() }) is .Some(_) }) is .Some(_)
+    Host.close_apps(state.settings.close_apps, editing, busy)
     let gone = [d.slot for d in state.docked if !Host.dock_live(d.slot)]
     for slot in gone {
         let _ = Host.release(slot, false)
