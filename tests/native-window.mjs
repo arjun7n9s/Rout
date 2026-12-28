@@ -86,6 +86,7 @@ try {
     version: 1, mode: 'agents', folderList: ['one', 'two'], active: 'one', folders,
     expandedFolders: { one: true }, open: { one: ['claude-code', 'grok-build'], two: ['claude-code'] },
     sizes: { unrelated: 0.75 },
+    shelf: { items: [{ id: 'demo', kind: 'text', name: 'Note', text: 'Draft note', addedAt: 1 }] },
   }));
   subject = spawn(process.execPath, [here, '--subject'], { windowsHide: true });
   target = await until('no test window', () => windowOf(subject, 'Static'));
@@ -117,14 +118,14 @@ try {
     assert.ok(post(main, msg, Number(held), point(x * scale, y * scale)));
     await sleep(55);
   }
-  async function drag(x, y, dx = 0) {
+  async function drag(x, y, dx = 0, dy = 0) {
     await mouse(0x200, x, y, false);
     await mouse(0x201, x, y, true);
-    if (dx) {
-      await mouse(0x200, x + dx / 2, y, true);
-      await mouse(0x200, x + dx, y, true);
+    if (dx || dy) {
+      await mouse(0x200, x + dx / 2, y + dy / 2, true);
+      await mouse(0x200, x + dx, y + dy, true);
     }
-    await mouse(0x202, x + dx, y, false);
+    await mouse(0x202, x + dx, y + dy, false);
     await sleep(120);
   }
 
@@ -135,9 +136,69 @@ try {
   const slot = await until('not docked', () => parent(target) && visible(target) && parent(target));
   assert.equal(parent(slot), main);
   const before = rect(target);
+  // Sample the actual child region. A drawer mustn't reserve its whole rectangle on the first frame.
+  const gdi = koffi.load('gdi32.dll');
+  const region = gdi.func('uintptr_t __stdcall CreateRectRgn(int, int, int, int)');
+  const inside = gdi.func('bool __stdcall PtInRegion(uintptr_t, int, int)');
+  const dispose = gdi.func('bool __stdcall DeleteObject(uintptr_t)');
+  const getRegion = user.func('int __stdcall GetWindowRgn(uintptr_t, uintptr_t)');
+  function underDrawer(x, y) {
+    const mask = region(0, 0, 0, 0);
+    try {
+      const [sx, sy] = rect(slot);
+      return getRegion(slot, mask) && !inside(mask, l + Math.round(x * scale) - sx, t + Math.round(y * scale) - sy);
+    } finally {
+      dispose(mask);
+    }
+  }
+  await drag(824, 79); // the docked window fills the workspace
+  await until('not enlarged', () => rect(target)[2] > r - 25 * scale);
+  await mouse(0x200, 1444, 355, false);
+  await until('shelf not visible', () => underDrawer(1165, 454));
+  await sleep(290);
+  assert.ok(!underDrawer(1150, 226), 'square shelf corner');
+  await drag(1422, 251); // close while the pointer is still inside
+  await until('shelf stayed open under pointer', () => !underDrawer(1400, 265));
+  await mouse(0x200, 1444, 355, false);
+  await sleep(380);
+  assert.ok(!underDrawer(1300, 325), 'shelf immediately reopened');
+  await mouse(0x200, 700, 360, false);
+  await mouse(0x200, 1444, 355, false);
+  await sleep(490);
+  await drag(1213, 250, -532, -62);
+  const savedShelf = () => JSON.parse(readFileSync(saved, 'utf8')).shelf;
+  await until('position not saved', () => savedShelf().place?.dock === 'float');
+  assert.ok(underDrawer(671, 205) && !underDrawer(1375, 400));
+  await drag(890, 189);
+  await until('no resting dot', () => underDrawer(893, 185) && !underDrawer(671, 205));
+  await mouse(0x200, 595, 180, false);
+  await mouse(0x200, 893, 185, false);
+  await until('floating shelf did not open', () => underDrawer(671, 205));
+  await drag(770, 189); // Reset
+  await until('reset did not return to the right edge', () => savedShelf().place?.dock === 'right');
+  await drag(1422, 251);
+  await drag(1397, 79); // restore the pair
+  await until('did not restore', () => rect(target)[2] === before[2]);
   await drag(605, 79); // Terminal parks the slot
   await until('desktop still showing', () => !visible(target));
   assert.equal(parent(target), slot);
+  // One accepted drop normally takes the item. Alt and a rejected drop both leave it there.
+  await mouse(0x200, 1444, 355, false);
+  await sleep(480);
+  post(main, 0x104, 18, 0); // Alt down in this test window only
+  await drag(1234, 305, -740, 296);
+  post(main, 0x105, 18, 0);
+  await sleep(520);
+  assert.equal(savedShelf().items.length, 1);
+  await mouse(0x200, 1444, 355, false);
+  await sleep(480);
+  await drag(1234, 305, -1100, 10);
+  await sleep(510);
+  assert.equal(savedShelf().items.length, 1);
+  await mouse(0x200, 1444, 355, false);
+  await sleep(480);
+  await drag(1234, 305, -740, 295);
+  await until('draft did not take the item', () => savedShelf().items.length === 0);
   await drag(690, 79);
   await until('desktop not restored', () => visible(target));
   assert.equal(parent(target), slot);
@@ -172,7 +233,7 @@ try {
   assert.equal(ide.dockAgent.one, 'claude-code');
   assert.equal(sizes.unrelated, 0.75);
   assert.ok(sizes['a:one:claude-code'] > 1.1 && sizes['a:one:grok-build'] < 0.9);
-  console.log('Native frame, dividers, IDE tabs, mode switch, folder isolation and release passed');
+  console.log('Native frame, dividers, shelf, IDE tabs, mode switch, folder isolation and release passed');
 } finally {
   await close(app, main);
   await close(subject, target);
