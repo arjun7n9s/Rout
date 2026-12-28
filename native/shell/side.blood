@@ -1,0 +1,228 @@
+/// The sidebar: search, the three chats, and the list that goes with the mode.
+namespace shell
+
+priv const LABELS: [(str, str, str, str); 3] = [
+    ("Agents", "New agent", "Search chats or ask…", "bot"), ("IDE", "New file", "Go to file…", "code"), ("Browser", "New tab", "Search Google or type a URL", "globe"),
+]
+priv fn mode_index(m: Mode) -> u64 { match m { .Agents => 0, .Ide => 1, .Browser => 2 } }
+
+pub fn sidebar(mut v: ui.View<Msg>, s: State) {
+    let k = s.skin.inks
+    let names = LABELS[mode_index(s.mode)]
+    v.col("side", ui.Box { w: px(SIDE_W), h: .Fill, pad: ui.Insets.all(6.8) }) { mut v =>
+        v.row("top", ui.Box { h: px(34.0), gap: 2.0, align: .Center }) { mut v =>
+            icon_button(mut v, s, "menu", "dots", 30.0, 30.0, 9.0, 0.66, "Settings", .Open(.Settings))
+            icon_button(mut v, s, "hide", "sidebar", 30.0, 30.0, 9.0, 0.66, "Hide the sidebar", .ToggleSide)
+            v.spacer("gap", .Fill, px(1.0))
+            let web: f32 = if s.mode is .Browser { 0.66 } else { 0.22 }
+            icon_button(mut v, s, "back", "back", 30.0, 30.0, 9.0, web, "Back", .Back)
+            icon_button(mut v, s, "forward", "forward", 30.0, 30.0, 9.0, web, "Forward", .Forward)
+            icon_button(mut v, s, "reload", "reload", 30.0, 30.0, 9.0, 0.66, "Reload", .Reload)
+        }
+        v.spacer("s1", .Fill, px(6.0))
+        v.row("find", ui.Box { h: px(38.0), pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
+            v.row("box", ui.Box { h: px(38.0), align: .Center, gap: 8.0, style: v.style(ui.Style { radius: 11.0, bg: .Some(k.edge(0.075)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.07)), pad: ui.Insets.xy(10.8, 0.0) }) }) { mut v =>
+                icon(mut v, s, "icon", "search", 18.0, 0.44)
+                v.stack("typed", ui.Box { h: px(36.0) }) { mut v =>
+                    plain_field(mut v, s, "field", names.2, s.search, 36.0, 13.0, { move t => .Search(t) })
+                    v.on_key(.Enter, ui.Mods {}, .Go)
+                }
+                text(mut v, "keys", "Ctrl K", 10.5, ui.FACE_MONO, k.faint())
+            }
+        }
+        v.spacer("s2", .Fill, px(8.0))
+        v.row("chats", ui.Box { h: px(44.0), gap: 6.0, pad: ui.Insets.xy(2.0, 0.0) }) { mut v =>
+            for i in 0..3u64 {
+                let (name, url) = [("ic-rout", ""), ("ic-openai", "https://chatgpt.com/"), ("ic-gemini", "https://gemini.google.com/app")][i]
+                v.row_at("chat", i, ui.Box { h: px(44.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 11.0, bg: .Some(k.edge(0.06)), hover_bg: .Some(k.edge(0.10)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.05)) }) }) { mut v =>
+                    v.on_click(.Visit(url.clone()))
+                    mark(mut v, s, "mark", name, 20.0)
+                }
+            }
+        }
+        v.spacer("s3", .Fill, px(10.0))
+        v.row("head", ui.Box { h: px(32.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            v.image("icon", ui.Size { w: 16.0, h: 16.0 }, s.skin.icon(names.3))
+            text(mut v, "name", names.0, 13.0, SEMIBOLD, k.text())
+        }
+        v.row("rule", ui.Box { h: px(16.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            line(mut v, s, "line", .Fill, px(1.0), 0.10)
+            v.row("fold", ui.Box { w: .Hug, h: px(16.0), align: .Center }) { mut v =>
+                v.on_click(.FoldAll)
+                text(mut v, "words", "Collapse all", 11.0, REGULAR, k.faint())
+            }
+        }
+        v.spacer("s4", .Fill, px(4.0))
+        v.row("new", ui.Box { h: px(36.0), align: .Center, gap: 10.0, style: row_style(mut v, s, 10.0, false), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+            v.on_click(match s.mode { .Agents => .Open(.Picker), .Ide => .FoldAll, .Browser => .NewTab })
+            icon(mut v, s, "icon", "plus", 18.0, 0.66)
+            text(mut v, "words", names.1, 13.0, REGULAR, k.soft())
+        }
+        v.spacer("s5", .Fill, px(2.0))
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            match s.mode { .Agents => folders(mut v, s), .Ide => files(mut v, s), .Browser => tabs(mut v, s) }
+        }
+        line(mut v, s, "sill", .Fill, px(1.0), 0.07)
+        v.row("bottom", ui.Box { h: px(41.0), align: .Center, pad: ui.Insets { top: 4.0 } }) { mut v =>
+            icon_button(mut v, s, "gear", "gear", 34.0, 34.0, 17.0, 0.66, "Settings", .Open(.Settings))
+            v.spacer("g1", px(7.0), px(1.0))
+            line(mut v, s, "sep", px(1.0), px(18.0), 0.12)
+            v.spacer("g2", px(7.0), px(1.0))
+            v.row("modes", ui.Box { w: px(116.0), h: px(32.0), gap: 2.0, align: .Center, style: v.style(ui.Style { radius: 11.0, bg: .Some(k.edge(0.045)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.07)) }), pad: ui.Insets.xy(2.0, 2.0) }) { mut v =>
+                let modes: [Mode; 3] = [.Agents, .Ide, .Browser]
+                for i in 0..3u64 {
+                    let on = s.mode == modes[i]
+                    v.stack_at("mode", i, ui.Box { w: px(36.0), h: px(28.0), style: v.style(ui.Style { radius: 9.0, bg: if on { .Some(k.edge(0.12)) } else { .None }, hover_bg: .Some(k.edge(if on { 0.12 } else { 0.08 })) }) }) { mut v =>
+                        v.on_click(.SetMode(modes[i]))
+                        v.describe_click_label(LABELS[i].0)
+                        v.row("at", ui.Box { w: px(36.0), h: px(28.0), align: .Center, justify: .Center }) { mut v =>
+                            icon(mut v, s, "icon", LABELS[i].3, if i == 0 { 20.0 } else { 18.0 }, if on { 1.0 } else { 0.44 })
+                        }
+                        if on {
+                            v.stack("under", ui.Box { w: px(25.0), h: px(26.0), pad: ui.Insets { left: 11.0, top: 24.0 } }) { mut v =>
+                                v.rect("line", ui.Box { w: px(14.0), h: px(2.0), style: v.style(ui.Style { radius: 1.0, bg: .Some(k.accent()) }) })
+                            }
+                        }
+                    }
+                }
+            }
+            v.spacer("gap", .Fill, px(1.0))
+            icon_button(mut v, s, "add", "plus", 30.0, 30.0, 9.0, 0.66, "New agent", .Open(.Picker))
+        }
+    }
+}
+
+pub fn row_style(mut v: ui.View<Msg>, s: State, radius: f32, on: bool) -> ui.StyleId {
+    let k = s.skin.inks
+    v.style(ui.Style { radius, bg: if on { .Some(k.edge(0.11)) } else { .None }, hover_bg: .Some(k.edge(if on { 0.13 } else { 0.06 })) })
+}
+
+/// A text field that's nothing but its text: what's around it draws the box.
+pub fn plain_field(mut v: ui.View<Msg>, s: State, key: str, label: str, value: str, h: f32, size: f32, send: (move str) -> Msg) {
+    let k = s.skin.inks
+    let clear = ui.Color.clear()
+    let style = v.style(ui.Style { bg: .Some(clear), hover_bg: .Some(clear), pressed_bg: .Some(clear), border: .Some(clear), hover_border: .Some(clear), pressed_border: .Some(clear), color: .Some(if value.is_empty() { k.faint() } else { k.text() }), caret_ink: .Some(k.accent()), pad: ui.Insets.xy(0.0, 0.0) })
+    v.field(key, label, value, ui.FieldSpec { h: px(h), font: .Some(font(size, REGULAR)), style }, send)
+}
+
+/// The arrow in front of what folds.
+priv fn arrow(mut v: ui.View<Msg>, s: State, box: f32, side: f32, open: bool) {
+    v.row("arrow", ui.Box { w: px(box), h: px(box), align: .Center, justify: .Center }) { mut v =>
+        v.image_styled("icon", ui.Size { w: side, h: side }, if open { s.skin.icon("chevronDown") } else { s.skin.closed }, v.style(ui.Style { opacity: s.skin.inks.fade(0.44) }))
+    }
+}
+
+/// What belongs to something above: indented, with a line down its left.
+priv fn kids(mut v: ui.View<Msg>, s: State, key: str, body: (mut ui.View<Msg>) -> ()) {
+    v.stack(key, ui.Box {}) { mut v =>
+        v.col("inside", ui.Box { pad: ui.Insets { left: 23.8 } }) { mut v => body(mut v) }
+        v.row("guide", ui.Box { h: .Fill, pad: ui.Insets { left: 15.0 } }) { mut v => line(mut v, s, "line", px(1.0 / s.scale), .Fill, 0.09) }
+    }
+}
+
+priv fn count_text(n: u64) -> str { if n == 0 { "" } else { "$n" } }
+
+priv fn folders(mut v: ui.View<Msg>, s: State) {
+    let k = s.skin.inks
+    if s.folders.len() == 0 {
+        v.col("none", ui.Box { pad: ui.Insets { left: 10.0, top: 10.0 }, gap: 2.0 }) { mut v =>
+            text(mut v, "a", "No folders yet.", 12.5, REGULAR, k.faint())
+            text(mut v, "b", "Press + at the bottom (or Ctrl+O) to add one.", 12.5, REGULAR, k.faint())
+        }
+    }
+    let wanted = s.search.trim().lower()
+    for i in 0..s.folders.len() {
+        let folder = s.folders[i]
+        let on = i == s.active
+        if !wanted.is_empty() && !folder.name.lower().contains(wanted) { continue }
+        v.spacer("above$i", .Fill, px(1.0))
+        v.row_at("folder", i, ui.Box { h: px(36.0), align: .Center, gap: 6.0, style: row_style(mut v, s, 10.0, on), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+            v.on_click(.PickFolder(i))
+            v.stack("fold", ui.Box { w: px(22.0), h: px(22.0) }) { mut v =>
+                v.on_click(.FoldFolder(i))
+                arrow(mut v, s, 22.0, 18.0, folder.open)
+            }
+            let name = if folder.open { "folderOpen" } else { "folder" }
+            if on { lit(mut v, s, "icon", name, 18.0) } else { icon(mut v, s, "icon", name, 18.0, 0.66) }
+            text_fill(mut v, "name", folder.name, 13.0, SEMIBOLD, k.text())
+            text(mut v, "count", count_text(folder.agents.len()), 11.0, REGULAR, k.faint())
+        }
+        if !folder.open { continue }
+        kids(mut v, s, "kids$i") { mut v =>
+            for a in 0..AGENTS.len() {
+                if !folder.agents.contains(a) { continue }
+                let there = on && !folder.hidden.contains(a)
+                let chats: u64 = 0
+                for chat in folder.chats { if chat.agent == a { chats += 1 } }
+                v.row_at("agent", a, ui.Box { h: px(34.0), align: .Center, gap: 8.0, style: row_style(mut v, s, 9.0, false), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+                    v.on_click(.ShowAgent { folder: i, agent: a })
+                    arrow(mut v, s, 22.0, 18.0, false)
+                    mark(mut v, s, "mark", AGENTS[a].icon, 18.0)
+                    text_fill(mut v, "name", AGENTS[a].name, 13.5, if there { MEDIUM } else { REGULAR }, if there { k.text() } else { k.soft() })
+                    text(mut v, "count", count_text(chats), 11.0, REGULAR, k.faint())
+                }
+            }
+        }
+    }
+}
+
+/// File names get the color of what they are.
+pub fn file_color(name: str, k: Inks) -> ui.Color {
+    if name.ends_with(".ts") || name.ends_with(".tsx") { return k.accent() }
+    if name.ends_with(".json") { return ui.Color.srgb(243, 178, 74, 1.0) }
+    if name.ends_with(".md") { return ui.Color.srgb(138, 180, 255, 1.0) }
+    k.soft()
+}
+
+priv fn files(mut v: ui.View<Msg>, s: State) {
+    let k = s.skin.inks
+    for i in 0..s.folders.len() {
+        let folder = s.folders[i]
+        let on = i == s.active
+        v.spacer("above$i", .Fill, px(1.0))
+        v.row_at("folder", i, ui.Box { h: px(36.0), align: .Center, gap: 6.0, style: row_style(mut v, s, 10.0, on), pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+            v.on_click(.PickFolder(i))
+            arrow(mut v, s, 22.0, 18.0, on)
+            if on { lit(mut v, s, "icon", "folderOpen", 18.0) } else { icon(mut v, s, "icon", "folder", 18.0, 0.66) }
+            text_fill(mut v, "name", folder.name, 13.0, SEMIBOLD, k.text())
+        }
+        if !on { continue }
+        kids(mut v, s, "kids$i") { mut v =>
+            for e in 0..s.tree.len() {
+                let entry = s.tree[e]
+                let shown = !entry.folder && entry.path == s.file
+                v.row_at("entry", e, ui.Box { h: px(28.0), align: .Center, gap: 7.0, style: row_style(mut v, s, 7.0, shown), pad: ui.Insets { left: 6.0 + entry.depth.to_f32() * 23.8, right: 6.0 } }) { mut v =>
+                    v.on_click(.OpenEntry(e))
+                    if entry.folder {
+                        arrow(mut v, s, 16.0, 14.0, entry.open)
+                        icon(mut v, s, "icon", if entry.open { "folderOpenSm" } else { "folderSm" }, 14.0, 0.66)
+                    } else {
+                        file_icon(mut v, s, entry.name)
+                    }
+                    text_fill(mut v, "name", entry.name, 12.5, REGULAR, if shown { k.text() } else { k.soft() })
+                }
+            }
+        }
+    }
+}
+
+pub fn file_icon(mut v: ui.View<Msg>, s: State, name: str) {
+    if name.ends_with(".ts") || name.ends_with(".tsx") { lit(mut v, s, "icon", "file", 14.0) } else { icon(mut v, s, "icon", "file", 14.0, 0.66) }
+}
+
+priv fn tabs(mut v: ui.View<Msg>, s: State) {
+    let k = s.skin.inks
+    for i in 0..s.tabs.len() {
+        let on = i == s.tab
+        v.row_at("tab", i, ui.Box { h: px(34.0), align: .Center, gap: 10.0, style: row_style(mut v, s, 9.0, on), pad: ui.Insets { left: 10.0, right: 5.0 } }) { mut v =>
+            v.on_click(.PickTab(i))
+            icon(mut v, s, "icon", "globe", 16.0, 0.66)
+            text_fill(mut v, "title", if s.tabs[i].title.is_empty() { s.tabs[i].url } else { s.tabs[i].title }, 13.0, REGULAR, if on { k.text() } else { k.soft() })
+            icon_button(mut v, s, "close", "close", 24.0, 24.0, 7.0, 0.44, "Close tab", .CloseTab(i))
+        }
+    }
+    v.spacer("gap", .Fill, px(12.0))
+    v.row("marks", ui.Box { h: px(17.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+        text(mut v, "title", "BOOKMARKS", 11.0, SEMIBOLD, k.faint())
+    }
+}

@@ -1,0 +1,154 @@
+/// What opens on top: settings, the agent picker, the list of windows, and a short message at the bottom.
+namespace shell
+
+priv const SECTIONS: [(str, str); 9] = [
+    ("General", "gear"), ("Appearance", "palette"), ("Docked apps", "dock"), ("Agents", "bot"), ("Browser", "globe"), ("Chat", "chat"), ("Desktop apps", "window"), ("Shortcuts", "key"), ("About & updates", "help"),
+]
+
+priv const SHORTCUTS: [(str, str); 9] = [
+    ("Ctrl 1 · 2 · 3", "Agents, IDE, Browser"), ("Ctrl N", "New agent in the current folder"), ("Ctrl T", "New browser tab"), ("Ctrl W", "Close the tab or file"), ("Ctrl B", "Hide or show the sidebar")
+    ("Ctrl R", "Reload the page"), ("Alt ← · Alt →", "Back, forward"), ("Ctrl ,", "Settings"), ("Esc", "Close menus and dialogs"),
+]
+
+priv fn heading(mut v: ui.View<Msg>, s: State, key: str, words: str) {
+    v.row(key, ui.Box { h: px(30.0), align: .Center }) { mut v => text(mut v, "words", words, 11.0, SEMIBOLD, s.skin.inks.faint()) }
+}
+
+priv fn setting(mut v: ui.View<Msg>, s: State, key: str, name: str, detail: str) {
+    let k = s.skin.inks
+    v.col(key, ui.Box { h: px(63.0), justify: .Center, gap: 2.0 }) { mut v =>
+        text(mut v, "name", name, 13.0, SEMIBOLD, k.text())
+        text(mut v, "detail", detail, 12.0, REGULAR, k.soft())
+    }
+}
+
+pub fn settings(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    v.row("settings", ui.Box { w: px(r.w), h: px(r.h) }) { mut v =>
+        v.col("nav", ui.Box { w: px(200.0), h: .Fill, gap: 2.0, style: v.style(ui.Style { bg: .Some(k.shade(0.12)) }), pad: ui.Insets { left: 10.8, right: 10.0, top: 16.8 } }) { mut v =>
+            v.row("title", ui.Box { h: px(36.0), align: .Center, pad: ui.Insets { left: 11.0, bottom: 6.0 } }) { mut v => text(mut v, "words", "Settings", 15.0, SEMIBOLD, k.text()) }
+            for i in 0..SECTIONS.len() {
+                let on = i == s.section
+                v.row_at("section", i, ui.Box { h: px(34.0), align: .Center, gap: 11.0, style: row_style(mut v, s, 9.0, on), pad: ui.Insets.xy(11.0, 0.0) }) { mut v =>
+                    v.on_click(.Section(i))
+                    if on { lit(mut v, s, "icon", SECTIONS[i].1, 17.0) } else { icon(mut v, s, "icon", SECTIONS[i].1, 17.0, 0.66) }
+                    text(mut v, "name", SECTIONS[i].0, 13.0, REGULAR, if on { k.text() } else { k.soft() })
+                }
+            }
+        }
+        v.rect("rule", ui.Box { w: px(1.0 / s.scale), h: .Fill, style: v.style(ui.Style { bg: .Some(k.edge(0.08)) }) })
+        v.col("body", ui.Box { h: .Fill, pad: ui.Insets { left: 24.0, right: 24.0 } }) { mut v =>
+            v.row("head", ui.Box { h: px(60.0), align: .Center }) { mut v =>
+                text(mut v, "name", SECTIONS[s.section].0, 17.0, SEMIBOLD, k.text())
+                v.spacer("gap", .Fill, px(1.0))
+                icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.66, "Close", .Close)
+            }
+            match s.section {
+                1 => {
+                    heading(mut v, s, "h1", "THEME")
+                    let from: u64 = 0
+                    while from < THEMES.len() {
+                        let upto = std.num.min(from + 4, THEMES.len())
+                        v.row_at("themes", from, ui.Box { h: px(40.0), gap: 6.0 }) { mut v =>
+                            for i in from..upto {
+                                let on = i == s.theme
+                                let look = THEMES[i].look
+                                v.row_at("theme", i, ui.Box { w: .Hug, h: px(32.0), align: .Center, gap: 8.0, style: v.style(ui.Style { radius: 16.0, bg: if on { .Some(k.glow(0.16)) } else { .None }, hover_bg: .Some(k.edge(0.09)), border_w: 1.0 / s.scale, border: .Some(if on { k.glow(0.55) } else { k.edge(0.13) }) }), pad: ui.Insets.xy(13.0, 0.0) }) { mut v =>
+                                    v.on_click(.Wear(i))
+                                    v.rect("dot", ui.Box { w: px(9.0), h: px(9.0), style: v.style(ui.Style { radius: 4.5, bg: .Some(solid(look.accent)) }) })
+                                    text(mut v, "name", THEMES[i].name, 12.5, if on { SEMIBOLD } else { REGULAR }, if on { k.text() } else { k.soft() })
+                                }
+                            }
+                        }
+                        from = upto
+                    }
+                    setting(mut v, s, "wall", "Wallpaper, accent, glass and blur", "Fine-tuning a theme isn't in the native window yet")
+                },
+                3 => {
+                    for i in 0..AGENTS.len() {
+                        v.row_at("agent", i, ui.Box { h: px(46.0), align: .Center, gap: 12.0 }) { mut v =>
+                            mark(mut v, s, "mark", AGENTS[i].icon, 22.0)
+                            text(mut v, "name", AGENTS[i].name, 13.0, SEMIBOLD, k.text())
+                            text(mut v, "product", AGENTS[i].product, 12.0, REGULAR, k.faint())
+                        }
+                    }
+                },
+                7 => {
+                    for i in 0..SHORTCUTS.len() {
+                        v.row_at("shortcut", i, ui.Box { h: px(36.0), align: .Center }) { mut v =>
+                            text(mut v, "what", SHORTCUTS[i].1, 13.0, REGULAR, k.text())
+                            v.spacer("gap", .Fill, px(1.0))
+                            text(mut v, "keys", SHORTCUTS[i].0, 12.0, ui.FACE_MONO, k.soft())
+                        }
+                    }
+                },
+                8 => {
+                    v.image("mark", ui.Size { w: 180.0, h: 48.3 }, s.skin.wordmark)
+                    setting(mut v, s, "what", "Rout native, an experiment", "The window, the glass and the text are drawn by Blood. No Electron in it")
+                },
+                _ => {
+                    setting(mut v, s, "later", "Nothing to set here yet", "These settings live in Rout itself for now; the native window only reads them")
+                },
+            }
+        }
+    }
+}
+
+pub fn picker(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    let there: Vec<u64> = match s.folder() { .Some(folder) => folder.agents.clone(), .None => [] }
+    v.col("picker", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(6.8) }) { mut v =>
+        v.row("title", ui.Box { h: px(31.4), align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => text(mut v, "words", "New agent in", 12.0, REGULAR, k.soft()) }
+        v.row("folders", ui.Box { h: px(36.8), align: .Center, gap: 6.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+            for i in 0..std.num.min(s.folders.len(), 3) {
+                let on = i == s.active
+                v.row_at("folder", i, ui.Box { w: .Hug, h: px(26.0), align: .Center, gap: 6.0, style: v.style(ui.Style { radius: 13.0, bg: if on { .Some(k.edge(0.12)) } else { .None }, hover_bg: .Some(k.edge(0.12)), border_w: 1.0 / s.scale, border: .Some(if on { k.glow(0.5) } else { k.edge(0.13) }) }), pad: ui.Insets.xy(10.0, 0.0) }) { mut v =>
+                    v.on_click(.PickFolder(i))
+                    icon(mut v, s, "icon", "folderSm", 13.0, if on { 1.0 } else { 0.66 })
+                    text(mut v, "name", short(s.folders[i].name, 14), 12.0, REGULAR, if on { k.text() } else { k.soft() })
+                }
+            }
+        }
+        v.spacer("g", px(1.0), px(4.0))
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            for i in 0..AGENTS.len() {
+                let open = there.contains(i)
+                v.row_at("agent", i, ui.Box { h: px(49.5), align: .Center, gap: 12.0, style: row_style(mut v, s, 9.0, false), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                    v.on_click(.AddAgent(i))
+                    mark(mut v, s, "mark", AGENTS[i].icon, 24.0)
+                    v.col("words", ui.Box { h: .Hug, gap: 1.0 }) { mut v =>
+                        text(mut v, "name", AGENTS[i].name, 13.0, SEMIBOLD, k.text())
+                        text(mut v, "product", if open { "open in this folder" } else { AGENTS[i].product }, 11.5, REGULAR, if open { k.accent() } else { k.faint() })
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn windows(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    v.col("windows", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(6.8) }) { mut v =>
+        v.row("title", ui.Box { h: px(36.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { mut v => text(mut v, "words", "Dock an open window", 12.0, REGULAR, k.soft()) }
+        v.scroll("list", ui.Box { h: .Fill }) { mut v =>
+            if s.windows.len() == 0 { text(mut v, "none", "  No other windows are open", 13.0, REGULAR, k.faint()) }
+            for i in 0..s.windows.len() {
+                v.row_at("window", i, ui.Box { h: px(38.0), align: .Center, gap: 10.0, style: row_style(mut v, s, 9.0, false), pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                    v.on_click(.Dock { handle: s.windows[i].handle, title: s.windows[i].title.clone() })
+                    icon(mut v, s, "icon", "window", 17.0, 0.66)
+                    text_fill(mut v, "name", short(s.windows[i].title, 48), 13.0, REGULAR, k.text())
+                }
+            }
+        }
+    }
+}
+
+pub fn toast(mut v: ui.View<Msg>, s: State, p: Plan) {
+    if s.toast.is_empty() { return }
+    let k = s.skin.inks
+    v.col("toast", ui.Box { w: px(p.w), h: px(p.h - 26.0), align: .Center, justify: .End }) { mut v =>
+        v.row("box", ui.Box { w: .Hug, h: px(38.0), align: .Center, style: v.style(ui.Style { overlay: true, radius: 12.0, bg: .Some(solid(mix(k.theme.tint, Rgb { r: 255.0, g: 255.0, b: 255.0 }, 0.06))), border_w: 1.0 / s.scale, border: .Some(k.edge(0.15)), shadow_blur: 24.0, shadow_dy: 8.0, shadow_alpha: 0.3 }), pad: ui.Insets.xy(16.0, 0.0) }) { mut v =>
+            text(mut v, "words", s.toast, 13.0, REGULAR, k.text())
+        }
+    }
+}

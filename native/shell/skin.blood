@@ -1,0 +1,192 @@
+/// The pictures the window is made of, on the graphics card: icons, the wallpaper and the glass of each panel. They're
+/// made when the size, the theme or a panel's place changes, not while drawing.
+namespace shell
+
+priv const TILE: u64 = 96
+priv const COLUMNS: u64 = 10
+
+/// Icons that also come in the accent color, and in the panels' own for light buttons. Not all of them: the library
+/// holds 256 pictures at most.
+priv const LIT: [str; 13] = ["folder", "folderOpen", "terminal", "window", "file", "gear", "palette", "dock", "bot", "globe", "chat", "key", "help"]
+priv const DARK: [str; 1] = ["plus"]
+
+pub struct Piece { pub key: str, pub at: ui.Rect, pub id: ui.ImageId }
+
+pub struct Skin {
+    priv names: Vec<str>,
+    priv sheet: image.Image,
+    /// White icons, brand marks and icons in the accent color, by number in `names`.
+    priv small: Vec<ui.ImageId>,
+    priv large: Vec<ui.ImageId>,
+    priv bright: Vec<ui.ImageId>,
+    /// In the panels' own color, for light buttons.
+    priv dark: Vec<ui.ImageId>,
+    pub wordmark: ui.ImageId,
+    /// What's closed points right; pictures can't be turned while drawing.
+    pub closed: ui.ImageId,
+    /// The installed apps' own icons, in the order of the bar.
+    pub apps: Vec<ui.ImageId>,
+    priv assets: str,
+    priv backdrop: Option<Backdrop>,
+    priv worn: Option<u64>,
+    pub inks: Inks,
+    pub wall: Vec<Piece>,
+    /// Glass, each panel's pieces under its key.
+    pub glass: Vec<Piece>,
+}
+
+pub fn Skin.empty() -> Skin {
+    Skin {
+        names: [], sheet: image.Image { w: 0, h: 0, pixels: [] }, small: [], large: [], bright: [], dark: [], wordmark: ui.ImageId.none(), closed: ui.ImageId.none(), apps: [], assets: ""
+        backdrop: .None, worn: .None, inks: Inks { theme: THEMES[0].look, under: THEMES[0].look.tint }, wall: [], glass: []
+    }
+}
+
+/// Half or all of a tile's size, in white or in `ink`. Drawn smaller still, it keeps smooth edges at any scale.
+priv fn tile(sheet: image.Image, index: u64, half: bool, ink: Option<Rgb>) -> Picture {
+    let left = (index % COLUMNS) * TILE
+    let top = (index / COLUMNS) * TILE
+    let step: u64 = if half { 2 } else { 1 }
+    let side = TILE / step
+    let rgba: Vec<u8> = Vec.with_capacity(side * side * 4)
+    for y in 0..side {
+        for x in 0..side {
+            let sum: [u32; 4] = [0; 4]
+            for dy in 0..step {
+                for dx in 0..step {
+                    let at = ((top + y * step + dy) * sheet.w.to_u64() + left + x * step + dx) * 4
+                    let a = sheet.pixels[at + 3].to_u32()
+                    for c in 0..3u64 { sum[c] += sheet.pixels[at + c].to_u32() * a }
+                    sum[3] += a
+                }
+            }
+            let a = sum[3]
+            if ink is .Some(color) {
+                rgba.push(color.r.to_u8())
+                rgba.push(color.g.to_u8())
+                rgba.push(color.b.to_u8())
+            } else {
+                for c in 0..3u64 { rgba.push(if a == 0 { 255 } else { (sum[c] / a).to_u8() }) }
+            }
+            rgba.push((a / (step * step).to_u32()).to_u8())
+        }
+    }
+    Picture { w: side, h: side, rgba: move rgba }
+}
+
+priv fn picture(path: str) -> image.Image needs { std.sys.Fs } {
+    let nothing = image.Image { w: 1, h: 1, pixels: [0, 0, 0, 255] }
+    let bytes = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return move nothing }
+    match try image.decode(bytes, image.Caps.default()) { .Ok(found) => found, .Err(_) => nothing }
+}
+
+priv fn upload(mut window: ui.Window, p: Picture) -> ui.ImageId needs { ui.WindowHost } { window.upload_image(p.rgba, p.w, p.h) }
+
+/// Once, with the window there: the icons.
+pub fn Skin.open(mut k: Skin, mut window: ui.Window, assets: str) needs { std.sys.Fs, ui.WindowHost } {
+    k.assets = assets.clone()
+    let names = std.sys.Fs.read_text("$assets\\icons.txt") ?? ""
+    for name in names.lines() { if !name.is_empty() { k.names.push(name.clone()) } }
+    k.sheet = picture("$assets\\icons.png")
+    for i in 0..k.names.len() {
+        k.small.push(upload(mut window, tile(k.sheet, i, true, .None)))
+        k.large.push(if k.names[i].starts_with("ic-") { upload(mut window, tile(k.sheet, i, false, .None)) } else { k.small[i] })
+    }
+    for i in 0..k.names.len() {
+        if k.names[i] != "chevronDown" { continue }
+        let down = tile(k.sheet, i, true, .None)
+        let right: Vec<u8> = Vec.with_capacity(down.rgba.len())
+        for y in 0..down.h { for x in 0..down.w { for c in 0..4u64 { right.push(down.rgba[(x * down.w + y) * 4 + c]) } } }
+        k.closed = upload(mut window, Picture { w: down.w, h: down.h, rgba: move right })
+    }
+    let mark = picture("$assets\\wordmark.png")
+    k.wordmark = window.upload_image(mark.pixels, mark.w.to_u64(), mark.h.to_u64())
+}
+
+priv fn Skin.place(k: Skin, name: str) -> u64 {
+    for i in 0..k.names.len() { if k.names[i] == name { return i } }
+    0
+}
+
+pub fn Skin.icon(k: Skin, name: str) -> ui.ImageId {
+    for i in 0..k.names.len() { if k.names[i] == name { return k.small[i] } }
+    ui.ImageId.none()
+}
+pub fn Skin.big_icon(k: Skin, name: str) -> ui.ImageId {
+    for i in 0..k.names.len() { if k.names[i] == name { return k.large[i] } }
+    ui.ImageId.none()
+}
+pub fn Skin.lit_icon(k: Skin, name: str) -> ui.ImageId {
+    for i in 0..k.bright.len() { if LIT[i] == name { return k.bright[i] } }
+    ui.ImageId.none()
+}
+
+pub fn Skin.dark_icon(k: Skin, name: str) -> ui.ImageId {
+    for i in 0..k.dark.len() { if DARK[i] == name { return k.dark[i] } }
+    ui.ImageId.none()
+}
+
+priv fn same(a: ui.Rect, b: ui.Rect) -> bool {
+    (a.x - b.x).abs() < 0.01 && (a.y - b.y).abs() < 0.01 && (a.w - b.w).abs() < 0.01 && (a.h - b.h).abs() < 0.01
+}
+
+/// Brings the pictures in line with the plan. True if anything changed.
+pub fn Skin.fit(mut k: Skin, mut window: ui.Window, theme: u64, p: Plan) -> bool needs { std.sys.Fs, ui.WindowHost } {
+    let changed = false
+    let worn = k.worn is .Some(was) && was == theme
+    let sized = match k.backdrop { .Some(d) => (d.w - p.w).abs() < 0.5 && (d.h - p.h).abs() < 0.5, .None => false }
+    if !worn || !sized {
+        let wall = if worn {
+            match std.mem.replace(mut k.backdrop, .None) { .Some(d) => { let Backdrop { wall, .. } = move d; wall }, .None => picture("${k.assets}\\wallpaper-${THEMES[theme].id}.jpg") }
+        } else {
+            picture("${k.assets}\\wallpaper-${THEMES[theme].id}.jpg")
+        }
+        let d = Backdrop.new(move wall, THEMES[theme].look, p.w, p.h)
+        k.inks = d.inks()
+        k.backdrop = .Some(move d)
+        if !worn {
+            for id in k.bright { window.release_image(id) }
+            for id in k.dark { window.release_image(id) }
+            k.bright.clear()
+            k.dark.clear()
+            for name in LIT { k.bright.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(THEMES[theme].look.accent)))) }
+            for name in DARK { k.dark.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(THEMES[theme].look.tint)))) }
+        }
+        k.worn = .Some(theme)
+        for piece in k.wall { window.release_image(piece.id) }
+        for piece in k.glass { window.release_image(piece.id) }
+        k.wall.clear()
+        k.glass.clear()
+        changed = true
+    }
+    let .Some(backdrop) = k.backdrop else { return changed }
+
+    let hole: Option<ui.Rect> = if p.page is .Some(at) { .Some(at) } else { p.app }
+    let wall = around(ui.Rect.new(0.0, 0.0, p.w, p.h), hole)
+    let kept = k.wall.len() == wall.len()
+    if kept { for i in 0..wall.len() { if !same(k.wall[i].at, wall[i]) { kept = false } } }
+    if !kept {
+        for piece in k.wall { window.release_image(piece.id) }
+        k.wall.clear()
+        for i in 0..wall.len() { k.wall.push(Piece { key: "wall$i", at: wall[i], id: upload(mut window, backdrop.sharp(wall[i])) }) }
+        changed = true
+    }
+
+    let next: Vec<Piece> = []
+    for panel in p.panels {
+        let tint = match panel.glass { .Side => backdrop.theme.glass + 0.14, .Pane => backdrop.theme.glass, .Strong => 0.93 }
+        for at in around(panel.at, panel.hole) {
+            let found: Option<ui.ImageId> = .None
+            for piece in k.glass { if piece.key == panel.key && same(piece.at, at) { found = .Some(piece.id) } }
+            let id = match found { .Some(id) => id, .None => { changed = true; upload(mut window, backdrop.glass(at, tint)) } }
+            next.push(Piece { key: panel.key.clone(), at, id })
+        }
+    }
+    for old in k.glass {
+        let used = false
+        for piece in next { if piece.id.raw == old.id.raw { used = true } }
+        if !used { window.release_image(old.id) }
+    }
+    k.glass = move next
+    changed
+}

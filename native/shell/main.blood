@@ -2,237 +2,309 @@ namespace shell
 
 extern service Host {
     fn start(quiet: bool, data: [u8]) = "rout_host_start"
-    fn slot(left: i32, top: i32, right: i32, bottom: i32) = "rout_host_slot"
-    fn panel(x: i32, y: i32) = "rout_host_panel"
-    fn show(what: i32) = "rout_host_show"
+    fn place(web: [f32], app: [f32], drags: [f32], covers: [f32]) = "rout_host_place"
+    fn size(w: f32, h: f32) = "rout_host_size"
+    fn window(what: i32) = "rout_host_window"
+    fn zoomed() -> bool = "rout_host_zoomed"
     fn web(url: [u8]) -> bool = "rout_host_web"
+    fn go(where: i32) = "rout_host_go"
+    fn page(mut out: [u8]) -> u64 = "rout_host_page"
     fn dock(handle: u64) -> bool = "rout_host_dock"
     fn undock() = "rout_host_undock"
     fn windows(mut out: [u8]) -> u64 = "rout_host_windows"
+    fn folder(mut out: [u8]) -> u64 = "rout_host_folder"
+    fn find_apps(lines: [u8]) = "rout_host_find_apps"
+    fn apps() -> i32 = "rout_host_apps"
+    fn app(place: u64, mut icon: [u8]) -> i32 = "rout_host_app"
+    fn launch(app: u64) -> bool = "rout_host_launch"
 }
-
-priv const SIDEBAR: f32 = 252.0
-priv const TOP: f32 = 52.0
-priv const GAP: f32 = 8.0
-priv const PANEL_W: f32 = 268.0
-priv const PANEL_H: f32 = 420.0
 
 @derive(Copy, Eq)
-pub enum Win { Main, Panel }
+pub enum Win { Main }
 
-@derive(Copy, Eq)
-pub enum Showing { Nothing, Web, App }
-
-@derive(Eq)
-pub struct Choice { pub handle: u64, pub title: str }
-
-@derive(Eq)
-pub enum Msg {
-    Open { url: str }
-    Dock { window: Choice }
-    Undock
-    Show { what: Showing }
-    Look
-    Panel
-    PanelGone
-}
-
-pub struct State {
-    pub folders: Vec<str>,
-    pub windows: Vec<Choice>,
-    pub showing: Showing,
-    pub site: str,
-    pub docked: str,
-    /// The panel is out, and its window is there (it stays a moment longer, to slide back).
-    pub out: bool,
-    pub there: bool,
-}
-
-priv const SITES: [(str, str); 4] = [
-    ("Google", "https://www.google.com"), ("YouTube", "https://www.youtube.com"),
-    ("ChatGPT", "https://chatgpt.com"), ("GitHub", "https://github.com"),
-]
-
-priv const INK: u32 = 0xE9F2EEu32
-priv const DIM: u32 = 0x8FA39Bu32
-priv const ACCENT: u32 = 0x5EE6B0u32
-
-priv const BASE: u32 = 0x0B0F0Eu32
-
-priv fn color(hex: u32, alpha: f32) -> ui.Color { ui.Color.from_rgb(hex, alpha) }
-
-/// White, this strong, over the window's color: mixed the way CSS does, so it looks like it does in Rout.
-priv fn lift(strength: f32) -> ui.Color { ui.Color.over_srgb(color(BASE, 1.0), color(0xFFFFFFu32, 1.0), strength) }
-
-/// A row that lights up under the pointer.
-priv fn row(mut v: ui.View<Msg>, key: str, label: str, on: bool, move msg: Msg) {
-    let style = v.style(ui.Style {
-        pad: ui.Insets.xy(10.0, 7.0), radius: 9.0
-        bg: if on { .Some(lift(0.12)) } else { .None }
-        hover_bg: .Some(lift(0.10)), pressed_bg: .Some(lift(0.16))
-    })
-    let text = v.style(ui.Style { color: .Some(color(if on { INK } else { 0xC9D6D0u32 }, 1.0)), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
-    v.row(key, ui.Box { align: .Center, style }) { mut v =>
-        v.on_click(move msg)
-        v.text("label", label, text)
-    }
-}
-
-priv fn heading(mut v: ui.View<Msg>, key: str, text: str) {
-    let style = v.style(ui.Style { color: .Some(color(DIM, 1.0)), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(10.0, 4.0) })
-    v.text(key, text, style)
-}
-
-priv fn draw_main(s: State, mut v: ui.View<Msg>) {
-    // Everything but the slot has a background. What the library draws is on top of the web page and the docked app, so
-    // they show where nothing is drawn.
-    let ground = v.style(ui.Style { bg: .Some(color(BASE, 1.0)) })
-    let side = v.style(ui.Style { bg: .Some(color(BASE, 1.0)), pad: ui.Insets.all(GAP) })
-    let top = v.style(ui.Style { bg: .Some(color(BASE, 1.0)), pad: ui.Insets.xy(4.0, GAP) })
-    let card = v.style(ui.Style {
-        bg: .Some(lift(0.045)), radius: 14.0, border_w: 1.0, border: .Some(lift(0.10)), pad: ui.Insets.all(8.0)
-    })
-    let title = v.style(ui.Style { color: .Some(color(INK, 1.0)), font: ui.Font.sized(17.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(10.0, 6.0) })
-    let badge = v.style(ui.Style { color: .Some(color(ACCENT, 1.0)), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD) })
-    let muted = v.style(ui.Style { color: .Some(color(DIM, 1.0)), font: ui.Font.sized(13.0, ui.FACE_REGULAR) })
-    v.row("root", ui.Box { h: .Fill }) { mut v =>
-        v.col("side", ui.Box { w: .Fixed(SIDEBAR), h: .Fill, style: side }) { mut v =>
-            v.col("card", ui.Box { h: .Fill, gap: 2.0, style: card }) { mut v =>
-                v.row("name", ui.Box { align: .Center, gap: 6.0 }) { mut v =>
-                    v.text("rout", "rout", title)
-                    v.text("native", "native", badge)
+priv fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = plan(s)
+    let ctrl = ui.Mods { cmd: true }
+    let keys: [(u32, Msg); 9] = [
+        ('1', .SetMode(.Agents)), ('2', .SetMode(.Ide)), ('3', .SetMode(.Browser)), ('b', .ToggleSide), ('n', .Open(.Picker)), ('t', .NewTab), ('r', .Reload), (',', .Open(.Settings)), ('o', .Later),
+    ]
+    v.stack("window", ui.Box { w: px(p.w), h: px(p.h) }) { mut v =>
+        for i in 0..keys.len() { v.key(ui.KeyIn.Char { ch: keys[i].0 }, ctrl, keys[i].1.clone()) }
+        v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
+        // Nothing is drawn where a page or an app goes: they're under this window's surface and show through.
+        for i in 0..s.skin.wall.len() {
+            let r = s.skin.wall[i].at
+            v.stack_at("wall", i, ui.Box { w: px(r.right()), h: px(r.bottom()), pad: ui.Insets { left: r.x, top: r.y } }) { mut v => v.image("part", ui.Size { w: r.w, h: r.h }, s.skin.wall[i].id) }
+        }
+        let pane_index: u64 = 0
+        // A shadow would also fall on a page or an app, which nothing may be drawn on.
+        let open_hole = p.page is .Some(_) || p.app is .Some(_)
+        for panel in p.panels {
+            let index = pane_index
+            glass(mut v, s, panel, panel.key == "over", panel.key == "over" || (!open_hole && panel.key != "side")) { mut v =>
+                if panel.key == "side" { sidebar(mut v, s) }
+                if panel.key == "tools" { tools(mut v, s) }
+                if panel.key.starts_with("pane") { pane(mut v, s, p, index) }
+                if panel.key == "empty" { empty(mut v, s) }
+                if panel.key == "dock" { dock(mut v, s, p) }
+                if panel.key == "editor" { editor(mut v, s, p) }
+                if panel.key == "page" { page_bar(mut v, s) }
+                if panel.key == "over" {
+                    match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Nothing => () }
                 }
-                if s.folders.len() > 0 { heading(mut v, "h-folders", "FOLDERS") }
-                for i in 0..s.folders.len() { row(mut v, "folder$i", s.folders[i], false, .Look) }
-                heading(mut v, "h-web", "WEB")
-                for (name, url) in SITES { row(mut v, name, name, s.showing is .Web && s.site == url, .Open(url.clone())) }
-                if s.windows.len() > 0 { heading(mut v, "h-windows", "OPEN WINDOWS (CLICK TO DOCK)") }
-                for i in 0..s.windows.len() {
-                    if i == 8 { break }
-                    row(mut v, "window$i", s.windows[i].title, s.showing is .App && s.docked == s.windows[i].title, .Dock(s.windows[i].clone()))
-                }
-                v.space()
-                row(mut v, "shelf", "Shelf", s.out, .Panel)
+            }
+            if panel.key.starts_with("pane") { pane_index += 1 }
+            // Behind what's open, everything else is dimmed, and a click there closes it.
+            if panel.key != "over" && s.over != .Nothing && index_of_last(p) == panel.key {
+                let dim: Option<ui.Color> = if s.over is .Settings { .Some(s.skin.inks.shade(0.34)) } else { .None }
+                v.stack("away", ui.Box { w: px(p.w), h: px(p.h), style: v.style(ui.Style { bg: dim, overlay: true }) }) { mut v => v.on_click(.Close) }
             }
         }
-        v.col("work", ui.Box { h: .Fill }) { mut v =>
-            v.row("top", ui.Box { h: .Fixed(TOP), align: .Center, gap: 6.0, style: top }) { mut v =>
-                let what = match s.showing { .Nothing => "Pick a site or a window on the left", .Web => s.site, .App => s.docked }
-                v.text("what", what, muted)
-                v.space()
-                if s.showing is .App { ui.kit.button(mut v, "undock", "Pop out", ui.kit.ButtonStyle { kind: .Secondary }, .Dark, .Undock) }
-            }
-            v.row("middle", ui.Box { h: .Fill }) { mut v =>
-                v.rect("slot", ui.Box { h: .Fill, style: if s.showing is .Nothing { ground } else { ui.StyleId.none() } })
-                v.rect("right", ui.Box { w: .Fixed(GAP), h: .Fill, style: ground })
-            }
-            v.rect("bottom", ui.Box { h: .Fixed(GAP), style: ground })
-        }
+        topbar(mut v, s, p)
+        toast(mut v, s, p)
     }
 }
 
-priv fn draw_panel(s: State, mut v: ui.View<Msg>) {
-    // The window is as big as the panel; the panel slides within it, over whatever is behind.
-    let away = v.spring("out", if s.out { 0.0 } else { 1.0 }, motion.REFLOW)
-    let holder = v.style(ui.Style { bg: .Some(ui.Color.clear()) })
-    let card = v.style(ui.Style {
-        bg: .Some(color(0x141A18u32, 0.97)), radius: 18.0, border_w: 1.0, border: .Some(lift(0.16)), pad: ui.Insets.all(10.0)
-        opacity: 1.0 - away
-    })
-    let title = v.style(ui.Style { color: .Some(color(INK, 1.0)), font: ui.Font.sized(15.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(10.0, 6.0) })
-    let muted = v.style(ui.Style { color: .Some(color(DIM, 1.0)), font: ui.Font.sized(12.5, ui.FACE_REGULAR), pad: ui.Insets.xy(10.0, 2.0) })
-    v.row("holder", ui.Box { h: .Fill, style: holder }) { mut v =>
-        v.spacer("slide", .Fixed(away * 60.0), .Fixed(1.0))
-        v.col("panel", ui.Box { w: .Fixed(PANEL_W - 4.0), h: .Fill, gap: 4.0, style: card }) { mut v =>
-            v.text("t", "Shelf", title)
-            v.text("d", "A window of its own, over any app:", muted)
-            v.text("d2", "no holes to cut, no pictures to take.", muted)
-            v.space()
-            row(mut v, "close", "Put it away", false, .Panel)
-        }
-    }
-}
-
-priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host } {
-    match move msg {
-        .Open(url) => {
-            if Host.web(std.bytes.of_str(url)) { s.showing = .Web; s.site = url }
-        },
-        .Dock(window) => {
-            if Host.dock(window.handle) { s.showing = .App; s.docked = window.title.clone() }
-            s.windows = open_windows()
-        },
-        .Undock => {
-            Host.undock()
-            s.docked = ""
-            s.showing = if s.site.is_empty() { .Nothing } else { .Web }
-            Host.show(if s.site.is_empty() { 0 } else { 1 })
-            s.windows = open_windows()
-        },
-        .Show(what) => {
-            s.showing = what
-            Host.show(match what { .Nothing => 0, .Web => 1, .App => 2 })
-        },
-        .Look => s.windows = open_windows(),
-        .Panel => {
-            s.out = !s.out
-            if s.out { s.there = true } else { cmds.after(std.time.millis(420), .PanelGone) }
-        },
-        .PanelGone => if !s.out { s.there = false },
-    }
-}
-
-/// One line's worth of a window's title.
-priv fn short(title: str) -> str {
-    if title.len() <= 30 { return title.clone() }
-    let out = title[0..title.floor_char_boundary(28)].clone()
-    out.push("…")
+/// The last panel under whatever is open on top.
+priv fn index_of_last(p: Plan) -> str {
+    let out = ""
+    for panel in p.panels { if panel.key != "over" { out = panel.key.clone() } }
     out
+}
+
+priv fn say(mut s: State, mut cmds: ui.Cmds<Msg>, words: str) {
+    s.toast = words.clone()
+    s.toast_stamp += 1
+    cmds.after(std.time.millis(3200), .ToastGone(s.toast_stamp))
+}
+
+/// An address, or a search for what was typed.
+priv fn address(typed: str) -> str {
+    let text = typed.trim()
+    if text.contains("://") { return text.clone() }
+    if text.contains(".") && !text.contains(" ") { return "https://$text" }
+    "https://www.google.com/search?q=${text.replace(" ", "+")}"
+}
+
+priv fn visit(mut s: State, url: str) needs { Host } {
+    if s.tabs.len() == 0 { s.tabs.push(Tab { url: "", title: "" }) }
+    s.tab = std.num.min(s.tab, s.tabs.len() - 1)
+    s.tabs[s.tab].url = url.clone()
+    s.mode = .Browser
+    let _ = Host.web(std.bytes.of_str(url))
+}
+
+priv fn drop_number(mut from: Vec<u64>, x: u64) { from.retain { y => y != x } }
+
+priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, std.sys.Fs } {
+    match move msg {
+        .SetMode(mode) => {
+            s.mode = mode
+            s.over = .Nothing
+            s.search = ""
+            if mode is .Ide && s.tree.len() == 0 { s.read_tree() }
+            if mode is .Browser && s.tabs.len() > 0 {
+                let url = s.tabs[s.tab].url.clone()
+                visit(mut s, url)
+            }
+        },
+        .ToggleSide => s.side = !s.side,
+        .PickFolder(at) => {
+            if at != s.active || s.mode is .Agents {
+                let again = at == s.active
+                s.active = at
+                s.grown = .None
+                if s.over is .Nothing { s.folders[at].open = if again { !s.folders[at].open } else { true } }
+            }
+            s.file = ""
+            s.lines.clear()
+            if s.mode is .Ide { s.read_tree() }
+        },
+        .FoldFolder(at) => s.folders[at].open = !s.folders[at].open,
+        .FoldAll => { for folder in mut s.folders { folder.open = false } },
+        .ShowAgent { folder, agent } => {
+            s.active = folder
+            s.grown = .None
+            drop_number(mut s.folders[folder].hidden, agent)
+        },
+        .HideAgent { folder, agent } => { s.grown = .None; s.folders[folder].hidden.push(agent) },
+        .CloseAgent { folder, agent } => { s.grown = .None; drop_number(mut s.folders[folder].agents, agent) },
+        .Grow(agent) => s.grown = if s.grown is .Some(_) { .None } else { .Some(agent) },
+        .AddAgent(agent) => {
+            s.over = .Nothing
+            s.mode = .Agents
+            if s.active < s.folders.len() {
+                let folder = s.active
+                if !s.folders[folder].agents.contains(agent) { s.folders[folder].agents.push(agent) }
+                drop_number(mut s.folders[folder].hidden, agent)
+                s.folders[folder].open = true
+            }
+        },
+        .Open(over) => {
+            if over is .Windows { s.windows = open_windows() }
+            s.over = if s.over == over { .Nothing } else { over }
+        },
+        .Close => s.over = .Nothing,
+        .Section(at) => { s.section = at; s.over = .Settings },
+        .Wear(theme) => s.theme = theme,
+        .Search(text) => s.search = text,
+        .Go => if s.mode is .Browser && !s.search.trim().is_empty() {
+            let url = address(s.search)
+            s.search = ""
+            visit(mut s, url)
+        },
+        .Write(text) => s.draft = text,
+        .NewTab => {
+            s.tabs.push(Tab { url: "", title: "New tab" })
+            s.tab = s.tabs.len() - 1
+            visit(mut s, "https://www.google.com/")
+        },
+        .PickTab(at) => {
+            s.tab = at
+            let url = s.tabs[at].url.clone()
+            visit(mut s, url)
+        },
+        .CloseTab(at) => if s.tabs.len() > 1 {
+            let _ = s.tabs.try_remove(at)
+            if s.tab >= s.tabs.len() || s.tab > at { s.tab -= 1 }
+            let url = s.tabs[s.tab].url.clone()
+            visit(mut s, url)
+        },
+        .Visit(url) => if url.is_empty() { say(mut s, mut cmds, "Rout Chat isn't in the native window yet") } else {
+            s.tabs.push(Tab { url: url.clone(), title: url.clone() })
+            s.tab = s.tabs.len() - 1
+            visit(mut s, url)
+        },
+        .Back => Host.go(0),
+        .Forward => Host.go(1),
+        .Reload => if s.mode is .Browser { Host.go(2) } else if s.mode is .Ide { s.read_tree() },
+        .OpenEntry(at) => s.open_entry(at),
+        .CloseFile => { s.file = ""; s.lines.clear() },
+        .DockApp(at) => if !dock_app(mut s, at) {
+            let name = APPS[s.apps[at].kind].name.clone()
+            if Host.launch(s.apps[at].place) {
+                say(mut s, mut cmds, "Starting $name…")
+                cmds.after(std.time.millis(500), .Await { at, tries: 60 })
+            } else {
+                say(mut s, mut cmds, "$name didn't start")
+            }
+        },
+        .Await { at, tries } => if !dock_app(mut s, at) && tries > 0 { cmds.after(std.time.millis(500), .Await { at, tries: tries - 1 }) },
+        .Dock { handle, title } => dock_window(mut s, handle, title),
+        .Undock => { Host.undock(); s.docked = "" },
+        .Frame(what) => Host.window(what),
+        .Later => say(mut s, mut cmds, "Agents don't answer in the native window yet. That's the next step"),
+        .Look => if s.mode is .Browser && s.tab < s.tabs.len() {
+            let buffer: Vec<u8> = Vec.filled(4096, 0)
+            let used = Host.page(mut buffer)
+            let text = std.text.from_utf8_lossy(buffer.view_of()[0..used])
+            let lines = text.lines()
+            if lines.len() >= 2 && !lines[1].is_empty() {
+                s.tabs[s.tab].title = lines[0].clone()
+                s.tabs[s.tab].url = lines[1].clone()
+            }
+        },
+        .AppsYet => (),
+        .ToastGone(stamp) => if stamp == s.toast_stamp { s.toast = "" },
+    }
+}
+
+/// Docks the app's window, if it has one.
+priv fn dock_app(mut s: State, at: u64) -> bool needs { Host } {
+    s.windows = open_windows()
+    for i in 0..s.windows.len() {
+        if !s.windows[i].title.ends_with(APPS[s.apps[at].kind].title) { continue }
+        let title = s.windows[i].title.clone()
+        dock_window(mut s, s.windows[i].handle, title)
+        return true
+    }
+    false
+}
+
+/// Asks for the apps Rout knows by the names they may have.
+priv fn find_apps() needs { Host } {
+    let wanted = ""
+    for kind in 0..APPS.len() { for name in APPS[kind].called { if !name.is_empty() { wanted.push("$kind $name\n") } } }
+    Host.find_apps(std.bytes.of_str(wanted))
+}
+
+/// Puts the ones that are installed in the bar, in Rout's order.
+priv fn take_apps(mut s: State, mut window: ui.Window, count: u64) needs { Host, ui.WindowHost } {
+    let found: Vec<(u64, u64, ui.ImageId)> = []
+    let pixels: Vec<u8> = Vec.filled(ICON * ICON * 4, 0)
+    for place in 0..count {
+        let kind = Host.app(place, mut pixels)
+        if kind >= 0 { found.push((kind.to_u64(), place, window.upload_image(pixels, ICON, ICON))) }
+    }
+    for kind in 0..APPS.len() {
+        for app in found {
+            if app.0 != kind { continue }
+            s.apps.push(App { kind, place: app.1 })
+            s.skin.apps.push(app.2)
+            break
+        }
+    }
+}
+
+priv fn dock_window(mut s: State, handle: u64, title: str) needs { Host } {
+    s.over = .Nothing
+    if Host.dock(handle) {
+        s.docked = title.clone()
+        s.mode = .Agents
+    }
 }
 
 priv fn open_windows() -> Vec<Choice> needs { Host } {
     let buffer: Vec<u8> = Vec.filled(16384, 0)
     let used = Host.windows(mut buffer)
     let out: Vec<Choice> = []
-    let text = try { std.text.from_utf8_slice(buffer[0..used])? } catch { std.Malformed { .. } => return out }
+    let text = std.text.from_utf8_lossy(buffer.view_of()[0..used])
     for line in text.lines() {
         let at = line.find(" ") ?? 0
         if at == 0 { continue }
-        let title = line[at + 1..line.len()].clone()
-        out.push(Choice { handle: std.num.parse_u64(line[0..at]) ?? 0, title: short(title) })
+        out.push(Choice { handle: std.num.parse_u64(line[0..at]) ?? 0, title: line[at + 1..line.len()].clone() })
     }
     out
 }
 
-@derive(std.Json)
-priv struct Folder { priv id: str, priv name: str }
-@derive(std.Json)
-priv struct Saved {
-    priv folders: Vec<Folder> = []
-    @std.Json(rename: "folderList")
-    priv listed: Vec<str> = []
+priv fn put_rect(mut out: Vec<f32>, r: ui.Rect) {
+    out.push(r.x)
+    out.push(r.y)
+    out.push(r.w)
+    out.push(r.h)
 }
 
-/// The folders you've added to Rout, from the state it saved.
-priv fn folders(path: str) -> Vec<str> needs { std.sys.Fs } {
-    let text = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } => return [], std.Malformed { .. } => return [] }
-    let saved = try { std.json.decode<Saved>(text)? } catch { std.json.Bad { .. } => return [] }
-    let out: Vec<str> = []
-    for id in saved.listed {
-        for folder in saved.folders {
-            if folder.id == id { out.push(folder.name.clone()) }
-        }
-    }
-    out
+/// Tells Windows where things are.
+priv fn arrange(p: Plan) needs { Host } {
+    let web: Vec<f32> = []
+    let app: Vec<f32> = []
+    let drags: Vec<f32> = []
+    let covers: Vec<f32> = []
+    if p.page is .Some(r) { put_rect(mut web, r) }
+    if p.app is .Some(r) { put_rect(mut app, r) }
+    for r in p.drags { put_rect(mut drags, r) }
+    if p.over is .Some(r) { put_rect(mut covers, r) }
+    Host.place(web, app, drags, covers)
 }
+
+priv fn own_folder() -> str needs { Host } {
+    let buffer: Vec<u8> = Vec.filled(4096, 0)
+    let used = Host.folder(mut buffer)
+    std.text.from_utf8_lossy(buffer.view_of()[0..used])
+}
+
+/// The size app icons come in. They're shown at 19, on any screen.
+priv const ICON: u64 = 48
 
 pub fn main() -> u8 {
     provide { std.sys.Host, ui.WindowHost, Host } {
-        let state = State { folders: [], windows: [], showing: .Nothing, site: "", docked: "", out: false, there: false }
         let quiet = false
         let data = ""
+        let assets = "${own_folder()}\\assets"
         // What the installed Rout saved: only read, never written.
         let saved = "${std.sys.Env.var("APPDATA") ?? ""}\\Rout\\state.json"
+        let wanted: Option<(f32, f32)> = .None
+        let shot = ""
         let first: Vec<Msg> = []
         let args = std.os.args()
         let i: u64 = 0
@@ -242,42 +314,74 @@ pub fn main() -> u8 {
                 "--quiet" => quiet = true,
                 "--data" => data = next,
                 "--state" => saved = next,
-                "--open" => first.push(.Open(next)),
-                "--dock" => first.push(.Dock(Choice { handle: std.num.parse_u64(next) ?? 0, title: "Docked" })),
-                "--panel" => first.push(.Panel),
+                "--assets" => assets = next,
+                "--shot" => shot = next,
+                "--size" => {
+                    let cut = next.find("x") ?? 0
+                    wanted = .Some((((std.num.parse_u64(next[0..cut]) ?? 1280).to_f32()), (std.num.parse_u64(next[cut + 1..next.len()]) ?? 820).to_f32()))
+                },
+                "--mode" => first.push(.SetMode(match next { "ide" => .Ide, "browser" => .Browser, _ => .Agents })),
+                "--over" => first.push(match next { "settings" => .Open(.Settings), "look" => .Section(1), "windows" => .Open(.Windows), _ => .Open(.Picker) }),
+                "--theme" => first.push(.Wear(theme_index(next))),
+                "--entry" => first.push(.OpenEntry(std.num.parse_u64(next) ?? 0)),
+                "--open" => first.push(.Visit(next)),
+                "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),
+                "--side" => first.push(.ToggleSide),
                 _ => (),
             }
             i += 1
         }
-        state.folders = folders(saved)
+        let state = load(saved)
         Host.start(quiet, std.bytes.of_str(data))
-        Host.slot(SIDEBAR.to_i32(), TOP.to_i32(), GAP.to_i32(), GAP.to_i32())
+        find_apps()
+        let looking = true
         let runner = ui.app.Runner.open<Win, Msg>()
         defer runner.close()
         let started = false
+        let drawn: u64 = 0
         while runner.next(
             mut state,
             { s, mut shell =>
-                shell.window(.Main, "Rout native", 1280.0, 820.0)
-                // Its window comes with the first use and goes when it's put away.
-                if s.there {
-                    shell.window_with(.Panel, "Rout panel", ui.app.WindowSpec {
-                        kind: .OverlayHud { size: ui.app.Size { w: PANEL_W, h: PANEL_H }, level: .Floating }
-                    })
-                }
+                // Shown when its first picture is complete, not before.
+                shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
+                if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
+                if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
             },
-            { win, s, mut v => match win { .Main => draw_main(s, mut v), .Panel => draw_panel(s, mut v) } },
+            { _, s, mut v => draw(s, mut v) },
             { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
         ) {
-            if !started && runner.is_open(.Main) {
+            if !runner.is_open(.Main) { if started { runner.request_quit() }; continue }
+            if !started {
                 started = true
-                if !quiet { state.windows = open_windows() }
-                Host.panel((SIDEBAR + 24.0).to_i32(), (TOP + 40.0).to_i32())
+                // The library's own faces switch to wider letters below 12 points. These don't, like the original.
+                runner.font(REGULAR, "Segoe UI Variable Text", ui.FACE_REGULAR)
+                runner.font(MEDIUM, "Segoe UI Variable Text", ui.FACE_MEDIUM)
+                runner.font(SEMIBOLD, "Segoe UI Variable Text", ui.FACE_SEMIBOLD)
+                let _ = runner.with_window(.Main) { mut window => state.skin.open(mut window, assets) }
+                if wanted is .Some(size) { Host.size(size.0, size.1) }
                 for msg in first { let _ = runner.send(mut state, .Main, msg.clone(), { mut s, move m, mut cmds => update(mut s, move m, mut cmds) }) }
-                runner.invalidate_all()
             }
-            // The panel is a window too, but Rout is over when the main one closes.
-            if started && !runner.is_open(.Main) { runner.request_quit() }
+            if runner.window(.Main) is .Some(info) {
+                state.w = info.w
+                state.h = info.h
+                state.scale = info.scale
+            }
+            state.zoomed = Host.zoomed()
+            if looking && Host.apps() >= 0 {
+                looking = false
+                state.waiting = false
+                let count = Host.apps().to_u64()
+                let _ = runner.with_window(.Main) { mut window => take_apps(mut state, mut window, count) }
+            }
+            let p = plan(state)
+            let theme = state.theme
+            let changed = false
+            let _ = runner.with_window(.Main) { mut window => changed = state.skin.fit(mut window, theme, p) }
+            arrange(p)
+            if changed { runner.invalidate_all() }
+            state.ready = true
+            drawn += 1
+            if !shot.is_empty() && drawn == 40 { let _ = runner.with_window(.Main) { mut window => { let _ = window.screenshot(shot) } } }
         }
         Host.undock()
         0

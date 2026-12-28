@@ -1,12 +1,15 @@
-// What Blood's UI library doesn't do yet on Windows: a WebView2 inside the window, another app's window docked in it,
-// and a panel window that belongs to the main one. Everything runs on the UI thread.
+// What Blood's UI library doesn't do yet on Windows: a window without the system's frame, a WebView2 inside it, and
+// other apps' windows docked in it. Everything runs on the UI thread.
 //
-// The library doesn't hand out its window handles, so a hook on this thread picks its windows up as they're created.
+// The library doesn't hand out its window handle, so a hook on this thread picks the window up as it's created.
 #include <windows.h>
 #include <commctrl.h>
 #include <dwmapi.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <windowsx.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -14,23 +17,28 @@
 #include "WebView2.h"
 
 #define UI_CLASS L"BloodUiWindowClass"
-#define PANEL_TITLE L"Rout panel"
 #define SLOT_CLASS L"RoutNativeSlot"
 #define MAX_URL 2048
+#define MAX_RECTS 48
 
 typedef HRESULT(STDAPICALLTYPE *CreateEnvironment)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *,
                                                    ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
 
+typedef struct {
+    float x, y, w, h;
+} Area;
+
 static struct {
     HHOOK watch;
-    HWND main, panel, web_slot, app_slot;
+    HWND main, web_slot, app_slot;
     // Automated runs: off-screen, and whoever had the keyboard gets it straight back.
     bool quiet;
     HWND before;
-    // The slot, as distances from the window's sides, and the panel's place in it (96 dpi units).
-    int left, top, right, bottom;
-    int panel_x, panel_y;
-    int show; // 0 nothing, 1 the web page, 2 the docked app
+    // Where the page and the docked app go; nothing shows while the width is 0 (96 dpi units, like everything here).
+    Area web_at, app_at;
+    // What moves the window when it's dragged, and what's drawn over the slots and wants the mouse for itself.
+    Area drags[MAX_RECTS], covers[MAX_RECTS];
+    size_t drag_count, cover_count;
     ICoreWebView2Controller *controller;
     ICoreWebView2 *web;
     bool web_asked;
@@ -42,9 +50,13 @@ static struct {
     bool maximized;
 } host;
 
-static int scaled(int value) {
-    UINT dpi = host.main ? GetDpiForWindow(host.main) : 96;
-    return MulDiv(value, (int)dpi, 96);
+static float scale(void) {
+    return (float)(host.main ? GetDpiForWindow(host.main) : 96) / 96.0f;
+}
+
+static RECT pixels(Area at) {
+    float s = scale();
+    return (RECT){(LONG)(at.x * s + 0.5f), (LONG)(at.y * s + 0.5f), (LONG)((at.x + at.w) * s + 0.5f), (LONG)((at.y + at.h) * s + 0.5f)};
 }
 
 static void to_wide(const uint8_t *text, size_t len, wchar_t *out, int cap) {
@@ -54,30 +66,52 @@ static void to_wide(const uint8_t *text, size_t len, wchar_t *out, int cap) {
 
 // ---------------------------------------------------------------- where things go
 
-static void layout(void) {
-    if (!host.main || !host.web_slot) return;
-    RECT client;
-    GetClientRect(host.main, &client);
-    int x = scaled(host.left), y = scaled(host.top);
-    int w = client.right - x - scaled(host.right), h = client.bottom - y - scaled(host.bottom);
-    if (w < 1 || h < 1) return;
-    SetWindowPos(host.web_slot, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-    SetWindowPos(host.app_slot, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
-    ShowWindow(host.web_slot, host.show == 1 ? SW_SHOWNA : SW_HIDE);
-    ShowWindow(host.app_slot, host.show == 2 ? SW_SHOWNA : SW_HIDE);
-    if (host.controller) {
-        RECT bounds = {0, 0, w, h};
-        ICoreWebView2Controller_put_Bounds(host.controller, bounds);
-        ICoreWebView2Controller_put_IsVisible(host.controller, host.show == 1);
+/// A slot without the parts that something of Rout's is drawn over. What's cut out doesn't get the mouse: the window
+/// underneath does, and that's the one the interface lives in.
+static void cut(HWND slot, RECT at) {
+    HRGN shape = CreateRectRgn(0, 0, at.right - at.left, at.bottom - at.top);
+    bool any = false;
+    for (size_t i = 0; i < host.cover_count; i++) {
+        RECT cover = pixels(host.covers[i]), both;
+        if (!IntersectRect(&both, &cover, &at)) continue;
+        OffsetRect(&both, -at.left, -at.top);
+        HRGN hole = CreateRectRgnIndirect(&both);
+        CombineRgn(shape, shape, hole, RGN_DIFF);
+        DeleteObject(hole);
+        any = true;
     }
-    if (host.docked) SetWindowPos(host.docked, NULL, 0, 0, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    // Windows owns the region from here on.
+    if (any) {
+        SetWindowRgn(slot, shape, TRUE);
+    } else {
+        SetWindowRgn(slot, NULL, TRUE);
+        DeleteObject(shape);
+    }
 }
 
-static void place_panel(void) {
-    if (!host.main || !host.panel) return;
-    POINT at = {scaled(host.panel_x), scaled(host.panel_y)};
-    ClientToScreen(host.main, &at);
-    SetWindowPos(host.panel, NULL, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+static void put(HWND slot, Area where) {
+    bool shown = where.w > 0;
+    if (shown) {
+        RECT at = pixels(where);
+        SetWindowPos(slot, NULL, at.left, at.top, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        cut(slot, at);
+    }
+    ShowWindow(slot, shown ? SW_SHOWNA : SW_HIDE);
+}
+
+static void layout(void) {
+    if (!host.main || !host.web_slot) return;
+    put(host.web_slot, host.web_at);
+    put(host.app_slot, host.app_at);
+    if (host.controller) {
+        RECT at = pixels(host.web_at), bounds = {0, 0, at.right - at.left, at.bottom - at.top};
+        if (host.web_at.w > 0) ICoreWebView2Controller_put_Bounds(host.controller, bounds);
+        ICoreWebView2Controller_put_IsVisible(host.controller, host.web_at.w > 0);
+    }
+    if (host.docked && host.app_at.w > 0) {
+        RECT at = pixels(host.app_at);
+        SetWindowPos(host.docked, NULL, 0, 0, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+    }
 }
 
 // ---------------------------------------------------------------- docking
@@ -95,9 +129,42 @@ static void undock(void) {
     if (host.maximized) ShowWindow(window, SW_SHOWMAXIMIZED);
 }
 
+// ---------------------------------------------------------------- the window's own frame
+
+/// Windows keeps the shadow, the round corners, snapping and resizing; the title bar and the edges are Rout's to draw.
+static LRESULT frame_hit(HWND window, LPARAM lp) {
+    POINT at = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    ScreenToClient(window, &at);
+    RECT client;
+    GetClientRect(window, &client);
+    if (!IsZoomed(window)) {
+        LONG edge = (LONG)(5.0f * scale());
+        bool left = at.x < edge, right = at.x >= client.right - edge, top = at.y < edge, bottom = at.y >= client.bottom - edge;
+        if (top) return left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+        if (bottom) return left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+        if (left) return HTLEFT;
+        if (right) return HTRIGHT;
+    }
+    for (size_t i = 0; i < host.drag_count; i++) {
+        RECT drag = pixels(host.drags[i]);
+        if (PtInRect(&drag, at)) return HTCAPTION;
+    }
+    return HTCLIENT;
+}
+
 static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data) {
     (void)id;
     (void)data;
+    if (message == WM_NCCALCSIZE && wp) {
+        // A maximized window hangs over the screen's edges by the width of the frame it no longer has.
+        if (IsZoomed(window)) {
+            UINT dpi = GetDpiForWindow(window);
+            int frame = GetSystemMetricsForDpi(SM_CXFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
+            InflateRect(&((NCCALCSIZE_PARAMS *)lp)->rgrc[0], -frame, -frame);
+        }
+        return 0;
+    }
+    if (message == WM_NCHITTEST) return frame_hit(window, lp);
     if (message == WM_WINDOWPOSCHANGING && host.quiet) {
         WINDOWPOS *pos = (WINDOWPOS *)lp;
         pos->x = -4000;
@@ -109,7 +176,6 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
     if (message == WM_ACTIVATE && LOWORD(wp) != WA_INACTIVE && host.quiet && host.before) SetForegroundWindow(host.before);
     if (message == WM_WINDOWPOSCHANGED || message == WM_DPICHANGED) {
         layout();
-        place_panel();
         if (host.controller) ICoreWebView2Controller_NotifyParentWindowPositionChanged(host.controller);
     }
     return result;
@@ -118,6 +184,8 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
 static void adopt_main(HWND window) {
     host.main = window;
     SetWindowSubclass(window, main_proc, 1, 0);
+    // Asks for WM_NCCALCSIZE again, now that it comes here first.
+    SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     WNDCLASSW slot = {.lpfnWndProc = DefWindowProcW,
                       .hInstance = GetModuleHandleW(NULL),
                       .hCursor = LoadCursorW(NULL, IDC_ARROW),
@@ -135,22 +203,9 @@ static void adopt_main(HWND window) {
 static LRESULT CALLBACK on_message(int code, WPARAM wp, LPARAM lp) {
     const CWPRETSTRUCT *seen = (const CWPRETSTRUCT *)lp;
     if (code == HC_ACTION && seen->message == WM_CREATE) {
-        wchar_t name[64], title[64];
+        wchar_t name[64];
         GetClassNameW(seen->hwnd, name, 64);
-        GetWindowTextW(seen->hwnd, title, 64);
-        if (!wcscmp(name, UI_CLASS)) {
-            if (!wcscmp(title, PANEL_TITLE)) {
-                host.panel = seen->hwnd;
-            } else if (!host.main) {
-                adopt_main(seen->hwnd);
-            }
-        }
-    }
-    // The panel floats above our window, not above everyone's.
-    if (code == HC_ACTION && seen->hwnd == host.panel && seen->message == WM_SHOWWINDOW && seen->wParam && host.main) {
-        SetWindowLongPtrW(host.panel, GWLP_HWNDPARENT, (LONG_PTR)host.main);
-        SetWindowPos(host.panel, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        place_panel();
+        if (!wcscmp(name, UI_CLASS) && !host.main) adopt_main(seen->hwnd);
     }
     return CallNextHookEx(NULL, code, wp, lp);
 }
@@ -217,29 +272,74 @@ void rout_host_start(bool quiet, const uint8_t *data, size_t data_len) {
     host.watch = SetWindowsHookExW(WH_CALLWNDPROCRET, on_message, NULL, GetCurrentThreadId());
 }
 
-void rout_host_slot(int32_t left, int32_t top, int32_t right, int32_t bottom) {
-    host.left = left;
-    host.top = top;
-    host.right = right;
-    host.bottom = bottom;
+/// What's in the window: the page, the docked app, what drags it and what's in front. Four numbers to an area.
+void rout_host_place(const float *web, size_t web_len, const float *app, size_t app_len, const float *drags, size_t drags_len, const float *covers, size_t covers_len) {
+    host.web_at = web_len >= 4 ? *(const Area *)web : (Area){0};
+    host.app_at = app_len >= 4 ? *(const Area *)app : (Area){0};
+    host.drag_count = min(drags_len / 4, MAX_RECTS);
+    host.cover_count = min(covers_len / 4, MAX_RECTS);
+    memcpy(host.drags, drags, host.drag_count * sizeof(Area));
+    memcpy(host.covers, covers, host.cover_count * sizeof(Area));
     layout();
 }
 
-void rout_host_panel(int32_t x, int32_t y) {
-    host.panel_x = x;
-    host.panel_y = y;
-    place_panel();
+/// The folder this program is in.
+uint64_t rout_host_folder(uint8_t *out, size_t cap) {
+    wchar_t path[MAX_PATH * 4];
+    DWORD len = GetModuleFileNameW(NULL, path, MAX_PATH * 4);
+    while (len && path[len - 1] != L'\\') len--;
+    if (len < 2) return 0;
+    return (uint64_t)WideCharToMultiByte(CP_UTF8, 0, path, (int)len - 1, (char *)out, (int)cap, NULL, NULL);
 }
 
-void rout_host_show(int32_t what) {
-    host.show = what;
-    layout();
+void rout_host_size(float w, float h) {
+    float s = scale();
+    if (host.main) SetWindowPos(host.main, NULL, 0, 0, (int)(w * s + 0.5f), (int)(h * s + 0.5f), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+/// 0 minimizes, 1 maximizes or restores, 2 closes.
+void rout_host_window(int32_t what) {
+    if (!host.main) return;
+    if (what == 2) {
+        PostMessageW(host.main, WM_CLOSE, 0, 0);
+    } else if (what == 1) {
+        PostMessageW(host.main, WM_SYSCOMMAND, IsZoomed(host.main) ? SC_RESTORE : SC_MAXIMIZE, 0);
+    } else {
+        PostMessageW(host.main, WM_SYSCOMMAND, SC_MINIMIZE, 0);
+    }
+}
+
+bool rout_host_zoomed(void) {
+    return host.main && IsZoomed(host.main);
+}
+
+/// 0 back, 1 forward, 2 reload.
+void rout_host_go(int32_t where) {
+    if (!host.web) return;
+    if (where == 0) ICoreWebView2_GoBack(host.web);
+    if (where == 1) ICoreWebView2_GoForward(host.web);
+    if (where == 2) ICoreWebView2_Reload(host.web);
+}
+
+/// The page's title and address, each on a line of its own.
+uint64_t rout_host_page(uint8_t *out, size_t cap) {
+    if (!host.web || !cap) return 0;
+    LPWSTR title = NULL, url = NULL;
+    ICoreWebView2_get_DocumentTitle(host.web, &title);
+    ICoreWebView2_get_Source(host.web, &url);
+    size_t used = 0;
+    LPWSTR parts[2] = {title, url};
+    for (int i = 0; i < 2; i++) {
+        int n = parts[i] ? WideCharToMultiByte(CP_UTF8, 0, parts[i], -1, (char *)out + used, (int)(cap - used), NULL, NULL) : 0;
+        if (n > 0) used += (size_t)n - 1;
+        if (used + 1 < cap) out[used++] = '\n';
+        CoTaskMemFree(parts[i]);
+    }
+    return used;
 }
 
 bool rout_host_web(const uint8_t *url, size_t len) {
     to_wide(url, len, host.url, MAX_URL);
-    host.show = 1;
-    layout();
     if (host.web) {
         navigate();
         return true;
@@ -268,7 +368,6 @@ bool rout_host_dock(uint64_t handle) {
         return false;
     }
     host.docked = window;
-    host.show = 2;
     SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     layout();
     return true;
@@ -310,4 +409,125 @@ uint64_t rout_host_windows(uint8_t *out, size_t cap) {
     Listing list = {out, cap, 0};
     EnumWindows(list_window, (LPARAM)&list);
     return list.used;
+}
+
+// ---------------------------------------------------------------- the apps on this computer
+
+#define MAX_WANTED 32
+#define MAX_FOUND 16
+#define ICON 48
+
+// Going through the Start menu's list takes Windows a second or so, so it happens on a thread of its own. Until `ready`
+// is set, everything here belongs to that thread.
+static struct {
+    struct {
+        int32_t kind;
+        wchar_t name[80];
+    } wanted[MAX_WANTED];
+    size_t wanted_count;
+    struct {
+        int32_t kind;
+        wchar_t id[512];
+        uint8_t icon[ICON * ICON * 4];
+    } found[MAX_FOUND];
+    size_t found_count;
+    volatile LONG ready;
+} apps;
+
+/// The app's icon as straight RGBA.
+static bool draw_icon(IShellItem *item, uint8_t *out) {
+    IShellItemImageFactory *maker = NULL;
+    HBITMAP picture = NULL;
+    SIZE size = {ICON, ICON};
+    bool ok = false;
+    if (FAILED(IShellItem_QueryInterface(item, &IID_IShellItemImageFactory, (void **)&maker))) return false;
+    if (SUCCEEDED(IShellItemImageFactory_GetImage(maker, size, SIIGBF_ICONONLY, &picture)) && picture) {
+        BITMAPINFO info = {.bmiHeader = {.biSize = sizeof(BITMAPINFOHEADER), .biWidth = ICON, .biHeight = -ICON, .biPlanes = 1, .biBitCount = 32}};
+        HDC dc = GetDC(NULL);
+        ok = GetDIBits(dc, picture, 0, ICON, out, &info, DIB_RGB_COLORS) == ICON;
+        ReleaseDC(NULL, dc);
+        DeleteObject(picture);
+    }
+    IShellItemImageFactory_Release(maker);
+    // Windows gives BGRA with the alpha already multiplied in.
+    for (size_t i = 0; ok && i < ICON * ICON; i++) {
+        uint8_t *px = out + i * 4, blue = px[0], a = px[3];
+        px[0] = px[2];
+        px[2] = blue;
+        for (int c = 0; a && c < 3; c++) px[c] = (uint8_t)min(255, px[c] * 255 / a);
+    }
+    return ok;
+}
+
+static void consider(IShellItem *item) {
+    LPWSTR name = NULL, id = NULL;
+    if (FAILED(IShellItem_GetDisplayName(item, SIGDN_NORMALDISPLAY, &name))) return;
+    for (size_t i = 0; i < apps.wanted_count && apps.found_count < MAX_FOUND; i++) {
+        if (_wcsicmp(name, apps.wanted[i].name)) continue;
+        if (SUCCEEDED(IShellItem_GetDisplayName(item, SIGDN_PARENTRELATIVEPARSING, &id)) && wcslen(id) < 512 &&
+            draw_icon(item, apps.found[apps.found_count].icon)) {
+            apps.found[apps.found_count].kind = apps.wanted[i].kind;
+            wcscpy_s(apps.found[apps.found_count++].id, 512, id);
+        }
+        CoTaskMemFree(id);
+        break;
+    }
+    CoTaskMemFree(name);
+}
+
+static DWORD WINAPI look_for_apps(void *unused) {
+    (void)unused;
+    IShellItem *folder = NULL, *item = NULL;
+    IEnumShellItems *each = NULL;
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (SUCCEEDED(SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, NULL, &IID_IShellItem, (void **)&folder))) {
+        if (SUCCEEDED(IShellItem_BindToHandler(folder, NULL, &BHID_EnumItems, &IID_IEnumShellItems, (void **)&each))) {
+            while (IEnumShellItems_Next(each, 1, &item, NULL) == S_OK) {
+                consider(item);
+                IShellItem_Release(item);
+            }
+            IEnumShellItems_Release(each);
+        }
+        IShellItem_Release(folder);
+    }
+    CoUninitialize();
+    InterlockedExchange(&apps.ready, 1);
+    return 0;
+}
+
+/// Starts looking for apps in the Start menu's list: lines of a number, a space and a name.
+void rout_host_find_apps(const uint8_t *lines, size_t len) {
+    size_t at = 0;
+    while (at < len && apps.wanted_count < MAX_WANTED) {
+        size_t end = at;
+        while (end < len && lines[end] != '\n') end++;
+        int32_t kind = 0;
+        while (at < end && lines[at] >= '0' && lines[at] <= '9') kind = kind * 10 + (lines[at++] - '0');
+        if (at + 1 < end) {
+            apps.wanted[apps.wanted_count].kind = kind;
+            to_wide(lines + at + 1, end - at - 1, apps.wanted[apps.wanted_count++].name, 80);
+        }
+        at = end + 1;
+    }
+    HANDLE thread = CreateThread(NULL, 0, look_for_apps, NULL, 0, NULL);
+    if (thread) CloseHandle(thread);
+}
+
+/// How many were found, or -1 while still looking.
+int32_t rout_host_apps(void) {
+    return InterlockedCompareExchange(&apps.ready, 0, 0) ? (int32_t)apps.found_count : -1;
+}
+
+/// The number a found app was asked for with. Its icon goes to `out`, 48 pixels square.
+int32_t rout_host_app(uint64_t app, uint8_t *out, size_t cap) {
+    if (!apps.ready || app >= apps.found_count) return -1;
+    memcpy(out, apps.found[app].icon, min(cap, sizeof apps.found[app].icon));
+    return apps.found[app].kind;
+}
+
+bool rout_host_launch(uint64_t app) {
+    if (!apps.ready || app >= apps.found_count) return false;
+    wchar_t path[540] = L"shell:AppsFolder\\";
+    wcscat_s(path, 540, apps.found[app].id);
+    return (INT_PTR)ShellExecuteW(NULL, L"open", path, NULL, NULL, SW_SHOWNORMAL) > 32;
 }

@@ -1,0 +1,281 @@
+/// Rout's themes, and the frosted glass.
+///
+/// The UI library can't blur what's behind a panel on Windows. It doesn't have to: the wallpaper never moves, so it's
+/// blurred once, small, and every panel shows its own part of that. Mixing is done here the way CSS does it, because
+/// the library mixes light and CSS mixes numbers, and the same settings would come out brighter.
+namespace shell
+
+@derive(Copy)
+pub struct Rgb { pub r: f32, pub g: f32, pub b: f32 }
+
+@derive(Copy)
+pub struct Look {
+    pub tint: Rgb,
+    pub glass: f32,
+    pub blur: f32,
+    pub edge: Rgb,
+    pub accent: Rgb,
+    pub text: Rgb,
+    pub dim: f32,
+}
+
+priv const WHITE: Rgb = Rgb { r: 255.0, g: 255.0, b: 255.0 }
+
+pub struct Theme { pub id: str, pub name: str, pub look: Look }
+
+/// The same numbers as in src/renderer/src/catalog.ts.
+pub const THEMES: [Theme; 7] = [
+    Theme { id: "katana", name: "Katana", look: Look { tint: rgb(6, 26, 24), glass: 0.56, blur: 24.0, edge: WHITE, accent: rgb(124, 227, 195), text: rgb(238, 245, 242), dim: 0.10 } }
+    Theme { id: "ronin", name: "Ronin", look: Look { tint: rgb(24, 5, 8), glass: 0.60, blur: 24.0, edge: rgb(255, 232, 228), accent: rgb(240, 189, 87), text: rgb(248, 238, 236), dim: 0.12 } }
+    Theme { id: "lapis", name: "Lapis", look: Look { tint: rgb(5, 10, 32), glass: 0.58, blur: 24.0, edge: rgb(225, 232, 255), accent: rgb(232, 190, 90), text: rgb(238, 242, 255), dim: 0.10 } }
+    Theme { id: "kintsugi", name: "Kintsugi", look: Look { tint: rgb(12, 12, 14), glass: 0.60, blur: 22.0, edge: rgb(255, 250, 240), accent: rgb(245, 179, 53), text: rgb(244, 241, 234), dim: 0.06 } }
+    Theme { id: "sakura", name: "Sakura", look: Look { tint: rgb(30, 9, 22), glass: 0.58, blur: 24.0, edge: rgb(255, 226, 238), accent: rgb(246, 168, 200), text: rgb(251, 239, 244), dim: 0.08 } }
+    Theme { id: "obsidian", name: "Obsidian", look: Look { tint: rgb(9, 8, 16), glass: 0.60, blur: 26.0, edge: rgb(228, 230, 255), accent: rgb(166, 227, 255), text: rgb(239, 240, 248), dim: 0.04 } }
+    Theme { id: "amethyst", name: "Amethyst", look: Look { tint: rgb(18, 9, 32), glass: 0.56, blur: 26.0, edge: rgb(240, 230, 255), accent: rgb(255, 217, 160), text: rgb(245, 240, 255), dim: 0.08 } }
+]
+
+priv fn rgb(r: u32, g: u32, b: u32) -> Rgb { Rgb { r: r.to_f32(), g: g.to_f32(), b: b.to_f32() } }
+
+pub fn theme_index(id: str) -> u64 {
+    for i in 0..THEMES.len() { if THEMES[i].id == id { return i } }
+    0
+}
+
+// ---------------------------------------------------------------- mixing
+
+priv fn to_light(x: f32) -> f32 {
+    let v = x / 255.0
+    if v <= 0.04045 { v / 12.92 } else { std.f32.pow((v + 0.055) / 1.055, 2.4) }
+}
+
+/// `over` on top of `under`, this strong, in CSS' way.
+pub fn mix(under: Rgb, over: Rgb, strength: f32) -> Rgb {
+    let keep = 1.0 - strength
+    Rgb { r: under.r * keep + over.r * strength, g: under.g * keep + over.g * strength, b: under.b * keep + over.b * strength }
+}
+
+priv fn from_light(v: f32) -> u8 {
+    let x = if v <= 0.0031308 { v * 12.92 } else { 1.055 * std.f32.pow(v, 1.0 / 2.4) - 0.055 }
+    std.f32.clamp((x * 255.0).round(), 0.0, 255.0).to_u8()
+}
+
+/// A see-through color that, mixed in light, ends up where CSS puts `over` at this strength. It keeps as much of what's
+/// under it as CSS does, so a lit row over a bright spot of the wallpaper still shows the spot.
+priv fn veil(under: Rgb, over: Rgb, strength: f32) -> ui.Color {
+    if strength <= 0.001 { return ui.Color.clear() }
+    let want = mix(under, over, strength)
+    ui.Color.srgb(veil_part(want.r, under.r, strength), veil_part(want.g, under.g, strength), veil_part(want.b, under.b, strength), strength)
+}
+
+priv fn veil_part(want: f32, under: f32, strength: f32) -> u8 { from_light(std.f32.clamp((to_light(want) - (1.0 - strength) * to_light(under)) / strength, 0.0, 1.0)) }
+
+/// How see-through a white picture has to be to pass for text of this strength.
+priv fn in_light(under: Rgb, over: Rgb, strength: f32) -> f32 {
+    let want = mix(under, over, strength)
+    let from = to_light(under.g)
+    let to = to_light(over.g)
+    if (to - from).abs() < 0.0001 { return strength }
+    std.f32.clamp((to_light(want.g) - from) / (to - from), 0.0, 1.0)
+}
+
+pub fn solid(c: Rgb) -> ui.Color { ui.Color.srgb(c.r.round().to_u8(), c.g.round().to_u8(), c.b.round().to_u8(), 1.0) }
+
+/// Colors for a theme, ready for the library.
+@derive(Copy)
+pub struct Inks {
+    pub theme: Look,
+    /// What panels look like on average: what text and hairlines are mixed against.
+    pub under: Rgb,
+}
+
+pub fn Inks.text(k: Inks) -> ui.Color { solid(k.theme.text) }
+pub fn Inks.soft(k: Inks) -> ui.Color { solid(mix(k.under, k.theme.text, 0.66)) }
+pub fn Inks.faint(k: Inks) -> ui.Color { solid(mix(k.under, k.theme.text, 0.44)) }
+pub fn Inks.accent(k: Inks) -> ui.Color { solid(k.theme.accent) }
+/// The theme's edge color this strong, for borders and lit rows.
+pub fn Inks.edge(k: Inks, strength: f32) -> ui.Color { veil(k.under, k.theme.edge, strength) }
+pub fn Inks.glow(k: Inks, strength: f32) -> ui.Color { veil(k.under, k.theme.accent, strength) }
+pub fn Inks.shade(k: Inks, strength: f32) -> ui.Color {
+    ui.Color.srgb(0, 0, 0, 1.0 - std.f32.pow(1.0 - strength, 2.2))
+}
+/// For white pictures (icons) that stand in for text of this strength.
+pub fn Inks.fade(k: Inks, strength: f32) -> f32 { in_light(k.under, k.theme.text, strength) }
+
+// ---------------------------------------------------------------- the wallpaper, blurred
+
+/// One small cell for this many units of the window. The blur is much wider, so nothing gets lost.
+priv const CELL: f32 = 8.0
+
+pub struct Backdrop {
+    pub wall: image.Image,
+    pub theme: Look,
+    pub w: f32,
+    pub h: f32,
+    priv cols: u64,
+    priv rows: u64,
+    /// Red, green and blue of each cell, blurred.
+    priv cells: Vec<f32>,
+}
+
+/// The part of the wallpaper that's in the window: it covers it and is centered, so two sides may be cut off.
+priv struct Cover { priv left: f32, priv top: f32, priv zoom: f32 }
+
+priv fn cover(wall: image.Image, w: f32, h: f32) -> Cover {
+    let zoom = std.f32.max(w / wall.w.to_f32(), h / wall.h.to_f32())
+    Cover { left: (wall.w.to_f32() - w / zoom) * 0.5, top: (wall.h.to_f32() - h / zoom) * 0.5, zoom }
+}
+
+/// The average color of a piece of a picture.
+priv fn average(wall: image.Image, x0: f32, y0: f32, x1: f32, y1: f32) -> Rgb {
+    let left = std.f32.clamp(x0, 0.0, wall.w.to_f32() - 1.0).to_u64()
+    let top = std.f32.clamp(y0, 0.0, wall.h.to_f32() - 1.0).to_u64()
+    let right = std.f32.clamp(x1.ceil(), left.to_f32() + 1.0, wall.w.to_f32()).to_u64()
+    let bottom = std.f32.clamp(y1.ceil(), top.to_f32() + 1.0, wall.h.to_f32()).to_u64()
+    let r: u64 = 0
+    let g: u64 = 0
+    let b: u64 = 0
+    for y in top..bottom {
+        let row = y * wall.w.to_u64()
+        for x in left..right {
+            let at = (row + x) * 4
+            r += wall.pixels[at].to_u64()
+            g += wall.pixels[at + 1].to_u64()
+            b += wall.pixels[at + 2].to_u64()
+        }
+    }
+    let n = ((right - left) * (bottom - top)).to_f32()
+    Rgb { r: r.to_f32() / n, g: g.to_f32() / n, b: b.to_f32() / n }
+}
+
+/// Three quick box blurs one way, which together are as good as a Gaussian.
+priv fn blur_lines(mut cells: Vec<f32>, lines: u64, line_step: u64, len: u64, step: u64, sigma: f32) {
+    let radius = std.f32.max(((sigma * sigma * 4.0 + 1.0).sqrt() * 0.5 - 0.5).round(), 1.0).to_i64()
+    let line: Vec<f32> = Vec.filled(len, 0.0)
+    for _ in 0..3 {
+        for l in 0..lines {
+            for c in 0..3u64 {
+                for i in 0..len { line[i] = cells[(l * line_step + i * step) * 3 + c] }
+                let sum: f32 = 0.0
+                let last = len.to_i64() - 1
+                for i in -radius..radius + 1 { sum += line[std.num.clamp(i, 0, last).to_u64()] }
+                for i in 0..len {
+                    cells[(l * line_step + i * step) * 3 + c] = sum / (radius * 2 + 1).to_f32()
+                    let at = i.to_i64()
+                    sum += line[std.num.clamp(at + radius + 1, 0, last).to_u64()] - line[std.num.clamp(at - radius, 0, last).to_u64()]
+                }
+            }
+        }
+    }
+}
+
+pub fn Backdrop.new(move wall: image.Image, theme: Look, w: f32, h: f32) -> Backdrop {
+    let cols = (w / CELL).ceil().to_u64() + 1
+    let rows = (h / CELL).ceil().to_u64() + 1
+    let from = cover(wall, w, h)
+    let cells: Vec<f32> = Vec.with_capacity(cols * rows * 3)
+    for y in 0..rows {
+        for x in 0..cols {
+            let left = from.left + x.to_f32() * CELL / from.zoom
+            let top = from.top + y.to_f32() * CELL / from.zoom
+            let c = mix(average(wall, left, top, left + CELL / from.zoom, top + CELL / from.zoom), rgb(0, 0, 0), theme.dim)
+            cells.push(c.r)
+            cells.push(c.g)
+            cells.push(c.b)
+        }
+    }
+    let sigma = theme.blur / CELL
+    blur_lines(mut cells, rows, cols, cols, 1, sigma)
+    blur_lines(mut cells, cols, 1, rows, cols, sigma)
+    // saturate(150%)
+    for i in 0..cols * rows {
+        let r = cells[i * 3]
+        let g = cells[i * 3 + 1]
+        let b = cells[i * 3 + 2]
+        let gray = 0.213 * r + 0.715 * g + 0.072 * b
+        cells[i * 3] = std.f32.clamp(gray + (r - gray) * 1.5, 0.0, 255.0)
+        cells[i * 3 + 1] = std.f32.clamp(gray + (g - gray) * 1.5, 0.0, 255.0)
+        cells[i * 3 + 2] = std.f32.clamp(gray + (b - gray) * 1.5, 0.0, 255.0)
+    }
+    Backdrop { wall: move wall, theme, w, h, cols, rows, cells: move cells }
+}
+
+/// The blurred color at a point of the window.
+priv fn Backdrop.at(d: Backdrop, x: f32, y: f32) -> Rgb {
+    let fx = std.f32.clamp(x / CELL - 0.5, 0.0, d.cols.to_f32() - 1.001)
+    let fy = std.f32.clamp(y / CELL - 0.5, 0.0, d.rows.to_f32() - 1.001)
+    let col = fx.to_u64()
+    let row = fy.to_u64()
+    let ax = fx - col.to_f32()
+    let ay = fy - row.to_f32()
+    let i = (row * d.cols + col) * 3
+    let j = i + d.cols * 3
+    let c: [f32; 3] = [0.0; 3]
+    for k in 0..3u64 {
+        let top = d.cells[i + k] * (1.0 - ax) + d.cells[i + 3 + k] * ax
+        let bottom = d.cells[j + k] * (1.0 - ax) + d.cells[j + 3 + k] * ax
+        c[k] = top * (1.0 - ay) + bottom * ay
+    }
+    Rgb { r: c[0], g: c[1], b: c[2] }
+}
+
+pub struct Picture { pub w: u64, pub h: u64, pub rgba: Vec<u8> }
+
+priv fn put(mut out: Vec<u8>, c: Rgb) {
+    out.push(std.f32.clamp(c.r.round(), 0.0, 255.0).to_u8())
+    out.push(std.f32.clamp(c.g.round(), 0.0, 255.0).to_u8())
+    out.push(std.f32.clamp(c.b.round(), 0.0, 255.0).to_u8())
+    out.push(255)
+}
+
+/// What a glass panel at `r` shows: the blurred wallpaper under it, tinted this strongly.
+pub fn Backdrop.glass(d: Backdrop, r: ui.Rect, tint: f32) -> Picture {
+    let w = std.f32.max((r.w / CELL).round(), 2.0).to_u64()
+    let h = std.f32.max((r.h / CELL).round(), 2.0).to_u64()
+    let rgba: Vec<u8> = Vec.with_capacity(w * h * 4)
+    for y in 0..h {
+        for x in 0..w {
+            let c = d.at(r.x + (x.to_f32() + 0.5) * r.w / w.to_f32(), r.y + (y.to_f32() + 0.5) * r.h / h.to_f32())
+            put(mut rgba, mix(c, d.theme.tint, tint))
+        }
+    }
+    Picture { w, h, rgba: move rgba }
+}
+
+/// The sharp wallpaper under `r`, as many pixels as it has there.
+pub fn Backdrop.sharp(d: Backdrop, r: ui.Rect) -> Picture {
+    let from = cover(d.wall, d.w, d.h)
+    let left = std.f32.max((from.left + r.x / from.zoom).round(), 0.0).to_u64()
+    let top = std.f32.max((from.top + r.y / from.zoom).round(), 0.0).to_u64()
+    let right = std.num.min((from.left + (r.x + r.w) / from.zoom).round().to_u64(), d.wall.w.to_u64())
+    let bottom = std.num.min((from.top + (r.y + r.h) / from.zoom).round().to_u64(), d.wall.h.to_u64())
+    let w = std.num.max(right.saturating_sub(left), 1)
+    let h = std.num.max(bottom.saturating_sub(top), 1)
+    let rgba: Vec<u8> = Vec.with_capacity(w * h * 4)
+    let keep = 1.0 - d.theme.dim
+    // 256 answers instead of a few million multiplications.
+    let dimmed: Vec<u8> = Vec.from_fn(256) { v => (v.to_f32() * keep).round().to_u8() }
+    for y in top..top + h {
+        let row = (y * d.wall.w.to_u64() + left) * 4
+        for x in 0..w {
+            let at = row + x * 4
+            rgba.push(dimmed[d.wall.pixels[at].to_u64()])
+            rgba.push(dimmed[d.wall.pixels[at + 1].to_u64()])
+            rgba.push(dimmed[d.wall.pixels[at + 2].to_u64()])
+            rgba.push(255)
+        }
+    }
+    Picture { w, h, rgba: move rgba }
+}
+
+/// The average color of a panel, for `Inks`.
+pub fn Backdrop.inks(d: Backdrop) -> Inks {
+    let sum = Rgb { r: 0.0, g: 0.0, b: 0.0 }
+    let n = (d.cols * d.rows).to_f32()
+    for i in 0..d.cols * d.rows {
+        sum.r += d.cells[i * 3]
+        sum.g += d.cells[i * 3 + 1]
+        sum.b += d.cells[i * 3 + 2]
+    }
+    let mean = Rgb { r: sum.r / n, g: sum.g / n, b: sum.b / n }
+    Inks { theme: d.theme, under: mix(mean, d.theme.tint, d.theme.glass) }
+}

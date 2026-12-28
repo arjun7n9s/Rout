@@ -1,0 +1,102 @@
+/// Small things everything else is drawn with.
+namespace shell
+
+/// Rout's typeface in three weights, registered by main.
+pub const REGULAR: u8 = 16
+pub const MEDIUM: u8 = 17
+pub const SEMIBOLD: u8 = 18
+
+pub fn px(x: f32) -> ui.Sizing { .Fixed { pt: x } }
+
+/// Puts a box exactly there in the window.
+pub fn at(mut v: ui.View<Msg>, key: str, r: ui.Rect, style: ui.StyleId, body: (mut ui.View<Msg>) -> ()) {
+    v.stack(key, ui.Box { w: px(r.x + r.w), h: px(r.y + r.h), pad: ui.Insets { left: r.x, top: r.y } }) { mut v =>
+        v.stack("box", ui.Box { w: px(r.w), h: px(r.h), style }) { mut v => body(mut v) }
+    }
+}
+
+/// A glass panel: its part of the blurred wallpaper, clipped to round corners, a hairline and a shadow.
+pub fn glass(mut v: ui.View<Msg>, s: State, panel: Panel, front: bool, shadow: bool, body: (mut ui.View<Msg>) -> ()) {
+    let k = s.skin.inks
+    let r = panel.at
+    if shadow {
+        let (blur, dy, alpha): (f32, f32, f32) = if front { (30.0, 24.0, 0.45) } else { (20.0, 14.0, 0.28) }
+        let dark = v.style(ui.Style { radius: panel.radius, bg: .Some(solid(k.under)), shadow_blur: blur, shadow_dy: dy, shadow_alpha: 1.0 - std.f32.pow(1.0 - alpha, 2.2), overlay: front, blocks_input: false })
+        at(mut v, "under-${panel.key}", r, dark) { _ => () }
+    }
+    let strength: f32 = match panel.glass { .Side => 0.07, .Pane => 0.11, .Strong => 0.15 }
+    let clip = v.style(ui.Style { radius: panel.radius, clip_children: true, overlay: front })
+    at(mut v, panel.key, r, clip) { mut v =>
+        let i: u64 = 0
+        for piece in s.skin.glass {
+            if piece.key != panel.key { continue }
+            let offset = ui.Rect.new(piece.at.x - r.x, piece.at.y - r.y, piece.at.w, piece.at.h)
+            v.stack_at("glass", i, ui.Box { w: px(offset.x + offset.w), h: px(offset.y + offset.h), pad: ui.Insets { left: offset.x, top: offset.y } }) { mut v =>
+                v.image("part", ui.Size { w: offset.w, h: offset.h }, piece.id)
+            }
+            i += 1
+        }
+        v.stack("inside", ui.Box { w: px(r.w), h: px(r.h) }) { mut v => body(mut v) }
+        v.rect("edge", ui.Box { w: px(r.w), h: px(r.h), style: v.style(ui.Style { radius: panel.radius, border_w: 1.0 / s.scale, border: .Some(k.edge(strength)) }) })
+    }
+}
+
+pub fn font(size: f32, face: u8) -> ui.Font { ui.Font.sized(size, face) }
+
+/// Chromium gives text more contrast on Windows than the UI library does. A second, fainter copy on top does the same:
+/// the inside of a letter can't get any stronger, its soft edges do, and nothing gets wider.
+priv const INKING: f32 = 1.0
+
+priv fn ink_text(mut v: ui.View<Msg>, key: str, words: str, w: ui.Sizing, size: f32, face: u8, color: ui.Color) {
+    v.stack(key, ui.Box { w, h: .Hug }) { mut v =>
+        v.text_box("text", words, w, .Hug, v.style(ui.Style { font: font(size, face), color: .Some(color) }))
+        v.text_box("ink", words, w, .Hug, v.style(ui.Style { font: font(size, face), color: .Some(color.with_alpha(INKING)) }))
+        v.decorative()
+    }
+}
+
+pub fn text(mut v: ui.View<Msg>, key: str, words: str, size: f32, face: u8, color: ui.Color) { ink_text(mut v, key, words, .Hug, size, face, color) }
+
+/// Text that takes what's left of its row, and is cut there.
+pub fn text_fill(mut v: ui.View<Msg>, key: str, words: str, size: f32, face: u8, color: ui.Color) { ink_text(mut v, key, words, .Fill, size, face, color) }
+
+pub fn text_wide(mut v: ui.View<Msg>, key: str, words: str, w: f32, size: f32, face: u8, color: ui.Color) { ink_text(mut v, key, words, px(w), size, face, color) }
+
+/// A white icon, as strong as text of that strength.
+pub fn icon(mut v: ui.View<Msg>, s: State, key: str, name: str, side: f32, strength: f32) {
+    v.image_styled(key, ui.Size { w: side, h: side }, s.skin.icon(name), v.style(ui.Style { opacity: s.skin.inks.fade(strength), hover_opacity: .Some(1.0), inherit_hover: true }))
+}
+pub fn lit(mut v: ui.View<Msg>, s: State, key: str, name: str, side: f32) { v.image(key, ui.Size { w: side, h: side }, s.skin.lit_icon(name)) }
+pub fn mark(mut v: ui.View<Msg>, s: State, key: str, name: str, side: f32) { v.image(key, ui.Size { w: side, h: side }, s.skin.big_icon(name)) }
+
+/// A square button with an icon in it.
+pub fn icon_button(mut v: ui.View<Msg>, s: State, key: str, name: str, w: f32, h: f32, radius: f32, strength: f32, label: str, move msg: Msg) {
+    let k = s.skin.inks
+    v.row(key, ui.Box { w: px(w), h: px(h), align: .Center, justify: .Center, style: v.style(ui.Style { radius, hover_bg: .Some(k.edge(0.09)), pressed_bg: .Some(k.edge(0.14)) }) }) { mut v =>
+        v.on_click(move msg)
+        v.describe_click_label(label)
+        icon(mut v, s, "icon", name, 18.0, strength)
+    }
+}
+
+pub fn line(mut v: ui.View<Msg>, s: State, key: str, w: ui.Sizing, h: ui.Sizing, strength: f32) {
+    v.rect(key, ui.Box { w, h, style: v.style(ui.Style { bg: .Some(s.skin.inks.edge(strength)) }) })
+}
+
+/// Cut to about this many characters.
+pub fn short(words: str, most: u64) -> str {
+    if words.len() <= most { return words.clone() }
+    let out = words[0..words.floor_char_boundary(most - 1)].clone()
+    out.push("…")
+    out
+}
+
+/// A primary button, light on dark.
+pub fn primary(mut v: ui.View<Msg>, s: State, key: str, name: str, label: str, move msg: Msg) {
+    let k = s.skin.inks
+    v.row(key, ui.Box { w: .Hug, h: px(34.0), align: .Center, justify: .Center, gap: 8.0, style: v.style(ui.Style { radius: 10.0, pad: ui.Insets.xy(15.0, 0.0), bg: .Some(k.text()), hover_bg: .Some(solid(mix(k.theme.text, Rgb { r: 255.0, g: 255.0, b: 255.0 }, 0.5))) }) }) { mut v =>
+        v.on_click(move msg)
+        v.image_styled("icon", ui.Size { w: 18.0, h: 18.0 }, s.skin.dark_icon(name), ui.StyleId.none())
+        text(mut v, "label", label, 13.0, SEMIBOLD, solid(k.theme.tint))
+    }
+}

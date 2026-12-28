@@ -1,0 +1,311 @@
+/// What's in the window. Folders, agents, chats, tabs and the theme come from what Rout saved; nothing is written back
+/// yet, so trying things here can't disturb the real one.
+namespace shell
+
+@derive(Copy, Eq)
+pub enum Mode { Agents, Ide, Browser }
+
+pub struct AgentKind { pub id: str, pub name: str, pub product: str, pub icon: str }
+
+pub const AGENTS: [AgentKind; 8] = [
+    AgentKind { id: "claude-code", name: "Claude", product: "Claude Code", icon: "ic-claude" }
+    AgentKind { id: "codex", name: "Codex", product: "Codex CLI", icon: "ic-codex" }
+    AgentKind { id: "antigravity", name: "Antigravity", product: "Antigravity CLI", icon: "ic-antigravity" }
+    AgentKind { id: "grok-build", name: "Grok Build", product: "Grok Build CLI", icon: "ic-grok" }
+    AgentKind { id: "kiro", name: "Kiro", product: "Kiro CLI", icon: "ic-kiro" }
+    AgentKind { id: "hermes", name: "Hermes", product: "Hermes Agent", icon: "ic-hermes" }
+    AgentKind { id: "bob", name: "IBM Bob", product: "Bob Shell", icon: "ic-bob" }
+    AgentKind { id: "gemini", name: "Gemini CLI", product: "Gemini CLI · API key", icon: "ic-geminicli" }
+]
+
+/// Desktop apps Rout knows: their names in the Start menu and how their window's title ends.
+pub struct AppKind { pub name: str, pub called: [str; 2], pub title: str }
+
+/// One of them that's installed, by number in `APPS`, with its place in Windows' list.
+@derive(Copy)
+pub struct App { pub kind: u64, pub place: u64 }
+
+pub const APPS: [AppKind; 9] = [
+    AppKind { name: "ChatGPT", called: ["ChatGPT", ""], title: "ChatGPT" }
+    AppKind { name: "Claude", called: ["Claude", ""], title: "Claude" }
+    AppKind { name: "Gemini", called: ["Gemini", ""], title: "Gemini" }
+    AppKind { name: "Grok Bot", called: ["Grok", "Grok Bot"], title: "Grok" }
+    AppKind { name: "Cursor", called: ["Cursor", ""], title: "Cursor" }
+    AppKind { name: "Kiro", called: ["Kiro", ""], title: "Kiro" }
+    AppKind { name: "Antigravity", called: ["Antigravity", "Antigravity IDE"], title: "Antigravity" }
+    AppKind { name: "IBM Bob", called: ["IBM Bob", "Bob"], title: "Bob" }
+    AppKind { name: "Vector", called: ["Vector", ""], title: "Vector" }
+]
+
+pub struct Folder {
+    pub id: str,
+    pub name: str,
+    pub path: str,
+    pub open: bool,
+    /// Agents opened in it, by number in `AGENTS`, and which of those aren't on screen.
+    pub agents: Vec<u64>,
+    pub hidden: Vec<u64>,
+    pub chats: Vec<Chat>,
+}
+
+pub struct Chat { pub agent: u64, pub title: str }
+
+pub struct Tab { pub url: str, pub title: str }
+
+/// A line of a folder's tree in the IDE.
+pub struct Entry { pub path: str, pub name: str, pub depth: u64, pub folder: bool, pub open: bool }
+
+pub struct Choice { pub handle: u64, pub title: str }
+
+@derive(Copy, Eq)
+pub enum Over { Nothing, Picker, Settings, Windows }
+
+@derive(Eq)
+pub enum Msg {
+    SetMode { mode: Mode }
+    ToggleSide
+    PickFolder { at: u64 }
+    FoldFolder { at: u64 }
+    FoldAll
+    ShowAgent { folder: u64, agent: u64 }
+    HideAgent { folder: u64, agent: u64 }
+    CloseAgent { folder: u64, agent: u64 }
+    Grow { agent: u64 }
+    AddAgent { agent: u64 }
+    Open { over: Over }
+    Close
+    Section { at: u64 }
+    Wear { theme: u64 }
+    Search { text: str }
+    Go
+    Write { text: str }
+    NewTab
+    PickTab { at: u64 }
+    CloseTab { at: u64 }
+    Back
+    Forward
+    Reload
+    OpenEntry { at: u64 }
+    CloseFile
+    Visit { url: str }
+    DockApp { at: u64 }
+    /// An app that was just started: docks its window once there is one.
+    Await { at: u64, tries: u64 }
+    Dock { handle: u64, title: str }
+    Undock
+    Frame { what: i32 }
+    /// Something the native window can't do yet.
+    Later
+    /// Asks the web page what it's called by now.
+    Look
+    ToastGone { stamp: u64 }
+    /// Wakes the loop, which looks whether Windows is done listing the apps.
+    AppsYet
+}
+
+pub struct State {
+    pub mode: Mode,
+    pub theme: u64,
+    pub side: bool,
+    pub folders: Vec<Folder>,
+    pub active: u64,
+    /// The agent that has the whole workspace to itself.
+    pub grown: Option<u64>,
+    pub search: str,
+    pub draft: str,
+    pub over: Over,
+    pub section: u64,
+    pub tabs: Vec<Tab>,
+    pub tab: u64,
+    pub tree: Vec<Entry>,
+    pub file: str,
+    pub lines: Vec<str>,
+    pub windows: Vec<Choice>,
+    pub apps: Vec<App>,
+    pub docked: str,
+    pub toast: str,
+    pub toast_stamp: u64,
+    pub zoomed: bool,
+    pub ready: bool,
+    pub waiting: bool,
+    pub w: f32,
+    pub h: f32,
+    pub scale: f32,
+    pub skin: Skin,
+}
+
+pub fn State.folder(s: State) -> Option<view Folder> { s.folders.get_view(s.active) }
+
+/// The agents on screen, in the order Rout puts them.
+pub fn State.shown(s: State) -> Vec<u64> {
+    let .Some(folder) = s.folder() else { return [] }
+    if s.grown is .Some(agent) { return [agent] }
+    let out: Vec<u64> = []
+    for i in 0..AGENTS.len() { if folder.agents.contains(i) && !folder.hidden.contains(i) { out.push(i) } }
+    out
+}
+
+pub fn State.crumbs(s: State) -> (str, str) {
+    match s.mode {
+        .Agents => match s.folder() {
+            .Some(folder) => {
+                let n = s.shown().len()
+                (folder.name.clone(), "$n ${if n == 1 { "pane" } else { "panes" }}")
+            },
+            .None => ("", ""),
+        },
+        .Ide => (match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }, s.file.clone()),
+        .Browser => match s.tabs.get_view(s.tab) { .Some(tab) => (tab.title.clone(), ""), .None => ("", "") },
+    }
+}
+
+// ---------------------------------------------------------------- what Rout saved
+
+priv fn text_at(v: std.json.Value, key: str) -> str {
+    match v.get_view(key) { .Some(found) => found.as_str() ?? "", .None => "" }
+}
+
+/// The texts in a list, or nothing.
+priv fn texts_at(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let .Some(list) = v.get_view(key) else { return out }
+    for i in 0..list.len() { if list.at_view(i) is .Some(item) { out.push(item.as_str() ?? "") } }
+    out
+}
+
+priv fn agent_index(id: str) -> Option<u64> {
+    for i in 0..AGENTS.len() { if AGENTS[i].id == id { return .Some(i) } }
+    .None
+}
+
+priv fn numbers(ids: Vec<str>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for id in ids { if agent_index(id) is .Some(i) { out.push(i) } }
+    out
+}
+
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } {
+    let text = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } => return .Null, std.Malformed { .. } => return .Null }
+    try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => .Null }
+}
+
+priv fn chats_of(folder: str) -> Vec<Chat> needs { std.sys.Fs } {
+    let saved = read_json("$folder\\.rout\\chats.json")
+    let out: Vec<Chat> = []
+    for i in 0..saved.len() {
+        let .Some(chat) = saved.at_view(i) else { continue }
+        if agent_index(text_at(chat, "agentId")) is .Some(agent) { out.push(Chat { agent, title: text_at(chat, "title") }) }
+    }
+    out
+}
+
+pub fn load(path: str) -> State needs { std.sys.Fs } {
+    let saved = read_json(path)
+    let s = State {
+        mode: .Agents, theme: 0, side: true, folders: [], active: 0, grown: .None, search: "", draft: "", over: .Nothing, section: 0
+        tabs: [], tab: 0, tree: [], file: "", lines: [], windows: [], apps: [], docked: "", toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
+        w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
+    }
+    s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
+    if saved.get_view("theme") is .Some(theme) { s.theme = theme_index(text_at(theme, "preset")) }
+    let active = text_at(saved, "active")
+    for id in texts_at(saved, "folderList") {
+        let .Some(folders) = saved.get_view("folders") else { break }
+        for i in 0..folders.len() {
+            let .Some(folder) = folders.at_view(i) else { continue }
+            if text_at(folder, "id") != id { continue }
+            let open = match saved.get_view("expandedFolders") {
+                .Some(all) => match all.get_view(id) { .Some(on) => on.as_bool() ?? false, .None => false },
+                .None => false,
+            }
+            let agents = match saved.get_view("open") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
+            let hidden = match saved.get_view("hidden") { .Some(all) => numbers(texts_at(all, id)), .None => [] }
+            if id == active { s.active = s.folders.len() }
+            let at = text_at(folder, "path")
+            s.folders.push(Folder { id: id.clone(), name: text_at(folder, "name"), chats: chats_of(at), path: at, open, agents: move agents, hidden: move hidden })
+        }
+    }
+    if saved.get_view("browser") is .Some(browser) {
+        if browser.get_view("tabs") is .Some(tabs) {
+            let current = text_at(browser, "active")
+            for i in 0..tabs.len() {
+                let .Some(tab) = tabs.at_view(i) else { continue }
+                if text_at(tab, "id") == current { s.tab = i }
+                s.tabs.push(Tab { url: text_at(tab, "url"), title: text_at(tab, "title") })
+            }
+        }
+    }
+    if s.tabs.len() == 0 { s.tabs.push(Tab { url: "https://www.google.com/", title: "Google" }) }
+    s
+}
+
+// ---------------------------------------------------------------- files
+
+/// Folders first, then files, each by name.
+priv fn list_folder(root: str, rel: str, depth: u64) -> Vec<Entry> needs { std.sys.Fs } {
+    let full = if rel.is_empty() { root.clone() } else { "$root\\${rel.replace("/", "\\")}" }
+    let found = try { std.sys.Fs.list(full)? } catch { std.sys.IoError { .. } => return [] }
+    let folders: Vec<str> = []
+    let files: Vec<str> = []
+    for item in found {
+        if item.name == ".git" || item.name == "node_modules" || item.name == "." || item.name == ".." { continue }
+        if item.kind is .Dir { folders.push(item.name.clone()) } else { files.push(item.name.clone()) }
+    }
+    folders.sort()
+    files.sort()
+    let out: Vec<Entry> = []
+    for name in folders { out.push(Entry { path: join(rel, name), name: name.clone(), depth, folder: true, open: false }) }
+    for name in files { out.push(Entry { path: join(rel, name), name: name.clone(), depth, folder: false, open: false }) }
+    out
+}
+
+priv fn join(rel: str, name: str) -> str { if rel.is_empty() { name.clone() } else { "$rel/$name" } }
+
+pub fn State.read_tree(mut s: State) needs { std.sys.Fs } {
+    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return }
+    s.tree = list_folder(root, "", 0)
+}
+
+/// Opens or closes a folder in the tree, or shows a file.
+pub fn State.open_entry(mut s: State, at: u64) needs { std.sys.Fs } {
+    let root = match s.folder() { .Some(folder) => folder.path.clone(), .None => return }
+    if at >= s.tree.len() { return }
+    let path = s.tree[at].path.clone()
+    if !s.tree[at].folder {
+        s.read_file(root, path)
+        return
+    }
+    if s.tree[at].open {
+        s.tree[at].open = false
+        let depth = s.tree[at].depth
+        let end = at + 1
+        while end < s.tree.len() && s.tree[end].depth > depth { end += 1 }
+        let kept: Vec<Entry> = []
+        for i in 0..s.tree.len() { if i <= at || i >= end { kept.push(s.tree[i].clone()) } }
+        s.tree = move kept
+        return
+    }
+    let inside = list_folder(root, path, s.tree[at].depth + 1)
+    let next: Vec<Entry> = []
+    for i in 0..s.tree.len() {
+        next.push(s.tree[i].clone())
+        if i == at { for entry in inside { next.push(entry.clone()) } }
+    }
+    next[at].open = true
+    s.tree = move next
+}
+
+/// More than this many lines are cut off: the viewer draws them all.
+priv const MOST_LINES: u64 = 1500
+
+pub fn State.read_file(mut s: State, root: str, path: str) needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read("$root\\${path.replace("/", "\\")}")? } catch { std.sys.IoError { .. } => return }
+    let text = std.text.from_utf8_lossy(bytes)
+    s.file = path.clone()
+    s.lines.clear()
+    for line in text.lines() {
+        if s.lines.len() == MOST_LINES { break }
+        s.lines.push(line.replace("\t", "    "))
+    }
+    if text.ends_with("\n") && s.lines.len() < MOST_LINES { s.lines.push("") }
+}

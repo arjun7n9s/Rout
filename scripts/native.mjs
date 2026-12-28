@@ -144,6 +144,17 @@ async function buildShell(blood) {
   run(blood, ['pkg', 'fetch'], source);
   run(blood, ['build', 'shell.main', '-o', path.join(out, 'rout-native.exe')], source, { BLOOD_CPU: 'x86-64' });
   copyFileSync(path.join(sdk, 'build', 'native', 'x64', 'WebView2Loader.dll'), path.join(out, 'WebView2Loader.dll'));
+  // Its icons are drawn by scripts/native-icons.mjs; the wallpapers and the wordmark are the app's own.
+  const assets = path.join(out, 'assets');
+  const shared = path.join(root, 'src', 'renderer', 'src', 'assets');
+  mkdirSync(assets, { recursive: true });
+  for (const name of readdirSync(path.join(source, 'assets'))) {
+    copyFileSync(path.join(source, 'assets', name), path.join(assets, name));
+  }
+  for (const name of readdirSync(shared).filter((file) => file.startsWith('wallpaper-'))) {
+    copyFileSync(path.join(shared, name), path.join(assets, name));
+  }
+  copyFileSync(path.join(shared, 'rout-wordmark.png'), path.join(assets, 'wordmark.png'));
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   return path.join(out, 'rout-native.exe');
 }
