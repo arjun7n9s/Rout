@@ -125,8 +125,12 @@ function acquireNpxLock(): Promise<() => void> {
   return previous.then(() => release);
 }
 
-/** Removes a half-written npx cache entry named in npm's error output. Returns true when one was removed. */
+/** Makes npx worth another try: removes a half-written cache entry named in npm's error output, if that's what it was. */
 function healNpxCache(stderr: string): boolean {
+  // npm sometimes loses its own lock while it reads a long list of versions (Codex' is 24 MB). The next try has it cached.
+  if (/ECOMPROMISED|Lock compromised/.test(stderr)) {
+    return true;
+  }
   const match = stderr.replace(/\r?\n/g, '').match(/([A-Za-z]:\\[^'"]*?_npx\\[0-9a-f]{6,})\\package\.json/);
   if (!match || !existsSync(match[1])) {
     return false;
@@ -201,16 +205,18 @@ class AgentProcess {
         status: 'starting',
         detail: usesNpx ? 'Starting… the first start downloads the agent adapter' : 'Starting…',
       });
-      try {
-        await this.launch(spec, resolved);
-      } catch (error) {
-        if (!usesNpx || this.disposed || !healNpxCache(this.stderr.join('\n'))) {
-          throw error;
+      // npx has bad moments (a half-written cache, a lock it loses): it gets two more tries when that's what it was.
+      for (let tries = 1; ; tries++) {
+        try {
+          await this.launch(spec, resolved);
+          break;
+        } catch (error) {
+          if (!usesNpx || this.disposed || tries === 3 || !healNpxCache(this.stderr.join('\n'))) {
+            throw error;
+          }
+          this.stderr.length = 0;
+          this.emit({ type: 'status', status: 'starting', detail: 'npx tripped over its cache · starting again…' });
         }
-        // A broken npx cache entry was removed: try once more.
-        this.stderr.length = 0;
-        this.emit({ type: 'status', status: 'starting', detail: 'Repaired the npx cache · starting again…' });
-        await this.launch(spec, resolved);
       }
     } finally {
       release();
