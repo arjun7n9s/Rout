@@ -18,6 +18,7 @@
 
 void shelf_start(HWND window, bool silent);
 void shelf_stop(void);
+void shelf_pointer(int x, int y);
 
 #define UI_CLASS L"BloodUiWindowClass"
 #define SLOT_CLASS L"RoutNativeSlot"
@@ -214,6 +215,7 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
             break;
         }
     }
+    if (host.quiet && message == WM_MOUSEMOVE) shelf_pointer(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
     if (message == WM_NCHITTEST) return frame_hit(window, lp);
     if (message == WM_SETCURSOR && (HWND)wp == window && LOWORD(lp) == HTCLIENT) {
         POINT at;

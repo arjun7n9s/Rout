@@ -10,6 +10,9 @@
 
 static HWND owner;
 static RECT area;
+// An off-screen window gets a synthetic pointer instead of using the mouse on the desktop.
+static POINT pointer = {-1, -1};
+void shelf_pointer(int x, int y) { pointer = (POINT){x, y}; }
 static bool enabled, hovering, dragging, can_drop, quiet, registered, ole;
 static UINT png;
 static uint8_t *parcel;
@@ -35,8 +38,8 @@ static void CALLBACK watch(HWND window, UINT msg, UINT_PTR id, DWORD time) {
 }
 
 bool rout_host_shelf(bool on, bool out, float x, float y, float w, float h) {
-    if (!owner || quiet) return false;
-    if (on != enabled) {
+    if (!owner) return false;
+    if (!quiet && on != enabled) {
         if (on) SetTimer(owner, 0x5253, 50, watch);
         else KillTimer(owner, 0x5253);
         hovering = false;
@@ -45,7 +48,7 @@ bool rout_host_shelf(bool on, bool out, float x, float y, float w, float h) {
     float k = GetDpiForWindow(owner) / 96.0f;
     area = (RECT){(LONG)((x + (out ? -5 : w - 6)) * k), (LONG)(y * k),
                   (LONG)((x + w + 10) * k), (LONG)((y + h) * k)};
-    return hovering;
+    return quiet ? enabled && PtInRect(&area, pointer) : hovering;
 }
 
 static FORMATETC format(CLIPFORMAT kind) {

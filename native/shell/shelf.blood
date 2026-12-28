@@ -6,8 +6,16 @@ pub struct Shelf {
     pub rows: Vec<std.json.Value>,
     pub shown: bool = false
     pub pinned: bool = false
+    /// Don't reopen under the pointer that just clicked ×. Leaving the drawer re-arms hover.
+    pub dismissed: bool = false
     pub changed: bool = false
     pub armed: bool = false
+}
+
+pub fn Shelf.close(mut shelf: Shelf) {
+    shelf.pinned = false
+    shelf.dismissed = true
+    shelf.shown = false
 }
 
 pub fn shelf_rect(w: f32, h: f32) -> ui.Rect {
@@ -100,8 +108,8 @@ pub fn draw_shelf(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
             icon(mut v, s, "tray", "shelf", 18.0, 0.88)
             text_fill(mut v, "title", "Shelf · ${s.shelf.rows.len()}", 14.0, SEMIBOLD, k.text())
             icon_button(mut v, s, "paste", "paste", 28.0, 28.0, 7.0, 0.8, "Paste onto the shelf", .PasteItem)
-            icon_button(mut v, s, "pin", "pin", 28.0, 28.0, 7.0, if s.shelf.pinned { 1.0 } else { 0.5 }, "Pin or unpin", .Shelf)
-            icon_button(mut v, s, "close", "close", 28.0, 28.0, 7.0, 0.65, "Close", .Close)
+            icon_button(mut v, s, "pin", "pin", 28.0, 28.0, 7.0, if s.shelf.pinned { 1.0 } else { 0.5 }, if s.shelf.pinned { "Unpin" } else { "Pin" }, .PinShelf)
+            icon_button(mut v, s, "close", "close", 28.0, 28.0, 7.0, 0.65, "Close Shelf", .CloseShelf)
         }
         line(mut v, s, "rule", .Fill, px(1.0 / s.scale), 0.09)
         if s.shelf.rows.len() == 0 {

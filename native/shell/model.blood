@@ -201,6 +201,8 @@ pub enum Msg {
     Select { chat: str, x: f32, y: f32, clicks: u32 }
     ReleaseText
     Shelf
+    PinShelf
+    CloseShelf
     RemoveItem { at: u64 }
     PasteItem
     DragItem { at: u64, ev: ui.DragEvent }

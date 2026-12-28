@@ -442,15 +442,18 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Shelf => {
             if !s.settings.shelf { say(mut s, mut cmds, "Turn on Shelf in Settings → General") }
-            else { s.shelf.pinned = !s.shelf.pinned }
+            else if s.shelf.pinned { s.shelf.close() }
+            else { s.shelf.dismissed = false; s.shelf.pinned = true }
         },
+        .PinShelf => s.shelf.pinned = !s.shelf.pinned,
+        .CloseShelf => s.shelf.close(),
         .PasteItem => if !s.take_drop(Host.pending(true)) { say(mut s, mut cmds, "Couldn't add that to the shelf") },
         .DragItem { at, ev } => s.drag_item(at, ev),
         .RemoveItem(at) => s.remove_item(at),
         .Close => {
-            if s.over is .Nothing && !s.shelf.pinned && s.search.is_empty() && !s.creating { s.reader = .None }
+            if s.over is .Nothing && s.shelf.shown { s.shelf.close(); return }
+            if s.over is .Nothing && s.search.is_empty() && !s.creating { s.reader = .None }
             s.picking = .None
-            if s.over is .Nothing { s.shelf.pinned = false }
             s.over = .Nothing
             s.creating = false
             s.search = ""
@@ -776,8 +779,9 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     state.now = now_ms()
     let changed = state.pump(state.now)
     let tray = shelf_rect(state.w, state.h)
-    let hover = Host.shelf(state.settings.shelf && state.over is .Nothing, state.shelf.shown, tray.x, tray.y, tray.w, tray.h)
-    let shown = state.settings.shelf && (hover || state.shelf.pinned)
+    let hover = Host.shelf(state.settings.shelf && state.over is .Nothing, state.shelf.shown || state.shelf.dismissed, tray.x, tray.y, tray.w, tray.h)
+    if !hover { state.shelf.dismissed = false }
+    let shown = state.settings.shelf && ((hover && !state.shelf.dismissed) || state.shelf.pinned)
     if shown != state.shelf.shown { state.shelf.shown = shown; changed = true }
     let size = Host.pending(false)
     if size > 0 {
