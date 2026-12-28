@@ -43,8 +43,6 @@ pub struct Plan {
     pub over: Option<ui.Rect>,
     /// A dialog is open: the rest is out of focus.
     pub away: bool,
-    /// What's drawn over a page or an app, and takes the mouse there.
-    pub covers: Vec<ui.Rect>,
     pub panels: Vec<Panel>,
     pub drags: Vec<ui.Rect>,
 }
@@ -96,7 +94,7 @@ pub fn plan(s: State) -> Plan {
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
         w, h, side, work, tools, left, panes: [], dividers: [], ide: if beside { rect(work.x + dock_w + GAP, work.y, work.w - dock_w - GAP, work.h) } else { work }
-        page: .None, apps: [], reader, over: .None, away: s.over is .Settings || s.over is .Usage, covers: [], panels: [], drags: []
+        page: .None, apps: [], reader, over: .None, away: s.over is .Settings || s.over is .Usage, panels: [], drags: []
     }
     if s.side && side is .Some(at) {
         p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None })
@@ -194,15 +192,12 @@ pub fn plan(s: State) -> Plan {
         for i in 0..p.panels.len() { p.panels[i].hole = .None }
     }
     if !s.side { p.panels.push(Panel { key: "peek", at: peek_rect(h), radius: 14.0, glass: .Side, hole: .None }) }
-    if s.peek { p.covers.push(peek_rect(h)) }
     if s.settings.shelf && !p.away {
         let shelf = shelf_rect(w, h)
         p.panels.push(Panel { key: "shelf", at: shelf, radius: 16.0, glass: .Strong, hole: .None })
-        if s.shelf.shown { p.covers.push(shelf) }
     }
     if over is .Some(found) {
         p.over = .Some(found.0)
-        p.covers.push(found.0)
         p.panels.push(Panel { key: "over", at: found.0, radius: found.1, glass: .Strong, hole: .None })
     }
 

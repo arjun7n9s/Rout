@@ -42,7 +42,8 @@ extern service Host {
 @derive(Copy, Eq)
 pub enum Win { Main }
 
-priv fn draw(s: State, mut v: ui.View<Msg>) {
+priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
+    covers.clear()
     let p = plan(s)
     let ctrl = ui.Mods { cmd: true }
     let keys: [(u32, Msg); 11] = [
@@ -75,7 +76,13 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
         for panel in p.panels {
             let index = pane_index
             let front = panel.key == "over" || panel.key == "peek" || panel.key == "shelf"
-            glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), if panel.key == "peek" { out } else if panel.key == "shelf" { tray } else { 0.0 }) { mut v =>
+            let shift = if panel.key == "peek" { out } else if panel.key == "shelf" { tray } else { 0.0 }
+            if front && open_hole && s.skin.glass.find_index({ piece => piece.key == panel.key }) is .Some(_) {
+                let r = panel.at
+                put_rect(mut covers, ui.Rect.new(r.x + shift, r.y, r.w, r.h))
+                covers.push(panel.radius)
+            }
+            glass(mut v, s, panel, front, front || (!open_hole && panel.key != "side"), shift) { mut v =>
                 if panel.key == "shelf" { draw_shelf(mut v, s, panel.at) }
                 if panel.key == "side" { sidebar(mut v, s, panel.at.h) }
                 if panel.key == "peek" { sidebar(mut v, s, panel.at.h) }
@@ -718,15 +725,13 @@ priv fn put_rect(mut out: Vec<f32>, r: ui.Rect) {
 }
 
 /// Tells Windows where things are.
-priv fn arrange(p: Plan) needs { Host } {
+priv fn arrange(p: Plan, covers: Vec<f32>) needs { Host } {
     let web: Vec<f32> = []
     let app: Vec<f32> = []
     let drags: Vec<f32> = []
-    let covers: Vec<f32> = []
     if p.page is .Some(r) { put_rect(mut web, r) }
     for (slot, r) in p.apps { app.push(slot.to_f32()); put_rect(mut app, r) }
     for r in p.drags { put_rect(mut drags, r) }
-    for r in p.covers { put_rect(mut covers, r) }
     let dividers: Vec<f32> = []
     if p.over is .None { for d in p.dividers { put_rect(mut dividers, d.at) } }
     Host.place(web, app, drags, covers, dividers)
@@ -740,7 +745,9 @@ priv fn own_folder() -> str needs { Host } {
 
 /// One round of the window: waits for something to happen, handles it and draws. False when it's over.
 priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs, ui.WindowHost } {
-    runner.next(
+    // A turn can route input without painting. Keep the last screen's masks until a new draw actually runs.
+    let covers = std.mem.replace(mut state.covers, [])
+    let running = runner.next(
         mut state,
         { s, mut shell =>
             // Shown when its first picture is complete, not before.
@@ -751,9 +758,11 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
             // Agents wake the window when they say something. This is for the ones that don't.
             if s.mode is .Ide { shell.every("files", std.time.millis(1500), .Tick) } else if s.waits_on_agents() { shell.every("agents", std.time.millis(500), .Tick) } else if s.mode is .Agents { shell.every("clock", std.time.seconds(30), .Tick) }
         },
-        { _, s, mut v => draw(s, mut v) },
+        { _, s, mut v => draw(s, mut v, mut covers) },
         { mut s, move msg, mut cmds => update(mut s, move msg, mut cmds) },
     )
+    state.covers = move covers
+    running
 }
 
 /// Between two rounds: pictures and Windows catch up with what changed.
@@ -823,7 +832,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         if state.lay_reader(p, window) { changed = true }
     }
     let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p) { changed = true } }
-    arrange(p)
+    arrange(p, state.covers)
     if state.ready {
         // The window is there already: now the icons the first screen didn't need.
         let more = false

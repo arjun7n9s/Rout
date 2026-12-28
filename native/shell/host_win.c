@@ -34,6 +34,11 @@ typedef struct {
 } Area;
 
 typedef struct {
+    Area at;
+    float radius;
+} Cover;
+
+typedef struct {
     HWND slot, window;
     LONG_PTR style, extended;
     RECT place;
@@ -52,7 +57,10 @@ static struct {
     // Where the page and the docked app go; nothing shows while the width is 0 (96 dpi units, like everything here).
     Area web_at;
     // What moves the window when it's dragged, and what's drawn over the slots and wants the mouse for itself.
-    Area drags[MAX_RECTS], covers[MAX_RECTS], dividers[MAX_RECTS];
+    Area drags[MAX_RECTS], dividers[MAX_RECTS];
+    Cover covers[MAX_RECTS];
+    POINT test_pointer;
+    bool test_moved;
     size_t drag_count, cover_count, divider_count;
     ICoreWebView2Controller *controller;
     ICoreWebView2 *web;
@@ -89,10 +97,15 @@ static void cut(HWND slot, RECT at) {
     HRGN shape = CreateRectRgn(0, 0, at.right - at.left, at.bottom - at.top);
     bool any = false;
     for (size_t i = 0; i < host.cover_count; i++) {
-        RECT cover = pixels(host.covers[i]), both;
+        Cover panel = host.covers[i];
+        RECT cover = pixels(panel.at), both;
+        // Keep the antialiased border over the page. Round the actual panel, not the intersection with the slot.
+        InflateRect(&cover, -1, -1);
         if (!IntersectRect(&both, &cover, &at)) continue;
-        OffsetRect(&both, -at.left, -at.top);
-        HRGN hole = CreateRectRgnIndirect(&both);
+        OffsetRect(&cover, -at.left, -at.top);
+        int diameter = (int)(2 * panel.radius * scale() + 0.5f);
+        HRGN hole = CreateRoundRectRgn(cover.left, cover.top, cover.right + 1, cover.bottom + 1, diameter, diameter);
+        if (!hole) continue;
         CombineRgn(shape, shape, hole, RGN_DIFF);
         DeleteObject(hole);
         any = true;
@@ -215,14 +228,18 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
             break;
         }
     }
-    if (host.quiet && message == WM_MOUSEMOVE) shelf_pointer(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+    if (host.quiet && message == WM_MOUSEMOVE) {
+        host.test_pointer = (POINT){GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        host.test_moved = true;
+        shelf_pointer(host.test_pointer.x, host.test_pointer.y);
+    }
     if (message == WM_NCHITTEST) return frame_hit(window, lp);
     if (message == WM_SETCURSOR && (HWND)wp == window && LOWORD(lp) == HTCLIENT) {
         POINT at;
         GetCursorPos(&at);
         ScreenToClient(window, &at);
         for (size_t i = 0; i < host.cover_count; ++i) {
-            RECT cover = pixels(host.covers[i]);
+            RECT cover = pixels(host.covers[i].at);
             if (PtInRect(&cover, at)) return DefSubclassProc(window, message, wp, lp);
         }
         for (size_t i = 0; i < host.divider_count; ++i) {
@@ -434,7 +451,7 @@ void rout_host_start(bool quiet, const uint8_t *data, size_t data_len, uint64_t 
     host.watch = SetWindowsHookExW(WH_CALLWNDPROCRET, on_message, NULL, GetCurrentThreadId());
 }
 
-/// What's in the window: the page, the docked app, what drags it and what's in front. Four numbers to an area.
+/// Four numbers to an area. A cover adds the corner radius of the panel on top.
 void rout_host_place(const float *web, size_t web_len, const float *app, size_t app_len, const float *drags, size_t drags_len,
                      const float *covers, size_t covers_len, const float *dividers, size_t dividers_len) {
     Area web_at = web_len >= 4 ? *(const Area *)web : (Area){0};
@@ -447,18 +464,26 @@ void rout_host_place(const float *web, size_t web_len, const float *app, size_t 
     if (host.drag_count) memcpy(host.drags, drags, host.drag_count * sizeof(Area));
     host.divider_count = min(dividers_len / 4, MAX_RECTS);
     if (host.divider_count) memcpy(host.dividers, dividers, host.divider_count * sizeof(Area));
-    size_t count = min(covers_len / 4, MAX_RECTS);
-    bool changed = memcmp(&web_at, &host.web_at, sizeof web_at) || count != host.cover_count ||
-                   (count && memcmp(covers, host.covers, count * sizeof(Area)));
+    size_t count = min(covers_len / 5, MAX_RECTS);
+    bool moved = count != host.cover_count || (count && memcmp(covers, host.covers, count * sizeof(Cover)));
+    bool changed = memcmp(&web_at, &host.web_at, sizeof web_at) != 0;
     for (size_t i = 0; i < MAX_DOCKS; ++i) {
         if (memcmp(&apps[i], &slots[i].at, sizeof(Area))) changed = true;
         slots[i].at = apps[i];
     }
-    if (!changed) return;
+    if (!changed && !moved) return;
     host.web_at = web_at;
     host.cover_count = count;
-    if (count) memcpy(host.covers, covers, count * sizeof(Area));
-    layout();
+    if (count) memcpy(host.covers, covers, count * sizeof(Cover));
+    if (changed) {
+        layout();
+    } else {
+        // A drawer sliding over a child does not resize it or invalidate its entire client area.
+        if (host.web_slot && web_at.w > 0) cut(host.web_slot, pixels(web_at));
+        for (size_t i = 0; i < MAX_DOCKS; ++i) {
+            if (slots[i].slot && slots[i].at.w > 0) cut(slots[i].slot, pixels(slots[i].at));
+        }
+    }
 }
 
 /// The folder this program is in.
@@ -470,6 +495,11 @@ uint64_t rout_host_folder(uint8_t *out, size_t cap) {
     return (uint64_t)WideCharToMultiByte(CP_UTF8, 0, path, (int)len - 1, (char *)out, (int)cap, NULL, NULL);
 }
 
+static bool in_drawer(POINT at, Area r, bool out) {
+    float x = (float)at.x / scale(), y = (float)at.y / scale(), slack = 14.0f;
+    return out ? x < r.x + r.w + slack && y < r.y + r.h + slack : x < 10.0f && y > r.y && y < r.y + r.h;
+}
+
 static void CALLBACK watch_edge(HWND window, UINT message, UINT_PTR id, DWORD time) {
     (void)message;
     (void)id;
@@ -477,9 +507,7 @@ static void CALLBACK watch_edge(HWND window, UINT message, UINT_PTR id, DWORD ti
     POINT at;
     if (!GetCursorPos(&at) || GetAncestor(WindowFromPoint(at), GA_ROOT) != window) at = (POINT){1 << 20, 1 << 20};
     else ScreenToClient(window, &at);
-    float x = (float)at.x / scale(), y = (float)at.y / scale(), slack = 14.0f;
-    Area r = host.drawer;
-    bool wanted = host.drawer_out ? x < r.x + r.w + slack && y < r.y + r.h + slack : x < 10.0f && y > r.y && y < r.y + r.h;
+    bool wanted = in_drawer(at, host.drawer, host.drawer_out);
     if (wanted == host.drawer_wanted) return;
     host.drawer_wanted = wanted;
     // Any mouse message makes the interface look again; docked apps keep theirs to themselves.
@@ -489,7 +517,8 @@ static void CALLBACK watch_edge(HWND window, UINT message, UINT_PTR id, DWORD ti
 /// Watches the left edge for the pointer while the sidebar hides there. Returns whether it should be out. Watching from
 /// here costs nothing: the interface is only woken when the answer changes.
 bool rout_host_drawer(bool hiding, float x, float y, float w, float h, bool out) {
-    if (!host.main || host.quiet) return out;
+    if (!host.main) return out;
+    if (host.quiet) return hiding && (host.test_moved ? in_drawer(host.test_pointer, (Area){x, y, w, h}, out) : out);
     if (!hiding) {
         if (host.drawer_timer) KillTimer(host.main, host.drawer_timer);
         host.drawer_timer = 0;

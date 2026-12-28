@@ -236,6 +236,8 @@ pub struct State {
     pub loose: [f32; 20] = [0.0; 20]
     /// The sidebar is put away and out for a moment.
     pub peek: bool,
+    /// Rounded areas on top of a child window in the frame just presented, not the destination of a slide.
+    pub covers: Vec<f32> = []
     pub settings: Settings,
     pub folders: Vec<Folder>,
     pub active: u64,
