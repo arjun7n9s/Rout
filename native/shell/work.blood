@@ -58,7 +58,7 @@ pub fn tools(mut v: ui.View<Msg>, s: State) {
                     v.on_click(.DockApp(i))
                     v.describe_click_label(kind.name)
                     v.row("at", ui.Box { w: px(28.0), h: px(28.0), align: .Center, justify: .Center }) { mut v => v.image("mark", ui.Size { w: 19.0, h: 19.0 }, s.skin.apps[i]) }
-                    if !s.docked.is_empty() && s.docked.ends_with(kind.title) {
+                    if s.docked.find_index({ d => d.title.ends_with(kind.title) }) is .Some(_) {
                         v.stack("dot", ui.Box { w: px(16.0), h: px(27.0), pad: ui.Insets { left: 12.0, top: 23.0 } }) { mut v =>
                             v.rect("on", ui.Box { w: px(4.0), h: px(4.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(s.skin.inks.accent()) }) })
                         }
@@ -111,9 +111,9 @@ priv fn pane_head(mut v: ui.View<Msg>, s: State, icon_name: str, name: str, fold
         text_fill(mut v, "title", if narrow { "" } else { fit(mut v, title, std.f32.max(wide - beside, 0.0), 12.0, REGULAR) }, 12.0, REGULAR, k.faint())
         view_switch(mut v, s, desktop)
         v.row("buttons", ui.Box { w: .Hug, h: px(28.0), gap: 2.0 }) { mut v =>
-            icon_button(mut v, s, "new", if desktop { "external" } else { "plus" }, 28.0, 28.0, 8.0, 0.66, "New chat", match agent { .Some(a) => .NewChat(a), .None => .Undock })
-            icon_button(mut v, s, "less", "minus", 28.0, 28.0, 8.0, 0.66, "Hide", less.clone())
-            icon_button(mut v, s, "grow", if s.grown is .Some(_) { "restore" } else { "max" }, 28.0, 28.0, 8.0, 0.66, "Maximize", grow.clone())
+            icon_button(mut v, s, "new", if desktop { "external" } else { "plus" }, 28.0, 28.0, 8.0, 0.66, if desktop { "Pop out" } else { "New chat" }, match agent { .Some(a) => .NewChat(a), .None => less.clone() })
+            if !desktop { icon_button(mut v, s, "less", "minus", 28.0, 28.0, 8.0, 0.66, "Hide", less.clone()) }
+            icon_button(mut v, s, "grow", if s.grown is .Some(_) || s.large_dock is .Some(_) { "restore" } else { "max" }, 28.0, 28.0, 8.0, 0.66, "Maximize", grow.clone())
             icon_button(mut v, s, "close", "close", 28.0, 28.0, 8.0, 0.66, "Close", close.clone())
         }
     }
@@ -258,7 +258,8 @@ pub fn pane(mut v: ui.View<Msg>, s: State, p: Plan, at_index: u64) {
     let r = p.panes[at_index]
     v.col("pane", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.all(PAD) }) { mut v =>
         if at_index >= shown.len() {
-            pane_head(mut v, s, "window", short(s.docked, if r.w < 440.0 { 16 } else { 40 }), "", "", r.w, .None, .Undock, .Later, .Undock)
+            let d = s.docked[s.shown_apps()[at_index - shown.len()]]
+            pane_head(mut v, s, "window", short(d.title, if r.w < 440.0 { 16 } else { 40 }), "", "", r.w, .None, .Undock { slot: d.slot, close_app: false }, .EnlargeDock(d.slot), .Undock { slot: d.slot, close_app: true })
         } else {
             let agent = shown[at_index]
             let folder = match s.folder() { .Some(folder) => folder.name.clone(), .None => "" }

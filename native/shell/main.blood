@@ -9,8 +9,10 @@ extern service Host {
     fn web(url: [u8]) -> bool = "rout_host_web"
     fn go(where: i32) = "rout_host_go"
     fn page(mut out: [u8]) -> u64 = "rout_host_page"
-    fn dock(handle: u64) -> bool = "rout_host_dock"
-    fn undock() = "rout_host_undock"
+    fn dock(handle: u64) -> i32 = "rout_host_dock"
+    fn dock_live(slot: u64) -> bool = "rout_host_dock_live"
+    fn release(slot: u64, close_app: bool) -> bool = "rout_host_release"
+    fn close_apps(on: bool) = "rout_host_close_apps"
     fn windows(mut out: [u8]) -> u64 = "rout_host_windows"
     fn drawer(hiding: bool, x: f32, y: f32, w: f32, h: f32, out: bool) -> bool = "rout_host_drawer"
     fn folder(mut out: [u8]) -> u64 = "rout_host_folder"
@@ -41,7 +43,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
         // Nothing is drawn where a page or an app goes: they're under this window's surface and show through.
         for i in 0..s.skin.wall.len() {
-            let whole = s.skin.wall.len() == 1 && p.page is .None && p.app is .None
+            let whole = s.skin.wall.len() == 1 && p.page is .None && p.apps.len() == 0
             let r = if whole { ui.Rect.new(0.0, 0.0, p.w, p.h) } else { s.skin.wall[i].at }
             v.stack_at("wall", i, ui.Box { w: px(r.right()), h: px(r.bottom()), pad: ui.Insets { left: r.x, top: r.y } }) { mut v => v.image("part", ui.Size { w: r.w, h: r.h }, s.skin.wall[i].id) }
         }
@@ -57,7 +59,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>) {
         let out = v.spring("peek", if s.peek { 0.0 } else { -(SIDE_W + 1.0) }, motion.Token { enter: motion.Spring { duration: 0.38, bounce: 0.0 }, exit: motion.Spring { duration: 0.30, bounce: 0.0 } })
         let pane_index: u64 = 0
         // A shadow would also fall on a page or an app, which nothing may be drawn on.
-        let open_hole = p.page is .Some(_) || p.app is .Some(_)
+        let open_hole = p.page is .Some(_) || p.apps.len() > 0
         for panel in p.panels {
             let index = pane_index
             let front = panel.key == "over" || panel.key == "peek"
@@ -494,7 +496,11 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Await { at, tries } => if !dock_app(mut s, at) && tries > 0 { cmds.after(std.time.millis(500), .Await { at, tries: tries - 1 }) },
         .Dock { handle, title } => dock_window(mut s, handle, title),
-        .Undock => { Host.undock(); s.docked = "" },
+        .Undock { slot, close_app } => if Host.release(slot, close_app) {
+            s.docked.retain { d => d.slot != slot }
+            if s.large_dock == .Some(slot) { s.large_dock = .None }
+        },
+        .EnlargeDock(slot) => s.large_dock = if s.large_dock == .Some(slot) { .None } else { .Some(slot) },
         .Frame(what) => Host.window(what),
         .Later => say(mut s, mut cmds, "That isn't in the native window yet"),
         .Look => if s.mode is .Browser && s.tab < s.tabs.len() {
@@ -515,6 +521,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
 
 /// Docks the app's window, if it has one.
 priv fn dock_app(mut s: State, at: u64) -> bool needs { Host } {
+    for d in s.docked { if d.title.ends_with(APPS[s.apps[at].kind].title) { s.mode = .Agents; s.large_dock = .Some(d.slot); s.grown = .None; return true } }
     s.windows = open_windows()
     for i in 0..s.windows.len() {
         if !s.windows[i].title.ends_with(APPS[s.apps[at].kind].title) { continue }
@@ -552,9 +559,12 @@ priv fn take_apps(mut s: State, mut window: ui.Window, count: u64) needs { Host,
 
 priv fn dock_window(mut s: State, handle: u64, title: str) needs { Host } {
     s.over = .Nothing
-    if Host.dock(handle) {
-        s.docked = title.clone()
+    let slot = Host.dock(handle)
+    if slot >= 0 {
+        if s.docked.find_index({ d => d.slot == slot.to_u64() }) is .None { s.docked.push(Docked { slot: slot.to_u64(), title: title.clone() }) }
         s.mode = .Agents
+        s.grown = .None
+        s.large_dock = .None
     }
 }
 
@@ -585,7 +595,7 @@ priv fn arrange(p: Plan) needs { Host } {
     let drags: Vec<f32> = []
     let covers: Vec<f32> = []
     if p.page is .Some(r) { put_rect(mut web, r) }
-    if p.app is .Some(r) { put_rect(mut app, r) }
+    for (slot, r) in p.apps { app.push(slot.to_f32()); put_rect(mut app, r) }
     for r in p.drags { put_rect(mut drags, r) }
     for r in p.covers { put_rect(mut covers, r) }
     Host.place(web, app, drags, covers)
@@ -604,6 +614,7 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
         { s, mut shell =>
             // Shown when its first picture is complete, not before.
             shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
+            if s.docked.len() > 0 { shell.every("dock-state", std.time.seconds(1), .AppsYet) }
             if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
             if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
             // Agents wake the window when they say something. This is for the ones that don't.
@@ -636,6 +647,14 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
     if slid && !out && state.mode is .Ide { state.tidy_tree() }
     state.now = now_ms()
     let changed = state.pump(state.now)
+    Host.close_apps(state.settings.close_apps)
+    let gone = [d.slot for d in state.docked if !Host.dock_live(d.slot)]
+    for slot in gone {
+        let _ = Host.release(slot, false)
+        state.docked.retain { d => d.slot != slot }
+        if state.large_dock == .Some(slot) { state.large_dock = .None }
+        changed = true
+    }
     if state.unsaved {
         state.unsaved = false
         state.toast = "This folder's chats couldn't be saved"
@@ -746,7 +765,7 @@ pub fn main() -> u8 {
             if !turn(mut runner, mut state) { break }
             if !runner.is_open(.Main) { runner.request_quit(); let _ = turn(mut runner, mut state); break }
         }
-        Host.undock()
+        for d in state.docked { let _ = Host.release(d.slot, state.settings.close_apps) }
         for i in 0..state.folders.len() { state.save(i) }
         let _ = state.keep()
         0

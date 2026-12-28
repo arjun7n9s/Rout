@@ -94,6 +94,8 @@ pub struct Tab { pub id: str, pub url: str, pub title: str }
 /// A line of a folder's tree in the IDE.
 pub struct Entry { pub path: str, pub name: str, pub depth: u64, pub folder: bool, pub open: bool }
 
+pub struct Docked { pub slot: u64, pub title: str }
+
 pub struct Choice { pub handle: u64, pub title: str }
 
 @derive(Copy, Eq)
@@ -149,7 +151,8 @@ pub enum Msg {
     /// An app that was just started: docks its window once there is one.
     Await { at: u64, tries: u64 }
     Dock { handle: u64, title: str }
-    Undock
+    Undock { slot: u64, close_app: bool }
+    EnlargeDock { slot: u64 }
     Frame { what: i32 }
     /// Something the native window can't do yet.
     Later
@@ -238,7 +241,8 @@ pub struct State {
     pub taken: bool,
     pub windows: Vec<Choice>,
     pub apps: Vec<App>,
-    pub docked: str,
+    pub docked: Vec<Docked>,
+    pub large_dock: Option<u64>,
     pub toast: str,
     pub toast_stamp: u64,
     pub zoomed: bool,
@@ -261,6 +265,7 @@ pub fn State.draft(s: State, agent: u64) -> str {
 
 /// The agents on screen, in the order Rout puts them.
 pub fn State.shown(s: State) -> Vec<u64> {
+    if s.large_dock is .Some(_) { return [] }
     let .Some(folder) = s.folder() else { return [] }
     if s.grown is .Some(agent) { return [agent] }
     let out: Vec<u64> = []
@@ -399,4 +404,14 @@ pub fn State.tidy_tree(mut s: State) needs { std.sys.Fs } {
         }
     }
     let _ = s.read_trees()
+}
+
+/// Places of the desktop panes on screen. Stable host slot numbers don't shift when a pane closes.
+pub fn State.shown_apps(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if s.grown is .Some(_) { return out }
+    for i in 0..s.docked.len() {
+        if s.large_dock is .None || s.large_dock == .Some(s.docked[i].slot) { out.push(i) }
+    }
+    out
 }

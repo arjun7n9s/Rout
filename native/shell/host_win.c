@@ -20,6 +20,7 @@
 #define SLOT_CLASS L"RoutNativeSlot"
 #define MAX_URL 2048
 #define MAX_RECTS 48
+#define MAX_DOCKS 12
 
 typedef HRESULT(STDAPICALLTYPE *CreateEnvironment)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions *,
                                                    ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *);
@@ -28,14 +29,24 @@ typedef struct {
     float x, y, w, h;
 } Area;
 
+typedef struct {
+    HWND slot, window;
+    LONG_PTR style, extended;
+    RECT place;
+    bool maximized;
+    Area at;
+} DockSlot;
+
+static DockSlot slots[MAX_DOCKS];
+
 static struct {
     HHOOK watch;
-    HWND main, web_slot, app_slot;
+    HWND main, web_slot;
     // Automated runs: off-screen, and whoever had the keyboard gets it straight back.
     bool quiet;
     HWND before;
     // Where the page and the docked app go; nothing shows while the width is 0 (96 dpi units, like everything here).
-    Area web_at, app_at;
+    Area web_at;
     // What moves the window when it's dragged, and what's drawn over the slots and wants the mouse for itself.
     Area drags[MAX_RECTS], covers[MAX_RECTS];
     size_t drag_count, cover_count;
@@ -47,11 +58,7 @@ static struct {
     Area drawer;
     bool drawer_out, drawer_wanted;
     UINT_PTR drawer_timer;
-    // The docked window as it was, to give it back that way.
-    HWND docked;
-    LONG_PTR style, ex_style;
-    RECT place;
-    bool maximized;
+    bool close_apps;
 } host;
 
 static float scale(void) {
@@ -106,33 +113,38 @@ static void put(HWND slot, Area where) {
 static void layout(void) {
     if (!host.main || !host.web_slot) return;
     put(host.web_slot, host.web_at);
-    put(host.app_slot, host.app_at);
     if (host.controller) {
         RECT at = pixels(host.web_at), bounds = {0, 0, at.right - at.left, at.bottom - at.top};
         if (host.web_at.w > 0) ICoreWebView2Controller_put_Bounds(host.controller, bounds);
         ICoreWebView2Controller_put_IsVisible(host.controller, host.web_at.w > 0);
     }
-    if (host.docked && host.app_at.w > 0) {
-        RECT at = pixels(host.app_at);
-        SetWindowPos(host.docked, NULL, 0, 0, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-        // The slot keeps no picture of what was in it before it moved, and an app only draws what Windows says is new.
-        RedrawWindow(host.docked, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    for (size_t i = 0; i < MAX_DOCKS; ++i) {
+        DockSlot *dock = &slots[i];
+        if (!dock->slot) continue;
+        put(dock->slot, dock->at);
+        if (!dock->window || dock->at.w <= 0 || GetParent(dock->window) != dock->slot) continue;
+        RECT at = pixels(dock->at);
+        SetWindowPos(dock->window, NULL, 0, 0, at.right - at.left, at.bottom - at.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        RedrawWindow(dock->window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     }
 }
 
-// ---------------------------------------------------------------- docking
-
-static void undock(void) {
-    HWND window = host.docked;
-    host.docked = NULL;
-    if (!window || !IsWindow(window)) return;
-    ShowWindow(window, SW_HIDE);
-    SetParent(window, NULL);
-    SetWindowLongPtrW(window, GWL_STYLE, host.style);
-    SetWindowLongPtrW(window, GWL_EXSTYLE, host.ex_style);
-    SetWindowPos(window, NULL, host.place.left, host.place.top, host.place.right - host.place.left, host.place.bottom - host.place.top,
-                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-    if (host.maximized) ShowWindow(window, SW_SHOWMAXIMIZED);
+static bool give_back(DockSlot *dock, bool close_app) {
+    if (!dock->slot) return true;
+    HWND window = dock->window;
+    if (window && IsWindow(window) && GetParent(window) == dock->slot) {
+        // Never destroy a slot that still owns someone else's window.
+        if (!SetParent(window, NULL)) return false;
+        SetWindowLongPtrW(window, GWL_STYLE, dock->style);
+        SetWindowLongPtrW(window, GWL_EXSTYLE, dock->extended);
+        SetWindowPos(window, NULL, dock->place.left, dock->place.top, dock->place.right - dock->place.left, dock->place.bottom - dock->place.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        if (dock->maximized) ShowWindowAsync(window, SW_SHOWMAXIMIZED);
+        if (close_app) PostMessageW(window, WM_CLOSE, 0, 0);
+    }
+    DestroyWindow(dock->slot);
+    *dock = (DockSlot){0};
+    return true;
 }
 
 // ---------------------------------------------------------------- the window's own frame
@@ -177,7 +189,11 @@ static LRESULT CALLBACK main_proc(HWND window, UINT message, WPARAM wp, LPARAM l
         pos->y = 60;
         pos->flags = (pos->flags & ~(UINT)SWP_NOMOVE) | SWP_NOACTIVATE;
     }
-    if (message == WM_CLOSE || message == WM_DESTROY) undock(); // before Windows would take it down along with ours
+    if (message == WM_CLOSE || message == WM_DESTROY) {
+        for (size_t i = 0; i < MAX_DOCKS; ++i) {
+            if (!give_back(&slots[i], host.close_apps) && message == WM_CLOSE) return 0;
+        }
+    }
     LRESULT result = DefSubclassProc(window, message, wp, lp);
     if (message == WM_ACTIVATE && LOWORD(wp) != WA_INACTIVE && host.quiet && host.before) SetForegroundWindow(host.before);
     if (message == WM_WINDOWPOSCHANGED || message == WM_DPICHANGED) {
@@ -199,11 +215,6 @@ static void adopt_main(HWND window) {
                       .lpszClassName = SLOT_CLASS};
     RegisterClassW(&slot);
     host.web_slot = CreateWindowExW(0, SLOT_CLASS, L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1, window, NULL, slot.hInstance, NULL);
-    // The UI library's window is composed by the GPU and has no surface that classic windows could draw on. A layered
-    // child has one of its own, so apps of every kind show up inside it. What the library draws goes on top of both
-    // slots, which is why main.blood leaves that part of the window transparent.
-    host.app_slot = CreateWindowExW(WS_EX_LAYERED, SLOT_CLASS, L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 1, 1, window, NULL, slot.hInstance, NULL);
-    if (host.app_slot) SetLayeredWindowAttributes(host.app_slot, 0, 255, LWA_ALPHA);
 }
 
 static LRESULT CALLBACK on_message(int code, WPARAM wp, LPARAM lp) {
@@ -279,18 +290,25 @@ void rout_host_start(bool quiet, const uint8_t *data, size_t data_len) {
 
 /// What's in the window: the page, the docked app, what drags it and what's in front. Four numbers to an area.
 void rout_host_place(const float *web, size_t web_len, const float *app, size_t app_len, const float *drags, size_t drags_len, const float *covers, size_t covers_len) {
-    Area web_at = web_len >= 4 ? *(const Area *)web : (Area){0}, app_at = app_len >= 4 ? *(const Area *)app : (Area){0};
+    Area web_at = web_len >= 4 ? *(const Area *)web : (Area){0};
+    Area apps[MAX_DOCKS] = {0};
+    for (size_t j = 0; j + 4 < app_len; j += 5) {
+        size_t slot = (size_t)app[j];
+        if (slot < MAX_DOCKS) memcpy(&apps[slot], app + j + 1, sizeof(Area));
+    }
     host.drag_count = min(drags_len / 4, MAX_RECTS);
-    memcpy(host.drags, drags, host.drag_count * sizeof(Area));
-    // This is asked for with every frame. Windows only gets to hear about it when something moved.
-    size_t cover_count = min(covers_len / 4, MAX_RECTS);
-    if (!memcmp(&web_at, &host.web_at, sizeof web_at) && !memcmp(&app_at, &host.app_at, sizeof app_at) && cover_count == host.cover_count &&
-        !memcmp(covers, host.covers, cover_count * sizeof(Area)))
-        return;
+    if (host.drag_count) memcpy(host.drags, drags, host.drag_count * sizeof(Area));
+    size_t count = min(covers_len / 4, MAX_RECTS);
+    bool changed = memcmp(&web_at, &host.web_at, sizeof web_at) || count != host.cover_count ||
+                   (count && memcmp(covers, host.covers, count * sizeof(Area)));
+    for (size_t i = 0; i < MAX_DOCKS; ++i) {
+        if (memcmp(&apps[i], &slots[i].at, sizeof(Area))) changed = true;
+        slots[i].at = apps[i];
+    }
+    if (!changed) return;
     host.web_at = web_at;
-    host.app_at = app_at;
-    host.cover_count = cover_count;
-    memcpy(host.covers, covers, cover_count * sizeof(Area));
+    host.cover_count = count;
+    if (count) memcpy(host.covers, covers, count * sizeof(Area));
     layout();
 }
 
@@ -505,31 +523,51 @@ bool rout_host_web(const uint8_t *url, size_t len) {
     return host.web_asked;
 }
 
-bool rout_host_dock(uint64_t handle) {
+int32_t rout_host_dock(uint64_t handle) {
     HWND window = (HWND)(uintptr_t)handle;
-    if (!host.app_slot || !IsWindow(window) || window == host.docked) return false;
-    undock();
-    host.style = GetWindowLongPtrW(window, GWL_STYLE);
-    host.ex_style = GetWindowLongPtrW(window, GWL_EXSTYLE);
-    host.maximized = IsZoomed(window);
-    if (IsIconic(window) || host.maximized) ShowWindow(window, SW_SHOWNOACTIVATE);
-    GetWindowRect(window, &host.place);
-    // Styles first, then the parent: the order SetParent's documentation asks for.
-    LONG_PTR child = (host.style & ~(LONG_PTR)(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_CLIPSIBLINGS;
-    SetWindowLongPtrW(window, GWL_STYLE, child);
-    if (!SetParent(window, host.app_slot)) {
-        SetWindowLongPtrW(window, GWL_STYLE, host.style);
-        return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    if (!host.main || !IsWindow(window) || !pid || pid == GetCurrentProcessId()) return -1;
+    for (int i = 0; i < MAX_DOCKS; ++i) {
+        if (slots[i].window == window && GetParent(window) == slots[i].slot) return i;
     }
-    host.docked = window;
+    if (GetAncestor(window, GA_ROOT) != window || !IsWindowVisible(window) || window == GetDesktopWindow() || window == GetShellWindow()) return -1;
+    int i = 0;
+    while (i < MAX_DOCKS && slots[i].slot) ++i;
+    if (i == MAX_DOCKS) return -1;
+    DockSlot *dock = &slots[i];
+    dock->slot = CreateWindowExW(WS_EX_LAYERED, SLOT_CLASS, L"", WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+                                 0, 0, 1, 1, host.main, NULL, GetModuleHandleW(NULL), NULL);
+    if (!dock->slot) return -1;
+    SetLayeredWindowAttributes(dock->slot, 0, 255, LWA_ALPHA);
+    dock->style = GetWindowLongPtrW(window, GWL_STYLE);
+    dock->extended = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    dock->maximized = IsZoomed(window);
+    if (IsIconic(window) || dock->maximized) ShowWindow(window, SW_SHOWNOACTIVATE);
+    GetWindowRect(window, &dock->place);
+    LONG_PTR child = (dock->style & ~(LONG_PTR)(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX)) | WS_CHILD | WS_CLIPSIBLINGS;
+    SetWindowLongPtrW(window, GWL_STYLE, child);
+    SetLastError(ERROR_SUCCESS);
+    if (!SetParent(window, dock->slot) && GetLastError() != ERROR_SUCCESS) {
+        SetWindowLongPtrW(window, GWL_STYLE, dock->style);
+        if (dock->maximized) ShowWindowAsync(window, SW_SHOWMAXIMIZED);
+        give_back(dock, false);
+        return -1;
+    }
+    dock->window = window;
     SetWindowPos(window, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    layout();
-    return true;
+    return i;
 }
 
-void rout_host_undock(void) {
-    undock();
+bool rout_host_dock_live(uint64_t i) {
+    return i < MAX_DOCKS && slots[i].window && IsWindow(slots[i].window) && GetParent(slots[i].window) == slots[i].slot;
 }
+
+bool rout_host_release(uint64_t i, bool close_app) {
+    return i < MAX_DOCKS && give_back(&slots[i], close_app);
+}
+
+void rout_host_close_apps(bool on) { host.close_apps = on; }
 
 typedef struct {
     uint8_t *out;

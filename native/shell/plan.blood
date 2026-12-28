@@ -34,7 +34,7 @@ pub struct Plan {
     pub panes: Vec<ui.Rect>,
     pub ide: ui.Rect,
     pub page: Option<ui.Rect>,
-    pub app: Option<ui.Rect>,
+    pub apps: Vec<(u64, ui.Rect)>,
     pub over: Option<ui.Rect>,
     /// A dialog is open: the rest is out of focus.
     pub away: bool,
@@ -66,7 +66,7 @@ pub fn plan(s: State) -> Plan {
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
         w, h, side, work, tools, left, panes: [], ide: rect(work.x + 388.0, work.y, work.w - 388.0, work.h)
-        page: .None, app: .None, over: .None, away: s.over is .Settings, covers: [], panels: [], drags: []
+        page: .None, apps: [], over: .None, away: s.over is .Settings, covers: [], panels: [], drags: []
     }
     if s.side { if side is .Some(at) { p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None }) } }
     p.panels.push(Panel { key: "tools", at: tools, radius: 12.0, glass: .Pane, hole: .None })
@@ -74,8 +74,8 @@ pub fn plan(s: State) -> Plan {
     match s.mode {
         .Agents => {
             let shown = s.shown()
-            let docked = !s.docked.is_empty()
-            let count = shown.len() + if docked { 1 } else { 0 }
+            let docked = s.shown_apps()
+            let count = shown.len() + docked.len()
             if count == 0 {
                 let tall = if s.folders.len() == 0 { 263.0 } else { 250.0 }
                 let at = rect((work.x + (work.w - 400.0) * 0.5).round(), (work.y + (work.h - tall) * 0.5).round(), 400.0, tall)
@@ -92,8 +92,8 @@ pub fn plan(s: State) -> Plan {
                     let wide = (work.w - (in_row - 1).to_f32() * GAP) / in_row.to_f32()
                     let at = rect(work.x + (i % most).to_f32() * (wide + GAP), work.y + row.to_f32() * (tall + GAP), wide, tall)
                     p.panes.push(at)
-                    let last = docked && i + 1 == count
-                    if last { p.app = .Some(body(at)) }
+                    let last = i >= shown.len()
+                    if last { p.apps.push((s.docked[docked[i - shown.len()]].slot, body(at))) }
                     p.panels.push(Panel { key: "pane$i", at, radius: 14.0, glass: .Pane, hole: if last { .Some(body(at)) } else { .None } })
                 }
             }
@@ -129,7 +129,7 @@ pub fn plan(s: State) -> Plan {
     if p.away {
         // The page and the app are out of sight anyway, and their windows would be the one sharp thing left.
         p.page = .None
-        p.app = .None
+        p.apps.clear()
         for i in 0..p.panels.len() { p.panels[i].hole = .None }
     }
     if !s.side { p.panels.push(Panel { key: "peek", at: peek_rect(h), radius: 14.0, glass: .Side, hole: .None }) }

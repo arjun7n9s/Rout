@@ -239,8 +239,18 @@ pub fn Skin.fit(mut k: Skin, mut window: ui.Window, next_worn: Worn, p: Plan) ->
     }
     let .Some(backdrop) = k.backdrop else { return changed }
 
-    let hole: Option<ui.Rect> = if p.page is .Some(at) { .Some(at) } else { p.app }
-    let wall = around(ui.Rect.new(0.0, 0.0, p.w, p.h), hole)
+    let wall = around(ui.Rect.new(0.0, 0.0, p.w, p.h), p.page)
+    for (_, hole) in p.apps {
+        let next: Vec<ui.Rect> = []
+        for piece in wall {
+            let x = std.f32.max(piece.x, hole.x)
+            let y = std.f32.max(piece.y, hole.y)
+            let w = std.f32.min(piece.right(), hole.right()) - x
+            let h = std.f32.min(piece.bottom(), hole.bottom()) - y
+            if w <= 0.0 || h <= 0.0 { next.push(piece) } else { next.append_move(around(piece, .Some(ui.Rect.new(x, y, w, h)))) }
+        }
+        wall = move next
+    }
     let kept = k.wall.len() == wall.len()
     if kept { for i in 0..wall.len() { if !same(k.wall[i].at, wall[i]) { kept = false } } }
     if !kept {
