@@ -2,6 +2,7 @@
 import { app, dialog, ipcMain, session, shell, type BrowserWindow } from 'electron';
 import type { Settings } from '../shared/types';
 import { configureDocks } from './dock';
+import { configureHub } from './hub';
 import { configureUpdates } from './updates';
 
 let confirmQuit = true;
@@ -12,6 +13,7 @@ export function registerSettingsIpc(getWindow: () => BrowserWindow | null): void
   ipcMain.handle('settings:apply', (_event, settings: Partial<Settings>) => {
     configureDocks({ docksOnQuit: settings.docksOnQuit === 'close' ? 'close' : 'keep', adoptWindows: settings.adoptWindows !== false });
     configureUpdates({ auto: settings.autoUpdate !== false });
+    configureHub({ share: settings.shareContext !== false, shelf: settings.shelf !== false });
     confirmQuit = settings.confirmQuit !== false;
     const win = getWindow();
     if (win && !win.isDestroyed() && typeof settings.zoom === 'number') {

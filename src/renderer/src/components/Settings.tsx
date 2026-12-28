@@ -246,42 +246,53 @@ function DockedApps() {
 function Agents() {
   const availability = useStore((s) => s.availability);
   const plugins = useStore((s) => s.ui.plugins.agents);
+  const shareContext = useStore((s) => s.ui.settings.shareContext !== false);
   const store = useStore.getState();
   return (
-    <Group title="Agents">
-      {AGENTS.map((agent) => {
-        const info = availability?.[agent.id];
-        return (
-          <div key={agent.id} className="set-row set-item">
-            <Brand name={agent.icon} className="set-icon" />
-            <div className="set-text">
-              <b>
-                {agent.name}
-                <span className={`state ${info ? (info.available ? 'ok' : 'no') : ''}`}>{info ? (info.available ? 'ready' : 'not installed') : 'checking…'}</span>
-              </b>
-              <small title={info?.detail}>{info?.detail ?? agent.product}</small>
+    <>
+      <Group title="Working together">
+        <Row
+          title="Share context between agents"
+          detail="Agents in a folder can read its brief, decisions and tasks, look up each other's chats there, leave notes, and see what's on your shelf. Counts for chats you start from now on."
+        >
+          <Toggle label="Share context between agents" on={shareContext} onChange={(on) => store.setSetting({ shareContext: on })} />
+        </Row>
+      </Group>
+      <Group title="Agents">
+        {AGENTS.map((agent) => {
+          const info = availability?.[agent.id];
+          return (
+            <div key={agent.id} className="set-row set-item">
+              <Brand name={agent.icon} className="set-icon" />
+              <div className="set-text">
+                <b>
+                  {agent.name}
+                  <span className={`state ${info ? (info.available ? 'ok' : 'no') : ''}`}>{info ? (info.available ? 'ready' : 'not installed') : 'checking…'}</span>
+                </b>
+                <small title={info?.detail}>{info?.detail ?? agent.product}</small>
+              </div>
+              {info?.available && agent.id !== 'gemini' && agent.id !== 'bob' ? (
+                <button className="btn small" title="Opens a terminal with the agent's own sign-in" onClick={() => store.loginTerminal(agent.id)}>
+                  Sign in
+                </button>
+              ) : null}
+              <Toggle
+                label={`Show ${agent.name} in the agent picker`}
+                on={plugins[agent.id] !== false}
+                onChange={() => store.togglePlugin('agents', agent.id)}
+              />
             </div>
-            {info?.available && agent.id !== 'gemini' && agent.id !== 'bob' ? (
-              <button className="btn small" title="Opens a terminal with the agent's own sign-in" onClick={() => store.loginTerminal(agent.id)}>
-                Sign in
-              </button>
-            ) : null}
-            <Toggle
-              label={`Show ${agent.name} in the agent picker`}
-              on={plugins[agent.id] !== false}
-              onChange={() => store.togglePlugin('agents', agent.id)}
-            />
-          </div>
-        );
-      })}
-      <div className="set-actions">
-        <span className="muted small">The switch shows or hides an agent in the New agent picker.</span>
-        <button className="btn small" onClick={() => void store.refreshAvailability()}>
-          <Ic name="reload" size={14} />
-          Check again
-        </button>
-      </div>
-    </Group>
+          );
+        })}
+        <div className="set-actions">
+          <span className="muted small">The switch shows or hides an agent in the New agent picker.</span>
+          <button className="btn small" onClick={() => void store.refreshAvailability()}>
+            <Ic name="reload" size={14} />
+            Check again
+          </button>
+        </div>
+      </Group>
+    </>
   );
 }
 

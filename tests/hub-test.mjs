@@ -1,0 +1,68 @@
+// The hub (native/hub): an agent Rout starts can read the folder's memory, another agent's chat and the shelf, and
+// leave notes. Uses a stand-in agent, so no account is touched.
+// Usage: node tests/hub-test.mjs
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push(Boolean(ok));
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  · ${detail}` : ''}`);
+}
+
+const folder = path.join(checkDir, 'hub-folder');
+rmSync(folder, { recursive: true, force: true });
+mkdirSync(path.join(folder, '.rout', 'memory'), { recursive: true });
+writeFileSync(path.join(folder, '.rout', 'memory', 'brief.md'), '# Brief\n\nA shop for old maps.\n');
+const chat = { id: 'c-codex', agentId: 'codex', title: 'Checkout bug', sub: 'Finished', sessionId: null, status: 'idle', created: 1, updated: 2 };
+writeFileSync(
+  path.join(folder, '.rout', 'chats.json'),
+  JSON.stringify([{ ...chat, messages: [{ id: 'a', role: 'user', text: 'Why does checkout fail?', at: 1 }, { id: 'b', role: 'agent', text: 'The tax table is empty ☕', at: 2 }] }]),
+);
+
+process.env.ROUT_TEST_AGENT = path.join(appRoot, 'tests', 'fixtures', 'test-agent.mjs');
+const app = await launchApp({ port: 9377, profile: 'hub' });
+const S = '__rout.getState()';
+try {
+  await app.waitFor("document.querySelector('.app') !== null", 20000);
+  await app.evaluate(`${S}.addFolderPath(${JSON.stringify(folder)})`);
+  const id = await app.waitFor(`${S}.ui.folderList[0] || null`, 8000);
+  await app.evaluate(`__rout.setState((s) => { s.ui.shelf.items = [{ id: 't1', kind: 'text', name: 'A hint', text: 'look at tax.csv', addedAt: 1 }]; s.ui = { ...s.ui }; })`);
+  await sleep(900);
+  await app.evaluate(`${S}.openAgent('${id}', 'kiro')`);
+  const chatId = await app.waitFor(`(${S}.chats['${id}'] || []).find((c) => c.agentId === 'kiro')?.id || null`, 8000);
+
+  /** Sends a prompt and gives back the stand-in's answer, which is what the tool said. */
+  const ask = async (text) => {
+    const before = await app.evaluate(`(${S}.chats['${id}'] || []).filter((c) => c.agentId === 'kiro').flatMap((c) => c.messages).filter((m) => m.role === 'agent').length`);
+    await app.evaluate(`${S}.sendPrompt('${id}', 'kiro', '${chatId}', ${JSON.stringify(text)})`);
+    return app.waitFor(
+      `(() => { const said = (${S}.chats['${id}'] || []).filter((c) => c.agentId === 'kiro').flatMap((c) => c.messages).filter((m) => m.role === 'agent' && !m.streaming); return said.length > ${before} ? said.at(-1).text : null; })()`,
+      15000,
+      60,
+    );
+  };
+  const tools = await ask('tools');
+  check('an agent gets the hub and its tools', tools === 'folder_context read_chat add_note shelf', tools);
+  const context = await ask('folder_context {}');
+  check("it reads the folder's memory and sees the other agent's chat", context.includes('A shop for old maps.') && context.includes('c-codex · codex · Checkout bug'), context.slice(0, 80));
+  const read = await ask('read_chat {"id":"c-codex"}');
+  check("it reads the other agent's chat", read.includes('codex: The tax table is empty ☕'), read.slice(-60));
+  const noted = await ask('add_note {"kind":"decision","text":"Taxes come from tax.csv"}');
+  const decisions = readFileSync(path.join(folder, '.rout', 'memory', 'decisions.md'), 'utf8');
+  check('it leaves a decision, signed', /· Test agent: Taxes come from tax\.csv\n$/.test(decisions), `${noted} → ${decisions.trim().split('\n').at(-1)}`);
+  const shelf = await ask('shelf {}');
+  check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
+
+  await app.evaluate(`${S}.setSetting({ shareContext: false })`);
+  await sleep(700);
+  check('switched off, the copy of the shelf is gone', !existsSync(path.join(checkDir, 'hub', 'hub', 'shelf.json')));
+  check('no renderer errors', app.consoleLines.filter((line) => line.startsWith('[e')).length === 0, app.consoleLines.filter((line) => line.startsWith('[e')).slice(0, 2).join(' | '));
+} catch (error) {
+  check('run', false, String(error?.stack ?? error));
+} finally {
+  await app.close();
+  console.log(`\n${results.filter(Boolean).length}/${results.length} checks passed`);
+  process.exitCode = results.every(Boolean) ? 0 : 1;
+}

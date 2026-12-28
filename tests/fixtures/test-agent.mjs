@@ -1,0 +1,53 @@
+// Stands in for an agent in tests: speaks just enough ACP, starts the MCP servers it's given, and does what the prompt
+// says instead of thinking. "folder_context {}" calls that tool; the tool's answer is the agent's answer.
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+
+const say = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+
+/** A minimal MCP client for one stdio server. */
+function connect(server) {
+  const child = spawn(server.command, server.args, { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const waiting = new Map();
+  let nextId = 1;
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const message = JSON.parse(line);
+    waiting.get(message.id)?.(message);
+    waiting.delete(message.id);
+  });
+  const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  const request = (method, params) =>
+    new Promise((resolve) => {
+      const id = nextId++;
+      waiting.set(id, resolve);
+      send({ id, method, params });
+    });
+  const ready = request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test-agent', version: '1' } }).then(() =>
+    send({ method: 'notifications/initialized' }),
+  );
+  return { request: (method, params) => ready.then(() => request(method, params)) };
+}
+
+const servers = [];
+createInterface({ input: process.stdin }).on('line', async (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === 'initialize') {
+    say({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false }, agentInfo: { name: 'test-agent', version: '1' } } });
+  } else if (method === 'session/new') {
+    servers.push(...params.mcpServers.map(connect));
+    say({ id, result: { sessionId: 'test-session' } });
+  } else if (method === 'session/prompt') {
+    const asked = params.prompt.map((part) => part.text ?? '').join('');
+    let answer = 'no tools';
+    if (servers.length) {
+      const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(asked);
+      const result = tool === 'tools' ? await servers[0].request('tools/list', {}) : await servers[0].request('tools/call', { name: tool, arguments: JSON.parse(args || '{}') });
+      answer = tool === 'tools' ? result.result.tools.map((item) => item.name).join(' ') : (result.result?.content?.[0]?.text ?? JSON.stringify(result));
+    }
+    say({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: answer } } } });
+    say({ id, result: { stopReason: 'end_turn' } });
+  } else if (id !== undefined) {
+    say({ id, error: { code: -32601, message: `No ${method}` } });
+  }
+});
+process.stdin.on('end', () => process.exit(0));

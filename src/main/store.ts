@@ -2,6 +2,8 @@
 import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ShelfItem } from '../shared/types';
+import { shareShelf } from './hub';
 
 function filePath(name: string): string {
   return join(app.getPath('userData'), name);
@@ -65,11 +67,16 @@ export function saveWindowBounds(win: BrowserWindow | null): void {
 }
 
 export function registerStoreIpc(): void {
-  ipcMain.handle('state:load', () => readJson<unknown>('state.json', null));
+  ipcMain.handle('state:load', () => {
+    const state = readJson<{ shelf?: { items?: ShelfItem[] } } | null>('state.json', null);
+    shareShelf(state?.shelf?.items);
+    return state;
+  });
 
   ipcMain.on('state:save', (_event, state: unknown) => {
     try {
       writeJson('state.json', state);
+      shareShelf((state as { shelf?: { items?: ShelfItem[] } } | null)?.shelf?.items);
     } catch (error) {
       console.error('Could not save state', error);
     }

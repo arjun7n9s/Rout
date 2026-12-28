@@ -266,6 +266,8 @@ export interface Settings {
   zoom: number;
   /** The shelf: a place to drop files, images, links and text, and drag them out again. */
   shelf: boolean;
+  /** Agents can read their folder's memory and each other's chats there, leave notes, and see the shelf. */
+  shareContext: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -279,6 +281,7 @@ export const DEFAULT_SETTINGS: Settings = {
   openLinksIn: 'rout',
   zoom: 1,
   shelf: true,
+  shareContext: true,
 };
 
 /** Something kept on the shelf: a file or folder (yours, or one the shelf saved), a link, or a bit of text. */

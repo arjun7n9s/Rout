@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import * as acp from '@agentclientprotocol/sdk';
 import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo, PromptArgs } from '../shared/types';
 import { hideChildConsole } from './console';
+import { hubServers, type McpServer } from './hub';
 
 interface LaunchSpec {
   label: string;
@@ -46,6 +47,11 @@ function whereCommand(command: string): Promise<string | null> {
       resolve(preferred);
     });
   });
+}
+
+// Automated checks bring an agent of their own (tests/fixtures/test-agent.mjs) in place of Kiro.
+if (process.env.ROUT_TEST === '1' && process.env.ROUT_TEST_AGENT) {
+  LAUNCH.kiro = { label: 'Test agent', command: 'node', args: [process.env.ROUT_TEST_AGENT], shell: false };
 }
 
 async function availability(): Promise<Record<string, AgentAvailability>> {
@@ -308,6 +314,22 @@ class AgentProcess {
     }
   }
 
+  /** Starts a session with the hub, or without it when the agent won't have it. */
+  private async withHub<T>(start: (mcpServers: McpServer[]) => Promise<T>): Promise<T> {
+    const servers = hubServers(LAUNCH[this.agentId].label, this.cwd);
+    if (!servers.length) {
+      return start([]);
+    }
+    try {
+      return await start(servers);
+    } catch (error) {
+      if (isAuthError(error)) {
+        throw error;
+      }
+      return start([]);
+    }
+  }
+
   private async ensureSession(chatId: string, storedSessionId: string | null): Promise<{ sessionId: string; restored: boolean; fresh: boolean }> {
     const known = this.chatToSession.get(chatId);
     if (known) {
@@ -319,7 +341,7 @@ class AgentProcess {
       this.replaying.add(storedSessionId);
       this.sessionToChat.set(storedSessionId, chatId);
       try {
-        await agent.request('session/load', { sessionId: storedSessionId, cwd: this.cwd, mcpServers: [] });
+        await this.withHub((mcpServers) => agent.request('session/load', { sessionId: storedSessionId, cwd: this.cwd, mcpServers }));
         this.chatToSession.set(chatId, storedSessionId);
         return { sessionId: storedSessionId, restored: true, fresh: false };
       } catch (error) {
@@ -331,7 +353,7 @@ class AgentProcess {
         this.replaying.delete(storedSessionId);
       }
     }
-    const created = await agent.request('session/new', { cwd: this.cwd, mcpServers: [] });
+    const created = await this.withHub<acp.NewSessionResponse>((mcpServers) => agent.request('session/new', { cwd: this.cwd, mcpServers }));
     this.sessionToChat.set(created.sessionId, chatId);
     this.chatToSession.set(chatId, created.sessionId);
     return { sessionId: created.sessionId, restored: false, fresh: true };
