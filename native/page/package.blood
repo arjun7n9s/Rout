@@ -1,0 +1,7 @@
+/// First stage of Rout's browser experiment. No window, network, or script runtime.
+Package {
+    name: "page"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["rout_page_v1"] }
+}

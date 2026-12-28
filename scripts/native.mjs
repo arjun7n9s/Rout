@@ -3,6 +3,7 @@
 //   node scripts/native.mjs test     run their tests
 //   node scripts/native.mjs build    build what ships with Rout into native/out/
 //   node scripts/native.mjs shell    build and open the native window experiment (native/shell)
+//   node scripts/native.mjs page     build and test the page reader experiment (not shipped)
 //   node scripts/native.mjs fetch    only download the compiler
 // BLOOD=<path to blood.exe> uses your own instead. Building needs LLVM (Clang) and the Visual Studio Build Tools with
 // the C++ tools and a Windows SDK, and so do the tests of the hub and of the agents.
@@ -82,6 +83,7 @@ function run(blood, args, cwd, env = {}) {
 const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
+  { name: 'page', pure: true },
   { name: 'hub', pure: false },
   // These two and the shell share a workspace, so this runs the tests of both.
   { name: 'agents', pure: false },
@@ -178,12 +180,21 @@ if (command === 'test') {
   }
 } else if (command === 'build') {
   build(blood);
+} else if (command === 'page') {
+  const folder = path.join(root, 'native', 'page');
+  const out = path.join(home, 'page');
+  mkdirSync(out, { recursive: true });
+  run(blood, ['pkg', 'fetch'], folder);
+  run(blood, ['test', '--engine', 'vm'], folder);
+  run(blood, ['build', 'page', '--emit', 'cdylib', '-o', path.join(out, 'rout_page.dll')], folder, { BLOOD_CPU: 'x86-64' });
+  copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
+  run(process.execPath, [path.join(root, 'tests', 'page-test.mjs'), out], root);
 } else if (command === 'shell') {
   const program = await buildShell(blood);
   if (process.argv[3] !== 'build') {
     spawn(program, [], { cwd: path.dirname(program), detached: true, stdio: 'ignore' }).unref();
   }
 } else if (command !== 'fetch') {
-  console.error('Usage: node scripts/native.mjs test | build | shell | fetch');
+  console.error('Usage: node scripts/native.mjs test | build | page | shell | fetch');
   process.exitCode = 1;
 }

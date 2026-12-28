@@ -1,0 +1,101 @@
+/// A small HTML token tape. All offsets are bytes in the caller's source.
+/// Nothing on the tape points into this library; copying it needs no fixups.
+namespace page
+
+priv fn letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+priv fn lower(c: u8) -> u8 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+priv fn space(c: u8) -> bool { c == 32 || c == 9 || c == 10 || c == 12 || c == 13 }
+priv fn name_end(c: u8) -> bool { c == '>' || c == '/' || space(c) }
+
+priv fn same(data: [u8], start: u64, word: str) -> bool {
+    if start + word.len() > data.len() { return false }
+    for i in 0..word.len() { if lower(data[start + i]) != word.byte(i) { return false } }
+    true
+}
+
+// Stable ABI numbers, not a dependency on an HTML library's tag enum.
+pub const TAGS: [str; 29] = ["", "html", "head", "body", "title", "main", "article", "section", "nav", "header", "footer", "div", "p", "span", "h1", "h2", "h3", "h4", "h5", "h6", "a", "ul", "ol", "li", "pre", "code", "br", "script", "style"]
+priv fn identify(data: [u8], begin: u64, end: u64) -> u32 {
+    for i in 1..TAGS.len() {
+        if end - begin == TAGS[i].len() && same(data, begin, TAGS[i]) { return i.to_u32() }
+    }
+    0
+}
+
+/// Find the `>` outside attribute quotes. A missing end consumes the rest.
+priv fn through_tag(data: [u8], from: u64) -> u64 {
+    let i = from
+    let quote: u8 = 0
+    while i < data.len() {
+        let c = data[i]
+        i += 1
+        if quote != 0 { if quote == c { quote = 0 } }
+        else if c == 34 || c == 39 { quote = c }
+        else if c == '>' { break }
+    }
+    i
+}
+
+priv fn markup(data: [u8], i: u64) -> bool {
+    if data[i] != '<' || i + 1 >= data.len() { return false }
+    let c = data[i + 1]
+    c == '!' || c == '?' || letter(c) || (c == '/' && i + 2 < data.len() && letter(data[i + 2]))
+}
+
+/// A row is (kind, tag, first byte, past last byte). 1 opens, 2 closes,
+/// 3 is text. Comments, declarations and raw script/style bodies emit nothing.
+/// Returns the total row count even if the output only fits a prefix.
+/// Call with zero output to size it. Inputs over 64 MiB are refused (-1).
+pub fn scan(data: [u8], mut words: [u32]) -> i64 {
+    if data.len() > 64 << 20 { return -1 }
+    let cursor: u64 = 0
+    let rows: u64 = 0
+    let raw: u32 = 0
+    while cursor < data.len() {
+        let begin = cursor
+        if raw != 0 {
+            let tag = TAGS[raw.to_u64()]
+            let after = cursor + 2 + tag.len()
+            if after >= data.len() { break }
+            if data[cursor] != '<' || data[cursor + 1] != '/' || !same(data, cursor + 2, tag) || !name_end(data[after]) {
+                cursor += 1
+                continue
+            }
+            raw = 0
+        }
+        let kind: u32 = 3
+        let tag: u32 = 0
+        if !markup(data, cursor) {
+            cursor += 1
+            while cursor < data.len() && !markup(data, cursor) { cursor += 1 }
+        } else if same(data, cursor, "<!--") {
+            cursor += 4
+            while cursor < data.len() && !same(data, cursor, "-->") { cursor += 1 }
+            cursor = std.num.min(data.len(), cursor + 3)
+            continue
+        } else if data[cursor + 1] == '!' || data[cursor + 1] == '?' {
+            cursor = through_tag(data, cursor + 2)
+            continue
+        } else {
+            kind = if data[cursor + 1] == '/' { 2 } else { 1 }
+            let name = cursor + (if kind == 2 { 2u64 } else { 1u64 })
+            cursor = name + 1
+            while cursor < data.len() && !name_end(data[cursor]) { cursor += 1 }
+            tag = identify(data, name, cursor)
+            cursor = through_tag(data, cursor)
+            if kind == 1 && (tag == 27 || tag == 28) { raw = tag }
+        }
+        let at = rows * 4
+        if at + 4 <= words.len() {
+            words[at] = kind
+            words[at + 1] = tag
+            words[at + 2] = begin.to_u32()
+            words[at + 3] = cursor.to_u32()
+        }
+        rows += 1
+    }
+    rows.to_i64()
+}
+
+@export("rout_page_v1")
+pub fn fill(data: [u8], mut words: [u32]) -> i64 { scan(data, mut words) }

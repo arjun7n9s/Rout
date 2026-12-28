@@ -1,0 +1,57 @@
+namespace page
+
+priv fn tape(html: str) -> Vec<u32> {
+    let empty: Vec<u32> = []
+    let n = scan(std.bytes.of_str(html), mut empty).to_u64()
+    let words: Vec<u32> = Vec.filled(n * 4, 0)
+    assert scan(std.bytes.of_str(html), mut words) == n.to_i64()
+    words
+}
+
+test "source ranges are bytes, not character positions" {
+    let words = tape("<H1>日</h1>")
+    assert words == [1u32, 14, 0, 4, 3, 0, 4, 7, 2, 14, 7, 12]
+}
+
+test "raw text ends at the matching tag, not a similar name" {
+    let html = "<!-- comment --><STYLE>x</style><script> a <p> b </scripted> c </ScRiPt ><a title='x > y'>end</a>"
+    let words = tape(html)
+    assert words.len() == 28
+    assert html[words[22].to_u64()..words[23].to_u64()] == "end"
+    assert tape("<SCRIPT>unfinished").len() == 4
+    assert tape("before<!--unfinished").len() == 4
+}
+
+test "a short buffer gets complete records only" {
+    let data = std.bytes.of_str("<p>hello</p>")
+    for cap in 0..13u64 {
+        let words: Vec<u32> = Vec.filled(cap, 999)
+        assert scan(data, mut words) == 3
+        for left in (cap / 4 * 4)..cap { assert words[left] == 999 }
+    }
+}
+
+/// Construct known rows from independent pieces, then recover their original
+/// ranges through the scanner. Exposed text is separated by complete tags.
+test "reader text and source citations agree" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let html = ""
+    let expected: Vec<u32> = []
+    let texts: [str; 5] = ["read", "two words", "π", "日", "2 < 3"]
+    for _ in 0..1 + t.pick(18) {
+        if t.bool() { html.push("<!-- omitted -->") }
+        if t.bool() {
+            let start = html.len().to_u32()
+            html.push("<style>x</style>")
+            expected.append_cloned([1u32, 28, start, start + 7, 2, 28, start + 8, start + 16])
+        }
+        let start = html.len().to_u32()
+        html.push("<p class='a > b'>")
+        let body = html.len().to_u32()
+        html.push(texts[t.pick(5)])
+        let end = html.len().to_u32()
+        html.push("</P>")
+        expected.append_cloned([1u32, 12, start, body, 3, 0, body, end, 2, 12, end, end + 4])
+    }
+    assert tape(html) == expected
+}
