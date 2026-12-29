@@ -1,9 +1,11 @@
 // Windows: node scripts/native.mjs shell build, then node tests/native-window.mjs [path to rout-native].
-// Two off-screen processes. The only window the picker can see is the one made here.
+// Off-screen processes. The only window the picker can see is the one made here.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -234,6 +236,85 @@ try {
   assert.equal(sizes.unrelated, 0.75);
   assert.ok(sizes['a:one:claude-code'] > 1.1 && sizes['a:one:grok-build'] < 0.9);
   console.log('Native frame, dividers, shelf, IDE tabs, mode switch, folder isolation and release passed');
+
+  // A fresh Browser session, with a full-browser tab selected in the saved workspace.
+  // The explicit native launch must not boot that tab, even for an instant.
+  const requests = [];
+  const web = join(work, 'native-profile');
+  const page = `<!doctype html><title>Field guide</title>
+    <style>.skip {display:none}</style><p class="skip">Not on the page</p>
+    <script>fetch('/script')</script><p><a href="./chapter?a=1&amp;b=2">Read the next chapter</a></p>
+    <p><a href="#end">Jump to the end</a></p><p><a href="/late">Read the slow page</a></p>
+    ${'<p>Other text</p>'.repeat(35)}<p id="end">Done</p><img src="/image">`;
+  const server = createServer((req, res) => {
+    requests.push([req.url, req.headers.cookie]);
+    if (req.url === '/') {
+      res.writeHead(302, { Location: '/guide/index', 'Set-Cookie': 'demo=yes; Path=/' }).end();
+    } else if (req.url === '/guide/index') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip' }).end(gzipSync(page));
+    } else if (req.url === '/guide/chapter?a=1&b=2') {
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Chapter</title><p>Read on.</p>');
+    } else if (req.url === '/late') {
+      setTimeout(() => res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Too late</title>'), 900);
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const tab = { id: 't1', url: `${base}/inactive`, title: 'Not requested' };
+    writeFileSync(saved, JSON.stringify({
+      version: 1, mode: 'browser', compact: true, browser: { tabs: [tab], active: tab.id, nextId: 2 },
+    }));
+    app = spawn(exe, [
+      '--quiet', '--test-window', String(target), '--size', '1456x912', '--state', saved,
+      '--rout-data', work, '--data', web, '--native', `${base}/`,
+    ], { cwd: dirname(exe) });
+    main = await until('no browser window', () => windowOf(app, 'BloodUiWindowClass'));
+    assert.equal(dpi(main) / 96, scale);
+    const current = () => {
+      const { browser } = JSON.parse(readFileSync(saved, 'utf8'));
+      return browser.tabs.find((item) => item.id === browser.active);
+    };
+    const at = (path, title) => until(`not at ${path}`, () => {
+      assert.equal(app.exitCode, null);
+      const active = current();
+      return active?.native && active.url === base + path && active.title === title;
+    });
+    await at('/guide/index', 'Field guide');
+    await drag(360, 150); // hit the words of the first link
+    await at('/guide/chapter?a=1&b=2', 'Chapter');
+    await drag(34, 80);
+    await at('/guide/index', 'Field guide');
+    await drag(67, 80);
+    await at('/guide/chapter?a=1&b=2', 'Chapter');
+    await drag(34, 80);
+    await at('/guide/index', 'Field guide');
+    await drag(360, 189);
+    await at('/guide/index#end', 'Field guide');
+    await drag(34, 80);
+    await at('/guide/index', 'Field guide');
+    await drag(360, 227);
+    await until('no slow request', () => requests.some(([url]) => url === '/late'));
+    await drag(34, 80);
+    await sleep(1250);
+    await at('/guide/index', 'Field guide');
+    await drag(100, 80); // reload must make a fresh request
+    await until('no reload', () => requests.length >= 5);
+    await sleep(600);
+    await at('/guide/index', 'Field guide');
+    await close(app, main);
+    assert.equal(app.exitCode, 0);
+    assert.equal(existsSync(web), false, 'created a WebView profile');
+    const expected = ['/', '/guide/index', '/guide/chapter?a=1&b=2', '/late', '/guide/index'];
+    assert.deepEqual(requests, expected.map((path) => [path, undefined]));
+    console.log('Native HTML, redirect, relative link, history, anchor, stale response and reload passed');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 } finally {
   await close(app, main);
   await close(subject, target);
