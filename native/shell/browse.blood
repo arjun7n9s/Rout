@@ -14,7 +14,7 @@ pub struct Navigator {
     pub lead: f32 = 0.0,
     priv article: f32 = 0.0,
     priv doc: page.Document = page.Document.new(),
-    priv laid: page.Layout = page.Layout {},
+    priv laid: page.Layout = page.Layout.new(),
     priv scale: f32 = 0.0,
     priv wide: f32 = 0.0,
     priv room: f32 = 0.0,
@@ -279,7 +279,9 @@ pub fn document_view(mut v: ui.View<Msg>, s: State, at: ui.Rect) {
         v.stack("paper", ui.Box { w: px(w), h: px(h), style: v.style(ui.Style { bg: .Some(bg), clip_children: true }) }) { mut v =>
             hanging(mut v, "lines", w, h) { mut v =>
                 let e = Pencil.new(h + OVER, left, OVER + PAGE_PAD - now)
-                for span in s.nav.laid.spans {
+                let first = s.nav.laid.first_candidate(now - PAGE_PAD)
+                for i in first..s.nav.laid.spans.len() {
+                    let span = s.nav.laid.spans[i]
                     if span.y + span.h < now - PAGE_PAD { continue }
                     if span.y > now + h + 48.0 { break }
                     let color = rgb_page(span.font.color)

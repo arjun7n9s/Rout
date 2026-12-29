@@ -252,3 +252,22 @@ test "splits inside a UTF-8 word don't shift the measurements of later words" {
         same_layout(actual, layout(doc, w, ruler))
     }
 }
+
+test "a viewport skips distant lines but never cuts through a mixed-height line" {
+    let part = "<small>a</small><b style='font-size:48px'>B</b><a href='#'>C</a>"
+    let .Some(doc) = document("<hr>${part.repeat(70)}<br><hr><p>Last line</p>") else { assert false; return }
+    let l = layout(doc, 180.0, ruler)
+    assert l.first_candidate(0.0) == 0 && l.first_candidate(l.height) >= 160
+    for i in 0..l.spans.len() {
+        let s = l.spans[i]
+        // A span touching the top could still be painted, including a one-pixel rule.
+        assert l.first_candidate(s.y + s.h) <= i
+        let expected: Option<(u32, f32)> = .None
+        let top = s.y + 0.5
+        for r in l.spans {
+            if r.to > r.from && r.y + r.h > top { expected = .Some((r.from, top - r.y)); break }
+        }
+        assert l.position(top) == expected
+    }
+    assert l.position(l.height + 1.0) is .None
+}

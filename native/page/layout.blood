@@ -135,17 +135,36 @@ pub struct Span {
     pub from: u32, pub to: u32, pub font: Font, pub link: u32,
 }
 
+priv const GROUP: u64 = 32
+
 pub struct Layout {
     pub spans: Vec<Span> = [],
+    // Bottom of the line containing each group's last span. Individual spans aren't sorted
+    // by y: a tall word can start above its shorter neighbor on the same line.
+    priv bottoms: Vec<f32> = [],
     pub anchors: Vec<f32> = [],
     pub height: f32 = 0.0,
     pub limited: bool = false,
 }
 
+pub fn Layout.new() -> Layout { Layout {} }
+
+/// Skip only complete groups that end strictly above the viewport.
+pub fn Layout.first_candidate(l: Layout, top: f32) -> u64 {
+    let lo = 0u64
+    let hi = l.bottoms.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if l.bottoms[mid] < top { lo = mid + 1 } else { hi = mid }
+    }
+    lo * GROUP
+}
+
 /// Map the text nearest the top of the viewport into a new layout. Rules have no text.
 pub fn Layout.position(l: Layout, top: f32) -> Option<(u32, f32)> {
     if top <= 0.0 { return .None }
-    for r in l.spans {
+    for i in l.first_candidate(top)..l.spans.len() {
+        let r = l.spans[i]
         if r.to > r.from && r.y + r.h > top { return .Some((r.from, top - r.y)) }
     }
     .None
@@ -170,6 +189,7 @@ priv fn finish(mut layout: Layout, mut line: Line, gap: f32) {
             layout.spans[i].y += (line.h - layout.spans[i].h) * 0.72
         }
         layout.height += line.h
+        while layout.bottoms.len() < layout.spans.len() / GROUP { layout.bottoms.push(layout.height) }
     }
     line = Line { width: line.width, start: layout.spans.len(), margin: std.f32.max(line.margin, gap) }
 }
