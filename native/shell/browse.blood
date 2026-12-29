@@ -10,6 +10,9 @@ pub struct Navigator {
     priv owner: str = "",
     priv url: str = "",
     priv target: str = "",
+    priv landing: bool = false,
+    pub lead: f32 = 0.0,
+    priv article: f32 = 0.0,
     priv doc: page.Document = page.Document.new(),
     priv laid: page.Layout = page.Layout {},
     priv wide: f32 = 0.0,
@@ -91,7 +94,7 @@ priv fn State.load_document(mut s: State, fresh: bool, seek: bool) needs { Host 
     s.leave_document()
     s.nav.url = url.clone()
     s.nav.owner = s.tabs[s.tab].id.clone()
-    if seek { s.nav.target = fragment(url) }
+    if seek { s.nav.target = fragment(url); s.nav.landing = true }
     if url.is_empty() || url == "about:blank" { s.tabs[s.tab].title = "New native tab"; return }
     let key = unmarked(url)
     s.tabs[s.tab].title = key.clone()
@@ -201,19 +204,29 @@ pub fn State.lay_document(mut s: State, p: Plan, window: ui.Window) -> bool need
     let room = p.work.h - HEAD_H - PAD * 2.0
     if s.nav.wide == w && s.nav.room == room { return false }
     if s.nav.wide != w {
+        let offset = s.nav.laid.position(s.tabs[s.tab].top)
         let ruler = Ruler.new()
         let laid = page.layout(s.nav.doc, w, { bytes, font => ruler.width(window, bytes, flow.Look { face: typeface(font), size: font.size, ink: .Text }) })
+        if offset is .Some((at, delta)) {
+            if laid.height_at(at) is .Some(y) { s.tabs[s.tab].top = y + delta }
+        }
+        if s.nav.doc.lead is .Some(at) { s.nav.article = laid.height_at(at) ?? 0.0 }
         s.nav.laid = move laid
         s.nav.wide = w
     }
     s.nav.room = room
     s.nav.limit = std.f32.max(0.0, s.nav.laid.height + PAGE_PAD * 2.0 - room)
+    s.nav.lead = std.f32.min(s.nav.limit, s.nav.article + 22.0)
     let target = std.mem.replace(mut s.nav.target, "")
     if !target.is_empty() {
         if s.nav.doc.anchors.find_index({ id => id == target }) is .Some(i) && i < s.nav.laid.anchors.len() {
             s.tabs[s.tab].top = s.nav.laid.anchors[i]
         }
+    } else if s.nav.landing && s.nav.article >= room * 0.72 {
+        // Long link lists usually belong in a side column. Leave them reachable above the article.
+        s.tabs[s.tab].top = s.nav.lead
     }
+    s.nav.landing = false
     s.scroll_document(0.0, true)
     true
 }
@@ -284,7 +297,9 @@ pub fn document_view(mut v: ui.View<Msg>, s: State, at: ui.Rect) {
                     e.colored(mut v, "Partial page · Choose Full site for more", 0.0, s.nav.laid.height + 8.0, 13.0, MEDIUM, rgb_page(0x967028))
                 }
             }
-            scrollbar(mut v, s, w, h, now, s.nav.limit + h, at.y + HEAD_H + PAD, { to => .NativeScroll { to, relative: false } })
+            let bar = ui.Color.srgb(125, 136, 147, 0.57)
+            let bright = ui.Color.srgb(125, 136, 147, 0.91)
+            scroll_ink(mut v, w - 16.0, h, now, s.nav.limit + h, at.y + HEAD_H + PAD, bar, bright, { to => .NativeScroll { to, relative: false } })
         }
         v.on_input({ move ev => match ev.kind {
             .Wheel { dy, .. } => .Send(.NativeScroll { to: dy, relative: true }),

@@ -305,15 +305,19 @@ pub fn hanging(mut v: ui.View<Msg>, key: str, w: f32, h: f32, body: (mut ui.View
 
 /// As much of a bar as of the whole can be seen, at its right edge. `top`: where that is in the window.
 pub fn scrollbar(mut v: ui.View<Msg>, s: State, w: f32, h: f32, y: f32, tall: f32, top: f32, slide: (f32) -> Msg) {
-    if tall <= h + 1.0 { return }
     let k = s.skin.inks
+    scroll_ink(mut v, w, h, y, tall, top, k.edge(0.18), k.edge(0.32), slide)
+}
+
+pub fn scroll_ink(mut v: ui.View<Msg>, w: f32, h: f32, y: f32, tall: f32, top: f32, normal: ui.Color, hover: ui.Color, slide: (f32) -> Msg) {
+    if tall <= h + 1.0 || h <= 36.0 { return }
     let long = std.f32.max(h * h / tall, 36.0)
     let at_y = std.f32.clamp((h - long) * y / (tall - h), 0.0, h - long)
     let per = (tall - h) / (h - long)
     v.stack("bar", ui.Box { w: px(w), h: px(at_y + long), pad: ui.Insets { left: w - 9.0, top: at_y } }) { mut v =>
         v.stack("thumb", ui.Box { w: px(8.0), h: px(long), pad: ui.Insets { left: 2.0, top: 3.0, right: 2.0, bottom: 3.0 } }) { mut v =>
             v.on_drag({ ev => .Some(slide((ev.rect.y + ev.dy - top) * per)) })
-            v.rect("line", ui.Box { w: px(4.0), h: px(long - 6.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(k.edge(0.18)), hover_bg: .Some(k.edge(0.32)), inherit_hover: true }) })
+            v.rect("line", ui.Box { w: px(4.0), h: px(long - 6.0), style: v.style(ui.Style { radius: 2.0, bg: .Some(normal), hover_bg: .Some(hover), inherit_hover: true }) })
         }
     }
 }

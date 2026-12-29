@@ -196,3 +196,24 @@ test "a mixed page never paints past its text or invents a link" (seed: u64, mut
         assert line.y >= 0.0 && line.y < l.height
     }
 }
+
+test "long menus have a reading entry, and reflow follows text rather than pixels" {
+    let menu = "<a href='/'>Menu index</a> ".repeat(15)
+    let .Some(doc) = document("<nav>$menu</nav><main><h1 hidden>Menu</h1><h1>Body</h1><p>Welcome!</p></main>") else { assert false; return }
+    let .Some(lead) = doc.lead else { assert false; return }
+    let narrow = layout(doc, 128.0, ruler)
+    let wide = layout(doc, 640.0, ruler)
+    let .Some(top) = narrow.height_at(lead) else { assert false; return }
+    let .Some((at, delta)) = narrow.position(top + 5.0) else { assert false; return }
+    let .Some(y) = wide.height_at(at) else { assert false; return }
+    assert at == lead && delta == 5.0 && y < top
+    assert doc.text[at.to_u64()..at.to_u64() + 4] == "Body"
+}
+
+test "a second menu after the title doesn't strand the reader above the article" {
+    let menu = "<a href='/?lang'>Language</a> ".repeat(24)
+    let html = "<header>$menu</header><h1>Title</h1><nav>$menu</nav><p>Words from the article follow both sets of links and are still present after resizing.</p>"
+    let .Some(doc) = document(html) else { assert false; return }
+    let .Some(lead) = doc.lead else { assert false; return }
+    assert doc.text[lead.to_u64()..doc.text.len()].starts_with("Words from the article") && doc.links.len() == 48
+}

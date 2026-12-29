@@ -12,6 +12,8 @@ pub struct Document {
     pub title: str = "",
     pub paper: u32 = 0xffffff,
     pub base: str = "",
+    /// A semantic entry point after a menu. A byte, not a pixel, so it survives reflow.
+    pub lead: Option<u32> = .None,
     pub text: str = "",
     pub links: Vec<str> = [],
     pub anchors: Vec<str> = [],
@@ -53,6 +55,8 @@ pub fn document(html: str) -> Option<Document> {
         if n.tag == 34 && doc.base.is_empty() { doc.base = n.attr(html, "href") ?? "" }
         if n.tag == 3 { break }
     }
+    let heading = false
+    let menu_end: Option<u64> = .None
     let stack: Vec<Frame> = [Frame { style: Style {}, after: nodes.len() }]
     let i: u64 = 1
     while i < nodes.len() {
@@ -77,6 +81,23 @@ pub fn document(html: str) -> Option<Document> {
         let style = defaults(parent, name, if has_link { doc.links.len().to_u32() + 1 } else { 0 })
         cascade(mut style, sheet, html, n, name, id)
         if style.hidden { i = n.after.to_u64(); continue }
+        if !heading && doc.links.len() >= 4 && (name == "h1" || (doc.lead is .None &&
+            (name == "main" || name == "article" || n.attr(html, "role") == .Some("main")))) {
+            doc.lead = .Some(doc.text.len().to_u32())
+            menu_end = .Some(doc.links.len())
+            heading = name == "h1"
+        }
+        // Some sites put a second menu (e.g. every language) between the heading and the article.
+        // Look only as far as the first substantial paragraph, counting text, not attribute bytes.
+        if name == "p" && menu_end is .Some(before) && n.until - n.end >= 72 {
+            let bytes: u32 = 0
+            for j in i..n.after.to_u64() { if nodes[j].tag == TEXT { bytes += nodes[j].end - nodes[j].first } }
+            if bytes >= 72 {
+                if doc.links.len() >= before + 20 { doc.lead = .Some(doc.text.len().to_u32()) }
+                menu_end = .None
+                heading = true
+            }
+        }
         if has_link { doc.links.push(href.trim().clone()) }
         if (name == "html" || name == "body") && style.font.background != CLEAR {
             doc.paper = style.font.background
@@ -105,6 +126,7 @@ pub fn document(html: str) -> Option<Document> {
     .Some(move doc)
 }
 
+/// A zero-length span is a horizontal rule. Otherwise offsets index Document.text; link 1 is links[0].
 @derive(Copy)
 pub struct Span {
     pub x: f32, pub y: f32, pub w: f32, pub h: f32,
@@ -118,7 +140,20 @@ pub struct Layout {
     pub limited: bool = false,
 }
 
-/// A zero-length span is a horizontal rule. Otherwise offsets index Document.text; link 1 is links[0].
+/// Map the text nearest the top of the viewport into a new layout. Rules have no text.
+pub fn Layout.position(l: Layout, top: f32) -> Option<(u32, f32)> {
+    if top <= 0.0 { return .None }
+    for r in l.spans {
+        if r.to > r.from && r.y + r.h > top { return .Some((r.from, top - r.y)) }
+    }
+    .None
+}
+
+pub fn Layout.height_at(l: Layout, offset: u32) -> Option<f32> {
+    for r in l.spans { if r.to > offset { return .Some(r.y) } }
+    .None
+}
+
 @derive(Copy)
 priv struct Line {
     priv width: f32, priv start: u64 = 0, priv x: f32 = 0.0, priv h: f32 = 0.0,

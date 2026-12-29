@@ -455,6 +455,13 @@ pub fn page_bar(mut v: ui.View<Msg>, s: State, wide: f32) {
                 v.key(ui.KeyIn.Char { ch: 'l' }, ui.Mods { cmd: true }, .FocusAddress(field))
                 v.on_key(.Enter, ui.Mods {}, .OpenAddress)
             }
+            if s.native_tab() && wide >= 640.0 && s.nav.lead > 120.0 {
+                let up = s.tabs[s.tab].top >= s.nav.lead * 0.5
+                v.row("jump", ui.Box { w: .Hug, h: px(27.0), align: .Center, gap: 4.0, pad: ui.Insets.xy(7.0, 0.0), style: v.style(ui.Style { radius: 8.0, hover_bg: .Some(k.edge(0.10)) }) }) { mut v =>
+                    v.on_click(.NativeScroll { to: if up { 0.0 } else { s.nav.lead }, relative: false })
+                    text(mut v, "label", if up { "↑  Top" } else { "↓  Article" }, 12.0, MEDIUM, k.text())
+                }
+            }
         }
         let slim = wide < 610.0
         v.row("engines", ui.Box { w: .Hug, h: px(32.0), align: .Center, gap: 2.0, style: v.style(ui.Style { radius: 10.0, bg: .Some(k.shade(0.20)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.08)) }), pad: ui.Insets.xy(2.8, 0.0) }) { mut v =>
