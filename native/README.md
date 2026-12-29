@@ -51,6 +51,8 @@ An earlier comparison with a 29 KB local HTML document measured 188 MiB private 
 
 The second test starts well down the page. The window reuses word measurements until the document or display scale changes and skips groups of lines above the viewport. CPU time isn't elapsed time or frame latency. These are two fixtures, not estimates for arbitrary sites.
 
+A second comparison (three fresh runs per build) put the previous window at 129.5 MiB and `d3317ee` at 97.7 MiB on the same idle page. The Direct3D buffers grow with the frame. Behind a large opaque panel, only the visible border needs the sharp wallpaper. Rout keeps the decoded built-in photo while resizing and releases it shortly afterward. Other layouts and repeated resizes can use more memory. Median CPU time for the twelve resizes went from 171.9 to 187.5 ms; the ranges overlapped.
+
 How it looks the same without a browser to draw it:
 
 - Sizes come from the app itself, which was asked for the place of everything on each screen (`plan.blood`). Icons are its own drawings, put in one picture by `scripts/native-icons.mjs`.

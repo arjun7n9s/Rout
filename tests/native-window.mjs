@@ -327,8 +327,19 @@ try {
     await at('/guide/index', 'Field guide');
     await drag(100, 80); // reload must make a fresh request
     await until('no reload', () => requests.length >= 6);
-    await sleep(600);
+    await sleep(900);
     await at('/guide/index', 'Field guide');
+
+    // Resize twice after the decoded wallpaper has expired. A link must still
+    // respond at its original position without fetching the page again.
+    assert.ok(ownedBy(main, app));
+    assert.ok(setPos(main, 0, 0, 0, Math.round(875 * scale), Math.round(702 * scale), 0x16));
+    await sleep(950);
+    assert.ok(ownedBy(main, app));
+    assert.ok(setPos(main, 0, 0, 0, end - x, floor - y, 0x16));
+    await sleep(350);
+    await drag(360, 189);
+    await at('/guide/index#end', 'Field guide');
     await close(app, main);
     assert.equal(app.exitCode, 0);
     assert.equal(existsSync(web), false, 'created a WebView profile');
