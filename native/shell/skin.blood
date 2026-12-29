@@ -16,6 +16,9 @@ pub struct Piece { pub key: str, pub at: ui.Rect, pub id: ui.ImageId }
 pub struct Skin {
     priv names: Vec<str>,
     priv sheet: image.Image,
+    /// Only these small silhouettes need to survive a theme switch.
+    priv accents: Vec<Mask>,
+    priv buttons: Vec<Mask>,
     /// White icons, brand marks and icons in the accent color, by number in `names`.
     priv small: Vec<ui.ImageId>,
     priv large: Vec<ui.ImageId>,
@@ -48,13 +51,32 @@ pub struct Skin {
 
 pub fn Skin.empty() -> Skin {
     Skin {
-        names: [], sheet: image.Image { w: 0, h: 0, pixels: [] }, small: [], large: [], bright: [], dark: [], wordmark: ui.ImageId.none(), closed: ui.ImageId.none(), inked: [], apps: [], assets: "", fetched: .None
+        names: [], sheet: image.Image { w: 0, h: 0, pixels: [] }, accents: [], buttons: [], small: [], large: [], bright: [], dark: [], wordmark: ui.ImageId.none(), closed: ui.ImageId.none(), inked: [], apps: [], assets: "", fetched: .None
         backdrop: .None, worn: .None, own_paper: "", inks: Inks { theme: THEMES[0].look, under: THEMES[0].look.tint }, wall: [], glass: [], away: .None, drop: []
     }
 }
 
-/// Half or all of a tile's size, in white or in `ink`. Drawn smaller still, it keeps smooth edges at any scale.
-priv fn tile(sheet: image.Image, index: u64, half: bool, ink: Option<Rgb>) -> Picture {
+/// The alpha channel of a half-size tile, in the same order as its pixels.
+priv struct Mask { priv alpha: Vec<u8> }
+
+priv fn mask(sheet: image.Image, index: u64) -> Mask {
+    let icon = tile(sheet, index, true)
+    Mask { alpha: [icon.rgba[i * 4 + 3] for i in 0..icon.w * icon.h] }
+}
+
+priv fn Mask.tinted(m: Mask, ink: Rgb) -> Picture {
+    let rgba: Vec<u8> = Vec.with_capacity(m.alpha.len() * 4)
+    for a in m.alpha {
+        rgba.push(ink.r.to_u8())
+        rgba.push(ink.g.to_u8())
+        rgba.push(ink.b.to_u8())
+        rgba.push(a)
+    }
+    Picture { w: TILE / 2, h: TILE / 2, rgba: move rgba }
+}
+
+/// Half or all of a tile's size. Drawn smaller still, it keeps smooth edges at any scale.
+priv fn tile(sheet: image.Image, index: u64, half: bool) -> Picture {
     let left = (index % COLUMNS) * TILE
     let top = (index / COLUMNS) * TILE
     let step: u64 = if half { 2 } else { 1 }
@@ -72,13 +94,7 @@ priv fn tile(sheet: image.Image, index: u64, half: bool, ink: Option<Rgb>) -> Pi
                 }
             }
             let a = sum[3]
-            if ink is .Some(color) {
-                rgba.push(color.r.to_u8())
-                rgba.push(color.g.to_u8())
-                rgba.push(color.b.to_u8())
-            } else {
-                for c in 0..3u64 { rgba.push(if a == 0 { 255 } else { (sum[c] / a).to_u8() }) }
-            }
+            for c in 0..3u64 { rgba.push(if a == 0 { 255 } else { (sum[c] / a).to_u8() }) }
             rgba.push((a / (step * step).to_u32()).to_u8())
         }
     }
@@ -138,12 +154,15 @@ pub fn Skin.open(mut k: Skin, mut window: ui.Window, assets: str, move ready: Pr
     for name in FIRST { let i = k.place(name); if k.small[i].is_none() { k.send(mut window, i) } }
     for i in 0..k.names.len() {
         if k.names[i] != "chevronDown" { continue }
-        let down = tile(k.sheet, i, true, .None)
+        let down = tile(k.sheet, i, true)
         let right: Vec<u8> = Vec.with_capacity(down.rgba.len())
         for y in 0..down.h { for x in 0..down.w { for c in 0..4u64 { right.push(down.rgba[(x * down.w + y) * 4 + c]) } } }
         k.closed = upload(mut window, Picture { w: down.w, h: down.h, rgba: move right })
     }
-    for ink in INKED { k.inked.push(upload(mut window, tile(k.sheet, k.place("file"), true, .Some(ink.1)))) }
+    for name in LIT { k.accents.push(mask(k.sheet, k.place(name))) }
+    for name in DARK { k.buttons.push(mask(k.sheet, k.place(name))) }
+    let file = mask(k.sheet, k.place("file"))
+    for ink in INKED { k.inked.push(upload(mut window, file.tinted(ink.1))) }
     let mark = picture("$assets\\wordmark.png")
     k.wordmark = window.upload_image(mark.pixels, mark.w.to_u64(), mark.h.to_u64())
 }
@@ -195,11 +214,12 @@ priv fn Skin.take_wall(mut k: Skin, next: Worn, w: f32, h: f32) -> image.Image n
 priv fn Skin.send(mut k: Skin, mut window: ui.Window, i: u64) needs { ui.WindowHost } {
     let brand = k.names[i].starts_with("ic-")
     // Brand marks are only ever drawn from the large ones.
-    if brand { k.large[i] = upload(mut window, tile(k.sheet, i, false, .None)); k.small[i] = k.large[i] } else { k.small[i] = upload(mut window, tile(k.sheet, i, true, .None)); k.large[i] = k.small[i] }
+    if brand { k.large[i] = upload(mut window, tile(k.sheet, i, false)); k.small[i] = k.large[i] } else { k.small[i] = upload(mut window, tile(k.sheet, i, true)); k.large[i] = k.small[i] }
 }
 
 /// A few more icons; false when all of them are there.
 pub fn Skin.more(mut k: Skin, mut window: ui.Window) -> bool needs { ui.WindowHost } {
+    if k.sheet.pixels.len() == 0 { return false }
     let sent: u64 = 0
     for i in 0..k.small.len() {
         if !k.small[i].is_none() { continue }
@@ -207,6 +227,8 @@ pub fn Skin.more(mut k: Skin, mut window: ui.Window) -> bool needs { ui.WindowHo
         k.send(mut window, i)
         sent += 1
     }
+    // Drop the decoded sprite sheet only after every icon has a valid upload.
+    if sent == 0 { k.sheet.pixels = [] }
     sent > 0
 }
 
@@ -227,8 +249,8 @@ pub fn Skin.fit(mut k: Skin, mut window: ui.Window, next_worn: Worn, p: Plan) ->
             for id in k.dark { window.release_image(id) }
             k.bright.clear()
             k.dark.clear()
-            for name in LIT { k.bright.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(next_worn.look.accent)))) }
-            for name in DARK { k.dark.push(upload(mut window, tile(k.sheet, k.place(name), true, .Some(next_worn.look.tint)))) }
+            for icon in k.accents { k.bright.push(upload(mut window, icon.tinted(next_worn.look.accent))) }
+            for icon in k.buttons { k.dark.push(upload(mut window, icon.tinted(next_worn.look.tint))) }
         }
         k.worn = .Some(next_worn.clone())
         for piece in k.wall { window.release_image(piece.id) }
