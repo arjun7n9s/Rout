@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withWindowSources } from './native-ui.mjs';
 
 const VERSION = '0.0.25';
 const SHA256 = '5a1b0c39c73243f5371d05e60f9f9880255f1d8e3b5069a86c4c77f4bf81b914';
@@ -144,7 +145,9 @@ async function buildShell(blood) {
   mkdirSync(out, { recursive: true });
   copyFileSync(path.join(sdk, 'build', 'native', 'include', 'WebView2.h'), path.join(source, 'vendor', 'WebView2.h'));
   run(blood, ['pkg', 'fetch'], source);
-  run(blood, ['build', 'shell.main', '-o', path.join(out, 'rout-native.exe')], source, { BLOOD_CPU: 'x86-64' });
+  withWindowSources(blood, root, (cwd) => {
+    run(blood, ['build', 'shell.main', '-o', path.join(out, 'rout-native.exe')], cwd, { BLOOD_CPU: 'x86-64' });
+  });
   copyFileSync(path.join(sdk, 'build', 'native', 'x64', 'WebView2Loader.dll'), path.join(out, 'WebView2Loader.dll'));
   // Its icons are drawn by scripts/native-icons.mjs; the wallpapers and the wordmark are the app's own.
   const assets = path.join(out, 'assets');
