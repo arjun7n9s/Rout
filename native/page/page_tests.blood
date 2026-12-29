@@ -103,3 +103,53 @@ test "character references read as the characters they stand for" {
     let .Some(doc) = article("<p>&ldquo;Tolls&rdquo; &amp; &#x2014; caf&#233; &#0; &bogus; &#xFFFFFFFF; &amp</p>") else { assert false; return }
     assert doc.passages[0].words == "\u{201C}Tolls\u{201D} & \u{2014} caf\u{E9} &#0; &bogus; &#xFFFFFFFF; &amp"
 }
+
+test "subtrees close at the next item, block or enclosing end" {
+    let html = "<p><a title='1 > 2' HREF = 'page?a=1&amp;b=2' href=no>one<ul><li>two<li hidden>three</ul><img alt=cat>four"
+    let .Some(n) = tree(html) else { assert false; return }
+    assert n.len() == 11 && n[0].after == 11
+    assert n[1].after == 4 && n[2].after == 4 && n[3].parent == 2
+    assert n[2].attr(html, "href") == .Some("page?a=1&b=2")
+    assert n[2].attr(html, "title") == .Some("1 > 2")
+    assert n[4].parent == 0 && n[4].after == 9
+    assert n[5].after == 7 && n[7].parent == 4 && n[7].after == 9
+    assert n[5].attr(html, "hidden") is .None && n[7].attr(html, "hidden") == .Some("")
+    assert n[9].after == 10 && n[10].parent == 0 && n[10].tag == TEXT
+    assert n[9].attr(html, "alt") == .Some("cat")
+    assert tree("<section>".repeat(160)) is .None
+}
+
+test "raw CSS stays addressable without exposing script text" {
+    let html = "<head><style>p { color: red }</style><script>hello</script><body><p>Hi</body>"
+    let .Some(n) = tree(html) else { assert false; return }
+    assert n.len() == 7 && n[4].parent == 0
+    assert html[n[2].end.to_u64()..n[2].until.to_u64()] == "p { color: red }"
+    assert n[6].tag == TEXT && n[6].parent == 5
+}
+
+/// A small stack oracle for the ordinary, explicitly nested case, including custom tags.
+test "tree parent and subtree intervals agree with the source" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let html = ""
+    let stack: Vec<(str, u64)> = [("", 0)]
+    let expected: Vec<u64> = [0]
+    let stops: Vec<u64> = [0]
+    for _ in 0..1 + t.pick(24) {
+        if stack.len() > 1 && t.bool() {
+            if stack.try_pop() is .Some((name, row)) { stops[row] = expected.len(); html.push("</$name>") }
+        } else {
+            let name = ["span", "em", "note-card", "x-element"][t.pick(4)]
+            expected.push(stack[stack.len() - 1].1)
+            stops.push(0)
+            stack.push((name.clone(), expected.len() - 1))
+            html.push("<$name title='日 > π'>")
+        }
+    }
+    let .Some(n) = tree(html) else { assert false; return }
+    assert n.len() == expected.len()
+    for i in 0..n.len() {
+        assert n[i].parent.to_u64() == expected[i]
+        assert n[i].after.to_u64() == (if stops[i] == 0 { n.len() } else { stops[i] })
+        if i > 0 { assert n[i].attr(html, "title") == .Some("日 > π") }
+    }
+}

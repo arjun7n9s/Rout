@@ -1,0 +1,188 @@
+/// The source never moves. A subtree is one slice of the array, in document order; moving the
+/// array doesn't break a link. The synthetic document is row zero, and is its own parent.
+namespace page
+
+pub const TEXT: u32 = 0xffff
+priv const MORE: [str; 83] = [
+    "img", "hr", "input", "link", "meta", "base", "area", "col", "embed"
+    "param", "source", "track", "wbr", "dt", "dd", "table", "thead", "tbody"
+    "tfoot", "tr", "td", "th", "caption", "colgroup", "address", "aside", "blockquote"
+    "details", "summary", "figure", "figcaption", "form", "fieldset", "button", "label", "select"
+    "option", "textarea", "small", "sub", "sup", "b", "strong", "em", "i"
+    "u", "s", "del", "ins", "mark", "kbd", "samp", "var", "time"
+    "q", "abbr", "cite", "bdi", "bdo", "ruby", "rt", "dfn", "noscript"
+    "template", "iframe", "object", "audio", "video", "canvas", "picture", "svg", "math"
+    "dialog", "center", "font", "dl", "menu", "hgroup", "optgroup", "legend", "output"
+    "search", "slot"
+]
+
+@derive(Copy, Eq)
+pub struct Node {
+    pub tag: u32,
+    pub parent: u32,
+    /// Index of the first node outside this subtree.
+    pub after: u32,
+    /// Opening tag (or text) is [first, end). Content ends at `until`, before an explicit or implied close.
+    pub first: u32,
+    pub end: u32,
+    pub until: u32,
+}
+
+pub fn Node.name(n: Node) -> str {
+    let i = n.tag.to_u64()
+    if i < TAGS.len() { TAGS[i].clone() }
+    else if i < TAGS.len() + MORE.len() { MORE[i - TAGS.len()].clone() }
+    else { "" }
+}
+
+priv fn name_at(html: str, at: u64, end: u64) -> str {
+    let to = at
+    while to < end && !name_end(html.byte(to)) { to += 1 }
+    if to - at > 128 { return "" }
+    html[at..to].lower()
+}
+
+priv fn extra(name: str) -> u32 {
+    for i in 0..MORE.len() { if MORE[i] == name { return (TAGS.len() + i).to_u32() } }
+    0
+}
+
+/// Attribute names are ASCII case-insensitive. Keep the first duplicate, and distinguish a missing
+/// attribute from a boolean or empty one. Decode references without collapsing spaces in values.
+pub fn Node.attr(n: Node, html: str, key: str) -> Option<str> {
+    if n.tag == TEXT || n.end <= n.first || n.end.to_u64() > html.len() { return .None }
+    let i = n.first.to_u64() + 1
+    let end = n.end.to_u64()
+    while i < end && !name_end(html.byte(i)) { i += 1 }
+    while i < end {
+        if html.byte(i) == '>' { break }
+        if space(html.byte(i)) || html.byte(i) == '/' { i += 1; continue }
+        let start = i
+        i += 1
+        while i < end && !name_end(html.byte(i)) && html.byte(i) != '=' { i += 1 }
+        let found = i - start == key.len() && same(std.bytes.of_str(html), start, key)
+        while i < end && space(html.byte(i)) { i += 1 }
+        if i >= end || html.byte(i) != '=' {
+            if found { return .Some("") }
+            continue
+        }
+        i += 1
+        while i < end && space(html.byte(i)) { i += 1 }
+        let q = if i < end && (html.byte(i) == 34 || html.byte(i) == 39) { html.byte(i) } else { 0u8 }
+        if q != 0 { i += 1 }
+        let from = i
+        while i < end {
+            let c = html.byte(i)
+            if (q != 0 && c == q) || (q == 0 && (space(c) || c == '>')) { break }
+            i += 1
+        }
+        if found { return .Some(unescape(html[from..i])) }
+        if q != 0 && i < end { i += 1 }
+    }
+    .None
+}
+
+priv fn empty_tag(name: str) -> bool {
+    match name {
+        "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr" => true,
+        _ => false,
+    }
+}
+
+priv fn breaks_p(tag: str) -> bool {
+    match tag {
+        "address" | "article" | "aside" | "blockquote" | "details" | "div" | "dl" | "dt" | "dd" | "fieldset" | "figure" | "figcaption" |
+        "footer" | "form" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "header" | "hr" | "li" | "main" | "menu" | "nav" | "ol" |
+        "p" | "pre" | "section" | "table" | "ul" => true,
+        _ => false,
+    }
+}
+
+/// Close only through the nearest matching ancestor in scope. A nested list/table mustn't end the outer item/cell.
+priv fn close_through(mut nodes: Vec<Node>, mut open: Vec<u64>, index: u64, byte: u32) {
+    let after = nodes.len().to_u32()
+    while open.len() > index {
+        let last = open.try_pop() ?? break
+        nodes[last].after = after
+        nodes[last].until = byte
+    }
+}
+
+priv fn implied(mut nodes: Vec<Node>, mut open: Vec<u64>, byte: u32, want: str) {
+    let paragraph = breaks_p(want)
+    let head = match want {
+        "base" | "link" | "meta" | "title" | "noscript" | "style" | "script" | "template" | "html" | "head" => true,
+        _ => false,
+    }
+    let i = open.len()
+    while i > 1 {
+        i -= 1
+        let n = nodes[open[i]]
+        if n.tag == 2 && !head { close_through(mut nodes, mut open, i, byte); break }
+        if n.tag == 12 && paragraph { close_through(mut nodes, mut open, i, byte); continue }
+        if n.tag == 3 || n.tag == 1 { break }
+        if want == "li" && (n.tag == 21 || n.tag == 22) { break }
+        if (want == "li" && n.tag == 23) || (want == "a" && n.tag == 20) {
+            close_through(mut nodes, mut open, i, byte)
+            break
+        }
+        if n.tag <= 28 { continue }
+        let parent = n.name()
+        if parent == "table" || parent == "template" || parent == "dl" { break }
+        if (want == "tr" && parent == "tr") || ((want == "td" || want == "th") && (parent == "td" || parent == "th")) ||
+           ((want == "dt" || want == "dd") && (parent == "dt" || parent == "dd")) || (want == "option" && parent == "option") ||
+           ((want == "thead" || want == "tbody" || want == "tfoot") && (parent == "thead" || parent == "tbody" || parent == "tfoot")) {
+            close_through(mut nodes, mut open, i, byte)
+            break
+        }
+    }
+}
+
+/// A bounded, non-recursive HTML subset. Stray closes are ignored and unfinished elements end at EOF.
+pub fn tree(html: str) -> Option<Vec<Node>> {
+    if html.len() > MAX_SOURCE { return .None }
+    let data = std.bytes.of_str(html)
+    let empty: Vec<u32> = []
+    let count = scan(data, mut empty)
+    if count < 0 || count > 150_000 { return .None }
+    let words: Vec<u32> = Vec.filled(count.to_u64() * 4, 0)
+    let _ = scan(data, mut words)
+    let nodes: Vec<Node> = [Node { tag: 0, first: 0, end: 0, until: 0, parent: 0, after: 0 }]
+    let open: Vec<u64> = [0]
+    for i in 0..count.to_u64() {
+        let kind = words[4 * i]
+        let tag = words[4 * i + 1]
+        let first = words[4 * i + 2]
+        let end = words[4 * i + 3]
+        let name = ""
+        if kind == 3 {
+            tag = TEXT
+        } else if tag != 0 {
+            name = TAGS[tag.to_u64()].clone()
+        } else {
+            name = name_at(html, first.to_u64() + kind.to_u64(), end.to_u64())
+            if name.is_empty() { continue }
+            tag = extra(name)
+        }
+        if kind == 2 {
+            let j = open.len()
+            while j > 1 {
+                j -= 1
+                let n = nodes[open[j]]
+                if n.tag == tag && (tag != 0 || name_at(html, n.first.to_u64() + 1, n.end.to_u64()) == name) {
+                    close_through(mut nodes, mut open, j, first)
+                    break
+                }
+            }
+            continue
+        }
+        if kind == 1 { implied(mut nodes, mut open, first, name) }
+        if nodes.len() >= 80_000 || open.len() > 128 { return .None }
+        let index = nodes.len()
+        let parent = open[open.len() - 1].to_u32()
+        nodes.push(Node { tag, parent, first, end, until: end, after: (index + 1).to_u32() })
+        if kind == 1 && !empty_tag(name) { open.push(index) }
+    }
+    close_through(mut nodes, mut open, 0, html.len().to_u32())
+    .Some(move nodes)
+}

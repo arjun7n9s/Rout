@@ -71,13 +71,14 @@ priv fn reference(words: str, at: u64) -> Option<(u32, u64)> {
         }
         // Controls and the null character would only cause trouble in a reader.
         if n < 32 && n != 9 && n != 10 { return .None }
+        if n >= 0xd800 && n <= 0xdfff { n = 0xfffd }
         return .Some((n, end + 1 - at))
     }
     for (known, scalar) in NAMED { if known == name { return .Some((scalar, end + 1 - at)) } }
     .None
 }
 
-priv fn display(words: str) -> str {
+pub fn unescape(words: str) -> str {
     let decoded = ""
     let at: u64 = 0
     let plain: u64 = 0
@@ -94,7 +95,11 @@ priv fn display(words: str) -> str {
         at += 1
     }
     decoded.push(words[plain..words.len()])
-    std.text.join(std.text.split_whitespace(decoded), " ")
+    decoded
+}
+
+priv fn display(words: str) -> str {
+    std.text.join(std.text.split_whitespace(unescape(words)), " ")
 }
 
 priv fn flush(mut doc: Article, mut text: str, first: u64, end: u64, heading: bool) {
