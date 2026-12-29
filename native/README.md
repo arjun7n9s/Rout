@@ -5,8 +5,8 @@ Parts of Rout written in [Blood](https://blood-lang.org), a young language that 
 - `files` becomes `rout_files.dll`. It watches your folders and keeps an index of the file names in them, which is how the IDE's tree stays current and how Ctrl+K finds a file from a few letters. Rout loads it on a thread of its own (`src/main/files-worker.ts`).
 - `hub` becomes `rout-hub.exe`, an MCP server that Rout hands to every agent it starts. It's how agents in a folder share its memory, read each other's chats, leave notes and see the shelf. It reads Rout's own files and only ever appends to them. `node tests/hub-test.mjs` runs it with a stand-in agent.
 - `web` becomes `rout-web.exe`, a second MCP server, which reads web pages for agents: up to a dozen at once, as Markdown, without a browser. It fetches with Blood's own HTTP client and hands the HTML to parts of [Crimson](https://github.com/nyfeblade/crimson-browser), a browser engine written in Blood, that aren't allowed to touch anything. Off unless you turn it on in Settings > Agents, because Blood's TLS hasn't been audited. `node tests/web-test.mjs` tries it on real pages. Started by the native window, it also keeps the last 32 pages it read in `reader\` under Rout's data folder and links each passage it hands an agent to that copy.
-- `page` is the start of a separate browser engine experiment, not the web reader above or the engine in the installer. `node scripts/native.mjs page` builds the DLL and checks it with a small reader and a source citation. A page is its original bytes plus a flat list of opening tags, closing tags and text ranges. The caller owns both; copying them preserves the offsets. It skips comments and raw script/style bodies. The readable text is cut into passages that remember which bytes they came from, entities decoded. A citation is `rout-cite://`, a hash of the address and the page, and a byte range, so it names one passage of one saved copy rather than the first place a quote turns up. It does not yet build a DOM, apply CSS, run scripts or implement HTML5 error recovery. Its output is not sanitized HTML. `node tests/sites.mjs` fetches one page from each of 77 popular sites and sorts them by what the engine would need to show them: nothing more, JavaScript, or a browser's network fingerprint.
-- `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood's UI library draws the interface, web pages run in the WebView2 that comes with Windows, and other apps are docked like in Rout. `npm run native:shell` builds and opens it. It looks like Rout, shows your folders, and agents answer in it; the chats are the same ones. You can add folders, edit files and save them. It remembers the layout and settings too.
+- `page` is the start of a separate browser engine experiment, not the web reader above or the engine in the installer. `node scripts/native.mjs page` builds the DLL and checks it with a small reader and a source citation. A page is its original bytes plus a flat list of opening tags, closing tags and text ranges. The caller owns both; copying them preserves the offsets. It skips comments and raw script/style bodies. The readable text is cut into passages that remember which bytes they came from, entities decoded. A citation is `rout-cite://`, a hash of the address and the page, and a byte range, so it names one passage of one saved copy rather than the first place a quote turns up. The native window builds a bounded tree over this tape and lays it out in Blood. It is not a live DOM or an HTML sanitizer. `node tests/sites.mjs` fetches one page from each of 77 popular sites and sorts them by what the engine would need to show them: nothing more, JavaScript, or a browser's network fingerprint.
+- `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood draws the interface and native documents. Full sites use the WebView2 that comes with Windows. Other apps dock like in Rout. `npm run native:shell` builds and opens it. It looks like Rout, shows your folders, and agents answer in it; the chats are the same ones. You can add folders, edit files and save them. It remembers the layout and settings too.
 - `agents` is how it talks to them: the Agent Client Protocol, the chats in `.rout/chats.json`, and which program each agent is. It never touches a window or a process, so its tests don't need either.
 - `flow` turns Markdown into a flat list of positioned pieces of text. The shell draws the ones that are on screen.
 - `slideover` is a model, not code that ships. It describes how a panel opens above a docked app (the picture, the hole, what can go wrong halfway) and checks every order things can happen in. It found three ways to break 0.1.4, which are now in `tests/veil-test.mjs`. If you change the rules in `docks.ts` or `slideover.ts`, change them here too and see if it still holds.
@@ -18,6 +18,16 @@ npm run native:build    # builds what ships into native/out/
 
 Building also needs LLVM (`winget install LLVM.LLVM`) and the Visual Studio Build Tools with the C++ tools and a Windows SDK.
 
+## Native document tabs
+
+Press **Ctrl+Shift+N** in the experimental window, or pick **Native** on the browser bar. Ctrl+L focuses the address. You can also launch with `--native https://www.iana.org/help/example-domains`. Starting this way doesn't start WebView2. Choosing **Full site** does, and switching back doesn't unload it.
+
+Native reads public HTTPS pages. Windows handles the connection; Blood handles HTML, a little embedded CSS, line breaking, links and scrolling. Long menus stay above the article. **Top** and **Article** jump between them. Back and forward remember the position, and resizing follows the text instead of the pixel.
+
+There are no cookies, scripts, external stylesheets or image downloads in this mode. Images show their alt text. Use Full site for search apps, sign-ins, video or a page that needs JavaScript. It doesn't switch automatically. Native only takes HTML up to 1,500,000 bytes after decompression. Like other tabs it saves the current URL and title, not the page body.
+
+`node tests/native-window.mjs` checks navigation against a local fixture after `node scripts/native.mjs shell build`. Only the isolated test window accepts loopback HTTP.
+
 ## Rout without Electron?
 
 What `shell` measured against Rout 0.1.4 on one laptop (i7-13650HX, Windows 11), both with nothing running in them. It does less than Rout, so read this as how low it could go, not as what a finished one would need.
@@ -27,6 +37,8 @@ What `shell` measured against Rout 0.1.4 on one laptop (i7-13650HX, Windows 11),
 | On disk | 341 MB | 5 MB (WebView2 is part of Windows) |
 | Memory (private) | 463 MB | 196 MB, 350 to 430 MB with a web page open |
 | Window on screen after | 2.4 s | 0.7 to 0.9 s |
+
+A separate comparison with a single 29 KB local HTML document: 188 MiB private memory in Native, 321 MiB in Full site. Median of three fresh window starts per mode, including child processes, at 1280 × 820 on Windows. The two renderers do different amounts of work; this isn't a figure for arbitrary sites.
 
 How it looks the same without a browser to draw it:
 
