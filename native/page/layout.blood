@@ -18,6 +18,8 @@ pub struct Document {
     pub links: Vec<str> = [],
     pub anchors: Vec<str> = [],
     priv pieces: Vec<Piece> = [],
+    // One float per word reached, not a second copy of the text. At most the layout budget.
+    priv widths: Vec<f32> = [],
     pub limited: bool = false,
 }
 
@@ -200,8 +202,6 @@ priv fn place(mut layout: Layout, mut line: Line, style: Style, first: u64, end:
 /// Split overlong words on character boundaries. Limit each probe even for a megabyte without a space.
 priv fn fit_word(text: str, from: u64, end: u64, room: f32, font: Font, measure: ([u8], Font) -> f32) -> (u64, f32) {
     let bytes = std.bytes.of_str(text)
-    let w = measure(bytes[from..end], font)
-    if w <= room { return (end, w) }
     let lo = from
     let hi = end
     let best = 0.0f32
@@ -219,8 +219,25 @@ priv fn fit_word(text: str, from: u64, end: u64, room: f32, font: Font, measure:
     (lo, best)
 }
 
+/// A one-off layout, independent of any previous font measurements.
 pub fn layout(doc: Document, width: f32, measure: ([u8], Font) -> f32) -> Layout {
+    let widths: Vec<f32> = []
+    compose(doc, width, mut widths, measure)
+}
+
+/// Keep measurements only for this document. Call forget_widths when the font metrics change.
+pub fn Document.reflow(mut doc: Document, width: f32, measure: ([u8], Font) -> f32) -> Layout {
+    let widths = std.mem.replace(mut doc.widths, [])
+    let result = compose(doc, width, mut widths, measure)
+    doc.widths = move widths
+    result
+}
+
+pub fn Document.forget_widths(mut doc: Document) { doc.widths.clear() }
+
+priv fn compose(doc: Document, width: f32, mut widths: Vec<f32>, measure: ([u8], Font) -> f32) -> Layout {
     let output = Layout { limited: doc.limited }
+    let word = 0u64
     let line = Line { width: std.f32.max(32.0, width) }
     let budget: u64 = 32000
     let bytes = std.bytes.of_str(doc.text)
@@ -259,7 +276,16 @@ pub fn layout(doc: Document, width: f32, measure: ([u8], Font) -> f32) -> Layout
                     let end = i + 1
                     while end < stop && !space(bytes[end]) && end - i < 512 { end += 1 }
                     while end < stop && !doc.text.is_char_boundary(end) { end += 1 }
-                    let (to, w) = fit_word(doc.text, i, end, room, s.font, measure)
+                    // Word starts occur in source order regardless of the available width. A split
+                    // word's continuation does not: measure it afresh, without advancing the tape.
+                    let first = i == piece.from.to_u64() || space(bytes[i - 1])
+                    let full = if first && word < widths.len() { widths[word] } else {
+                        let size = measure(bytes[i..end], s.font)
+                        if first { widths.push(size) }
+                        size
+                    }
+                    if first { word += 1 }
+                    let (to, w) = if full <= room { (end, full) } else { fit_word(doc.text, i, end, room, s.font, measure) }
                     if line.x + line.space + w > line.width && line.h > 0.0 { finish(mut output, mut line, 0.0) }
                     if line.space + w > room { line.space = 0.0 }
                     place(mut output, mut line, s, i, to, w)

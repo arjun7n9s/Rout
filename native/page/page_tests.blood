@@ -217,3 +217,38 @@ test "a second menu after the title doesn't strand the reader above the article"
     let .Some(lead) = doc.lead else { assert false; return }
     assert doc.text[lead.to_u64()..doc.text.len()].starts_with("Words from the article") && doc.links.len() == 48
 }
+
+priv fn same_layout(a: Layout, b: Layout) {
+    assert a.limited == b.limited && a.height == b.height && a.spans.len() == b.spans.len()
+    assert a.anchors.len() == b.anchors.len()
+    for i in 0..a.anchors.len() { assert a.anchors[i] == b.anchors[i] }
+    for i in 0..a.spans.len() {
+        let x = a.spans[i]
+        let y = b.spans[i]
+        assert x.from == y.from && x.to == y.to && x.link == y.link && x.font == y.font
+        assert x.x == y.x && x.y == y.y && x.w == y.w && x.h == y.h
+    }
+}
+
+test "a resize needs no new measurements until the font metrics change" {
+    let .Some(doc) = document("<h2>Hello</h2><p>First <b>bold</b> last</p>") else { assert false; return }
+    let calls = 0u64
+    let wide = doc.reflow(360.0, { bytes, font => calls += 1; ruler(bytes, font) })
+    assert calls == 4
+    let narrow = doc.reflow(104.0, { bytes, font => calls += 1; ruler(bytes, font) })
+    assert calls == 4 && narrow.height > wide.height
+    same_layout(narrow, layout(doc, 104.0, ruler))
+    doc.forget_widths()
+    let changed = doc.reflow(360.0, { bytes, font => calls += 1; ruler(bytes, font) * 1.5 })
+    assert calls == 8 && changed.spans[0].w == wide.spans[0].w * 1.5
+}
+
+test "splits inside a UTF-8 word don't shift the measurements of later words" {
+    let token = "一a二b".repeat(69)
+    let html = "<h1>Title</h1><p>$token here<b>bold</b> <a href='#later'>next</a></p><pre id=later>one\n  two end</pre>"
+    let .Some(doc) = document(html) else { assert false; return }
+    for w in [480.0f32, 56.0, 145.0, 820.0, 44.0] {
+        let actual = doc.reflow(w, ruler)
+        same_layout(actual, layout(doc, w, ruler))
+    }
+}

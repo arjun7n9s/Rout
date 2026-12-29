@@ -15,6 +15,7 @@ pub struct Navigator {
     priv article: f32 = 0.0,
     priv doc: page.Document = page.Document.new(),
     priv laid: page.Layout = page.Layout {},
+    priv scale: f32 = 0.0,
     priv wide: f32 = 0.0,
     priv room: f32 = 0.0,
     priv limit: f32 = 0.0,
@@ -211,11 +212,13 @@ pub fn State.lay_document(mut s: State, p: Plan, window: ui.Window) -> bool need
     if !s.native_tab() || s.nav.loading || !s.nav.error.is_empty() { return false }
     let w = std.f32.clamp(p.work.w - 2.0 * PAD - 72.0, 128.0, 840.0)
     let room = p.work.h - HEAD_H - PAD * 2.0
-    if s.nav.wide == w && s.nav.room == room { return false }
-    if s.nav.wide != w {
+    let new_scale = s.nav.scale != s.scale
+    if s.nav.wide == w && s.nav.room == room && !new_scale { return false }
+    if s.nav.wide != w || new_scale {
+        if new_scale { s.nav.doc.forget_widths(); s.nav.scale = s.scale }
         let offset = s.nav.laid.position(s.tabs[s.tab].top)
         let ruler = Ruler.new()
-        let laid = page.layout(s.nav.doc, w, { bytes, font => ruler.width(window, bytes, flow.Look { face: typeface(font), size: font.size, ink: .Text }) })
+        let laid = s.nav.doc.reflow(w, { bytes, font => ruler.width(window, bytes, flow.Look { face: typeface(font), size: font.size, ink: .Text }) })
         if offset is .Some((at, delta)) {
             if laid.height_at(at) is .Some(y) { s.tabs[s.tab].top = y + delta }
         }
