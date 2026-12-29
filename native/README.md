@@ -28,7 +28,7 @@ There are no cookies, scripts, external stylesheets or image downloads in this m
 
 `node tests/native-window.mjs` checks navigation, scrolling and reflow against local pages after `node scripts/native.mjs shell build`. Only the isolated test window accepts loopback HTTP.
 
-The Windows build needs Git. It applies `shell/windows-text.patch` to a temporary copy of the locked Blood UI sources, not to the shared package cache. Set `ROUT_STOCK_UI=1` when building to compare with the original renderer. The patch starts the glyph textures at 128 rows and grows them up to the original 2048. ClearType stays available. A window that has shown a lot of different glyphs can still reach full size.
+The Windows build needs Git. It applies `shell/windows-render.patch` to a temporary copy of the locked Blood UI sources, not to the shared package cache. Set `ROUT_STOCK_UI=1` when building to compare with the original renderer. The patch starts the glyph textures at 128 rows and grows them up to the original 2048. ClearType stays available. A window that has shown a lot of different glyphs can still reach full size. Each GPU frame slot also grows its own upload buffer as needed, after Windows finishes reading the previous frame in that slot.
 
 ## Rout without Electron?
 

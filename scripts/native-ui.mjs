@@ -1,4 +1,4 @@
-// Blood builds its Windows UI host from C. Keep our small change on a private copy of the
+// Blood builds its Windows UI host from C. Keep our renderer changes on a private copy of the
 // locked release. Never patch a package in the shared cache or edit the developer's workspace.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ function localUI(blood, source, stage) {
       cwd: join(source, 'shell'), encoding: 'utf8', windowsHide: true,
     }));
     if (!info.cached || info.source.commit !== revision || info.source.url !== 'https://github.com/anomalyco/blood.git') {
-      throw new Error(`Review the Windows text patch before using another build of ${name}`);
+      throw new Error(`Review the Windows renderer patch before using another build of ${name}`);
     }
     cpSync(info.cache_path, join(stage, directory(name)), { recursive: true });
   }
@@ -57,7 +57,7 @@ export function withWindowSources(blood, root, build) {
       cpSync(join(source, member), join(stage, member), { recursive: true });
     }
     localUI(blood, source, stage);
-    execFileSync('git', ['apply', '--no-index', '--whitespace=error', join(source, 'shell/windows-text.patch')], {
+    execFileSync('git', ['apply', '--no-index', '--whitespace=error', join(source, 'shell/windows-render.patch')], {
       cwd: stage, windowsHide: true, env: { ...process.env, GIT_CEILING_DIRECTORIES: home },
     });
     const cwd = join(stage, 'shell');

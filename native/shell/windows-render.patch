@@ -1,5 +1,5 @@
-Windows text for Blood 0.0.25, MIT (see native/licenses/blood.txt).
-Allocate only populated glyph shelves, retaining the upstream packing, maximum and ClearType.
+Windows renderer for Blood 0.0.25, MIT (see native/licenses/blood.txt).
+Grow glyph textures and frame uploads on demand, keeping upstream limits and ClearType.
 
 --- a/ui/win/ui_win.h
 +++ b/ui/win/ui_win.h
@@ -167,15 +167,92 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
      if (y1 > t->ct_dirty_y1) t->ct_dirty_y1 = y1;
 --- a/ui/win/d3d12_win.c
 +++ b/ui/win/d3d12_win.c
-@@ -771,4 +771,5 @@
-     uint64_t                    off_strokes;
+@@ -725,4 +725,14 @@
+ } UiLastFrame;
 
++// Each slot owns its descriptors until its fence retires. Allocate only the streams
++// this window actually draws, without lowering any of the host's submission limits.
++enum { F_QUADS, F_TRIS, F_GLYPHS, F_CLIPS, F_STROKES, F_STREAMS };
++typedef struct FrameUpload {
++    ID3D12Resource *buf;
++    uint8_t        *ptr;
++    uint32_t        cap[F_STREAMS];
++    uint64_t        off[F_STREAMS];
++} FrameUpload;
++
+ struct UiGpu {
+     UiWinShared                *shared;
+@@ -759,16 +769,7 @@
+     ID3D12PipelineState        *ring_psos[RING_COUNT][UI_PSO_COUNT];
+
+-    // Persistent triple-buffered UPLOAD ring + atlas upload buffer.
+-    ID3D12Resource             *ring_buf;
+-    uint8_t                    *ring_ptr;
+-    D3D12_GPU_VIRTUAL_ADDRESS   ring_gpu;
+-    uint64_t                    ring_slot_bytes;
+-    uint64_t                    off_uni;
+-    uint64_t                    off_quads;
+-    uint64_t                    off_tris;
+-    uint64_t                    off_glyphs;
+-    uint64_t                    off_clips;
+-    uint64_t                    off_strokes;
+-
++    FrameUpload                 frames[RING_COUNT];
++
 +    uint32_t                    atlas_rows;
      ID3D12Resource             *atlas_tex;
      ID3D12Resource             *atlas_upload;
-@@ -1418,4 +1419,19 @@
+@@ -1418,4 +1419,67 @@
  }
 
++static void release_frame(FrameUpload *slot) {
++    if (slot->buf && slot->ptr) ID3D12Resource_Unmap(slot->buf, 0u, NULL);
++    COM_RELEASE(slot->buf);
++    *slot = (FrameUpload){ 0 };
++}
++
++// Called only after ring_fence[ri]. Never wait on an unrelated frame, and never
++// move a descriptor until its replacement is mapped and ready for all five streams.
++static bool fit_frame(UiGpu *g, uint32_t ri, const uint32_t need[F_STREAMS]) {
++    static const uint32_t stride[F_STREAMS] = {
++        sizeof(QuadInst), sizeof(TriInst), sizeof(GlyphInst), sizeof(ClipRect), sizeof(StrokeInst)
++    };
++    static const uint32_t maximum[F_STREAMS] = { MAX_QUADS, MAX_TRIS, MAX_GLYPHS, MAX_CLIPS, MAX_STROKES };
++    FrameUpload *slot = &g->frames[ri];
++    bool grow = !slot->buf;
++    for (uint32_t i = 0u; i < F_STREAMS; i++) {
++        if (need[i] > maximum[i]) return false;
++        if (need[i] > slot->cap[i]) grow = true;
++    }
++    if (!grow) return true;
++
++    FrameUpload next = { 0 };
++    uint64_t bytes = RING_ALIGN; // uniforms start at offset 0
++    for (uint32_t i = 0u; i < F_STREAMS; i++) {
++        uint32_t cap = slot->cap[i] ? slot->cap[i] : 128u;
++        while (cap < need[i]) cap *= 2u;
++        next.cap[i] = cap;
++        next.off[i] = bytes;
++        bytes = align_up_any(bytes + (uint64_t)cap * stride[i], RING_ALIGN);
++    }
++    ID3D12Device *dev = g->shared->device;
++    next.buf = create_buffer(dev, D3D12_HEAP_TYPE_UPLOAD, bytes, D3D12_RESOURCE_STATE_GENERIC_READ);
++    if (!next.buf) return false;
++    D3D12_RANGE no_read = { 0u, 0u };
++    HRESULT hr = ID3D12Resource_Map(next.buf, 0u, &no_read, (void **)&next.ptr);
++    if (FAILED(hr) || !next.ptr) {
++        if (SUCCEEDED(hr)) ID3D12Resource_Unmap(next.buf, 0u, &no_read);
++        COM_RELEASE(next.buf);
++        return false;
++    }
++    for (uint32_t i = 0u; i < F_STREAMS; i++) {
++        write_buf_srv(dev, next.buf, next.off[i], next.cap[i], stride[i], srv_cpu(g, ri * SRV_RING_STRIDE + i));
++    }
++    release_frame(slot);
++    *slot = next;
++    return true;
++}
++
 +static void release_atlases(UiGpu *g) {
 +    if (g->atlas_ct_upload && g->atlas_ct_upload_ptr) {
 +        ID3D12Resource_Unmap(g->atlas_ct_upload, 0u, NULL);
@@ -193,7 +270,7 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
 +
  static void release_gpu_objects(UiGpu *g, bool skip_wait, bool keep_retained) {
      if (!skip_wait) (void)wait_gpu_idle(g);
-@@ -1453,16 +1469,5 @@
+@@ -1453,22 +1517,7 @@
      }
      COM_RELEASE(g->dummy_tex);
 -    if (g->atlas_ct_upload && g->atlas_ct_upload_ptr) {
@@ -208,10 +285,17 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
 -    }
 -    COM_RELEASE(g->atlas_upload);
 -    COM_RELEASE(g->atlas_tex);
+-    if (g->ring_buf && g->ring_ptr) {
+-        ID3D12Resource_Unmap(g->ring_buf, 0u, NULL);
+-        g->ring_ptr = NULL;
+-    }
+-    COM_RELEASE(g->ring_buf);
 +    release_atlases(g);
-     if (g->ring_buf && g->ring_ptr) {
-         ID3D12Resource_Unmap(g->ring_buf, 0u, NULL);
-@@ -1552,4 +1557,35 @@
+     for (uint32_t i = 0u; i < RING_COUNT; i++) {
++        release_frame(&g->frames[i]);
+         if (g->img_buf[i] && g->img_ptr[i]) {
+             ID3D12Resource_Unmap(g->img_buf[i], 0u, NULL);
+@@ -1552,4 +1601,35 @@
  }
 
 +// Text shaping can grow both planes several times in a frame. Replace the GPU pair once,
@@ -247,7 +331,36 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
 +
  static bool create_gpu_objects(UiGpu *g) {
      ID3D12Device *dev = g->shared->device;
-@@ -1618,10 +1654,5 @@
+@@ -1590,38 +1670,11 @@
+     (void)ID3D12GraphicsCommandList_Close(g->cmd);
+
+-    // 3. Persistent triple-buffered UPLOAD ring (every section aligned to 1280 bytes).
+-    uint64_t off = 0uLL;
+-    g->off_uni     = off; off = align_up_any(off + 256uLL, RING_ALIGN);
+-    g->off_quads   = off; off = align_up_any(off + (uint64_t)MAX_QUADS * sizeof(QuadInst), RING_ALIGN);
+-    g->off_tris    = off; off = align_up_any(off + (uint64_t)MAX_TRIS * sizeof(TriInst), RING_ALIGN);
+-    g->off_glyphs  = off; off = align_up_any(off + (uint64_t)MAX_GLYPHS * sizeof(GlyphInst), RING_ALIGN);
+-    g->off_clips   = off; off = align_up_any(off + (uint64_t)MAX_CLIPS * sizeof(ClipRect), RING_ALIGN);
+-    g->off_strokes = off; off = align_up_any(off + (uint64_t)MAX_STROKES * sizeof(StrokeInst), RING_ALIGN);
+-    g->ring_slot_bytes = off;
+-
+-    g->ring_buf = create_buffer(dev, D3D12_HEAP_TYPE_UPLOAD, g->ring_slot_bytes * RING_COUNT, D3D12_RESOURCE_STATE_GENERIC_READ);
+-    if (!g->ring_buf) return false;
+-    D3D12_RANGE zero_r = { 0u, 0u };
+-    if (FAILED(ID3D12Resource_Map(g->ring_buf, 0u, &zero_r, (void **)&g->ring_ptr)) || !g->ring_ptr) return false;
+-    g->ring_gpu = ID3D12Resource_GetGPUVirtualAddress(g->ring_buf);
+-
++    // The other streams are sized at submission, after text layout.
+     for (uint32_t ri = 0u; ri < RING_COUNT; ri++) {
+-        uint64_t base = (uint64_t)ri * g->ring_slot_bytes;
+-        uint32_t s = ri * SRV_RING_STRIDE;
+-        write_buf_srv(dev, g->ring_buf, base + g->off_quads,   MAX_QUADS,       sizeof(QuadInst),    srv_cpu(g, s + 0u));
+-        write_buf_srv(dev, g->ring_buf, base + g->off_tris,    MAX_TRIS,        sizeof(TriInst),     srv_cpu(g, s + 1u));
+-        write_buf_srv(dev, g->ring_buf, base + g->off_glyphs,  MAX_GLYPHS,      sizeof(GlyphInst),   srv_cpu(g, s + 2u));
+-        write_buf_srv(dev, g->ring_buf, base + g->off_clips,   MAX_CLIPS,       sizeof(ClipRect),    srv_cpu(g, s + 3u));
+-        write_buf_srv(dev, g->ring_buf, base + g->off_strokes, MAX_STROKES,     sizeof(StrokeInst),  srv_cpu(g, s + 4u));
+         if (!grow_image_ring_buf(g, ri, INITIAL_IMAGE_INSTS)) return false;
+     }
      g->image_short_reported = false;
 
 -    // 4. R8 2048x2048 glyph atlas texture + upload buffer.
@@ -259,7 +372,7 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
 +    if (!fit_atlas(g)) return false;
 
      // 5. Dummy 1x1 transparent RGBA8 texture (bound when no image slot is selected).
-@@ -1641,7 +1672,7 @@
+@@ -1641,7 +1694,7 @@
      if (g->atlas_ct_tex && g->atlas_ct_upload && g->atlas_ct_upload_ptr) return true;
      ID3D12Device *dev = g->shared->device;
 -    uint64_t bytes = (uint64_t)UI_ATLAS_DIM * UI_ATLAS_DIM * 4uLL;
@@ -269,13 +382,25 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
 +        dev, UI_ATLAS_DIM, g->atlas_rows, DXGI_FORMAT_R8G8B8A8_UNORM,
          D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, NULL
      );
-@@ -3337,4 +3368,5 @@
+@@ -2666,9 +2719,9 @@
+     ID3D12GraphicsCommandList_IASetPrimitiveTopology(cmd, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+-    D3D12_GPU_VIRTUAL_ADDRESS slot_gpu = g->ring_gpu + (uint64_t)f->ri * g->ring_slot_bytes;
++    D3D12_GPU_VIRTUAL_ADDRESS slot_gpu = ID3D12Resource_GetGPUVirtualAddress(g->frames[f->ri].buf);
+     ID3D12DescriptorHeap *heaps[1] = { g->srv_heap };
+     ID3D12GraphicsCommandList_SetDescriptorHeaps(cmd, 1u, heaps);
+     ID3D12GraphicsCommandList_SetGraphicsRootSignature(cmd, g->shared->root_sig);
+-    ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(cmd, 1u, slot_gpu + g->off_uni);
++    ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(cmd, 1u, slot_gpu);
+     ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 2u, srv_gpu(g, f->ri * SRV_RING_STRIDE));
+     ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(cmd, 3u, srv_gpu(g, SRV_SLOT_ATLAS));
+@@ -3337,4 +3390,5 @@
      }
      ui_text_begin_frame(g->text);
 +    uint32_t frame_rows = ui_text_atlas_rows(g->text);
 
      uint32_t cn = fb_cn;
-@@ -3365,4 +3397,22 @@
+@@ -3365,4 +3419,22 @@
      }
      uint32_t gn = base_g + ov_g + base_ig + ov_ig;
 +    if (!fit_atlas(g)) {
@@ -298,7 +423,46 @@ Allocate only populated glyph shelves, retaining the upstream packing, maximum a
 +    }
      uint32_t upload_cn = cn;
      if (cn < g->prev_clip_count) {
-@@ -3511,5 +3561,5 @@
+@@ -3385,5 +3457,12 @@
+
+     // Copy frame data directly into the persistently mapped UPLOAD ring slot.
+-    uint8_t *slot_cpu = g->ring_ptr + (size_t)ri * (size_t)g->ring_slot_bytes;
++    const uint32_t need[F_STREAMS] = { qn, tn, gn, upload_cn, sn };
++    if (!fit_frame(g, ri, need)) {
++        g->device_lost = true;
++        note_recover_failed(g);
++        return 0uLL;
++    }
++    FrameUpload *frame = &g->frames[ri];
++    uint8_t *slot_cpu = frame->ptr;
+     FrameUniforms u = {
+         .viewport_pt = { (float)g->width_pt, (float)g->height_pt },
+@@ -3395,8 +3474,8 @@
+     float kx = (g->width_pt > 0u) ? ((float)g->px_w / (float)g->width_pt) : 0.0f;
+     float ky = (g->height_pt > 0u) ? ((float)g->px_h / (float)g->height_pt) : 0.0f;
+-    memcpy(slot_cpu + g->off_uni, &u, sizeof(u));
++    memcpy(slot_cpu, &u, sizeof(u));
+     if (qn > 0u) {
+         snap_hairline_quads(g->quads, qn, kx, ky);
+-        memcpy(slot_cpu + g->off_quads, g->quads, (size_t)qn * sizeof(QuadInst));
++        memcpy(slot_cpu + frame->off[F_QUADS], g->quads, (size_t)qn * sizeof(QuadInst));
+     }
+     bool any_ct_glyph = false;
+@@ -3420,9 +3499,9 @@
+         }
+     }
+-    if (tn > 0u) memcpy(slot_cpu + g->off_tris, g->tris, (size_t)tn * sizeof(TriInst));
+-    if (gn > 0u) memcpy(slot_cpu + g->off_glyphs, g->glyphs, (size_t)gn * sizeof(GlyphInst));
+-    if (upload_cn > 0u) memcpy(slot_cpu + g->off_clips, g->clips, (size_t)upload_cn * sizeof(ClipRect));
++    if (tn > 0u) memcpy(slot_cpu + frame->off[F_TRIS], g->tris, (size_t)tn * sizeof(TriInst));
++    if (gn > 0u) memcpy(slot_cpu + frame->off[F_GLYPHS], g->glyphs, (size_t)gn * sizeof(GlyphInst));
++    if (upload_cn > 0u) memcpy(slot_cpu + frame->off[F_CLIPS], g->clips, (size_t)upload_cn * sizeof(ClipRect));
+     const StrokeInst *s_src = strokes_sorted ? strokes : g->strokes;
+-    if (sn > 0u) memcpy(slot_cpu + g->off_strokes, s_src, (size_t)sn * sizeof(StrokeInst));
++    if (sn > 0u) memcpy(slot_cpu + frame->off[F_STROKES], s_src, (size_t)sn * sizeof(StrokeInst));
+     lf->base_s_band_n = collect_stroke_bands(s_src, 0u, base_s, base_max_band, lf->base_s_bands);
+     lf->ov_s_band_n = collect_stroke_bands(s_src, base_s, ov_s, ov_max_band, lf->ov_s_bands);
+@@ -3511,5 +3590,5 @@
              if (!had_ct_tex) {
                  cy0 = 0u;
 -                cy1 = UI_ATLAS_DIM;
