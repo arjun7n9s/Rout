@@ -1,0 +1,294 @@
+/// A native tab is a document, not a window. Only the active document has a layout.
+/// Back/forward entries are URLs and scroll positions, not suspended browser processes.
+namespace shell
+
+pub struct Navigator {
+    pub draft: Option<str> = .None,
+    pub loading: bool = false,
+    pub error: str = "",
+    pub serial: u64 = 0,
+    priv owner: str = "",
+    priv url: str = "",
+    priv target: str = "",
+    priv doc: page.Document = page.Document.new(),
+    priv laid: page.Layout = page.Layout {},
+    priv wide: f32 = 0.0,
+    priv room: f32 = 0.0,
+    priv limit: f32 = 0.0,
+    priv copies: Vec<page.Snapshot> = [],
+}
+
+pub fn State.native_tab(s: State) -> bool {
+    s.mode is .Browser && s.external is .None && s.tab < s.tabs.len() && s.tabs[s.tab].native
+}
+
+priv fn failure(code: i64) -> str {
+    match code {
+        -1 => "Native tabs need an HTTPS address without sign-in details.",
+        -3 => "That address didn’t return an HTML document.",
+        -4 => "This page is larger than the native tab can display.",
+        -5 => "That address redirected too many times.",
+        _ => if code <= -100 { "The site returned HTTP ${-code}." } else { "Couldn’t load this page. Check the connection and try again." },
+    }
+}
+
+priv fn resolved(base: str, link: str) -> Option<str> needs { Host } {
+    let buffer: Vec<u8> = Vec.filled(4096, 0)
+    let used = Host.resolve(std.bytes.of_str(base), std.bytes.of_str(link), mut buffer)
+    if used == 0 { return .None }
+    .Some(std.text.from_utf8_lossy(buffer.view_of()[0..used]))
+}
+
+priv fn unmarked(url: str) -> str { url[0..url.find("#") ?? url.len()].clone() }
+priv fn fragment(url: str) -> str {
+    let i = url.find("#") ?? return ""
+    url[i + 1..url.len()].clone()
+}
+
+/// No automatic handoff: even a failed request stays here until the user chooses Full site.
+priv fn State.install_document(mut s: State, html: str) {
+    let .Some(doc) = page.document(html) else { s.nav.error = failure(-4); return }
+    if !doc.title.is_empty() { s.tabs[s.tab].title = doc.title.clone() }
+    s.nav.doc = move doc
+    s.nav.wide = 0.0
+    s.changed = true
+}
+
+pub fn State.receive_document(mut s: State) needs { Host } {
+    if !s.native_tab() || !s.nav.loading || s.nav.owner != s.tabs[s.tab].id { return }
+    let empty: Vec<u8> = []
+    let count = Host.receive(mut empty)
+    if count == 0 { return }
+    s.nav.loading = false
+    if count < 0 { s.nav.error = failure(count); return }
+    let bytes: Vec<u8> = Vec.filled(count.to_u64(), 0)
+    if Host.receive(mut bytes) != count { s.nav.error = failure(-2); return }
+    let data = std.text.from_utf8_lossy(bytes)
+    let end = data.find("\n") ?? { s.nav.error = failure(-2); return }
+    let final = data[0..end].clone()
+    let html = data[end + 1..data.len()].clone()
+    s.tabs[s.tab].url = final.clone()
+    s.tabs[s.tab].title = final.clone()
+    s.nav.url = final.clone()
+    if final.contains("#") && s.tabs[s.tab].top == 0.0 { s.nav.target = fragment(final) }
+    s.install_document(html)
+    if !s.nav.error.is_empty() { return }
+    // A small in-memory history cache, never part of the saved workspace.
+    let key = unmarked(final)
+    s.nav.copies.retain { snap => snap.url != key }
+    if s.nav.copies.len() >= 3 { let _ = s.nav.copies.try_remove(0) }
+    s.nav.copies.push(page.Snapshot { url: key, html })
+}
+
+pub fn State.leave_document(mut s: State) needs { Host } {
+    if s.nav.loading { let _ = Host.fetch(std.bytes.of_str("")) }
+    let copies = std.mem.replace(mut s.nav.copies, [])
+    s.nav = Navigator { serial: s.nav.serial + 1, copies }
+}
+
+priv fn State.load_document(mut s: State, fresh: bool, seek: bool) needs { Host } {
+    let url = s.tabs[s.tab].url.clone()
+    s.leave_document()
+    s.nav.url = url.clone()
+    s.nav.owner = s.tabs[s.tab].id.clone()
+    if seek { s.nav.target = fragment(url) }
+    if url.is_empty() || url == "about:blank" { s.tabs[s.tab].title = "New native tab"; return }
+    let key = unmarked(url)
+    s.tabs[s.tab].title = key.clone()
+    if !fresh {
+        if s.nav.copies.find_index({ snap => snap.url == key }) is .Some(index) {
+            let html = s.nav.copies[index].html.clone()
+            s.install_document(html)
+            return
+        }
+    }
+    let result = Host.fetch(std.bytes.of_str(url))
+    if result == -1 && url.contains("@") {
+        // Don't write a rejected address containing credentials into the workspace.
+        s.tabs[s.tab].url = "about:blank"
+        s.tabs[s.tab].title = "Invalid address"
+    }
+    if result < 0 { s.nav.error = failure(result) } else { s.nav.loading = true }
+}
+
+/// Selecting a tab or returning from the IDE isn't a new history entry.
+pub fn State.show_tab(mut s: State) needs { Host } {
+    if s.tab >= s.tabs.len() { return }
+    s.mode = .Browser
+    s.external = .None
+    s.picking = .None
+    s.nav.draft = .None
+    if s.native_tab() {
+        if s.nav.owner != s.tabs[s.tab].id || s.nav.url != s.tabs[s.tab].url {
+            s.load_document(false, s.tabs[s.tab].top == 0.0)
+        }
+    } else {
+        s.leave_document()
+        let _ = Host.web(std.bytes.of_str(s.tabs[s.tab].url))
+    }
+}
+
+pub fn State.open_native(mut s: State, url: str) needs { Host } {
+    s.over = .Nothing
+    s.creating = false
+    s.search = ""
+    s.hits.clear()
+    s.add_tab(if url.is_empty() { "about:blank" } else { url }, "New native tab")
+    s.tabs[s.tab].native = true
+    s.show_tab()
+}
+
+pub fn State.set_native(mut s: State, on: bool) needs { Host } {
+    if s.tab >= s.tabs.len() { return }
+    s.over = .Nothing
+    if s.external is .None && s.tabs[s.tab].native == on { return }
+    if s.tabs[s.tab].native != on {
+        s.tabs[s.tab].native = on
+        s.tabs[s.tab].top = 0.0
+        s.tabs[s.tab].back.clear()
+        s.tabs[s.tab].ahead.clear()
+        if !on && !web_address(s.tabs[s.tab].url) { s.tabs[s.tab].url = engine_home(s.settings.engine) }
+    }
+    s.show_tab()
+}
+
+pub fn State.navigate(mut s: State, url: str) needs { Host } {
+    s.nav.draft = .None
+    if !s.native_tab() { visit(mut s, url); return }
+    let before = Stop { url: s.tabs[s.tab].url.clone(), top: s.tabs[s.tab].top }
+    if url != before.url {
+        if s.tabs[s.tab].back.len() >= 128 { let _ = s.tabs[s.tab].back.try_remove(0) }
+        s.tabs[s.tab].back.push(before)
+        s.tabs[s.tab].ahead.clear()
+    }
+    s.tabs[s.tab].url = url.clone()
+    s.tabs[s.tab].top = 0.0
+    s.load_document(false, true)
+}
+
+pub fn State.follow_document(mut s: State, serial: u64, link: u32) -> bool needs { Host } {
+    if !s.native_tab() || serial != s.nav.serial || link == 0 || link.to_u64() > s.nav.doc.links.len() { return false }
+    let base = if s.nav.doc.base.is_empty() { s.nav.url.clone() } else { resolved(s.nav.url, s.nav.doc.base) ?? return false }
+    let url = resolved(base, s.nav.doc.links[link.to_u64() - 1]) ?? return false
+    s.navigate(url)
+    true
+}
+
+pub fn State.history(mut s: State, where: i32) needs { Host } {
+    if !s.native_tab() { Host.go(where); return }
+    if where == 2 { s.load_document(true, false); return }
+    let old = Stop { url: s.tabs[s.tab].url.clone(), top: s.tabs[s.tab].top }
+    let next = if where == 0 { s.tabs[s.tab].back.try_pop() } else { s.tabs[s.tab].ahead.try_pop() }
+    let .Some(stop) = next else { return }
+    if where == 0 { s.tabs[s.tab].ahead.push(old) } else { s.tabs[s.tab].back.push(old) }
+    s.tabs[s.tab].url = stop.url.clone()
+    s.tabs[s.tab].top = stop.top
+    s.load_document(false, false)
+}
+
+pub fn State.scroll_document(mut s: State, to: f32, relative: bool) {
+    if !s.native_tab() { return }
+    let top = if relative { s.tabs[s.tab].top + to } else { to }
+    s.tabs[s.tab].top = std.f32.clamp(top, 0.0, s.nav.limit)
+}
+
+priv fn typeface(font: page.Font) -> flow.Face { if font.mono { .Mono } else if font.bold { .Strong } else { .Regular } }
+
+priv const PAGE_PAD: f32 = 36.0
+pub fn State.lay_document(mut s: State, p: Plan, window: ui.Window) -> bool needs { ui.WindowHost } {
+    if !s.native_tab() || s.nav.loading || !s.nav.error.is_empty() { return false }
+    let w = std.f32.clamp(p.work.w - 2.0 * PAD - 72.0, 128.0, 840.0)
+    let room = p.work.h - HEAD_H - PAD * 2.0
+    if s.nav.wide == w && s.nav.room == room { return false }
+    if s.nav.wide != w {
+        let ruler = Ruler.new()
+        let laid = page.layout(s.nav.doc, w, { bytes, font => ruler.width(window, bytes, flow.Look { face: typeface(font), size: font.size, ink: .Text }) })
+        s.nav.laid = move laid
+        s.nav.wide = w
+    }
+    s.nav.room = room
+    s.nav.limit = std.f32.max(0.0, s.nav.laid.height + PAGE_PAD * 2.0 - room)
+    let target = std.mem.replace(mut s.nav.target, "")
+    if !target.is_empty() {
+        if s.nav.doc.anchors.find_index({ id => id == target }) is .Some(i) && i < s.nav.laid.anchors.len() {
+            s.tabs[s.tab].top = s.nav.laid.anchors[i]
+        }
+    }
+    s.scroll_document(0.0, true)
+    true
+}
+
+priv fn rgb_page(n: u32) -> ui.Color { ui.Color.srgb(((n >> 16) & 255).to_u8(), ((n >> 8) & 255).to_u8(), (n & 255).to_u8(), 1.0) }
+
+priv fn page_notice(mut v: ui.View<Msg>, s: State, w: f32, h: f32) {
+    let k = s.skin.inks
+    let start = s.nav.url.is_empty() || s.nav.url == "about:blank"
+    let failed = !s.nav.error.is_empty()
+    let heading = if start { "Native tab" } else if s.nav.loading { "Opening document…" } else if failed { "Page unavailable" } else { "No readable content" }
+    let note = if start { "Type a URL above or press Ctrl+L." } else if s.nav.loading { "Retrieving the HTML over HTTPS." } else if failed { s.nav.error.clone() } else { "This page may need JavaScript to display." }
+    v.col("notice", ui.Box { w: px(w), h: px(h), align: .Center, justify: .Center, gap: 12.0 }) { mut v =>
+        mark(mut v, s, "brand", "ic-rout", 42.0)
+        text(mut v, "heading", heading, 23.0, SEMIBOLD, k.text())
+        text(mut v, "note", note, 14.0, REGULAR, k.soft())
+        if !s.nav.loading {
+            if start {
+                text(mut v, "hint", "For apps, sign-ins and video, choose Full site.", 13.0, REGULAR, k.faint())
+            } else {
+                v.row("fallback", ui.Box { w: .Hug, h: px(34.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: v.style(ui.Style { radius: 10.0, bg: .Some(k.edge(0.10)), hover_bg: .Some(k.edge(0.18)) }) }) { mut v =>
+                    v.on_click(.SetNative(false))
+                    text(mut v, "label", "Open full site", 13.0, MEDIUM, k.text())
+                }
+            }
+        }
+    }
+}
+
+pub fn document_view(mut v: ui.View<Msg>, s: State, at: ui.Rect) {
+    let w = at.w - PAD * 2.0
+    let h = at.h - HEAD_H - PAD * 2.0
+    if s.nav.laid.spans.len() == 0 { page_notice(mut v, s, w, h); return }
+    let now = s.tabs[s.tab].top
+    let left = std.f32.max(8.0, (w - s.nav.wide) * 0.5)
+    let bg = rgb_page(s.nav.doc.paper)
+    v.stack("document", ui.Box { w: px(at.w), h: px(h), pad: ui.Insets { left: PAD } }) { mut v =>
+        v.stack("paper", ui.Box { w: px(w), h: px(h), style: v.style(ui.Style { bg: .Some(bg), clip_children: true }) }) { mut v =>
+            hanging(mut v, "lines", w, h) { mut v =>
+                let e = Pencil.new(h + OVER, left, OVER + PAGE_PAD - now)
+                for span in s.nav.laid.spans {
+                    if span.y + span.h < now - PAGE_PAD { continue }
+                    if span.y > now + h + 48.0 { break }
+                    let color = rgb_page(span.font.color)
+                    if span.from == span.to {
+                        e.box(mut v, span.x, span.y, span.w, span.h, ui.Style { bg: .Some(color) })
+                        continue
+                    }
+                    if span.font.background != page.CLEAR {
+                        e.box(mut v, span.x, span.y, span.w, span.h, ui.Style { bg: .Some(rgb_page(span.font.background)) })
+                    }
+                    let top = e.dy + span.y
+                    if span.link > 0 && top >= 0.0 {
+                        e.box(mut v, span.x, span.y + span.h - 3.0, span.w, 1.0 / s.scale, ui.Style { bg: .Some(color) })
+                        let x = left + span.x
+                        v.stack_ix(e.next, ui.Box { w: px(x + span.w), h: px(top + span.h), pad: ui.Insets { left: x, top } }) { mut v =>
+                            v.stack("link", ui.Box { w: px(span.w), h: px(span.h), style: v.style(ui.Style { hover_bg: .Some(s.skin.inks.glow(0.15)), radius: 3.0 }) }) { mut v =>
+                                v.on_click(.NativeLink { serial: s.nav.serial, link: span.link })
+                            }
+                        }
+                        e.next += 1
+                    }
+                    let words = s.nav.doc.text[span.from.to_u64()..span.to.to_u64()]
+                    let face = face_of(typeface(span.font))
+                    e.colored(mut v, words, span.x, span.y + span.font.size * 0.10, span.font.size, face, color)
+                }
+                if s.nav.laid.limited {
+                    e.colored(mut v, "Partial page · Choose Full site for more", 0.0, s.nav.laid.height + 8.0, 13.0, MEDIUM, rgb_page(0x967028))
+                }
+            }
+            scrollbar(mut v, s, w, h, now, s.nav.limit + h, at.y + HEAD_H + PAD, { to => .NativeScroll { to, relative: false } })
+        }
+        v.on_input({ move ev => match ev.kind {
+            .Wheel { dy, .. } => .Send(.NativeScroll { to: dy, relative: true }),
+            _ => .Pass,
+        } })
+    }
+}

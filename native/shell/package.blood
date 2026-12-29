@@ -19,11 +19,11 @@ Package {
     ffi: Ffi {
         symbols: ["rout_host_*", "rout_child_*"]
         windows: Link {
-            c_sources: ["host_win.c", "child_win.c", "shelf_win.c"]
+            c_sources: ["host_win.c", "child_win.c", "shelf_win.c", "http_win.c"]
             // vendor/ holds Microsoft's WebView2.h, fetched by scripts/native.mjs.
             include_dirs: [".", "vendor"]
             c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS", "-Wall", "-Wextra", "-Wno-unknown-pragmas"]
-            libs: ["user32", "gdi32", "ole32", "shell32", "comctl32", "dwmapi", "uuid", "advapi32", "windowscodecs"]
+            libs: ["user32", "gdi32", "ole32", "shell32", "comctl32", "dwmapi", "uuid", "advapi32", "windowscodecs", "winhttp", "shlwapi"]
             ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
     }

@@ -12,6 +12,9 @@ extern service Host {
     fn window(what: i32) = "rout_host_window"
     fn zoomed() -> bool = "rout_host_zoomed"
     fn web(url: [u8]) -> bool = "rout_host_web"
+    fn fetch(url: [u8]) -> i64 = "rout_host_fetch"
+    fn receive(mut out: [u8]) -> i64 = "rout_host_receive"
+    fn resolve(base: [u8], href: [u8], mut out: [u8]) -> u64 = "rout_host_resolve"
     fn go(where: i32) = "rout_host_go"
     fn page(mut out: [u8]) -> u64 = "rout_host_page"
     fn browser_window(handle: u64, kind: u64) -> bool = "rout_host_browser_window"
@@ -53,6 +56,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
     v.stack("window", ui.Box { w: px(p.w), h: px(p.h) }) { mut v =>
         for i in 0..keys.len() { v.key(ui.KeyIn.Char { ch: keys[i].0 }, ctrl, keys[i].1.clone()) }
         v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods { cmd: true, shift: true }, .Open(.Usage))
+        v.key(ui.KeyIn.Char { ch: 'n' }, ui.Mods { cmd: true, shift: true }, .NewNative(""))
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
         // Nothing is drawn where a page or an app goes: they're under this window's surface and show through.
         for i in 0..s.skin.wall.len() {
@@ -92,7 +96,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
                 if panel.key == "empty" { empty(mut v, s) }
                 if panel.key == "dock" { dock(mut v, s, p) }
                 if panel.key == "editor" { editor(mut v, s, p) }
-                if panel.key == "page" { page_panel(mut v, s, panel.at.w) }
+                if panel.key == "page" { page_panel(mut v, s, panel.at) }
                 if panel.key == "reader" { if s.reader is .Some(r) { reader_view(mut v, s, r, panel.at) } }
                 if panel.key == "over" {
                     match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Usage => usage_page(mut v, s, panel.at), .Nothing => () }
@@ -146,11 +150,8 @@ priv fn for_url(words: str) -> str {
 pub fn visit(mut s: State, url: str) needs { Host } {
     if s.tabs.len() == 0 { s.add_tab("", "") }
     s.tab = std.num.min(s.tab, s.tabs.len() - 1)
-    s.external = .None
-    s.picking = .None
     s.tabs[s.tab].url = url.clone()
-    s.mode = .Browser
-    let _ = Host.web(std.bytes.of_str(url))
+    s.show_tab()
 }
 
 priv fn drop_number(mut from: Vec<u64>, x: u64) { from.retain { y => y != x } }
@@ -233,7 +234,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. }
+    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .NativeReady || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     s.cancel_hidden()
@@ -263,10 +264,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 if s.page_here() is .None && s.active < s.folders.len() { s.folders[s.active].spread = true }
                 let _ = s.read_trees()
             }
-            if mode is .Browser && s.external is .None && s.tabs.len() > 0 {
-                let url = s.tabs[s.tab].url.clone()
-                visit(mut s, url)
-            }
+            if mode is .Browser && s.external is .None { s.show_tab() }
         },
         .ToggleSide => { s.side = !s.side; s.peek = false },
         .Peek => s.peek = true,
@@ -470,6 +468,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .RemoveItem(at) => s.remove_item(at),
         .Close => {
+            s.nav.draft = .None
             if s.over is .Nothing && s.shelf.shown { s.shelf.close(); return }
             if s.over is .Nothing && s.search.is_empty() && !s.creating { s.reader = .None }
             s.picking = .None
@@ -512,7 +511,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             let url = address(s, s.search)
             s.search = ""
             s.hits.clear()
-            visit(mut s, url)
+            s.navigate(url)
         } else if s.hits.len() > 0 {
             let next = s.hits[0].action.clone()
             s.search = ""
@@ -530,20 +529,39 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             // Starting an agent takes a second or two, and so does finishing the first sentence to it.
             if words && s.active < s.folders.len() { let _ = s.reach(s.active, agent, now_ms()) }
         },
-        .NewTab => {
+        .NewTab => if s.native_tab() { s.open_native("") } else {
             s.add_tab("", "New tab")
             visit(mut s, engine_home(s.settings.engine))
         },
-        .PickTab(at) => {
-            s.tab = at
-            let url = s.tabs[at].url.clone()
-            visit(mut s, url)
+        .NewNative(url) => s.open_native(url),
+        .SetNative(on) => s.set_native(on),
+        .TypeAddress(text) => s.nav.draft = .Some(text),
+        .FocusAddress(id) => { s.nav.draft = .Some(""); cmds.focus(id) },
+        .OpenAddress => {
+            let typed = std.mem.replace(mut s.nav.draft, .None) ?? ""
+            if !typed.trim().is_empty() {
+                let url = address(s, typed)
+                if web_address(url) || url == "about:blank" { s.navigate(url) }
+                else { say(mut s, mut cmds, "Enter a web address or a search") }
+            }
         },
-        .CloseTab(at) => if s.tabs.len() > 1 {
+        .NativeReady => s.receive_document(),
+        .NativeLink { serial, link } => if !s.follow_document(serial, link) { say(mut s, mut cmds, "Native tabs only open HTTPS links") },
+        .NativeScroll { to, relative } => s.scroll_document(to, relative),
+        .PickTab(at) => if at < s.tabs.len() {
+            s.tab = at
+            s.show_tab()
+        },
+        .CloseTab(at) => if at < s.tabs.len() {
+            let current = s.tab == at
+            let native = s.tabs[at].native
             let _ = s.tabs.try_remove(at)
+            if s.tabs.len() == 0 {
+                if !native { s.add_tab(engine_home(s.settings.engine), "New tab") }
+                else { s.open_native(""); return }
+            }
             if s.tab >= s.tabs.len() || s.tab > at { s.tab -= 1 }
-            let url = s.tabs[s.tab].url.clone()
-            visit(mut s, url)
+            if current { s.show_tab() }
         },
         .OpenSource(url) => {
             s.reader = .None
@@ -552,12 +570,12 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         },
         .Visit(url) => if url.is_empty() { say(mut s, mut cmds, "Rout Chat isn't in the native window yet") } else {
             s.over = .Nothing
-            s.add_tab(url, url)
-            visit(mut s, url)
+            if s.native_tab() && web_address(url) { s.open_native(url) }
+            else { s.add_tab(url, url); visit(mut s, url) }
         },
-        .Back => Host.go(0),
-        .Forward => Host.go(1),
-        .Reload => if s.mode is .Browser { Host.go(2) } else if s.mode is .Ide { let _ = s.read_trees() },
+        .Back => s.history(0),
+        .Forward => s.history(1),
+        .Reload => if s.mode is .Browser { s.history(2) } else if s.mode is .Ide { let _ = s.read_trees() },
         .OpenEntry { folder, at } => s.open_entry(folder, at),
         .ShowPage(at) => if at < s.pages.len() {
             s.page = at
@@ -653,14 +671,14 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
         .EnlargeDock(slot) => s.large_dock = if s.large_dock == .Some(slot) { .None } else { .Some(slot) },
         .Frame(what) => Host.window(what),
         .Later => say(mut s, mut cmds, "That isn't in the native window yet"),
-        .Look => if s.mode is .Browser && s.tab < s.tabs.len() {
+        .Look => if s.mode is .Browser && s.external is .None && !s.native_tab() && s.tab < s.tabs.len() {
             let hint = Host.hint()
             if hint != s.hint {
                 s.hint = hint
                 // Waved away for that page, not for the next one.
                 if !hint { s.hint_off = false }
             }
-            let buffer: Vec<u8> = Vec.filled(4096, 0)
+            let buffer: Vec<u8> = Vec.filled(16384, 0)
             let used = Host.page(mut buffer)
             let text = std.text.from_utf8_lossy(buffer.view_of()[0..used])
             let lines = text.lines()
@@ -766,7 +784,9 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
             shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
             if s.docked.len() > 0 || s.external is .Some(_) { shell.every("dock-state", std.time.seconds(1), .AppsYet) }
             if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
-            if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
+            if s.native_tab() {
+                if s.nav.loading { shell.every("receive", std.time.millis(40), .NativeReady) }
+            } else if s.mode is .Browser { shell.every("page", std.time.millis(700), .Look) }
             // Agents wake the window when they say something. This is for the ones that don't.
             if s.mode is .Ide { shell.every("files", std.time.millis(1500), .Tick) } else if s.waits_on_agents() { shell.every("agents", std.time.millis(500), .Tick) } else if s.mode is .Agents { shell.every("clock", std.time.seconds(30), .Tick) }
         },
@@ -845,6 +865,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         if state.select_text(window) { changed = true }
         if state.lay_page(p, mut window) { changed = true }
         if state.lay_reader(p, window) { changed = true }
+        if state.lay_document(p, window) { changed = true }
     }
     let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p) { changed = true } }
     arrange(p, state.covers)
@@ -898,6 +919,7 @@ pub fn main() -> u8 {
                 "--folder" => first.push(.AddFolder(next)),
                 "--entry" => first.push(.OpenEntry { folder: 0, at: std.num.parse_u64(next) ?? 0 }),
                 "--open" => first.push(.Visit(next)),
+                "--native" => first.push(.NewNative(if next.starts_with("--") { "" } else { next })),
                 "--cite" => first.push(.Follow(next)),
                 "--dock" => first.push(.Dock { handle: std.num.parse_u64(next) ?? 0, title: "Docked" }),
                 "--side" => first.push(.ToggleSide),
@@ -939,7 +961,9 @@ pub fn main() -> u8 {
         }
         if wanted is .Some(size) { Host.size(size.0, size.1) }
         // Starting in a mode does what switching to it does: reads the folder, opens the page.
-        let begin: Vec<Msg> = [.SetMode(state.mode)]
+        // A native launch must not start the previous full-site tab in the background.
+        let begin: Vec<Msg> = []
+        if !args.contains("--native") { begin.push(.SetMode(state.mode)) }
         begin.append_move(move first)
         for msg in begin { let _ = runner.send(mut state, .Main, msg.clone(), { mut s, move m, mut cmds => update(mut s, move m, mut cmds) }) }
         let looking = true

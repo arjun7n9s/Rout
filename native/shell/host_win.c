@@ -22,7 +22,7 @@ void shelf_pointer(int x, int y);
 
 #define UI_CLASS L"BloodUiWindowClass"
 #define SLOT_CLASS L"RoutNativeSlot"
-#define MAX_URL 2048
+#define MAX_URL 4097
 #define MAX_RECTS 48
 #define MAX_DOCKS 12
 
@@ -699,6 +699,8 @@ uint64_t rout_host_page(uint8_t *out, size_t cap) {
     }
     return used;
 }
+
+bool rout_http_fixture(void) { return host.quiet && host.test_window; }
 
 bool rout_host_web(const uint8_t *url, size_t len) {
     to_wide(url, len, host.url, MAX_URL);

@@ -97,7 +97,15 @@ pub struct Folder {
     pub tree: Vec<Entry>,
 }
 
-pub struct Tab { pub id: str, pub url: str, pub title: str }
+pub struct Stop { pub url: str, pub top: f32 }
+
+pub struct Tab {
+    pub id: str, pub url: str, pub title: str,
+    pub native: bool = false,
+    pub top: f32 = 0.0,
+    pub back: Vec<Stop> = [],
+    pub ahead: Vec<Stop> = [],
+}
 
 /// A line of a folder's tree in the IDE.
 pub struct Entry { pub path: str, pub name: str, pub depth: u64, pub folder: bool, pub open: bool }
@@ -148,6 +156,14 @@ pub enum Msg {
     Write { agent: u64, text: str }
     Pen { agent: u64, act: Act }
     NewTab
+    NewNative { url: str }
+    SetNative { on: bool }
+    TypeAddress { text: str }
+    FocusAddress { id: ui.Id }
+    OpenAddress
+    NativeReady
+    NativeLink { serial: u64, link: u32 }
+    NativeScroll { to: f32, relative: bool }
     PickTab { at: u64 }
     CloseTab { at: u64 }
     Back
@@ -275,6 +291,7 @@ pub struct State {
     pub over: Over,
     pub section: u64,
     pub tabs: Vec<Tab>,
+    pub nav: Navigator = Navigator {},
     pub tab: u64,
     /// The number the next tab gets.
     pub next_tab: u64,

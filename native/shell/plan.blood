@@ -159,6 +159,8 @@ pub fn plan(s: State) -> Plan {
             if s.external is .Some(i) {
                 if s.browsers[i] is .Some(slot) { p.apps.push((slot, body(work))) }
                 p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .Some(body(work)) })
+            } else if s.native_tab() {
+                p.panels.push(Panel { key: "page", at: work, radius: 14.0, glass: .Pane, hole: .None })
             } else {
                 let room = body(work)
                 if s.hinted() { room = rect(room.x, room.y + HINT_H, room.w, room.h - HINT_H) }

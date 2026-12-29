@@ -181,7 +181,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
     let current = text_at(browser, "active")
     for tab in items(child(browser, "tabs")) {
         if text_at(tab, "id") == current { s.tab = s.tabs.len() }
-        s.tabs.push(Tab { id: text_at(tab, "id"), url: text_at(tab, "url"), title: text_at(tab, "title") })
+        s.tabs.push(Tab { id: text_at(tab, "id"), url: text_at(tab, "url"), title: text_at(tab, "title"), native: flag_at(tab, "native", false) })
     }
     s.next_tab = number_at(browser, "nextId", 1.0).to_u64()
     if s.tabs.len() == 0 { s.add_tab(engine_home(s.settings.engine), "New tab") }
@@ -269,7 +269,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
     for tab in s.tabs {
         let before: std.json.Value = .Null
         for one in items(child(old, "tabs")) { if text_at(one, "id") == tab.id { before = one.clone() } }
-        tabs.push(patched(before, [("id", quoted(tab.id)), ("url", quoted(tab.url)), ("title", quoted(tab.title))]))
+        tabs.push(patched(before, [("id", quoted(tab.id)), ("url", quoted(tab.url)), ("title", quoted(tab.title)), ("native", yes(tab.native))]))
     }
     let browser: Vec<(str, str)> = [
         ("openGroups", patched(child(old, "openGroups"), [(m.id.clone(), yes(m.open)) for m in s.marks]))

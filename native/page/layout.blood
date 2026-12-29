@@ -19,6 +19,8 @@ pub struct Document {
     pub limited: bool = false,
 }
 
+pub fn Document.new() -> Document { Document {} }
+
 @derive(Copy)
 priv struct Frame { priv after: u64, priv style: Style, priv ordered: bool = false, priv ordinal: u32 = 0 }
 
