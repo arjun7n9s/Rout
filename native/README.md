@@ -26,7 +26,9 @@ Native reads public HTTPS pages. Windows handles the connection; Blood handles H
 
 There are no cookies, scripts, external stylesheets or image downloads in this mode. Images show their alt text. Use Full site for search apps, sign-ins, video or a page that needs JavaScript. It doesn't switch automatically. Native only takes HTML up to 1,500,000 bytes after decompression. Like other tabs it saves the current URL and title, not the page body.
 
-`node tests/native-window.mjs` checks navigation against a local fixture after `node scripts/native.mjs shell build`. Only the isolated test window accepts loopback HTTP.
+`node tests/native-window.mjs` checks navigation, scrolling and reflow against local pages after `node scripts/native.mjs shell build`. Only the isolated test window accepts loopback HTTP.
+
+The Windows build needs Git. It applies `shell/windows-text.patch` to a temporary copy of the locked Blood UI sources, not to the shared package cache. Set `ROUT_STOCK_UI=1` when building to compare with the original renderer. The patch starts the glyph textures at 128 rows and grows them up to the original 2048. ClearType stays available. A window that has shown a lot of different glyphs can still reach full size.
 
 ## Rout without Electron?
 
@@ -38,7 +40,16 @@ What `shell` measured against Rout 0.1.4 on one laptop (i7-13650HX, Windows 11),
 | Memory (private) | 463 MB | 196 MB, 350 to 430 MB with a web page open |
 | Window on screen after | 2.4 s | 0.7 to 0.9 s |
 
-A separate comparison with a single 29 KB local HTML document: 188 MiB private memory in Native, 321 MiB in Full site. Median of three fresh window starts per mode, including child processes, at 1280 × 820 on Windows. The two renderers do different amounts of work; this isn't a figure for arbitrary sites.
+An earlier comparison with a 29 KB local HTML document measured 188 MiB private memory in Native and 321 MiB in Full site, including child processes. That was before the changes below. The two renderers do different amounts of work.
+
+`node tests/native-window.mjs --bench` measures the native window alone, using a fresh profile per page. Pass another build's executable after `--bench` to compare. On Windows at 125% scaling, medians of three runs per build:
+
+| Native document | Before (`e52ed47`) | After (`3527a36`) |
+| --- | ---: | ---: |
+| Private memory, 29 KB local page at 1280 × 820 | 188.7 MiB | 129.4 MiB |
+| Process CPU time for 12 resizes, 2,600-entry notebook | 1,828 ms | 203 ms |
+
+The second test starts well down the page. The window reuses word measurements until the document or display scale changes and skips groups of lines above the viewport. CPU time isn't elapsed time or frame latency. These are two fixtures, not estimates for arbitrary sites.
 
 How it looks the same without a browser to draw it:
 
