@@ -153,3 +153,46 @@ test "tree parent and subtree intervals agree with the source" (seed: u64, mut t
         if i > 0 { assert n[i].attr(html, "title") == .Some("日 > π") }
     }
 }
+
+priv fn ruler(word: [u8], font: Font) -> f32 { word.len().to_f32() * font.size * 0.5 }
+
+test "cascade respects source order, specificity, inheritance and hidden subtrees" {
+    let html = "<head><title>T &amp; T</title><base href='../'><style>/*x*/ #here{color:#def} .big {color:red} p{color:#abc} .big{font-size:21px} .gone {display:none} @media print {p{display:none}} </style></head><body style='background: #eee'><p id=here class='big lead'><b>OK</b><span style='color:#123456'>!</span></p><p><img alt=Dog><span hidden>invisible</span><em class=gone>gone</em></p><script>bad</script><template>ignored</template></body>"
+    let .Some(doc) = document(html) else { assert false; return }
+    assert doc.title == "T & T" && doc.paper == 0xeeeeee && doc.base == "../"
+    let l = layout(doc, 300.0, ruler)
+    assert doc.text == "OK!Dog" && l.spans.len() == 3 && l.anchors.len() == 1
+    assert l.spans[0].font.color == 0xddeeff && l.spans[0].font.bold && l.spans[0].font.size == 21.0
+    assert l.spans[1].font.color == 0x123456 && !l.spans[1].font.bold
+    assert l.spans[2].font.color == 0xaabbcc && l.spans[2].y > l.spans[0].y
+}
+
+test "reflow keeps anchors, multi-line links and UTF-8 boundaries" {
+    let .Some(d) = document("<h1>Title</h1><p id=main><a href='doc?a=1&amp;b=2'>one two <b>三四五六七八九十</b></a><br>end</p><pre> a\n  b</pre>") else { assert false; return }
+    let narrow = layout(d, 64.0, ruler)
+    let wide = layout(d, 640.0, ruler)
+    assert wide.height < narrow.height && d.links.len() == 1 && d.links[0] == "doc?a=1&b=2"
+    assert d.anchors[0] == "main" && narrow.anchors[0] == narrow.spans[2].y
+    let joined = ""
+    for run in narrow.spans {
+        if run.link == 1 { joined.push(d.text[run.from.to_u64()..run.to.to_u64()]) }
+        assert run.x + run.w <= 64.0 && run.y < narrow.height
+    }
+    assert joined == "onetwo三四五六七八九十"
+    let count = wide.spans.len()
+    assert wide.spans[count - 1].x > wide.spans[count - 2].x && wide.spans[count - 1].font.mono
+}
+
+test "a mixed page never paints past its text or invents a link" (seed: u64, mut t: std.Tape) {
+    let _ = seed
+    let tokens = ["猫", "<style>.hi{color:#888}</style>", "<p class=hi>", "</p>", "<a href='a'>", "</a>", "<em>", " ", "<pre>", "\n", "<br>", "<hr>", "<ul><li>", "<input hidden>", "&amp;"]
+    let html = ""
+    for _ in 0..1 + t.pick(36) { html.push(tokens[t.pick(tokens.len())]) }
+    let .Some(d) = document(html) else { assert false; return }
+    let l = layout(d, 40.0 + t.pick(200).to_f32(), ruler)
+    for line in l.spans {
+        assert line.link.to_u64() <= d.links.len() && line.from <= line.to && line.to.to_u64() <= d.text.len()
+        assert d.text.is_char_boundary(line.from.to_u64()) && d.text.is_char_boundary(line.to.to_u64())
+        assert line.y >= 0.0 && line.y < l.height
+    }
+}

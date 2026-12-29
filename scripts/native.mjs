@@ -186,7 +186,7 @@ if (command === 'test') {
   const out = path.join(home, 'page');
   mkdirSync(out, { recursive: true });
   run(blood, ['pkg', 'fetch'], folder);
-  run(blood, ['test', 'page', '--engine', 'vm'], folder);
+  run(blood, ['test', '-k', 'page.', '--engine', 'vm'], folder);
   run(blood, ['build', 'page', '--emit', 'cdylib', '-o', path.join(out, 'rout_page.dll')], folder, { BLOOD_CPU: 'x86-64' });
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   run(process.execPath, [path.join(root, 'tests', 'page-test.mjs'), out], root);

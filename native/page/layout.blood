@@ -1,0 +1,239 @@
+/// Turn the tree into a stream that can be reflowed without parsing HTML or CSS again.
+/// The owner supplies only a font ruler. No platform handles or callbacks live on the page.
+namespace page
+
+@derive(Copy)
+priv enum Item { Text, Block, Break, Anchor, Rule }
+
+@derive(Copy)
+priv struct Piece { priv kind: Item, priv style: Style, priv from: u32 = 0, priv to: u32 = 0 }
+
+pub struct Document {
+    pub title: str = "",
+    pub paper: u32 = 0xffffff,
+    pub base: str = "",
+    pub text: str = "",
+    pub links: Vec<str> = [],
+    pub anchors: Vec<str> = [],
+    priv pieces: Vec<Piece> = [],
+    pub limited: bool = false,
+}
+
+@derive(Copy)
+priv struct Frame { priv after: u64, priv style: Style, priv ordered: bool = false, priv ordinal: u32 = 0 }
+
+priv fn Document.add(mut doc: Document, words: str, style: Style) {
+    if words.is_empty() { return }
+    let from = doc.text.len().to_u32()
+    let left = 400_000u64 - doc.text.len()
+    if words.len() > left { doc.limited = true }
+    doc.text.push(words[0..words.floor_char_boundary(std.num.min(words.len(), left))])
+    doc.pieces.push(Piece { kind: .Text, style, from, to: doc.text.len().to_u32() })
+}
+
+priv fn excluded(name: str) -> bool {
+    match name {
+        "title" | "head" | "script" | "style" | "template" | "svg" | "iframe" | "canvas" | "video" | "audio" | "object" => true,
+        _ => false,
+    }
+}
+
+/// Only a consumer that follows a link needs to resolve or validate it. Nothing here fetches anything.
+pub fn document(html: str) -> Option<Document> {
+    let .Some(nodes) = tree(html) else { return .None }
+    let sheet = stylesheet(html, nodes)
+    let doc = Document {}
+    for n in nodes {
+        if n.tag == 4 && doc.title.is_empty() {
+            let value = html[n.end.to_u64()..n.until.to_u64()]
+            if value.len() < 2048 { doc.title = display(value) }
+        }
+        if n.tag == 34 && doc.base.is_empty() { doc.base = n.attr(html, "href") ?? "" }
+        if n.tag == 3 { break }
+    }
+    let stack: Vec<Frame> = [Frame { style: Style {}, after: nodes.len() }]
+    let i: u64 = 1
+    while i < nodes.len() {
+        if doc.limited || doc.pieces.len() >= 50000 { doc.limited = true; break }
+        while stack.len() > 1 && stack[stack.len() - 1].after <= i {
+            let frame = stack.try_pop() ?? break
+            if frame.style.block { doc.pieces.push(Piece { kind: .Block, style: frame.style }) }
+        }
+        let last = stack.len() - 1
+        let parent = stack[last].style
+        let n = nodes[i]
+        i += 1
+        if n.tag == TEXT {
+            doc.add(unescape(html[n.first.to_u64()..n.end.to_u64()]), parent)
+            continue
+        }
+        let name = n.name()
+        if excluded(name) || n.attr(html, "hidden") is .Some(_) { i = n.after.to_u64(); continue }
+        let id = n.attr(html, "id") ?? (if name == "a" { n.attr(html, "name") ?? "" } else { "" })
+        let href = if name == "a" { n.attr(html, "href") ?? "" } else { "" }
+        let has_link = !href.is_empty() && href.len() <= 4096
+        let style = defaults(parent, name, if has_link { doc.links.len().to_u32() + 1 } else { 0 })
+        cascade(mut style, sheet, html, n, name, id)
+        if style.hidden { i = n.after.to_u64(); continue }
+        if has_link { doc.links.push(href.trim().clone()) }
+        if (name == "html" || name == "body") && style.font.background != CLEAR {
+            doc.paper = style.font.background
+            style.font.background = CLEAR
+        }
+        if style.block { doc.pieces.push(Piece { kind: .Block, style }) }
+        style.inset += parent.inset
+        if !id.is_empty() {
+            doc.anchors.push(move id)
+            doc.pieces.push(Piece { kind: .Anchor, style })
+        }
+        match name {
+            "br" => doc.pieces.push(Piece { kind: .Break, style }),
+            "hr" => doc.pieces.push(Piece { kind: .Rule, style }),
+            "img" => if n.attr(html, "alt") is .Some(alt) { doc.add(alt, style) },
+            "li" => {
+                stack[last].ordinal += 1
+                let label = if stack[last].ordered { "${stack[last].ordinal}. " } else { "• " }
+                doc.add(label, style)
+            }
+            "td" | "th" => doc.add(" ", style),
+            _ => (),
+        }
+        if n.after.to_u64() > i { stack.push(Frame { style, after: n.after.to_u64(), ordered: name == "ol" }) }
+    }
+    .Some(move doc)
+}
+
+@derive(Copy)
+pub struct Span {
+    pub x: f32, pub y: f32, pub w: f32, pub h: f32,
+    pub from: u32, pub to: u32, pub font: Font, pub link: u32,
+}
+
+pub struct Layout {
+    pub spans: Vec<Span> = [],
+    pub anchors: Vec<f32> = [],
+    pub height: f32 = 0.0,
+    pub limited: bool = false,
+}
+
+/// A zero-length span is a horizontal rule. Otherwise offsets index Document.text; link 1 is links[0].
+@derive(Copy)
+priv struct Line {
+    priv width: f32, priv start: u64 = 0, priv x: f32 = 0.0, priv h: f32 = 0.0,
+    priv margin: f32 = 0.0, priv space: f32 = 0.0, priv center: bool = false,
+}
+
+priv fn finish(mut layout: Layout, mut line: Line, gap: f32) {
+    if line.h > 0.0 {
+        let offset = if line.center { std.f32.max(0.0, (line.width - line.x) * 0.5) } else { 0.0 }
+        for i in line.start..layout.spans.len() {
+            layout.spans[i].x += offset
+            layout.spans[i].y += (line.h - layout.spans[i].h) * 0.72
+        }
+        layout.height += line.h
+    }
+    line = Line { width: line.width, start: layout.spans.len(), margin: std.f32.max(line.margin, gap) }
+}
+
+priv fn place(mut layout: Layout, mut line: Line, style: Style, first: u64, end: u64, w: f32) {
+    let h = if first == end { 1.0f32 } else { style.font.size * 1.54 }
+    if line.h == 0.0 {
+        if layout.height > 0.0 { layout.height += line.margin }
+        line.margin = 0.0
+        line.center = style.center
+        line.x = std.f32.min(style.inset, line.width * 0.35)
+    }
+    line.x += line.space
+    line.h = std.f32.max(line.h, h)
+    line.space = 0.0
+    let len = layout.spans.len()
+    if len > line.start {
+        let prev = layout.spans[len - 1]
+        if prev.to.to_u64() == first && prev.font == style.font && prev.link == style.link && first != end {
+            layout.spans[len - 1].w = line.x + w - prev.x
+            layout.spans[len - 1].to = end.to_u32()
+            line.x += w
+            return
+        }
+    }
+    layout.spans.push(Span { x: line.x, y: layout.height, w, h, font: style.font, from: first.to_u32(), to: end.to_u32(), link: style.link })
+    line.x += w
+}
+
+/// Split overlong words on character boundaries. Limit each probe even for a megabyte without a space.
+priv fn fit_word(text: str, from: u64, end: u64, room: f32, font: Font, measure: ([u8], Font) -> f32) -> (u64, f32) {
+    let bytes = std.bytes.of_str(text)
+    let w = measure(bytes[from..end], font)
+    if w <= room { return (end, w) }
+    let lo = from
+    let hi = end
+    let best = 0.0f32
+    while hi - lo > 1 {
+        let mid = text.floor_char_boundary((lo + hi) / 2)
+        if mid <= lo { break }
+        let trial = measure(bytes[from..mid], font)
+        if trial <= room { lo = mid; best = trial } else { hi = mid }
+    }
+    if lo == from {
+        lo += 1
+        while lo < end && !text.is_char_boundary(lo) { lo += 1 }
+        best = measure(bytes[from..lo], font)
+    }
+    (lo, best)
+}
+
+pub fn layout(doc: Document, width: f32, measure: ([u8], Font) -> f32) -> Layout {
+    let output = Layout { limited: doc.limited }
+    let line = Line { width: std.f32.max(32.0, width) }
+    let budget: u64 = 32000
+    let bytes = std.bytes.of_str(doc.text)
+    for piece in doc.pieces {
+        let s = piece.style
+        let inset = std.f32.min(s.inset, line.width * 0.35)
+        let room = line.width - inset
+        if budget == 0 { output.limited = true; break }
+        match piece.kind {
+            .Anchor => output.anchors.push(if output.height > 0.0 { output.height + line.margin } else { 0.0 }),
+            .Block => finish(mut output, mut line, s.gap),
+            .Break => {
+                if line.h == 0.0 { line.h = s.font.size * 1.54 }
+                finish(mut output, mut line, 0.0)
+            }
+            .Rule => {
+                place(mut output, mut line, s, 0, 0, room)
+                finish(mut output, mut line, s.gap)
+            }
+            .Text => {
+                let i = piece.from.to_u64()
+                let stop = piece.to.to_u64()
+                while i < stop && budget > 0 {
+                    if space(bytes[i]) {
+                        if s.pre && (bytes[i] == 10 || bytes[i] == 13) {
+                            if line.h == 0.0 { line.h = s.font.size * 1.54 }
+                            finish(mut output, mut line, 0.0)
+                            if bytes[i] == 13 && i + 1 < stop && bytes[i + 1] == 10 { i += 1 }
+                        } else if s.pre {
+                            line.space += s.font.size * (if bytes[i] == 9 { 2.4 } else { 0.6 })
+                            line.space = std.f32.min(line.space, room * 0.72)
+                        } else if line.h > 0.0 { line.space = s.font.size * 0.28 }
+                        i += 1
+                        continue
+                    }
+                    let end = i + 1
+                    while end < stop && !space(bytes[end]) && end - i < 512 { end += 1 }
+                    while end < stop && !doc.text.is_char_boundary(end) { end += 1 }
+                    let (to, w) = fit_word(doc.text, i, end, room, s.font, measure)
+                    if line.x + line.space + w > line.width && line.h > 0.0 { finish(mut output, mut line, 0.0) }
+                    if line.space + w > room { line.space = 0.0 }
+                    place(mut output, mut line, s, i, to, w)
+                    if to != end { finish(mut output, mut line, 0.0) }
+                    i = to
+                    budget -= 1
+                }
+            }
+        }
+    }
+    if budget == 0 { output.limited = true }
+    finish(mut output, mut line, 0.0)
+    output
+}

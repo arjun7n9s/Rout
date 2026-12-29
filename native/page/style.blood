@@ -1,0 +1,197 @@
+/// Small, deliberate subset of embedded CSS. No imports, URLs, media queries or selector backtracking.
+namespace page
+
+pub const CLEAR: u32 = 0x1000000
+
+@derive(Copy, Eq)
+pub struct Font {
+    pub size: f32 = 16.0,
+    pub bold: bool = false,
+    pub mono: bool = false,
+    pub color: u32 = 0x1c2731,
+    pub background: u32 = CLEAR,
+}
+
+@derive(Copy)
+priv struct Style {
+    priv font: Font = Font {},
+    priv block: bool = false,
+    priv hidden: bool = false,
+    priv pre: bool = false,
+    priv center: bool = false,
+    priv gap: f32 = 0.0,
+    priv inset: f32 = 0.0,
+    priv link: u32 = 0,
+}
+
+priv fn defaults(parent: Style, name: str, link: u32) -> Style {
+    let s = Style { font: parent.font, pre: parent.pre, center: parent.center, link: parent.link }
+    s.block = breaks_p(name) || name == "tr" || name == "dl" || name == "dt" || name == "dd" || name == "summary" || name == "center"
+    match name {
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+            s.font.size = [32.0f32, 25.0, 21.0, 18.0, 16.0, 15.0][(name.byte(1) - '1').to_u64()]
+            s.font.bold = true
+            s.gap = 16.0
+        }
+        "a" => if link != 0 { s.link = link; s.font.color = 0x1065bd },
+        "b" | "strong" | "th" | "summary" | "dt" => s.font.bold = true,
+        "small" | "sub" | "sup" => s.font.size = 13.0,
+        "pre" | "kbd" | "samp" | "code" => {
+            s.font.mono = true
+            s.font.size = 14.0
+            if name == "pre" { s.pre = true; s.inset = 14.0; s.gap = 14.0 }
+        }
+        "blockquote" | "ul" | "ol" | "dd" => { s.inset = 24.0; s.gap = 10.0 }
+        "p" | "table" | "figure" | "hr" => s.gap = 14.0,
+        "li" | "tr" => s.gap = 5.0,
+        "center" => s.center = true,
+        "mark" => s.font.background = 0xffef9c,
+        _ => (),
+    }
+    s
+}
+
+priv fn rgb(value: str) -> Option<u32> {
+    match value {
+        "white" => return .Some(0xffffff), "black" => return .Some(0), "red" => return .Some(0xff0000),
+        "blue" => return .Some(0x0000ff), "green" => return .Some(0x008000), "navy" => return .Some(0x000080),
+        "grey" | "gray" => return .Some(0x808080), "purple" => return .Some(0x800080), _ => (),
+    }
+    if !value.starts_with("#") || (value.len() != 4 && value.len() != 7) { return .None }
+    let n: u32 = 0
+    for i in 1..value.len() {
+        let c = value.byte(i)
+        let d = if c >= '0' && c <= '9' { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else { return .None }
+        n = if value.len() == 4 { n * 256 + d.to_u32() * 17 } else { n * 16 + d.to_u32() }
+    }
+    .Some(n)
+}
+
+@derive(Copy)
+priv struct Change {
+    priv fg: u32 = CLEAR,
+    priv bg: u32 = CLEAR,
+    priv size: u32 = 0,
+    priv weight: Option<bool> = .None,
+    priv center: Option<bool> = .None,
+    priv keep: Option<bool> = .None,
+    priv display: u32 = 0,
+}
+
+priv fn declarations(css: str) -> Change {
+    let c = Change {}
+    for field in css.split(";") {
+        let colon = field.find(":") ?? continue
+        let key = field[0..colon].trim().lower()
+        let value = field[colon + 1..field.len()].trim().lower()
+        match key {
+            "color" => c.fg = rgb(value) ?? c.fg,
+            "background" | "background-color" => c.bg = rgb(value) ?? c.bg,
+            "font-size" => if value.ends_with("px") && value.len() < 6 {
+                let size = std.num.parse_u64(value[0..value.len() - 2]) ?? continue
+                if size > 0 { c.size = std.num.max(10u64, std.num.min(48u64, size)).to_u32() }
+            },
+            "font-weight" => match value {
+                "bold" | "600" | "700" | "800" | "900" => c.weight = .Some(true),
+                "normal" | "400" => c.weight = .Some(false), _ => (),
+            },
+            "white-space" => match value {
+                "pre" | "pre-wrap" => c.keep = .Some(true), "normal" => c.keep = .Some(false), _ => (),
+            },
+            "text-align" => match value {
+                "center" => c.center = .Some(true), "left" | "start" => c.center = .Some(false), _ => (),
+            },
+            "display" => match value {
+                "none" => c.display = 1, "block" => c.display = 2, "inline" => c.display = 3, _ => (),
+            },
+            _ => (),
+        }
+    }
+    c
+}
+
+priv fn apply_change(mut s: Style, c: Change) {
+    if c.fg != CLEAR { s.font.color = c.fg }
+    if c.bg != CLEAR { s.font.background = c.bg }
+    if c.size != 0 { s.font.size = c.size.to_f32() }
+    s.font.bold = c.weight ?? s.font.bold
+    s.pre = c.keep ?? s.pre
+    s.center = c.center ?? s.center
+    if c.display != 0 {
+        s.hidden = c.display == 1
+        if !s.hidden { s.block = c.display == 2 }
+    }
+}
+
+priv struct Rule { priv selector: str, priv priority: u32, priv change: Change }
+
+/// Ignore complete unsupported groups (e.g. @media), not just their first opening brace.
+priv fn rules(mut result: Vec<Rule>, css: str) {
+    let depth: u64 = 0
+    let start: u64 = 0
+    let body: u64 = 0
+    let nested = false
+    let i: u64 = 0
+    while i < css.len() && result.len() < 128 {
+        let c = css.byte(i)
+        i += 1
+        if c == '/' && i < css.len() && css.byte(i) == '*' {
+            while i + 1 < css.len() && !(css.byte(i) == '*' && css.byte(i + 1) == '/') { i += 1 }
+            i += 2
+            if depth == 0 { start = i }
+        } else if c == 34 || c == 39 {
+            while i < css.len() && css.byte(i) != c { if css.byte(i) == 92 { i += 1 }; i += 1 }
+            i += 1
+        } else if c == ';' && depth == 0 { start = i }
+        else if c == '{' {
+            nested = depth > 0
+            depth += 1
+            if depth == 1 { body = i }
+        } else if c == '}' && depth > 0 {
+            depth -= 1
+            if depth > 0 { continue }
+            if !nested && i - start < 4096 {
+                let change = declarations(css[body..i - 1])
+                for item in css[start..body - 1].clone().split(",") {
+                    let sel = item.trim()
+                    if sel.is_empty() || sel.len() > 80 || result.len() >= 128 { continue }
+                    let priority = if sel.starts_with("#") { 3u32 } else if sel.starts_with(".") { 2u32 } else if sel == "*" { 0u32 } else { 1u32 }
+                    let key = if priority > 1 { sel[1..sel.len()].clone() } else { sel.lower() }
+                    if !key.is_empty() { result.push(Rule { selector: key, priority, change }) }
+                }
+            }
+            start = i
+        }
+    }
+}
+
+priv fn stylesheet(html: str, nodes: Vec<Node>) -> Vec<Rule> {
+    let sheet: Vec<Rule> = []
+    let budget: u64 = 65536
+    for n in nodes {
+        if n.tag != 28 || n.attr(html, "media") is .Some(_) { continue }
+        let len = (n.until - n.end).to_u64()
+        if len > budget { continue }
+        budget -= len
+        rules(mut sheet, html[n.end.to_u64()..n.until.to_u64()])
+        if sheet.len() >= 128 { break }
+    }
+    sheet
+}
+
+priv fn cascade(mut s: Style, sheet: Vec<Rule>, html: str, node: Node, name: str, id: str) {
+    if sheet.len() > 0 {
+        let cls = node.attr(html, "class") ?? ""
+        let classes = std.text.split_whitespace(cls[0..cls.floor_char_boundary(std.num.min(cls.len(), 512))])
+        for priority in 0..4u32 {
+            for rule in sheet {
+                if rule.priority != priority { continue }
+                let yes = match priority {
+                    0 => true, 1 => rule.selector == name, 2 => classes.contains(rule.selector), _ => rule.selector == id,
+                }
+                if yes { apply_change(mut s, rule.change) }
+            }
+        }
+    }
+    if node.attr(html, "style") is .Some(inline) && inline.len() < 4096 { apply_change(mut s, declarations(inline)) }
+}
