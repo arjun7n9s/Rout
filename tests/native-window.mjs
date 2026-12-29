@@ -1,4 +1,5 @@
 // Windows: node scripts/native.mjs shell build, then node tests/native-window.mjs [path to rout-native].
+// Add --bench before the optional program to measure native document memory and resize CPU time.
 // Off-screen processes. The only window the picker can see is the one made here.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -76,7 +77,13 @@ async function close(child, hwnd) {
   clearTimeout(deadline);
 }
 
-const exe = resolve(process.argv[2] || join(build, 'shell/rout-native.exe'));
+const bench = process.argv[2] === '--bench';
+const exe = resolve(process.argv[bench ? 3 : 2] || join(build, 'shell/rout-native.exe'));
+assert.ok(existsSync(exe), `Build the native window first: ${exe}`);
+if (bench) {
+  await benchmark(exe);
+  process.exit(0);
+}
 const work = mkdtempSync(join(build, 'window-test-'));
 const saved = join(work, 'state.json');
 const folders = ['one', 'two'].map((id) => ({ id, name: id, path: join(work, id) }));
@@ -241,6 +248,12 @@ try {
   // The explicit native launch must not boot that tab, even for an instant.
   const requests = [];
   const web = join(work, 'native-profile');
+  // First open a cheap Latin page, then grow the glyph cache with many distinct characters.
+  const chapter = '<title>Chapter</title><h1>Αλφάβητο · 漢字 · नमस्ते</h1>'
+    + Array.from({ length: 150 }, (_, i) => {
+      const word = Array.from({ length: 8 }, (_, j) => String.fromCharCode(0x4e00 + 8 * i + j)).join('');
+      return `<span style="font-size:${20 + i % 12}px">${word}</span>`;
+    }).join(' ');
   const page = `<!doctype html><title>Field guide</title>
     <style>.skip {display:none}</style><p class="skip">Not on the page</p>
     <script>fetch('/script')</script><p><a href="./chapter?a=1&amp;b=2">Read the next chapter</a></p>
@@ -253,7 +266,7 @@ try {
     } else if (req.url === '/guide/index') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip' }).end(gzipSync(page));
     } else if (req.url === '/guide/chapter?a=1&b=2') {
-      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'No-Store' }).end('<title>Chapter</title><p>Read on.</p>');
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'No-Store' }).end(chapter);
     } else if (req.url === '/late') {
       setTimeout(() => res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Too late</title>'), 900);
     } else {
@@ -286,6 +299,17 @@ try {
     await at('/guide/index', 'Field guide');
     await drag(360, 150); // hit the words of the first link
     await at('/guide/chapter?a=1&b=2', 'Chapter');
+    const [x, y, end, floor] = rect(main);
+    for (const w of [820, 900, 1280]) {
+      assert.ok(ownedBy(main, app));
+      assert.ok(post(main, 0x20a, (-1200 & 65535) * 65536, point(x + 400 * scale, y + 350 * scale)));
+      await sleep(140);
+      assert.ok(setPos(main, 0, 0, 0, Math.round(w * scale), floor - y, 0x16));
+      await sleep(220);
+    }
+    assert.ok(ownedBy(main, app));
+    assert.ok(setPos(main, 0, 0, 0, end - x, floor - y, 0x16));
+    await sleep(250);
     await drag(34, 80);
     await at('/guide/index', 'Field guide');
     await drag(67, 80);
@@ -310,7 +334,7 @@ try {
     assert.equal(existsSync(web), false, 'created a WebView profile');
     const expected = ['/', '/guide/index', '/guide/chapter?a=1&b=2', '/guide/chapter?a=1&b=2', '/late', '/guide/index'];
     assert.deepEqual(requests, expected.map((path) => [path, undefined]));
-    console.log('Native HTML, redirect, relative link, history, anchor, stale response and reload passed');
+    console.log('Native HTML, redirects, links, multilingual reflow, history, anchors, stale responses and reload passed');
   } finally {
     server.closeAllConnections();
     server.close();
@@ -319,4 +343,95 @@ try {
   await close(app, main);
   await close(subject, target);
   rmSync(work, { recursive: true, force: true, maxRetries: 3 });
+}
+
+// Use the same isolated startup as the smoke test, but without the test app or the picker.
+// Report observations, not timing assertions: the GPU, DPI and Windows font set all matter.
+async function benchmark(program) {
+  assert.equal(process.arch, 'x64');
+  const kernel = koffi.load('kernel32.dll');
+  const open = kernel.func('uintptr_t __stdcall OpenProcess(uint32_t, bool, uint32_t)');
+  const release = kernel.func('bool __stdcall CloseHandle(uintptr_t)');
+  const memory = kernel.func('bool __stdcall K32GetProcessMemoryInfo(uintptr_t, void *, uint32_t)');
+  const times = kernel.func('bool __stdcall GetProcessTimes(uintptr_t, void *, void *, void *, void *)');
+  function cpu(handle) {
+    const t = Buffer.alloc(32);
+    assert.ok(times(handle, t, t.subarray(8), t.subarray(16), t.subarray(24)));
+    return Number(t.readBigUInt64LE(16) + t.readBigUInt64LE(24)) / 10000;
+  }
+  const notes = '<!doctype html><meta charset=utf-8><title>Fieldwork</title><link rel=icon href="data:,">'
+    + '<style>body{color:#1f3344;background:#fafafa} h2{font-size:21px}</style><main><h1>Fieldwork</h1>'
+    + Array.from({ length: 170 }, (_, i) => `<h2 id="s${i}">Note ${i}</h2>`
+      + '<p>Independent observations from the edge of the valley. Each <strong>source</strong> '
+      + 'and <a href="#s0">reference</a> points back to the survey.</p>').join('') + '</main>';
+  const log = '<!doctype html><meta charset=utf-8><title>Measurements</title>'
+    + '<style>p{font-size:16px}body{color:#1f3344}p .k{color:#84624a}</style><h1>Watershed notebook</h1>'
+    + Array.from({ length: 2600 }, (_, i) => {
+      const id = String(i).padStart(4, '0');
+      return `<p id="s${i}"><strong>Day-${id}</strong> Sample ${i * 1337 + 1648} `
+        + `<span class="k">${i * 137 + 143}.04</span> m/s. Record observations in `
+        + `<a href="#s0">Station_${id}</a>.</p>`;
+    }).join('');
+  const server = createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(req.url === '/log' ? log : notes);
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  async function sample(url, title, size, measure) {
+    const work = mkdtempSync(join(build, 'cost-'));
+    const saved = join(work, 'layout.json');
+    const web = join(work, 'web');
+    let app, main, handle;
+    try {
+      writeFileSync(saved, JSON.stringify({ version: 1, mode: 'agents', compact: true }));
+      app = spawn(program, [
+        '--quiet', '--test-window', '1', '--state', saved, '--rout-data', work, '--data', web,
+        '--size', size, '--native', `http://127.0.0.1:${server.address().port}/${url}`,
+      ], { cwd: dirname(program) });
+      main = await until('no test window', () => windowOf(app, 'BloodUiWindowClass'));
+      assert.ok(rect(main)[2] < 0, 'not off screen');
+      await until('document did not load', () => {
+        assert.equal(app.exitCode, null);
+        const { browser } = JSON.parse(readFileSync(saved, 'utf8'));
+        return browser?.tabs.some((tab) => tab.id === browser.active && tab.native && tab.title === title);
+      });
+      await sleep(1100);
+      assert.ok(ownedBy(main, app));
+      handle = open(0x410, false, app.pid); // query the process we started
+      assert.ok(handle);
+      const result = await measure(handle, main, dpi(main) / 96);
+      assert.ok(ownedBy(main, app));
+      assert.ok(!existsSync(web), 'unexpected WebView profile');
+      return result;
+    } finally {
+      if (handle) release(handle);
+      await close(app, main);
+      rmSync(work, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+  try {
+    const privateMiB = await sample('notes', 'Fieldwork', '1280x820', (handle) => {
+      const counters = Buffer.alloc(80); // PROCESS_MEMORY_COUNTERS_EX on Win64
+      counters.writeUInt32LE(counters.length);
+      assert.ok(memory(handle, counters, counters.length));
+      return Number(counters.readBigUInt64LE(72)) / 1048576;
+    });
+    const widths = [830, 902, 808, 792, 840, 912, 852, 820, 900, 800, 780, 890];
+    const resizeCpuMs = await sample('log#s1850', 'Measurements', '880x750', async (handle, main, scale) => {
+      const start = cpu(handle);
+      for (const width of widths) {
+        const w = Math.round(width * scale);
+        assert.ok(setPos(main, 0, 0, 0, w, Math.round(750 * scale), 0x16));
+        await sleep(300);
+        const [l, , r] = rect(main);
+        assert.equal(r - l, w);
+      }
+      await sleep(300);
+      return cpu(handle) - start;
+    });
+    console.log(JSON.stringify({ privateMiB, resizeCpuMs, resizes: widths.length }));
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 }
