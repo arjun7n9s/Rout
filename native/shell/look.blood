@@ -184,7 +184,6 @@ pub fn Inks.fade(k: Inks, strength: f32) -> f32 { in_light(k.under, k.theme.text
 priv const CELL: f32 = 8.0
 
 pub struct Backdrop {
-    pub wall: image.Image,
     pub theme: Look,
     pub w: f32,
     pub h: f32,
@@ -261,7 +260,7 @@ priv fn blur_lines(mut cells: Vec<f32>, lines: u64, line_step: u64, len: u64, st
 }
 
 /// `wall` has the theme's dimming in it already: see `dimmed`.
-pub fn Backdrop.new(move wall: image.Image, theme: Look, w: f32, h: f32) -> Backdrop {
+pub fn Backdrop.new(wall: image.Image, theme: Look, w: f32, h: f32) -> Backdrop {
     let cols = (w / CELL).ceil().to_u64() + 1
     let rows = (h / CELL).ceil().to_u64() + 1
     let from = cover(wall, w, h)
@@ -289,7 +288,7 @@ pub fn Backdrop.new(move wall: image.Image, theme: Look, w: f32, h: f32) -> Back
         cells[i * 3 + 1] = std.f32.clamp(gray + (g - gray) * 1.5, 0.0, 255.0)
         cells[i * 3 + 2] = std.f32.clamp(gray + (b - gray) * 1.5, 0.0, 255.0)
     }
-    Backdrop { wall: move wall, theme, w, h, cols, rows, cells: move cells }
+    Backdrop { theme, w, h, cols, rows, cells: move cells }
 }
 
 /// The blurred color at a point of the window.
@@ -361,21 +360,40 @@ pub fn Backdrop.away(d: Backdrop, panels: Vec<Panel>, dim: f32) -> Picture {
 /// How much of the window `away` shows: whole cells, so a little more than there is.
 pub fn Backdrop.away_size(d: Backdrop) -> ui.Size { ui.Size { w: d.cols.to_f32() * CELL, h: d.rows.to_f32() * CELL } }
 
-/// The sharp wallpaper under `r`, as many pixels as it has there.
-pub fn Backdrop.sharp(d: Backdrop, r: ui.Rect) -> Picture {
-    let from = cover(d.wall, d.w, d.h)
-    let left = std.num.min(std.f32.max((from.left + r.x / from.zoom).round(), 0.0).to_u64(), d.wall.w.to_u64() - 1)
-    let top = std.num.min(std.f32.max((from.top + r.y / from.zoom).round(), 0.0).to_u64(), d.wall.h.to_u64() - 1)
-    let right = std.num.min((from.left + (r.x + r.w) / from.zoom).round().to_u64(), d.wall.w.to_u64())
-    let bottom = std.num.min((from.top + (r.y + r.h) / from.zoom).round().to_u64(), d.wall.h.to_u64())
-    let w = std.num.max(right.saturating_sub(left), 1)
-    let h = std.num.max(bottom.saturating_sub(top), 1)
-    let rgba: Vec<u8> = Vec.with_capacity(w * h * 4)
-    for y in top..top + h {
-        let row = (y * d.wall.w.to_u64() + left) * 4
-        rgba.push_bytes(d.wall.pixels.view_of()[row..row + w * 4])
+/// The source texels for the visible part of a wallpaper. Full-window lengths are
+/// rounded once; the border strips use the same scale, not independently rounded crops.
+@derive(Copy)
+priv struct Crop { priv x: u64, priv y: u64, priv w: u64, priv h: u64 }
+
+priv fn Backdrop.crop(d: Backdrop, wall: image.Image, r: ui.Rect) -> Crop {
+    let from = cover(wall, d.w, d.h)
+    let x = std.f32.clamp((from.left + r.x / from.zoom).round(), 0.0, wall.w.to_f32() - 1.0).to_u64()
+    let y = std.f32.clamp((from.top + r.y / from.zoom).round(), 0.0, wall.h.to_f32() - 1.0).to_u64()
+    let right = std.num.min((from.left + r.right() / from.zoom).round().to_u64(), wall.w.to_u64())
+    let bottom = std.num.min((from.top + r.bottom() / from.zoom).round().to_u64(), wall.h.to_u64())
+    Crop { x, y, w: std.num.max(right.saturating_sub(x), 1), h: std.num.max(bottom.saturating_sub(y), 1) }
+}
+
+pub fn Backdrop.sharp(d: Backdrop, wall: image.Image, r: ui.Rect, framed: bool) -> (ui.Rect, Picture) {
+    let at = r
+    let src = d.crop(wall, r)
+    if framed {
+        let full = d.crop(wall, ui.Rect.new(0.0, 0.0, d.w, d.h))
+        let sx = full.w.to_f32() / d.w
+        let sy = full.h.to_f32() / d.h
+        let x = std.num.min((r.x * sx).floor().to_u64(), full.w - 1)
+        let y = std.num.min((r.y * sy).floor().to_u64(), full.h - 1)
+        let w = std.num.min((r.right() * sx).ceil().to_u64(), full.w) - x
+        let h = std.num.min((r.bottom() * sy).ceil().to_u64(), full.h) - y
+        src = Crop { x: full.x + x, y: full.y + y, w, h }
+        at = ui.Rect.new(x.to_f32() / sx, y.to_f32() / sy, w.to_f32() / sx, h.to_f32() / sy)
     }
-    Picture { w, h, rgba: move rgba }
+    let rgba: Vec<u8> = Vec.with_capacity(src.w * src.h * 4)
+    for y in src.y..src.y + src.h {
+        let row = (y * wall.w.to_u64() + src.x) * 4
+        rgba.push_bytes(wall.pixels.view_of()[row..row + src.w * 4])
+    }
+    (at, Picture { w: src.w, h: src.h, rgba: move rgba })
 }
 
 /// The average color of a panel, for `Inks`.

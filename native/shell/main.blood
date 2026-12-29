@@ -58,7 +58,12 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
         v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods { cmd: true, shift: true }, .Open(.Usage))
         v.key(ui.KeyIn.Char { ch: 'n' }, ui.Mods { cmd: true, shift: true }, .NewNative(""))
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
-        // Nothing is drawn where a page or an app goes: they're under this window's surface and show through.
+        // During a mode change the new glass can be a frame behind. Back only the
+        // old gap so the title bar keeps its normal text rendering and hosted apps show through.
+        if s.skin.behind is .Some(gap) && p.page is .None && p.apps.len() == 0 {
+            let fill = v.style(ui.Style { bg: .Some(solid(s.skin.inks.under)), blocks_input: false })
+            at(mut v, "backing", gap, fill) { _ => () }
+        }
         for i in 0..s.skin.wall.len() {
             let whole = s.skin.wall.len() == 1 && p.page is .None && p.apps.len() == 0
             let r = if whole { ui.Rect.new(0.0, 0.0, p.w, p.h) } else { s.skin.wall[i].at }
@@ -234,7 +239,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .NativeReady || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
+    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     s.cancel_hidden()
@@ -546,6 +551,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             }
         },
         .NativeReady => s.receive_document(),
+        .CoolWallpaper => s.skin.cool(now_ms()),
         .NativeLink { serial, link } => if !s.follow_document(serial, link) { say(mut s, mut cmds, "Native tabs only open HTTPS links") },
         .NativeScroll { to, relative } => s.scroll_document(to, relative),
         .PickTab(at) => if at < s.tabs.len() {
@@ -783,6 +789,9 @@ priv fn turn(mut runner: ui.app.Runner<Win, Msg>, mut state: State) -> bool need
             // Shown when its first picture is complete, not before.
             shell.window_with(.Main, "Rout native", ui.app.WindowSpec { kind: .Standard { initial_size: ui.app.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.app.Size { w: 760.0, h: 520.0 }), visible: s.ready } })
             if s.docked.len() > 0 || s.external is .Some(_) { shell.every("dock-state", std.time.seconds(1), .AppsYet) }
+            if s.skin.warm_until > 0 {
+                shell.every("wallpaper", std.time.millis(250), .CoolWallpaper)
+            }
             if s.waiting { shell.every("apps", std.time.millis(60), .AppsYet) }
             if s.native_tab() {
                 if s.nav.loading { shell.every("receive", std.time.millis(40), .NativeReady) }
@@ -867,7 +876,7 @@ priv fn settle(mut runner: ui.app.Runner<Win, Msg>, mut state: State, mut lookin
         if state.lay_reader(p, window) { changed = true }
         if state.lay_document(p, window) { changed = true }
     }
-    let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p) { changed = true } }
+    let _ = runner.with_window(.Main) { mut window => if state.skin.fit(mut window, worn, p, state.now) { changed = true } }
     arrange(p, state.covers)
     if state.ready {
         // The window is there already: now the icons the first screen didn't need.

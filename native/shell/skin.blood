@@ -33,8 +33,11 @@ pub struct Skin {
     /// The installed apps' own icons, in the order of the bar.
     pub apps: Vec<ui.ImageId>,
     priv assets: str,
-    /// A wallpaper that was read ahead, and whose it is.
+    /// The decoded wallpaper is useful during a live resize, not while reading a page.
     priv fetched: Option<(Worn, image.Image)>,
+    pub warm_until: i64 = 0,
+    pub behind: Option<ui.Rect> = .None,
+    priv areas: Vec<ui.Rect> = [],
     priv backdrop: Option<Backdrop>,
     priv worn: Option<Worn>,
     /// Where a wallpaper of one's own is, as Rout keeps it.
@@ -201,14 +204,56 @@ priv fn same(a: ui.Rect, b: ui.Rect) -> bool {
     (a.x - b.x).abs() < 0.01 && (a.y - b.y).abs() < 0.01 && (a.w - b.w).abs() < 0.01 && (a.h - b.h).abs() < 0.01
 }
 
-/// The theme's wallpaper: the one that's on already, the one that was read ahead, or from its file.
-priv fn Skin.take_wall(mut k: Skin, next: Worn, w: f32, h: f32) -> image.Image needs { std.sys.Fs } {
-    let old = std.mem.replace(mut k.backdrop, .None)
-    let same = k.worn is .Some(was) && was.paper == next.paper && was.look.dim == next.look.dim
-    if same && !is_painted(next.paper) { if move old is .Some(d) { let Backdrop { wall, .. } = move d; return wall } }
-    let ahead = std.mem.replace(mut k.fetched, .None)
-    if move ahead is .Some(found) { let (whose, wall) = move found; if whose.paper == next.paper && whose.look.dim == next.look.dim && !is_painted(next.paper) { return wall } }
+/// Keep custom pictures in memory: the user's file may change or disappear. Built-in
+/// photographs can be read back on the next resize. GPU recovery retains its own copies.
+pub fn Skin.cool(mut k: Skin, now: i64) {
+    if k.warm_until > 0 && now >= k.warm_until {
+        k.warm_until = 0
+        k.fetched = .None
+    }
+}
+
+priv fn Skin.take_wall(mut k: Skin, next: Worn, w: f32, h: f32, sized: bool) -> image.Image needs { std.sys.Fs } {
+    let stored = std.mem.replace(mut k.fetched, .None)
+    if move stored is .Some(found) {
+        let (whose, wall) = move found
+        if whose.paper == next.paper && whose.look.dim == next.look.dim && (sized || !is_painted(next.paper)) {
+            return wall
+        }
+    }
     wallpaper(k.assets, k.own_paper, next, w, h)
+}
+
+/// Glass is an opaque picture. Only skip the interior of a large stationary pane.
+/// Never change app slots or the browser surface, or assume a floating panel stays put.
+priv fn covered(p: Plan) -> Option<ui.Rect> {
+    if p.page is .Some(_) || p.apps.len() != 0 { return .None }
+    for panel in p.panels {
+        let r = panel.at
+        if !(panel.glass is .Pane) || panel.hole is .Some(_) || r.w < p.w * 0.6 || r.h < p.h * 0.55 { continue }
+        let inset = panel.radius + 2.0
+        if r.w <= 2.0 * inset || r.h <= 2.0 * inset { continue }
+        if r.x < 0.0 || r.y < 0.0 || r.right() > p.w + 0.01 || r.bottom() > p.h + 0.01 { continue }
+        return .Some(ui.Rect.new(r.x + inset, r.y + inset, r.w - 2.0 * inset, r.h - 2.0 * inset))
+    }
+    .None
+}
+
+priv fn wall_areas(p: Plan, behind: Option<ui.Rect>) -> Vec<ui.Rect> {
+    let whole = ui.Rect.new(0.0, 0.0, p.w, p.h)
+    let wall = around(whole, if behind is .Some(_) { behind } else { p.page })
+    for (_, hole) in p.apps {
+        let next: Vec<ui.Rect> = []
+        for piece in wall {
+            let x = std.f32.max(piece.x, hole.x)
+            let y = std.f32.max(piece.y, hole.y)
+            let w = std.f32.min(piece.right(), hole.right()) - x
+            let h = std.f32.min(piece.bottom(), hole.bottom()) - y
+            if w <= 0.0 || h <= 0.0 { next.push(piece) } else { next.append_move(around(piece, .Some(ui.Rect.new(x, y, w, h)))) }
+        }
+        wall = move next
+    }
+    wall
 }
 
 priv fn Skin.send(mut k: Skin, mut window: ui.Window, i: u64) needs { ui.WindowHost } {
@@ -233,17 +278,31 @@ pub fn Skin.more(mut k: Skin, mut window: ui.Window) -> bool needs { ui.WindowHo
 }
 
 /// Brings the pictures in line with the plan. True if anything changed.
-pub fn Skin.fit(mut k: Skin, mut window: ui.Window, next_worn: Worn, p: Plan) -> bool needs { std.sys.Fs, ui.WindowHost } {
+pub fn Skin.fit(mut k: Skin, mut window: ui.Window, next_worn: Worn, p: Plan, now: i64) -> bool needs { std.sys.Fs, ui.WindowHost } {
     let changed = false
     for id in k.drop { window.release_image(id) }
     k.drop.clear()
     let worn = k.worn is .Some(was) && was == next_worn
     let sized = match k.backdrop { .Some(d) => (d.w - p.w).abs() < 0.5 && (d.h - p.h).abs() < 0.5, .None => false }
-    if !worn || !sized {
-        let wall = k.take_wall(next_worn, p.w, p.h)
-        let d = Backdrop.new(move wall, next_worn.look, p.w, p.h)
-        k.inks = d.inks()
-        k.backdrop = .Some(move d)
+    let builtin = next_worn.paper != "custom" && !is_painted(next_worn.paper)
+    let behind: Option<ui.Rect> = if builtin { covered(p) } else { .None }
+    let framed = behind is .Some(_)
+    let areas = wall_areas(p, behind)
+    let kept = sized && worn && (k.behind is .Some(_)) == framed && k.areas.len() == areas.len()
+    if kept {
+        for i in 0..areas.len() {
+            if !same(k.areas[i], areas[i]) { kept = false; break }
+        }
+    }
+    if !kept {
+        let wall = k.take_wall(next_worn, p.w, p.h, sized)
+        if !worn || !sized {
+            let d = Backdrop.new(wall, next_worn.look, p.w, p.h)
+            k.inks = d.inks()
+            k.backdrop = .Some(move d)
+            for piece in k.glass { window.release_image(piece.id) }
+            k.glass.clear()
+        }
         if !worn {
             for id in k.bright { window.release_image(id) }
             for id in k.dark { window.release_image(id) }
@@ -252,35 +311,21 @@ pub fn Skin.fit(mut k: Skin, mut window: ui.Window, next_worn: Worn, p: Plan) ->
             for icon in k.accents { k.bright.push(upload(mut window, icon.tinted(next_worn.look.accent))) }
             for icon in k.buttons { k.dark.push(upload(mut window, icon.tinted(next_worn.look.tint))) }
         }
-        k.worn = .Some(next_worn.clone())
+        let .Some(backdrop) = k.backdrop else { return false }
         for piece in k.wall { window.release_image(piece.id) }
-        for piece in k.glass { window.release_image(piece.id) }
         k.wall.clear()
-        k.glass.clear()
+        for i in 0..areas.len() {
+            let (at, picture) = backdrop.sharp(wall, areas[i], framed)
+            k.wall.push(Piece { key: "wall$i", at, id: upload(mut window, picture) })
+        }
+        k.areas = move areas
+        k.behind = behind
+        k.worn = .Some(next_worn.clone())
+        k.warm_until = if builtin { now + 500 } else { 0 }
+        k.fetched = .Some((next_worn.clone(), move wall))
         changed = true
     }
     let .Some(backdrop) = k.backdrop else { return changed }
-
-    let wall = around(ui.Rect.new(0.0, 0.0, p.w, p.h), p.page)
-    for (_, hole) in p.apps {
-        let next: Vec<ui.Rect> = []
-        for piece in wall {
-            let x = std.f32.max(piece.x, hole.x)
-            let y = std.f32.max(piece.y, hole.y)
-            let w = std.f32.min(piece.right(), hole.right()) - x
-            let h = std.f32.min(piece.bottom(), hole.bottom()) - y
-            if w <= 0.0 || h <= 0.0 { next.push(piece) } else { next.append_move(around(piece, .Some(ui.Rect.new(x, y, w, h)))) }
-        }
-        wall = move next
-    }
-    let kept = k.wall.len() == wall.len()
-    if kept { for i in 0..wall.len() { if !same(k.wall[i].at, wall[i]) { kept = false } } }
-    if !kept {
-        for piece in k.wall { window.release_image(piece.id) }
-        k.wall.clear()
-        for i in 0..wall.len() { k.wall.push(Piece { key: "wall$i", at: wall[i], id: upload(mut window, backdrop.sharp(wall[i])) }) }
-        changed = true
-    }
 
     let next: Vec<Piece> = []
     for panel in p.panels {

@@ -162,6 +162,7 @@ pub enum Msg {
     FocusAddress { id: ui.Id }
     OpenAddress
     NativeReady
+    CoolWallpaper
     NativeLink { serial: u64, link: u32 }
     NativeScroll { to: f32, relative: bool }
     PickTab { at: u64 }
