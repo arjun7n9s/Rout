@@ -68,7 +68,7 @@ pub fn State.receive_document(mut s: State) needs { Host } {
     if Host.receive(mut bytes) != count { s.nav.error = failure(-2); return }
     let data = std.text.from_utf8_lossy(bytes)
     let end = data.find("\n") ?? { s.nav.error = failure(-2); return }
-    let final = data[0..end].clone()
+    let final = data[1..end].clone()
     let html = data[end + 1..data.len()].clone()
     s.tabs[s.tab].url = final.clone()
     s.tabs[s.tab].title = final.clone()
@@ -79,6 +79,7 @@ pub fn State.receive_document(mut s: State) needs { Host } {
     // A small in-memory history cache, never part of the saved workspace.
     let key = unmarked(final)
     s.nav.copies.retain { snap => snap.url != key }
+    if data.byte(0) != '1' { return }
     if s.nav.copies.len() >= 3 { let _ = s.nav.copies.try_remove(0) }
     s.nav.copies.push(page.Snapshot { url: key, html })
 }
@@ -91,6 +92,14 @@ pub fn State.leave_document(mut s: State) needs { Host } {
 
 priv fn State.load_document(mut s: State, fresh: bool, seek: bool) needs { Host } {
     let url = s.tabs[s.tab].url.clone()
+    // A fragment is a movement inside this document, even when we may not retain a copy of it.
+    if !fresh && s.nav.owner == s.tabs[s.tab].id && s.nav.wide > 0.0 && unmarked(url) == unmarked(s.nav.url) {
+        s.nav.url = url.clone()
+        s.nav.draft = .None
+        if seek { s.nav.target = fragment(url) }
+        s.nav.room = 0.0
+        return
+    }
     s.leave_document()
     s.nav.url = url.clone()
     s.nav.owner = s.tabs[s.tab].id.clone()

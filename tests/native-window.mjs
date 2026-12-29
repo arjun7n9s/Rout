@@ -253,7 +253,7 @@ try {
     } else if (req.url === '/guide/index') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Encoding': 'gzip' }).end(gzipSync(page));
     } else if (req.url === '/guide/chapter?a=1&b=2') {
-      res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Chapter</title><p>Read on.</p>');
+      res.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'No-Store' }).end('<title>Chapter</title><p>Read on.</p>');
     } else if (req.url === '/late') {
       setTimeout(() => res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>Too late</title>'), 900);
     } else {
@@ -302,13 +302,13 @@ try {
     await sleep(1250);
     await at('/guide/index', 'Field guide');
     await drag(100, 80); // reload must make a fresh request
-    await until('no reload', () => requests.length >= 5);
+    await until('no reload', () => requests.length >= 6);
     await sleep(600);
     await at('/guide/index', 'Field guide');
     await close(app, main);
     assert.equal(app.exitCode, 0);
     assert.equal(existsSync(web), false, 'created a WebView profile');
-    const expected = ['/', '/guide/index', '/guide/chapter?a=1&b=2', '/late', '/guide/index'];
+    const expected = ['/', '/guide/index', '/guide/chapter?a=1&b=2', '/guide/chapter?a=1&b=2', '/late', '/guide/index'];
     assert.deepEqual(requests, expected.map((path) => [path, undefined]));
     console.log('Native HTML, redirect, relative link, history, anchor, stale response and reload passed');
   } finally {

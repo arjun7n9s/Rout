@@ -72,18 +72,35 @@ static bool active(const Load *job) {
     return job->serial == InterlockedCompareExchange(&serial, 0, 0) && GetTickCount64() < job->deadline;
 }
 
+// A short history of already visited documents, not an HTTP cache. Don't retain responses
+// that require revalidation, or where the server declined storage.
+static bool remember(HINTERNET req) {
+    DWORD index = 0;
+    for (;;) {
+        wchar_t value[1024];
+        DWORD size = sizeof(value);
+        if (!WinHttpQueryHeaders(req, WINHTTP_QUERY_CACHE_CONTROL, NULL, value, &size, &index)) {
+            return GetLastError() == ERROR_WINHTTP_HEADER_NOT_FOUND;
+        }
+        if (StrStrIW(value, L"no-store") || StrStrIW(value, L"no-cache") || StrStrIW(value, L"private") ||
+            StrStrIW(value, L"must-revalidate") || StrStrIW(value, L"max-age=0")) return false;
+    }
+}
+
 static int body(Load *job, HINTERNET req) {
     wchar_t type[512];
     DWORD n = sizeof(type);
     if (!WinHttpQueryHeaders(req, WINHTTP_QUERY_CONTENT_TYPE, NULL, type, &n, NULL)) return NOT_HTML;
     type[wcscspn(type, L"; \t")] = 0;
     if (_wcsicmp(type, L"text/html") && _wcsicmp(type, L"application/xhtml+xml")) return NOT_HTML;
-    job->bytes = malloc(ADDRESS + 1 + BODY + 1);
+    job->bytes = malloc(1 + ADDRESS + 1 + BODY + 1);
     if (!job->bytes) return UNREACHABLE;
     int head = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, job->url, (int)wcslen(job->url),
-                                   (char *)job->bytes, ADDRESS, NULL, NULL);
+                                   (char *)job->bytes + 1, ADDRESS, NULL, NULL);
     if (!head) return INVALID_URL;
-    job->bytes[head++] = '\n';
+    job->bytes[0] = remember(req) ? '1' : '0';
+    job->bytes[++head] = '\n';
+    ++head;
     DWORD used = 0;
     while (active(job)) {
         DWORD left = BODY + 1 - used, got = 0;
@@ -190,7 +207,7 @@ int64_t rout_host_fetch(const uint8_t *url, size_t len) {
     return code;
 }
 
-// Size query with an empty slice, then take the result (final URL, newline, decompressed HTML).
+// Size query with an empty slice, then take the result (history flag, final URL, newline, decompressed HTML).
 int64_t rout_host_receive(uint8_t *out, size_t len) {
     AcquireSRWLockExclusive(&lock);
     int count = ready ? ready->length : 0;
