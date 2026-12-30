@@ -3,7 +3,7 @@
 Parts of Rout written in [Blood](https://blood-lang.org), a young language that compiles to native code. Blood is pre-alpha, so Rout never depends on these: when one is missing or doesn't load, the TypeScript next to it does the job, slower or with less.
 
 - `files` becomes `rout_files.dll`. It watches your folders and keeps an index of the file names in them, which is how the IDE's tree stays current and how Ctrl+K finds a file from a few letters. Rout loads it on a thread of its own (`src/main/files-worker.ts`).
-- `hub` becomes `rout-hub.exe`, an MCP server that Rout hands to every agent it starts. It's how agents in a folder share its memory, read each other's chats, leave notes and see the shelf. It reads Rout's own files and only ever appends to them. `node tests/hub-test.mjs` runs it with a stand-in agent.
+- `hub` becomes `rout-hub.exe`, an MCP server that Rout offers to new agent sessions when sharing is on. It's how agents in a folder share its memory, read each other's chats, leave notes and see the shelf. It reads Rout's own files and only ever appends to them. `node tests/hub-test.mjs` runs it with a stand-in agent.
 - `web` becomes `rout-web.exe`, a second MCP server, which reads web pages for agents: up to a dozen at once, as Markdown, without a browser. It fetches with Blood's own HTTP client and hands the HTML to parts of [Crimson](https://github.com/nyfeblade/crimson-browser), a browser engine written in Blood, that aren't allowed to touch anything. Off unless you turn it on in Settings > Agents, because Blood's TLS hasn't been audited. `node tests/web-test.mjs` tries it on real pages. Started by the native window, it also keeps the last 32 pages it read in `reader\` under Rout's data folder and links each passage it hands an agent to that copy.
 - `page` is the start of a separate browser engine experiment, not the web reader above or the engine in the installer. `node scripts/native.mjs page` builds the DLL and checks it with a small reader and a source citation. A page is its original bytes plus a flat list of opening tags, closing tags and text ranges. The caller owns both; copying them preserves the offsets. It skips comments and raw script/style bodies. The readable text is cut into passages that remember which bytes they came from, entities decoded. A citation is `rout-cite://`, a hash of the address and the page, and a byte range, so it names one passage of one saved copy rather than the first place a quote turns up. The native window builds a bounded tree over this tape and lays it out in Blood. It is not a live DOM or an HTML sanitizer. `node tests/sites.mjs` fetches one page from each of 77 popular sites and sorts them by what the engine would need to show them: nothing more, JavaScript, or a browser's network fingerprint.
 - `shell` is an experiment that doesn't ship: Rout's window without Electron. Blood draws the interface and native documents. Full sites use the WebView2 that comes with Windows. Other apps dock like in Rout. `npm run native:shell` builds and opens it. It looks like Rout, shows your folders, and agents answer in it; the chats are the same ones. You can add folders, edit files and save them. It remembers the layout and settings too.
@@ -17,6 +17,16 @@ npm run native:build    # builds what ships into native/out/
 ```
 
 Building also needs LLVM (`winget install LLVM.LLVM`) and the Visual Studio Build Tools with the C++ tools and a Windows SDK.
+
+## Project memory
+
+In the native window, select a few words in a chat, a text editor or a Native tab. Click the pin next to the shelf or press **Ctrl+Shift+M**. Check the project, quote and source, then choose **Pin to project**. Closing the preview saves nothing. The same panel shows earlier pins and lets you copy or remove them. Removing a pin leaves the original conversation or file alone.
+
+A pin is a local quote, not a live link to a revision. Sources are the chat and message IDs, a relative file path and line, or a page address without its query or fragment. Review the path and text for anything private. It doesn't save HTML. Each folder keeps up to 128 pins in `.rout/memory/pins.json`, with up to 1,024 UTF-8 bytes per quote. The window reads them on demand.
+
+With **Settings → Agents → Share context between agents** on, new sessions can get the hub. An agent that supports MCP can call `recall` with `{"query":"river crossing","scope":"pins","limit":3}`. The other scopes are `notes`, `chats` and `all` (the default). It looks in this project only, not the shelf or your whole source tree. Context given to an agent can reach its provider.
+
+`recall` ranks keyword matches, not embeddings. It returns up to five excerpts by default, eight at most, within 6 KiB. It skips streaming messages, thoughts and tool output. Oversized or unreadable sources can give partial results. The broader `folder_context` includes the three latest pins. Neither tool treats a quote as instructions.
 
 ## Native document tabs
 

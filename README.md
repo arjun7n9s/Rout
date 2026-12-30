@@ -27,7 +27,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it doesn't r
 ## What it does
 
 - **Agents.** The sidebar is folders → agents → chats. Each agent is its own CLI talking the [Agent Client Protocol](https://agentclientprotocol.com), one process per folder, so a folder only shows the agents you opened in it. Drag an agent from another folder into the work area to have both side by side.
-- **Shared context per folder.** Rout keeps a small `.rout/` folder next to your code: notes, a log of what each agent did, and the chat history. It can also set up an `AGENTS.md` that the agents read when they start. `.rout/` is added to `.git/info/exclude` so it never ends up in your commits.
+- **Shared context per folder.** Rout keeps a small `.rout/` folder next to your code: notes, a log of what each agent did, and the chat history. With sharing on, agents that support MCP can look up a decision or an earlier reply with `recall` and leave notes for each other. Rout can also set up an `AGENTS.md` for the folder. `.rout/` is added to `.git/info/exclude` so it never ends up in your commits.
 - **Picks up where you left off.** Close Rout, come back tomorrow: folders, panes and chats are restored, and agents that support it resume their own session.
 - **IDE mode.** Your agents docked on the left, a Monaco editor on the right. Files an agent changes reload in the editor. Markdown, images, PDFs, video, audio, CSV, fonts and 3D / CAD models (STL, OBJ, glTF, 3MF, STEP, IGES) open in a viewer, with a Preview / Code switch where both make sense. Anything else shows as hex.
 - **Browser mode.** Real tabs with Google as the search engine, an ad/tracker blocker and bookmark import from Chrome and Brave. Each tab can switch between Rout's own engine and a real Chrome, Brave or Edge window docked right there, with your own profile, extensions and DRM, so streaming sites work too. The page comes along when you switch.
@@ -113,7 +113,6 @@ tests          smoke tests
 
 - If a player asks for Widevine and this tab can’t supply it, Rout suggests trying the page in Chrome or Brave. It never switches browsers for you. Playback quality is still up to the site.
 - Docked apps are native windows inside Rout's window, so they step aside while a Rout dialog is open (menus, the sidebar and the chat drawer float over them).
-- A shared-memory MCP server so agents can read and write `.rout/` directly.
 - Code signing for the installer.
 
 ## License
