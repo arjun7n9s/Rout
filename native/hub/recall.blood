@@ -139,22 +139,7 @@ priv fn Search.reviews(mut q: Search, at: Place) needs { std.sys.Fs } {
         q.partial = true
         return
     }
-    let rows: Vec<(i64, str, str)> = []
-    for r in book.reviews {
-        for event in r.evidence(r.history.len()) {
-            let value = event.answer
-            let clear = value.starts_with("?")
-            let negative = value.starts_with("!")
-            let key = if clear || negative { value[1..value.len()].clone() } else { value.clone() }
-            let i = r.plan.checks.find_index({ check => check.id == key }) ?? continue
-            let answer = if clear { "Withdrawn (unknown)" } else if negative { "No" } else { "Yes" }
-            let source = "review ${r.id} · r${event.revision} · $key"
-            let excerpt = "${r.plan.title} · ${r.plan.checks[i].ask} $answer · ${event.source}"
-            rows.push((event.at, source, excerpt))
-        }
-    }
-    rows.sort_by { a, b => b.0.cmp(a.0) }
-    for row in rows { q.consider(row.1, row.2, 8) }
+    for row in book.citations() { q.consider(row.1, row.2, 8) }
 }
 
 priv fn Search.notes(mut q: Search, at: Place) needs { std.sys.Fs } {

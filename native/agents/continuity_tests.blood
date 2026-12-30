@@ -1,0 +1,105 @@
+namespace agents
+
+priv fn exchange(mut t: Thread, ask: str, reply: str, at: i64) {
+    let _ = t.say(ask, at)
+    t.take(.Said { chat: "", thought: false, text: reply.clone() }, "Author", at + 1)
+    t.take(.Done { chat: "", reason: "end_turn" }, "Author", at + 2)
+}
+
+test "continuity: an old nickname leads to a later correction and a parallel request" {
+    provide { std.sys.MemFs } {
+        let original = Thread.new("design", 1)
+        exchange(mut original, "Build the glass drawer. Let it sync.", "Implemented in FrostRail.tsx", 2)
+        for i in 0..320 {
+            exchange(mut original, "Translate caption $i", "Done in French", 10 + i.to_i64() * 3)
+        }
+        let change = Thread.new("backend", 2000)
+        exchange(mut change, "Actually, never sync FrostRail. Local only.", "I removed the sync.", 2002)
+        let busy = Thread.new("testing", 3000)
+        let _ = busy.say("Cover keyboard navigation", 3001)
+        busy.take(.Said { chat: "", thought: false, text: "Glass drawer tested successfully" }, "Test", 3002)
+        let recipient = Thread.new("new", 4000)
+        let _ = recipient.say("Add touch to the glass drawer", 4001)
+        let snapshot = std.json.encode(original.chat)
+        let q = BriefRequest { query: "Add touch to the glass drawer", chat: recipient.chat.id.clone() }
+        let b = live_brief("studio", [original.clone(), change.clone(), busy.clone(), recipient.clone()], q)
+        let out = b.prompt()
+        assert out.contains("Implemented in FrostRail.tsx") && out.contains("Local only.") && out.contains("Same symbol")
+        assert out.contains("In progress") && out.contains("Cover keyboard") && !out.contains("tested successfully")
+        assert !out.contains("Translate") && !out.contains("Add touch") && out.len() <= 4096
+        assert out.contains("Agent report") && out.contains(change.chat.id) && !b.ambiguous
+        assert std.json.encode(original.chat) == snapshot
+    }
+}
+
+test "continuity: preserve adjacent corrections and ask rather than guess" {
+    provide { std.sys.MemFs } {
+        let one = Thread.new("first", 1)
+        exchange(mut one, "New receipt layout", "Drafted in orange.", 2)
+        exchange(mut one, "No, use teal instead.", "Changed.", 8)
+        let two = Thread.new("second", 12)
+        exchange(mut two, "Rework the map", "The tiles are cached.", 12)
+        let all: Vec<Thread> = [one, two]
+        let receipt = live_brief("test", all, BriefRequest { query: "Which receipt?" }).prompt()
+        assert receipt.contains("teal") && receipt.contains("Follow-up") && !receipt.contains("tiles")
+        let vague = live_brief("test", all, BriefRequest { query: "finish that" })
+        assert vague.ambiguous && vague.prompt().contains("ask which one") && vague.rows.len() == 2
+        for query in ["/reset", "", "unrelated question"] {
+            assert live_brief("test", all, BriefRequest { query: query.clone() }).prompt().is_empty()
+        }
+    }
+}
+
+test "continuity: don't forward a secret, internal activity, a stopped reply or a draft" {
+    provide { std.sys.MemFs } {
+        let t = Thread.new("old", 100)
+        exchange(mut t, "Look up lilac. My password is discard-me.", "discard-me", 101)
+        let _ = t.say("Test lilac", 110)
+        t.take(.Said { chat: "", thought: true, text: "lilac private thought" }, "T", 111)
+        t.take(.Tool { chat: "", id: "read", title: "lilac tool", status: "completed", kind: "read" }, "T", 112)
+        t.take(.Said { chat: "", thought: false, text: "lilac interrupted" }, "T", 113)
+        t.stop(114)
+        t.queued = "lilac unsent"
+        exchange(mut t, "Try lilac again", "Done with lilac", 116)
+        let out = live_brief("test", [t], BriefRequest { query: "lilac" }).prompt()
+        assert out.contains("Done with lilac")
+        for omit in ["discard-me", "private thought", "lilac tool", "interrupted", "unsent"] { assert !out.contains(omit) }
+    }
+}
+
+test "continuity: the disk view is project scoped, bounded and fresh on every request" {
+    provide { std.sys.MemFs } {
+        let c = Thread.new("first", 1)
+        exchange(mut c, "Explain the canopy", "It is cedar.", 2)
+        let q = BriefRequest { query: "What is the canopy made of?" }
+        std.sys.Fs.make_dir_all("one/.rout/memory")?
+        std.sys.Fs.make_dir_all("two/.rout")?
+        let chats: Vec<Chat> = [c.chat.clone()]
+        std.sys.write_text("one/.rout/chats.json", std.json.encode(chats))?
+        std.sys.write_text("one/.rout/memory/log.md", "canopy ignored")?
+        std.sys.write_text("one/.rout/memory/decisions.md", "Use pine for the canopy.")?
+        let pin = Pin { source: "Owner", quote: "Canopy needs new stain.", at: 12 }
+        let _ = change_pin("one", pin, false)
+        let before = brief("one", q).prompt()
+        assert before.contains("cedar") && before.contains("pine") && before.contains("new stain") && !before.contains("ignored")
+        assert brief("two", q).prompt() == ""
+        std.sys.write_text("one/.rout/memory/decisions.md", "Use oak for the canopy instead.")?
+        let after = brief("one", q).prompt()
+        assert after.contains("oak") && !after.contains("pine")
+        std.sys.write_text("one/.rout/chats.json", "{")?
+        let damaged = brief("one", q)
+        assert damaged.partial && !damaged.prompt().contains("cedar") && damaged.prompt().contains("oak")
+    }
+}
+
+test "continuity: search within long multilingual replies and cap by encoded bytes" {
+    provide { std.sys.MemFs } {
+        let t = Thread.new("writer", 2)
+        let filler = "🌻".repeat(90)
+        for i in 0..15 {
+            exchange(mut t, "Report $i", "$filler$filler$filler TideAtlas $filler", 5 + i.to_i64() * 3)
+        }
+        let b = live_brief("test", [t], BriefRequest { query: "TideAtlas" })
+        assert b.prompt().contains("TideAtlas") && b.prompt().len() <= 4096 && b.partial
+    }
+}

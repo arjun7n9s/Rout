@@ -17,7 +17,7 @@ const work = mkdtempSync(path.join(checkDir, 'hub-'));
 const folder = path.join(work, 'shop');
 mkdirSync(path.join(folder, '.rout', 'memory'), { recursive: true });
 writeFileSync(path.join(folder, '.rout', 'memory', 'brief.md'), '# Brief\n\nA shop for old maps.\n');
-const chat = { id: 'c-codex', agentId: 'codex', title: 'Checkout bug', sub: 'Finished', sessionId: null, status: 'idle', created: 1, updated: 2 };
+const chat = { id: 'c-codex', agentId: 'codex', title: 'Checkout bug', sub: 'Finished', sessionId: null, status: 'done', created: 1, updated: 2 };
 writeFileSync(
   path.join(folder, '.rout', 'chats.json'),
   JSON.stringify([{ ...chat, messages: [{ id: 'a', role: 'user', text: 'Why does checkout fail?', at: 1 }, { id: 'b', role: 'agent', text: 'The tax table is empty ☕', at: 2 }] }]),
@@ -56,12 +56,15 @@ try {
     );
   };
   const tools = await ask('tools');
-  check('an agent gets the hub and its tools', tools === 'folder_context recall read_chat propose_review review checkpoint recheck add_note shelf', tools);
+  check('an agent gets the hub and its tools', tools === 'folder_context recall project_brief read_chat propose_review review checkpoint recheck add_note shelf', tools);
   const context = await ask('folder_context {}');
   check("it reads the folder's memory and sees the other agent's chat", context.includes('A shop for old maps.') && context.includes('c-codex · codex · Checkout bug'), context.slice(0, 80));
   const chatHit = await ask('recall {"query":"tax table","scope":"chats","limit":1}');
   check('a focused lookup names the original reply',
     chatHit.includes('c-codex · b · codex · agent') && chatHit.includes('The tax table is empty ☕') && !chatHit.includes('checkout fail'));
+  const handoff = await ask('project_brief {"query":"What happened at checkout?","chat":"' + chatId + '"}');
+  check('the next agent can retrieve both sides of a prior exchange',
+    handoff.includes('Why does checkout fail?') && handoff.includes('The tax table is empty ☕') && handoff.includes('Agent report') && !handoff.includes('look at tax.csv'));
   const read = await ask('read_chat {"id":"c-codex"}');
   check("it reads the other agent's chat", read.includes('codex: The tax table is empty ☕'), read.slice(-60));
   const noted = await ask('add_note {"kind":"decision","text":"Taxes come from tax.csv"}');
@@ -165,7 +168,7 @@ try {
   const otherChat = await app.waitFor(`(${S}.chats['${otherId}'] || []).find((c) => c.agentId === 'kiro')?.id || null`, 8000);
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'tools')`);
   const withWeb = await app.waitFor(`(${S}.chats['${otherId}'] || []).flatMap((c) => c.messages).find((m) => m.role === 'agent' && !m.streaming)?.text || null`, 15000, 60);
-  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall read_chat propose_review review checkpoint recheck add_note shelf read_pages', withWeb);
+  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall project_brief read_chat propose_review review checkpoint recheck add_note shelf read_pages', withWeb);
 
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'recall {"query":"tax.csv","scope":"notes"}')`);
   const separate = await app.waitFor(`(() => {

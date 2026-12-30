@@ -5,4 +5,5 @@ Package {
     version: "0.1.0"
     src: "."
     caps: [.Env, .Fs]
+    deps: [Dep { name: "revisit", source: .Path { path: "../revisit" }, caps: [.Fs] }]
 }
