@@ -169,3 +169,23 @@ test "long untrusted quotes cannot exceed the reply budget or add result rows" {
         assert text.lines().len() < 9
     }
 }
+
+test "a pinned reference wins a tie, but unpinning leaves the original chat" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let path = "app/.rout/memory/pins.json"
+        let raw = r#"{"version":1,"pins":[{"source":"chat c1 · m3","quote":"Done: it was the cookie","at":99},{"source":"https://maps.test/docs","quote":"The river moved in 1937.","at":101}]}"#
+        std.sys.write_text(path, raw)?
+        let .Ok(first) = recall(at(), Query { query: "cookie" }) else { fail Failure.Unreadable }
+        assert first.contains("pin · chat c1 · m3") && first.lines().len() == 2
+        let .Ok(pin) = recall(at(), Query { query: "1937", scope: "pins" }) else { fail Failure.Unreadable }
+        assert pin.contains("pin · https://maps.test/docs")
+        assert folder_context(at()).contains("The river moved in 1937.")
+        let .Ok(none) = recall(at(), Query { query: "1937", scope: "chats" }) else { fail Failure.Unreadable }
+        assert none.contains("No matches")
+        std.sys.write_text(path, r#"{"version":1,"pins":[]}"#)?
+        let .Ok(last) = recall(at(), Query { query: "cookie" }) else { fail Failure.Unreadable }
+        assert last.contains("chat c1 · m3 · codex") && !last.contains("pin ·")
+        assert !folder_context(at()).contains("1937")
+    }
+}

@@ -165,12 +165,11 @@ async function buildShell(blood) {
   copyFileSync(runtimeDll(), path.join(out, 'vcruntime140.dll'));
   // Keep the citation protocol in sync even after a clean checkout.
   run(blood, ['build', 'web.main', '-o', path.join(out, 'rout-web.exe')], path.join(root, 'native', 'web'), { BLOOD_CPU: 'x86-64' });
-  for (const name of ['rout-hub.exe']) {
-    const program = path.join(root, 'native', 'out', name);
-    if (existsSync(program)) {
-      copyFileSync(program, path.join(out, name));
-    }
-  }
+  // Build the hub too: the window and the agent must agree on the pin format,
+  // even on a fresh checkout or if native/out is from an earlier release.
+  const hub = path.join(root, 'native', 'hub');
+  run(blood, ['pkg', 'fetch'], hub);
+  run(blood, ['build', 'hub.main', '-o', path.join(out, 'rout-hub.exe')], hub, { BLOOD_CPU: 'x86-64' });
   return path.join(out, 'rout-native.exe');
 }
 

@@ -1,0 +1,107 @@
+/// The user chooses which excerpts to share. This is separate from chat history:
+/// deleting a pin never edits a conversation, nor do agent writes create pins.
+namespace agents
+
+@derive(std.Json, Eq)
+pub struct Pin {
+    pub source: str,
+    pub quote: str,
+    pub at: i64,
+}
+
+@derive(std.Json)
+priv struct Book { priv version: u64, priv pins: Vec<Pin> }
+
+pub const PIN_LIMIT: u64 = 128
+pub const PIN_BYTES: u64 = 1024
+priv const BOOK_BYTES: u64 = 524288
+
+/// The source is visible in the preview too. An address bar can contain access
+/// tokens and search terms; don't share them with the other agents in a folder.
+pub fn page_source(address: str) -> Option<str> {
+    let at = address.find("://") ?? return .None
+    if !address.starts_with("https://") && !address.starts_with("http://127.0.0.1:") { return .None }
+    let end = std.num.min(address.find("?") ?? address.len(), address.find("#") ?? address.len())
+    if end <= at + 3 { return .None }
+    let clean = address[0..end]
+    let host = clean[at + 3..end]
+    let length = host.find("/") ?? host.len()
+    if length == 0 || host[0..length].contains("@") || clean.contains("\\") { return .None }
+    let source = if clean.len() <= 192 { clean.clone() } else { clean[0..at + 3 + length].clone() }
+    if source.len() > 192 { return .None }
+    for byte in std.bytes.of_str(source) { if byte <= 32 || byte == 127 { return .None } }
+    .Some(source)
+}
+
+priv fn Pin.valid(p: Pin) -> bool {
+    !p.quote.trim().is_empty() && p.quote.len() <= PIN_BYTES && !p.source.trim().is_empty() && p.source.len() <= 192
+}
+
+/// Each directory must itself be a directory. In particular a linked notebook
+/// in a shared checkout is not permission to edit another project's memory.
+priv fn notebook(folder: str, create: bool) -> Result<str, str> needs { std.sys.Fs } {
+    let dir = folder.clone()
+    if !((try std.sys.Fs.stat(dir)) is .Ok(root) && root.kind is .Dir) { return .Err("The project folder isn't available.") }
+    for part in [".rout", "memory"] {
+        dir.push("/$part")
+        if (try std.sys.Fs.exists(dir)) == .Ok(false) {
+            if !create { return .Ok("") }
+            if (try std.sys.Fs.make_dir_all(dir)) is .Err(_) { return .Err("Can't create the project's memory folder.") }
+        }
+        if !((try std.sys.Fs.lstat(dir)) is .Ok(info) && info.kind is .Dir) { return .Err("Can't use a linked or inaccessible memory folder.") }
+    }
+    .Ok(dir)
+}
+
+priv fn regular(path: str) -> bool needs { std.sys.Fs } {
+    (try std.sys.Fs.exists(path)) == .Ok(false) || ((try std.sys.Fs.lstat(path)) is .Ok(info) && info.kind is .File && info.nlink <= 1)
+}
+
+priv fn load_book(path: str) -> Result<Vec<Pin>, str> needs { std.sys.Fs } {
+    if (try std.sys.Fs.exists(path)) == .Ok(false) { return .Ok([]) }
+    if !regular(path) { return .Err("Can't use a linked pin file.") }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, BOOK_BYTES) ?? return .Err("Can't read the project's pins.")
+    let raw = bytes.into_str() ?? return .Err("The pin file isn't UTF-8.")
+    let data = std.json.decode<Book>(raw) ?? return .Err("Can't read this pin file. Nothing was changed.")
+    if data.version != 1 || data.pins.len() > PIN_LIMIT || data.pins.find_index({ p => !p.valid() }) is .Some(_) {
+        return .Err("Unknown pin format. Nothing was changed.")
+    }
+    let Book { pins, .. } = move data
+    .Ok(move pins)
+}
+
+pub fn pins(folder: str) -> Result<Vec<Pin>, str> needs { std.sys.Fs } {
+    match notebook(folder, false) {
+        .Ok(dir) => if dir.is_empty() { .Ok([]) } else { load_book("$dir/pins.json") },
+        .Err(reason) => .Err(reason),
+    }
+}
+
+/// Read again under a short, nonblocking lock. A stale remove names the whole
+/// original record, not an array index someone else may have moved since.
+pub fn change_pin(folder: str, pin: Pin, remove: bool) -> Result<Vec<Pin>, str> needs { std.sys.Fs } {
+    if !pin.valid() { return .Err("Choose a shorter excerpt with a source.") }
+    let dir = match notebook(folder, !remove) { .Ok(name) => name, .Err(reason) => return .Err(reason) }
+    if dir.is_empty() { return .Ok([]) }
+    let path = "$dir/pins.json"
+    let guard = "$dir/pins.lock"
+    if !regular(guard) { return .Err("Can't lock this project's pins.") }
+    let held = std.sys.Fs.try_lock_path(guard) ?? return .Err("Can't lock this project's pins.")
+    let .Some(lock) = move held else { return .Err("Another window is saving. Try again.") }
+    defer std.sys.Fs.Lock.release(move lock)
+    let list = match load_book(path) { .Ok(found) => found, .Err(reason) => return .Err(reason) }
+    if remove {
+        let i = list.find_index({ p => p == pin }) ?? return .Ok(move list)
+        let _ = list.try_remove(i)
+    } else {
+        if list.find_index({ p => p.quote == pin.quote && p.source == pin.source }) is .Some(_) { return .Ok(move list) }
+        if list.len() >= PIN_LIMIT { return .Err("Unpin something first. A project can keep $PIN_LIMIT pins.") }
+        list.push(pin.clone())
+    }
+    let data = Book { version: 1, pins: move list }
+    let words = std.json.encode(data)
+    if words.len() > BOOK_BYTES { return .Err("The pin file is full.") }
+    if (try std.sys.Fs.write_atomic(path, std.bytes.of_str(words))) is .Err(_) { return .Err("Couldn't save. The previous pins are still there.") }
+    let Book { pins, .. } = move data
+    .Ok(move pins)
+}

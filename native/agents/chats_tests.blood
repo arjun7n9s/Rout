@@ -89,3 +89,58 @@ test "chats come back the way they were saved" {
         assert steps[0].content == "Look"
     }
 }
+
+test "pinned page sources drop queries, fragments and sign-in details" {
+    assert page_source("https://maps.test/survey?q=private#area") == .Some("https://maps.test/survey")
+    assert page_source("https://maps.test#area?details") == .Some("https://maps.test")
+    assert page_source("https://name@host.test/docs") is .None
+    assert page_source("file:///private") is .None
+    assert page_source("https:///path") is .None
+}
+
+test "pins are per project, deduplicated and removed by value" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("first")?
+        std.sys.Fs.make_dir_all("other")?
+        let p = Pin { source: "https://maps.test/survey", quote: "A marker by the bridge.", at: 1 }
+        let later = Pin { source: p.source.clone(), quote: p.quote.clone(), at: 2 }
+        let q = Pin { source: "chat abc · m3", quote: "Keep the 1937 map.", at: 3 }
+        assert pins("first") == .Ok([])
+        assert !std.sys.Fs.exists("first/.rout")?
+        assert change_pin("first", p, false) == .Ok([p.clone()])
+        assert change_pin("first", later, false) == .Ok([p.clone()])
+        assert change_pin("first", q, false) == .Ok([p.clone(), q.clone()])
+        assert change_pin("first", p, true) == .Ok([q.clone()])
+        assert change_pin("first", later, false) == .Ok([q.clone(), later.clone()])
+        assert change_pin("first", p, true) == .Ok([q.clone(), later.clone()])
+        assert pins("other") == .Ok([])
+        assert pins("first") == .Ok([q.clone(), later.clone()])
+    }
+}
+
+test "damaged and newer notebooks are never overwritten" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("first/.rout/memory")?
+        let path = "first/.rout/memory/pins.json"
+        let pin = Pin { source: "chat abc", quote: "A better idea", at: 1 }
+        for raw in ["{", "", r#"{"version":2,"pins":[]}"#] {
+            std.sys.write_text(path, raw)?
+            assert pins("first") is .Err(_)
+            assert change_pin("first", pin, false) is .Err(_)
+            assert std.sys.Fs.read_text(path)? == raw
+        }
+    }
+}
+
+test "two windows cannot replace a pin file while one has it locked" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("maps/.rout/memory")?
+        let pin = Pin { source: "chat first", quote: "Use contour lines.", at: 1 }
+        let lock = std.sys.Fs.lock_path("maps/.rout/memory/pins.lock")?
+        let result = change_pin("maps", pin, false)
+        std.sys.Fs.Lock.release(move lock)
+        assert result is .Err(_)
+        assert pins("maps") == .Ok([])
+        assert change_pin("maps", pin, false) == .Ok([pin.clone()])
+    }
+}
