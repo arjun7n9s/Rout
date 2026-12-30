@@ -2,7 +2,7 @@
 // leave notes. Uses a stand-in agent, so no account is touched.
 // Usage: node tests/hub-test.mjs
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
 
@@ -12,8 +12,9 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  · ${detail}` : ''}`);
 }
 
-const folder = path.join(checkDir, 'hub-folder');
-rmSync(folder, { recursive: true, force: true });
+mkdirSync(checkDir, { recursive: true });
+const work = mkdtempSync(path.join(checkDir, 'hub-'));
+const folder = path.join(work, 'shop');
 mkdirSync(path.join(folder, '.rout', 'memory'), { recursive: true });
 writeFileSync(path.join(folder, '.rout', 'memory', 'brief.md'), '# Brief\n\nA shop for old maps.\n');
 const chat = { id: 'c-codex', agentId: 'codex', title: 'Checkout bug', sub: 'Finished', sessionId: null, status: 'idle', created: 1, updated: 2 };
@@ -26,15 +27,14 @@ process.env.ROUT_TEST_AGENT = path.join(appRoot, 'tests', 'fixtures', 'test-agen
 
 // An npm cache of its own, where npx left "Codex" earlier. It's the stand-in again, as far as the test can tell apart.
 const wanted = /'(@agentclientprotocol\/codex-acp@[^']+)'/.exec(readFileSync(path.join(appRoot, 'src', 'main', 'agents.ts'), 'utf8'))[1];
-const npm = path.join(checkDir, 'hub-npm');
+const npm = path.join(work, 'npm');
 const copy = path.join(npm, '_npx', createHash('sha512').update(wanted).digest('hex').slice(0, 16), 'node_modules', '@agentclientprotocol', 'codex-acp');
-rmSync(npm, { recursive: true, force: true });
 mkdirSync(copy, { recursive: true });
 copyFileSync(process.env.ROUT_TEST_AGENT, path.join(copy, 'index.mjs'));
 writeFileSync(path.join(copy, 'package.json'), JSON.stringify({ version: wanted.split('@').at(-1), bin: { 'codex-acp': 'index.mjs' } }));
 process.env.npm_config_cache = npm;
 
-const app = await launchApp({ port: 9377, profile: 'hub' });
+const app = await launchApp({ port: 9377, profile: path.join(path.basename(work), 'profile') });
 const S = '__rout.getState()';
 try {
   await app.waitFor("document.querySelector('.app') !== null", 20000);
@@ -56,14 +56,20 @@ try {
     );
   };
   const tools = await ask('tools');
-  check('an agent gets the hub and its tools', tools === 'folder_context read_chat add_note shelf', tools);
+  check('an agent gets the hub and its tools', tools === 'folder_context recall read_chat add_note shelf', tools);
   const context = await ask('folder_context {}');
   check("it reads the folder's memory and sees the other agent's chat", context.includes('A shop for old maps.') && context.includes('c-codex · codex · Checkout bug'), context.slice(0, 80));
+  const chatHit = await ask('recall {"query":"tax table","scope":"chats","limit":1}');
+  check('a focused lookup names the original reply',
+    chatHit.includes('c-codex · b · codex · agent') && chatHit.includes('The tax table is empty ☕') && !chatHit.includes('checkout fail'));
   const read = await ask('read_chat {"id":"c-codex"}');
   check("it reads the other agent's chat", read.includes('codex: The tax table is empty ☕'), read.slice(-60));
   const noted = await ask('add_note {"kind":"decision","text":"Taxes come from tax.csv"}');
   const decisions = readFileSync(path.join(folder, '.rout', 'memory', 'decisions.md'), 'utf8');
   check('it leaves a decision, signed', /· Test agent: Taxes come from tax\.csv\n$/.test(decisions), `${noted} → ${decisions.trim().split('\n').at(-1)}`);
+  const noteHit = await ask('recall {"query":"tax.csv","scope":"notes"}');
+  check('a new decision is searchable without restarting the agent',
+    noteHit.includes('decisions.md:') && noteHit.includes('Taxes come from tax.csv') && !noteHit.includes('look at tax.csv'));
   const shelf = await ask('shelf {}');
   check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
 
@@ -86,7 +92,7 @@ try {
   }
 
   // The web reader is its own switch, and an agent picks it up with its next start.
-  const other = path.join(checkDir, 'hub-folder-web');
+  const other = path.join(work, 'other');
   mkdirSync(other, { recursive: true });
   await app.evaluate(`${S}.setSetting({ webReader: true })`);
   await sleep(500);
@@ -96,16 +102,24 @@ try {
   const otherChat = await app.waitFor(`(${S}.chats['${otherId}'] || []).find((c) => c.agentId === 'kiro')?.id || null`, 8000);
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'tools')`);
   const withWeb = await app.waitFor(`(${S}.chats['${otherId}'] || []).flatMap((c) => c.messages).find((m) => m.role === 'agent' && !m.streaming)?.text || null`, 15000, 60);
-  check('with the web reader on, agents can read pages too', withWeb === 'folder_context read_chat add_note shelf read_pages', withWeb);
+  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall read_chat add_note shelf read_pages', withWeb);
+
+  await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'recall {"query":"tax.csv","scope":"notes"}')`);
+  const separate = await app.waitFor(`(() => {
+    const replies = (${S}.chats['${otherId}'] || []).flatMap((c) => c.messages).filter((m) => m.role === 'agent' && !m.streaming);
+    return replies.length > 1 ? replies.at(-1).text : null;
+  })()`, 15000, 60);
+  check('the next folder cannot see the decision', separate.includes('No matches') && !separate.includes('Taxes come from'));
 
   await app.evaluate(`${S}.setSetting({ shareContext: false })`);
   await sleep(700);
-  check('switched off, the copy of the shelf is gone', !existsSync(path.join(checkDir, 'hub', 'hub', 'shelf.json')));
+  check('switched off, the copy of the shelf is gone', !existsSync(path.join(work, 'profile', 'hub', 'shelf.json')));
   check('no renderer errors', app.consoleLines.filter((line) => line.startsWith('[e')).length === 0, app.consoleLines.filter((line) => line.startsWith('[e')).slice(0, 2).join(' | '));
 } catch (error) {
   check('run', false, String(error?.stack ?? error));
 } finally {
   await app.close();
+  rmSync(work, { recursive: true, force: true, maxRetries: 5 });
   console.log(`\n${results.filter(Boolean).length}/${results.length} checks passed`);
   process.exitCode = results.every(Boolean) ? 0 : 1;
 }

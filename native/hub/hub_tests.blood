@@ -61,3 +61,111 @@ test "the shelf lists what's on it, and only when it's shared" {
         assert shelf(Place { folder: "app", agent: "Codex", shelf: "" }).contains("isn't shared")
     }
 }
+
+test "a focused search finds a decision before a repeated word or the log" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let _ = add_note(at(), "decision", "Use a session cookie", "today")?
+        let _ = add_note(at(), "note", "cookie cookie cookie", "today")?
+        let _ = add_note(at(), "task", "Test the session cookie", "today")?
+        let .Ok(one) = recall(at(), Query { query: "session COOKIE", limit: 1 }) else { fail Failure.Unreadable }
+        assert one.contains("decisions.md:4") && one.contains("Use a session cookie")
+        assert !one.contains("Test") && !one.contains("c1")
+        let .Ok(two) = recall(at(), Query { query: "session cookie", scope: "notes" }) else { fail Failure.Unreadable }
+        assert two.find("decisions.md")? < two.find("tasks.md")?
+        assert !two.contains("c1")
+    }
+}
+
+test "chat hits name one source and exclude private or unfinished output" {
+    provide { std.sys.MemFs } {
+        setup()?
+        std.sys.write_text("app/.rout/chats.json", r#"[
+            {"id":"c1","agentId":"one","messages":[
+                {"role":"thought","text":"cookie thought"},
+                {"role":"tool","text":"cookie trace"},
+                {"role":"system","text":"cookie system"},
+                {"role":"agent","id":"m2","text":"The cookie expired"},
+                {"role":"agent","streaming":true,"text":"cookie draft"}]}
+        ]"#)?
+        let _ = add_note(at(), "decision", "cookie decision", "today")?
+        let .Ok(hits) = recall(at(), Query { query: "cookie", scope: "chats" }) else { fail Failure.Unreadable }
+        assert hits.contains("c1 · m2 · one · agent") && hits.contains("The cookie expired")
+        for hidden in ["thought", "trace", "system", "draft", "decision"] { assert !hits.contains(hidden) }
+    }
+}
+
+test "matches late in a long reply stay intact across UTF-8 windows" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let msg = ""
+        for _ in 0..800 { msg.push("字") }
+        msg.push(" ÇAĞRI 東京")
+        let chat = r#"[{"id":"c2","messages":[{"role":"user","text":""#
+        chat.push(msg)
+        chat.push("\"}]}]")
+        std.sys.write_text("app/.rout/chats.json", chat)?
+        let .Ok(hits) = recall(at(), Query { query: "東京" }) else { fail Failure.Unreadable }
+        assert hits.contains("ÇAĞRI 東京") && hits.len() < 800
+    }
+}
+
+test "recall stays in this folder and rereads its notes without a session cache" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let other = Place { folder: "other", shelf: "", agent: "two" }
+        let _ = add_note(other, "decision", "login secret", "tomorrow")?
+        std.sys.write_text("shelf.json", "login shelf")?
+        let .Ok(hits) = recall(at(), Query { query: "login" }) else { fail Failure.Unreadable }
+        assert hits.contains("Fix the login") && !hits.contains("secret") && !hits.contains("shelf")
+        let _ = add_note(at(), "task", "test login", "today")?
+        let .Ok(next) = recall(at(), Query { query: "login" }) else { fail Failure.Unreadable }
+        assert next.contains("test login") && !next.contains("secret")
+    }
+}
+
+test "malformed chat data is reported, not mistaken for a new folder" {
+    provide { std.sys.MemFs } {
+        let .Ok(empty) = recall(at(), Query { query: "maps" }) else { fail Failure.Unreadable }
+        assert empty.contains("No matches") && !empty.contains("Partial")
+        setup()?
+        std.sys.write_text("app/.rout/chats.json", "[")?
+        let .Ok(part) = recall(at(), Query { query: "Postgres" }) else { fail Failure.Unreadable }
+        assert part.contains("Partial") && part.contains("Postgres")
+        for query in [" \n ", "???", "one two three four five six seven eight nine ten eleven twelve thirteen"] {
+            assert recall(at(), Query { query: query.clone() }) is .Err(_)
+        }
+        assert recall(at(), Query { query: "test", scope: "shelf" }) is .Err(_)
+        assert recall(at(), Query { query: "test", limit: 9 }) is .Err(_)
+        assert recall(at(), Query { query: "test", limit: 0 }) is .Err(_)
+    }
+}
+
+test "overlaps don't lose a phrase or return a duplicate" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let line = ""
+        for _ in 0..435 { line.push("x") }
+        line.push(" map projection")
+        std.sys.write_text("app/.rout/memory/decisions.md", "$line\n$line\n")?
+        let .Ok(text) = recall(at(), Query { query: "map projection" }) else { fail Failure.Unreadable }
+        assert text.contains("map projection") && text.contains("decisions.md:2")
+        assert !text.contains("decisions.md:1")
+    }
+}
+
+test "long untrusted quotes cannot exceed the reply budget or add result rows" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let sample = ""
+        for i in 1..20u64 {
+            sample.push("$i context ")
+            for _ in 0..420 { sample.push("\"") }
+            sample.push("\n")
+        }
+        std.sys.write_text("app/.rout/memory/brief.md", sample)?
+        let .Ok(text) = recall(at(), Query { query: "context", limit: 8 }) else { fail Failure.Unreadable }
+        assert text.len() <= 6144 && text.contains("brief.md:19")
+        assert text.lines().len() < 9
+    }
+}
