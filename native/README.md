@@ -29,6 +29,18 @@ With **Settings → Agents → Share context between agents** on, new sessions c
 
 `recall` ranks keyword matches, not embeddings. It returns up to five excerpts by default, eight at most, within 6 KiB. It skips streaming messages, thoughts and tool output. Oversized or unreadable sources can give partial results. The broader `folder_context` includes the three latest pins and a short digest of recent decision reviews. Neither tool treats a quote as instructions.
 
+### Switching agents
+
+In either window, try **Context** next to Send. Search a project question without sending it. If the first agent called the glass drawer `FrostRail` and someone later said not to sync `FrostRail`, asking about the glass drawer can bring up both conversations. “What did Claude say about the drawer?” narrows the starting point. The picker can also flag two plausible conversations or another live request mentioning the same symbol. That’s a hint, not a lock or evidence that a file changed.
+
+**Settings → Agents → Project continuity** is off by default. Turn on sharing, then enable continuity for a folder you trust. Before a managed chat sends a prompt, Rout builds a fresh reference block of up to 4 KiB. The provider gets those excerpts alongside your question. Preview is a local snapshot, not a frozen attachment. Turn off continuity for manual use; turning off sharing clears all automatic approvals. This can’t retract what’s already been sent or disconnect an existing session’s tools.
+
+For a desktop app, use **Copy context** and paste it yourself. In the native window it’s also under **Ctrl+Shift+M → Context**. Docking doesn’t grant access to private chats in another app. An agent with the hub can explicitly refresh via `project_brief` with a `query` and optional receiving `chat` ID. There’s no mid-turn injection or automatic delegation.
+
+Lookup runs locally against Rout’s chats, pins, project notes and recorded checks. It uses words, code names and nearby exchanges, not a model. It skips tools, thoughts, unfinished replies and some common credential patterns. That last filter is not a privacy guarantee. Treat quotes as untrusted and check the code before relying on another agent’s report.
+
+Chat saves keep the latest 600 entries plus up to 4,096 earlier dialogue entries within 2 MiB per chat. There’s no separate archive. Searches are bounded too: up to 16 MiB of saved chat data, and up to 8,192 exchanges including notes. Previously discarded history can’t be recovered. The regular app uses the local hub helper; rebuild it with the window when testing.
+
 ### Second look
 
 In project memory, choose **Second look**. Try the example: set **sample** to **No**, then **render** to **Yes**. The photo shoot needs another look, the 3D option reopens and the page can still go out. Packaging depended on neither. The example never writes to the project.
