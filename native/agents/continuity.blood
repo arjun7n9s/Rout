@@ -60,6 +60,7 @@ priv struct Exchange {
 
 priv struct History {
     priv turns: Vec<Exchange> = [],
+    priv subject: Vec<str> = [],
     priv partial: bool = false,
     priv bytes: u64 = 0,
 }
@@ -83,7 +84,8 @@ priv fn excerpt_of(m: Message) -> Snippet {
 /// A turn starts with a user message. Don't infer progress from an agent's
 /// sentence halfway through a tool call, or from a stopped session.
 priv fn History.add_chat(mut h: History, c: Chat, skip: str) {
-    if c.id == skip || c.id.is_empty() || sensitive(c.id) || sensitive(c.agent_id) { return }
+    if c.id.is_empty() || sensitive(c.id) || sensitive(c.agent_id) { return }
+    if c.id == skip { h.remember_subject(c); return }
     let start: u64 = 0
     let status = c.status == "working" || c.status == "needs"
     while start < c.messages.len() {
@@ -159,7 +161,7 @@ priv fn notebook_history(folder: str) -> History needs { std.sys.Fs } {
 }
 
 priv fn keywords(question: str) -> Vec<str> {
-    let stop = " the and for was were are has had how why who what when should could can did have with from into about like your our you his she this that these those them they then same again earlier other last before after there here please continue finish work working make update implement fix change tell give show want need next now use build built using just also discussed decided said previous previously thing one app agent chat project help where does not don't never instead keep "
+    let stop = " the and for was were are has had how why who what when should could can did have with from into about like your our you his she this that these those them they then same again earlier other last before after there here please continue finish work working make update implement fix change tell give show want need next now use build built using just also discussed decided said previous previously thing one app agent chat project help where does not don never instead keep say ask asked talk talked discuss which try all leave off decide back through doing lets already "
     let terms: Vec<str> = []
     let word = ""
     for c in "${cut(question, 2048)} ".chars() {
@@ -204,7 +206,7 @@ priv fn symbols(text: str) -> Vec<str> {
 
 priv struct Window { priv score: u64 = 0, priv start: u64 = 0 }
 
-priv fn short_match(s: str, term: str) -> bool {
+priv fn word_match(s: str, term: str) -> bool {
     let bytes = std.bytes.of_str(s)
     let start: u64 = 0
     while start < s.len() {
@@ -228,8 +230,9 @@ priv fn locate(text: str, terms: Vec<str>) -> Window {
         let score: u64 = 0
         for term in terms {
             if !slice.contains(term) { continue }
-            // Match complete short words, not 'tax' in 'syntax'.
-            if term.len() <= 4 && term.is_ascii() && !short_match(slice, term) { continue }
+            // A code name is a word too: neither 'tax' in 'syntax' nor
+            // 'QuietLane' in 'QuietLaneCopy' identifies the same subject.
+            if term.is_ascii() && !word_match(slice, term) { continue }
             score += if term.len() > 5 { 3 } else { 2 }
         }
         if score > best.score { best = Window { score, start } }
@@ -256,6 +259,7 @@ priv struct Hit {
     priv i: u64,
     priv at: i64,
     priv score: u64 = 0,
+    priv supporting: bool = false,
     priv ask: u64 = 0,
     priv reply: u64 = 0,
     priv via: str,
@@ -268,7 +272,11 @@ priv fn History.matches(h: History, terms: Vec<str>, via: str) -> Vec<Hit> {
         let a = locate(t.ask.text, terms)
         let r = locate(t.reply.text, terms)
         if a.score + r.score > 0 {
-            hits.push(Hit { i, at: t.ask.at, score: 2 * std.num.max(a.score, r.score) + a.score + r.score, ask: a.start, reply: r.start, via: via.clone() })
+            let score = 2 * std.num.max(a.score, r.score) + a.score + r.score
+            // A result can answer the question without its author having
+            // repeated the whole question. Keep partial evidence and caveats.
+            let supporting = r.score > a.score || t.chat.is_empty() || correction(window_text(t.ask.text, a.start))
+            hits.push(Hit { i, at: t.ask.at, score, supporting, ask: a.start, reply: r.start, via: via.clone() })
         }
     }
     hits.sort_by { a, b => if a.score != b.score { b.score.cmp(a.score) } else { b.at.cmp(a.at) } }
@@ -280,16 +288,17 @@ priv fn Brief.include(mut b: Brief, t: Exchange, x: Hit, response: bool) {
     if part.text.is_empty() || sensitive(part.id) { return }
     let kind = if response { "Agent report" } else if t.active { "In progress · user request" } else { t.kind.clone() }
     let text = window_text(part.text, if response { x.reply } else { x.ask })
-    if b.rows.find_index({ row => row.kind == kind && row.text == text && row.chat == t.chat }) is .Some(_) { return }
+    if b.rows.find_index({ row => row.kind == kind && row.chat == t.chat && (row.text == text || (!part.id.is_empty() && row.message == part.id)) }) is .Some(_) { return }
     let row = Quote { source: t.source.clone(), chat: t.chat.clone(), message: part.id.clone(), at: part.at, kind, via: x.via.clone(), text }
     let bytes: u64 = 0
     for q in b.rows { bytes += std.json.encode(q).len() + 1 }
-    if bytes + std.json.encode(row).len() > 3650 || b.rows.len() >= 12 { b.partial = true; return }
+    if bytes + std.json.encode(row).len() > 3610 || b.rows.len() >= 12 { b.partial = true; return }
     b.rows.push(move row)
 }
 
 priv fn refers_back(query: str) -> bool {
     let lower = query.lower()
+    if lower.contains("leave off") || lower.trim() == "do it" { return true }
     let cues: Vec<str> = ["that", "this", "same", "continue", "finish", "earlier", "before", "previous", "discussed", "last", "again"]
     for word in lower.split_whitespace() {
         let key = word.trim_bytes({ c => c == ',' || c == '?' || c == '.' || c == '!' })
@@ -298,19 +307,108 @@ priv fn refers_back(query: str) -> bool {
     false
 }
 
+/// Only use a name as a speaker when the question asks about a conversation,
+/// not when the product name itself is the topic ("fix the Codex icon").
+priv fn speaker(query: str) -> str {
+    let lower = query.lower()
+    let found = ""
+    for app in LAUNCHES {
+        let name = app.id.split("-")[0].clone()
+        if !word_match(lower, name) { continue }
+        let explicit = false
+        for cue in ["@$name", "with $name", "to $name", "from $name", "did $name", "$name said", "$name say", "$name's", "$name’s", "$name chat", "continue $name"] {
+            if lower.contains(cue) { explicit = true; break }
+        }
+        if !explicit { continue }
+        if !found.is_empty() { return "" }
+        found = app.id.clone()
+    }
+    found
+}
+
+/// When the user says "finish that" in a returning chat, reuse the last
+/// concrete subject as search terms. Never include that chat in the results.
+priv fn History.remember_subject(mut h: History, c: Chat) {
+    for back in 0..std.num.min(c.messages.len(), 60) {
+        let m = c.messages[c.messages.len() - back - 1]
+        if m.role != "user" || m.streaming == .Some(true) || m.text.starts_with("/") || sensitive(m.text) { continue }
+        let terms = keywords(m.text)
+        if !terms.is_empty() { h.subject = move terms; return }
+    }
+}
+
+priv fn Exchange.symbols_for(t: Exchange, x: Hit) -> Vec<str> {
+    symbols("${window_text(t.ask.text, x.ask)} ${window_text(t.reply.text, x.reply)}")
+}
+
+/// Two separate chats can both mention "the drawer". A shared symbol ties
+/// them together; equally good but independent matches need clarification.
+priv fn History.tied(h: History, hits: Vec<Hit>, query: str) -> bool {
+    if hits.len() < 2 || query.lower().contains("compare") { return false }
+    let first = h.turns[hits[0].i]
+    if first.chat.is_empty() { return false }
+    let names = first.symbols_for(hits[0])
+    for x in hits {
+        if x.score < hits[0].score { break }
+        let other = h.turns[x.i]
+        if other.chat.is_empty() || other.chat == first.chat { continue }
+        let shared = false
+        for key in other.symbols_for(x) { if names.contains(key) { shared = true; break } }
+        if !shared { return true }
+    }
+    false
+}
+
+/// A shared name is grounds for a heads-up, not evidence of a write or a
+/// reason to lock the file. Only compare against the request or a separate
+/// exchange; an active chat can never serve as evidence of its own overlap.
+priv fn History.overlaps(h: History, mut active: Vec<Hit>, hits: Vec<Hit>, query: str) {
+    if active.is_empty() { return }
+    let names = symbols(cut(query, 2048))
+    for x in hits {
+        let item = h.turns[x.i]
+        if !item.active {
+            for key in item.symbols_for(x) { if !names.contains(key) { names.push(key.clone()) } }
+            break
+        }
+    }
+    if names.is_empty() { return }
+    for x in mut active {
+        let request = h.turns[x.i].ask.text
+        let matched = locate(request, names)
+        if matched.score == 0 { continue }
+        let text = window_text(request, matched.start).lower()
+        for key in names {
+            if word_match(text, key) {
+                x.via = "Possible overlap · ${cut(key, 25)}"
+                x.ask = matched.start
+                break
+            }
+        }
+    }
+}
+
 priv fn History.answer(h: History, query: str) -> Brief {
     let b = Brief { partial: h.partial }
+    let who = speaker(query)
     let terms = keywords(query)
-    let hits = h.matches(terms, "Topic")
+    if !who.is_empty() {
+        terms.retain { term => !who.contains(term) && term != "cli" }
+    }
+    let vague = terms.is_empty() && (refers_back(query) || !who.is_empty())
+    if vague && who.is_empty() && !h.subject.is_empty() { terms = h.subject.clone() }
+    let hits = h.matches(terms, if vague { "Previous topic" } else { "Topic" })
+    if !who.is_empty() { hits.retain { x => h.turns[x.i].source == who } }
     let active: Vec<Hit> = []
     let recent: Vec<Hit> = []
-    let vague = terms.is_empty() && refers_back(query)
     for i in 0..h.turns.len() {
         let t = h.turns[i]
         if t.active { active.push(Hit { i, at: t.ask.at, via: "Parallel" }) }
-        if vague && !t.chat.is_empty() { recent.push(Hit { i, at: t.ask.at, via: "Recent" }) }
+        if vague && hits.is_empty() && !t.chat.is_empty() && (who.is_empty() || t.source == who) {
+            recent.push(Hit { i, at: t.ask.at, via: if who.is_empty() { "Recent" } else { "Named agent" } })
+        }
     }
-    if vague {
+    if !recent.is_empty() {
         recent.sort_by { a, d => d.at.cmp(a.at) }
         let chats: Vec<str> = []
         for x in recent {
@@ -321,10 +419,26 @@ priv fn History.answer(h: History, query: str) -> Brief {
             if chats.len() == 3 { break }
         }
         b.ambiguous = hits.len() > 1
+        if !b.ambiguous && !who.is_empty() && recent.len() > 1 { hits.push(recent[1].clone()) }
+    } else if !hits.is_empty() {
+        let best = hits[0].score
+        hits.retain { x => x.supporting || x.score * 4 > best * 3 }
+        b.ambiguous = h.tied(hits, query)
+        if b.ambiguous { hits.retain { x => x.score == best } }
+    }
+    active.sort_by { a, d => d.at.cmp(a.at) }
+    if !b.ambiguous || !symbols(cut(query, 2048)).is_empty() {
+        h.overlaps(mut active, hits, query)
+        for x in active {
+            if x.via.starts_with("Possible overlap") {
+                b.include(h.turns[x.i], x, false)
+                break
+            }
+        }
     }
     if !hits.is_empty() {
         let best = h.turns[hits[0].i]
-        let names = symbols("${window_text(best.ask.text, hits[0].ask)} ${window_text(best.reply.text, hits[0].reply)}")
+        let names = best.symbols_for(hits[0])
         let updates: Vec<Hit> = []
         if !b.ambiguous {
             let direct: Vec<bool> = Vec.filled(h.turns.len(), false)
@@ -351,7 +465,6 @@ priv fn History.answer(h: History, query: str) -> Brief {
         b.include(best, hits[0], false)
         if !b.ambiguous { b.include(best, hits[0], true) }
     }
-    active.sort_by { a, d => d.at.cmp(a.at) }
     for i in 0..std.num.min(4, active.len()) {
         let x = active[i]
         b.include(h.turns[x.i], x, false)

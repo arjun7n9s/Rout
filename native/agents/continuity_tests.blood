@@ -187,3 +187,71 @@ test "continuity: a crashed, cancelled or failed turn stays unfinished after the
         }
     }
 }
+
+test "continuity: a named agent is a source, not a word in a reply" {
+    provide { std.sys.MemFs } {
+        let a = Thread.new("claude-code", 1)
+        exchange(mut a, "Use the blue checkout drawer", "I added QuickBasket.tsx", 2)
+        let b = Thread.new("gemini", 10)
+        exchange(mut b, "Use the export drawer", "The report mentions Claude", 11)
+        exchange(mut b, "Never send QuickBasket to the server", "Understood", 21)
+        let all: Vec<Thread> = [a, b]
+        let tied = live_brief("here", all, BriefRequest { query: "Which drawer?" })
+        assert tied.ambiguous && tied.rows.len() == 2 && !tied.prompt().contains("I added")
+        for query in ["What did Claude say about the drawer?", "Continue what I discussed with Claude"] {
+            let by_name = live_brief("here", all, BriefRequest { query: query.clone() })
+            let out = by_name.prompt()
+            assert !by_name.ambiguous && out.contains("blue checkout") && out.contains("Never send") && !out.contains("export drawer")
+        }
+        let focused = live_brief("here", all, BriefRequest { query: "Change the blue drawer" })
+        assert !focused.ambiguous && focused.prompt().contains("blue checkout") && !focused.prompt().contains("export drawer")
+    }
+}
+
+test "continuity: a returning chat can point back without forwarding itself" {
+    provide { std.sys.MemFs } {
+        let source = Thread.new("claude-code", 1)
+        exchange(mut source, "Finish the blue checkout drawer", "No remote sync", 3)
+        let other = Thread.new("gemini", 15)
+        exchange(mut other, "New export drawer", "New icon", 17)
+        let receiver = Thread.new("kiro", 28)
+        exchange(mut receiver, "Discuss the blue checkout drawer", "Waiting on touch events", 29)
+        let _ = receiver.say("Same one as before", 40)
+        let q = BriefRequest { query: "Same one as before", chat: receiver.chat.id.clone() }
+        let b = live_brief("here", [source, other, receiver], q)
+        let out = b.prompt()
+        assert !b.ambiguous && out.contains("No remote sync") && out.contains("Previous topic")
+        assert !out.contains("Waiting on") && !out.contains("export drawer") && !out.contains("Same one")
+    }
+}
+
+test "continuity: overlap requires a shared code name, not just an active agent" {
+    provide { std.sys.MemFs } {
+        let origin = Thread.new("writer", 1)
+        exchange(mut origin, "Add a quiet drawer", "Implemented in QuietLane.tsx", 2)
+        let active = Thread.new("tester", 9)
+        let _ = active.say("Test the keyboard in QuietLane.tsx", 10)
+        let unrelated = Thread.new("audit", 19)
+        let _ = unrelated.say("Inspect QuietLaneCopy.tsx", 20)
+        let all: Vec<Thread> = [origin, active, unrelated]
+        let linked = live_brief("here", all, BriefRequest { query: "Add touch to the quiet drawer" }).prompt()
+        assert linked.count("Possible overlap") == 1 && linked.contains("quietlane") && linked.contains("Test the keyboard")
+        let direct = live_brief("here", all, BriefRequest { query: "Edit QuietLane.tsx" }).prompt()
+        assert direct.count("Possible overlap") == 1 && direct.count("Test the keyboard") == 1
+        let other = live_brief("here", all, BriefRequest { query: "Change invoice copy" }).prompt()
+        assert !other.contains("Possible overlap")
+    }
+}
+
+test "continuity: partial answers and corrections matter alongside exact matches" {
+    provide { std.sys.MemFs } {
+        let a = Thread.new("checkout", 1)
+        exchange(mut a, "Why does checkout fail?", "The tax table is empty", 4)
+        let b = Thread.new("accessibility", 50)
+        exchange(mut b, "Run keyboard tests", "Checkout buttons passed", 53)
+        let c = Thread.new("accounts", 62)
+        exchange(mut c, "Never change the checkout schema", "Understood", 63)
+        let out = live_brief("here", [a, b, c], BriefRequest { query: "Why does checkout fail?" }).prompt()
+        assert out.contains("Checkout buttons passed") && out.contains("Never change") && out.contains("tax table")
+    }
+}
