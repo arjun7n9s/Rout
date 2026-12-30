@@ -2,7 +2,7 @@
 // Add --bench before the optional program to measure native document memory and resize CPU time.
 // Off-screen processes. The only window the picker can see is the one made here.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { gzipSync } from 'node:zlib';
@@ -244,6 +244,23 @@ try {
   assert.ok(sizes['a:one:claude-code'] > 1.1 && sizes['a:one:grok-build'] < 0.9);
   console.log('Native frame, dividers, shelf, IDE tabs, mode switch, folder isolation and release passed');
 
+  // Ask the actual companion process while the native window is still running.
+  function recallPin(folder) {
+    const messages = [
+      { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
+      { method: 'notifications/initialized' },
+      { id: 2, method: 'tools/call', params: { name: 'recall', arguments: { scope: 'pins', query: 'river crossing' } } },
+    ];
+    const input = messages.map((m) => JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n').join('');
+    const reply = spawnSync(join(dirname(exe), 'rout-hub.exe'), ['--folder', folder, '--agent', 'Reader'], {
+      input, encoding: 'utf8', windowsHide: true, timeout: 5000,
+    });
+    assert.equal(reply.status, 0, reply.stderr);
+    const answer = reply.stdout.trim().split(/\r?\n/).map((line) => JSON.parse(line)).find((m) => m.id === 2);
+    assert.ok(answer?.result && !answer.result.isError, reply.stdout);
+    return answer.result.content[0].text;
+  }
+
   // A fresh Browser session, with a full-browser tab selected in the saved workspace.
   // The explicit native launch must not boot that tab, even for an instant.
   const requests = [];
@@ -258,6 +275,7 @@ try {
     <style>.skip {display:none}</style><p class="skip">Not on the page</p>
     <script>fetch('/script')</script><p><a href="./chapter?a=1&amp;b=2">Read the next chapter</a></p>
     <p><a href="#end">Jump to the end</a></p><p><a href="/late">Read the slow page</a></p>
+    <p>River <span class="skip">secret</span>crossing <b>seven</b>.</p>
     ${'<p>Other text</p>'.repeat(35)}<p id="end">Done</p><img src="/image">`;
   const server = createServer((req, res) => {
     requests.push([req.url, req.headers.cookie]);
@@ -279,7 +297,8 @@ try {
     const base = `http://127.0.0.1:${server.address().port}`;
     const tab = { id: 't1', url: `${base}/inactive`, title: 'Not requested' };
     writeFileSync(saved, JSON.stringify({
-      version: 1, mode: 'browser', compact: true, browser: { tabs: [tab], active: tab.id, nextId: 2 },
+      version: 1, mode: 'browser', compact: true, folders, folderList: ['one', 'two'], active: 'one',
+      browser: { tabs: [tab], active: tab.id, nextId: 2 },
     }));
     app = spawn(exe, [
       '--quiet', '--test-window', String(target), '--size', '1456x912', '--state', saved,
@@ -330,6 +349,9 @@ try {
     await sleep(900);
     await at('/guide/index', 'Field guide');
 
+    const pins = join(folders[0].path, '.rout', 'memory', 'pins.json');
+    await drag(314, 266, 160, 0); // includes a hidden span, a style change and punctuation
+
     // Resize twice after the decoded wallpaper has expired. A link must still
     // respond at its original position without fetching the page again.
     assert.ok(ownedBy(main, app));
@@ -338,6 +360,27 @@ try {
     assert.ok(ownedBy(main, app));
     assert.ok(setPos(main, 0, 0, 0, end - x, floor - y, 0x16));
     await sleep(350);
+    await drag(1288, 28); // pin beside the shelf
+    await sleep(330);
+    assert.ok(!existsSync(pins), 'reviewing a quote wrote to the project');
+    await drag(942, 388); // confirm the preview
+    const readPins = () => JSON.parse(readFileSync(pins, 'utf8')).pins;
+    await until('no saved quote', () => existsSync(pins) && readPins().length === 1);
+    const [pin] = readPins();
+    assert.equal(pin.quote, 'River crossing seven.');
+    assert.equal(pin.source, `${base}/guide/index`);
+    assert.ok(!existsSync(join(folders[1].path, '.rout', 'memory', 'pins.json')));
+    const recalled = recallPin(folders[0].path);
+    assert.ok(recalled.includes(pin.quote) && recalled.includes(pin.source));
+    assert.ok(recallPin(folders[1].path).includes('No matches'));
+    await drag(1002, 368); // removing a pin takes a second click
+    assert.equal(readPins().length, 1);
+    await drag(928, 368);
+    await until('pin still present', () => readPins().length === 0);
+    assert.ok(recallPin(folders[0].path).includes('No matches'));
+    await drag(1024, 220); // close memory
+    await sleep(270);
+    console.log('Native selection, preview, scoped agent recall and unpin passed');
     await drag(360, 189);
     await at('/guide/index#end', 'Field guide');
     await close(app, main);

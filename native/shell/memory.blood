@@ -1,0 +1,214 @@
+/// Project memory is loaded on opening, not at startup. A preview is never
+/// part of the saved workspace, and never goes to an agent until it is pinned.
+namespace shell
+
+pub struct Memory {
+    pub folder: str = "",
+    pub path: str = "",
+    pub pins: Vec<agents.Pin> = [],
+    pub preview: Option<agents.Pin> = .None,
+    pub removing: Option<u64> = .None,
+    pub start: u64 = 0,
+    priv notice: str = "",
+}
+
+priv const GROUP_SIZE: u64 = 8
+
+priv fn State.file_selected(s: State) -> bool {
+    if s.mode != .Ide { return false }
+    let p = s.page_here() ?? return false
+    let f = s.folder() ?? return false
+    p.folder == f.id && p.is_text() && p.sheet.pen.anchor != p.sheet.pen.caret
+}
+
+pub fn State.has_excerpt(s: State) -> bool {
+    if s.mode == .Browser { return s.native_tab() && s.nav.marked is .Some(_) }
+    s.file_selected() || (!s.selected.words.is_empty() && s.selection_current())
+}
+
+priv fn State.excerpt(s: State, now: i64) -> Option<agents.Pin> {
+    if s.native_tab() {
+        let source = agents.page_source(s.tabs[s.tab].url) ?? return .None
+        let quote = s.marked_words()
+        if quote.is_empty() { return .None }
+        return .Some(agents.Pin { source, quote, at: now })
+    }
+    if s.mode == .Browser { return .None }
+    if !s.selected.words.is_empty() {
+        let source = s.chat_reference() ?? return .None
+        return .Some(agents.Pin { source, quote: s.selected.words.clone(), at: now })
+    }
+    if s.file_selected() {
+        let doc = s.page_here() ?? return .None
+        let (a, z) = doc.sheet.pen.range()
+        let line = flow.row_of(doc.sheet.rows, a) + 1
+        let source = "${doc.path}:$line${if doc.dirty() { " · unsaved" } else { "" }}"
+        return .Some(agents.Pin { source, quote: doc.sheet.pen.text[a..z].clone(), at: now })
+    }
+    .None
+}
+
+pub fn State.review_pins(mut s: State, now: i64) needs { std.sys.Fs } {
+    s.memory = Memory {}
+    let folder = s.folder() ?? return
+    let book = Memory { folder: folder.id.clone(), path: folder.path.clone() }
+    match agents.pins(book.path) {
+        .Err(reason) => book.notice = reason,
+        .Ok(pins) => {
+            book.pins = move pins
+            if s.has_excerpt() {
+                if !s.settings.share { book.notice = "Enable context sharing in Settings → Agents before pinning." }
+                else if s.excerpt(now) is .Some(p) {
+                    if p.quote.trim().is_empty() { book.notice = "Select some text first." }
+                    else if p.quote.len() > agents.PIN_BYTES { book.notice = "Select a shorter quote (up to 1,024 UTF-8 bytes)." }
+                    else if p.source.len() > 192 { book.notice = "That source name is too long to pin." }
+                    else if book.pins.find_index({ old => old.source == p.source && old.quote == p.quote }) is .Some(_) {
+                        book.notice = "This quote is already pinned."
+                    } else { book.preview = .Some(move p) }
+                } else { book.notice = "Choose a finished reply, your own message, a file or a native page." }
+            }
+        },
+    }
+    s.memory = move book
+}
+
+pub fn State.update_pins(mut s: State, index: Option<u64>) needs { std.sys.Fs } {
+    if s.over != .Memory { return }
+    let folder = s.folder() ?? return
+    if folder.id != s.memory.folder || folder.path != s.memory.path { return }
+    let item = match index {
+        .Some(i) => {
+            if i >= s.memory.pins.len() { return }
+            if s.memory.removing != index { s.memory.removing = index; return }
+            s.memory.pins[i].clone()
+        },
+        .None => {
+            if !s.settings.share { return }
+            s.memory.preview.clone() ?? return
+        },
+    }
+    s.memory.removing = .None
+    match agents.change_pin(s.memory.path, item, index is .Some(_)) {
+        .Err(reason) => s.memory.notice = reason,
+        .Ok(pins) => {
+            s.memory.pins = move pins
+            if index is .None {
+                s.memory.preview = .None
+                s.memory.notice = "Pinned to this project."
+                s.memory.start = 0
+            } else {
+                s.memory.notice = "Pin removed. The source hasn't changed."
+                if s.memory.start >= s.memory.pins.len() { s.memory.start = s.memory.start.saturating_sub(GROUP_SIZE) }
+            }
+        },
+    }
+}
+
+priv fn pin_card(mut v: ui.View<Msg>, s: State, pin: agents.Pin, index: Option<u64>, wide: f32) {
+    let k = s.skin.inks
+    let preview = index is .None
+    let web = pin.source.starts_with("https://") || pin.source.starts_with("http://")
+    let kind = if web { "globe" } else if pin.source.contains(" · chat ") { "chat" } else { "file" }
+    let fill = if preview { k.glow(0.10) } else { k.edge(0.045) }
+    let edge = if preview { k.glow(0.38) } else { k.edge(0.10) }
+    let card = v.style(ui.Style { radius: 14.0, bg: .Some(fill), border_w: 1.0 / s.scale, border: .Some(edge), clip_children: true })
+    v.col("card", ui.Box { w: px(wide), h: .Hug, gap: 9.0, pad: ui.Insets.xy(16.0, 13.0), style: card }) { mut v =>
+        v.row("source", ui.Box { h: px(25.0), align: .Center, gap: 8.0 }) { mut v =>
+            icon(mut v, s, "mark", kind, 16.0, 0.82)
+            if preview {
+                text(mut v, "preview", "PREVIEW", 11.0, SEMIBOLD, k.accent())
+                v.spacer("gap", .Fill, px(1.0))
+                icon_button(mut v, s, "discard", "close", 26.0, 25.0, 8.0, 0.7, "Discard preview", .DiscardPin)
+            } else if index is .Some(i) {
+                text_fill(mut v, "where", pin.source, 12.0, MEDIUM, k.soft())
+                text(mut v, "time", briefly(pin.at, s.now), 11.5, REGULAR, k.faint())
+                icon_button(mut v, s, "copy", "copy", 26.0, 25.0, 7.0, 0.68, "Copy quote and source", .CopyPin(i))
+                if s.memory.removing == index {
+                    v.row("confirm", ui.Box { w: .Hug, h: px(25.0), align: .Center, pad: ui.Insets.xy(9.0, 0.0), style: v.style(ui.Style { bg: .Some(k.tinge(235, 108, 86, 0.24)), radius: 8.0 }) }) { mut v =>
+                        v.on_click(.Unpin(i))
+                        text(mut v, "label", "Remove pin?", 12.0, MEDIUM, k.text())
+                    }
+                    icon_button(mut v, s, "cancel", "close", 24.0, 24.0, 7.0, 0.7, "Keep pin", .PinPage(s.memory.start))
+                } else {
+                    icon_button(mut v, s, "remove", "trash", 26.0, 25.0, 7.0, 0.66, "Remove pin", .Unpin(i))
+                }
+            }
+        }
+        text_wide(mut v, "quote", pin.quote, wide - 32.0, 14.0, REGULAR, k.text())
+        if preview {
+            text_wide(mut v, "where", pin.source, wide - 32.0, 12.0, REGULAR, k.soft())
+            v.row("action", ui.Box { h: px(38.0), align: .Center, gap: 8.0 }) { mut v =>
+                text_fill(mut v, "scope", "Agents in this project can recall the quote and source.", 12.0, REGULAR, k.soft())
+                primary(mut v, s, "save", "plus", "Pin to project", .SavePin)
+            }
+        }
+    }
+}
+
+pub fn memory_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    let m = s.memory
+    let n = m.pins.len()
+    let name = match s.folder() { .Some(f) => f.name.clone(), .None => "" }
+    let wide = r.w - 52.0
+    v.col("memory", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.xy(22.0, 14.0), gap: 10.0 }) { mut v =>
+        v.row("head", ui.Box { h: px(48.0), align: .Center, gap: 11.0 }) { mut v =>
+            v.row("brand", ui.Box { w: px(35.0), h: px(35.0), align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(k.glow(0.16)), radius: 11.0 }) }) { mut v =>
+                icon(mut v, s, "pin", "pin", 19.0, 0.95)
+            }
+            text(mut v, "title", "Project memory", 18.0, SEMIBOLD, k.text())
+            if !name.is_empty() {
+                text(mut v, "arrow", "›", 15.0, REGULAR, k.faint())
+                text_fill(mut v, "name", name, 14.0, MEDIUM, k.soft())
+            } else { v.spacer("gap", .Fill, px(1.0)) }
+            text(mut v, "keys", "Ctrl Shift M", 11.0, ui.FACE_MONO, k.faint())
+            icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.75, "Close", .Close)
+        }
+        line(mut v, s, "divider", .Fill, px(1.0), 0.10)
+        if m.folder.is_empty() {
+            v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 10.0 }) { mut v =>
+                icon(mut v, s, "folder", "folder", 30.0, 0.82)
+                text(mut v, "title", "Open a folder first", 16.0, SEMIBOLD, k.text())
+                text(mut v, "hint", "Each project keeps its own pins. Add a folder with Ctrl O.", 13.0, REGULAR, k.soft())
+            }
+            return
+        }
+        if !m.notice.is_empty() {
+            v.row("status", ui.Box { h: px(28.0), align: .Center, gap: 8.0 }) { mut v =>
+                text_fill(mut v, "notice", m.notice, 12.5, MEDIUM, k.text())
+            }
+        }
+        if n == 0 && m.preview is .None {
+            v.col("empty", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 8.0 }) { mut v =>
+                icon(mut v, s, "one", "library", 32.0, 0.68)
+                text(mut v, "title", "Keep an excerpt for the next agent", 16.0, SEMIBOLD, k.text())
+                text(mut v, "how", "Select text in a chat, editor or native tab, then click the pin next to the shelf.", 13.0, REGULAR, k.soft())
+                text(mut v, "hint", "You’ll see a preview before it’s saved.", 12.0, REGULAR, k.faint())
+            }
+        } else {
+            v.scroll("pins-${m.start}", ui.Box { h: .Fill }) { mut v =>
+                v.col("items", ui.Box { gap: 10.0, pad: ui.Insets { top: 4.0, bottom: 6.0 } }) { mut v =>
+                    if m.preview is .Some(pin) { pin_card(mut v, s, pin, .None, wide) }
+                    if n > 0 {
+                        v.row("heading", ui.Box { h: px(26.0), align: .Center, gap: 8.0 }) { mut v =>
+                            text(mut v, "label", "PINNED", 11.0, SEMIBOLD, k.soft())
+                            text(mut v, "count", "$n", 11.0, MEDIUM, k.faint())
+                        }
+                    }
+                    for i in m.start..std.num.min(n, m.start + GROUP_SIZE) {
+                        let index = n - 1 - i
+                        v.col_at("item", index, ui.Box { h: .Hug }) { mut v => pin_card(mut v, s, m.pins[index], .Some(index), wide) }
+                    }
+                }
+            }
+        }
+        line(mut v, s, "bottom", .Fill, px(1.0), 0.10)
+        v.row("place", ui.Box { h: px(26.0), align: .Center, gap: 8.0 }) { mut v =>
+            icon(mut v, s, "folder", "folderSm", 15.0, 0.74)
+            text_fill(mut v, "path", m.path, 12.0, REGULAR, k.soft())
+            if m.start > 0 { icon_button(mut v, s, "newer", "back", 26.0, 26.0, 7.0, 0.78, "Newer pins", .PinPage(m.start - GROUP_SIZE)) }
+            if m.start + GROUP_SIZE < n { icon_button(mut v, s, "older", "forward", 26.0, 26.0, 7.0, 0.78, "Older pins", .PinPage(m.start + GROUP_SIZE)) }
+            if !s.settings.share { text(mut v, "off", "Sharing off for new sessions", 11.5, MEDIUM, k.soft()) }
+        }
+    }
+}

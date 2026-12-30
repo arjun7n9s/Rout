@@ -64,13 +64,13 @@ priv fn Plan.hosted(mut p: Plan, at: ui.Rect, slot: Option<u64>) -> Option<ui.Re
     .Some(r)
 }
 
-/// The bar with the apps: two buttons, the apps and the window picker, one more button.
+/// The bar with the apps: two buttons, the apps and the window picker, memory and the shelf.
 pub fn tray_count(s: State) -> u64 {
     let available = s.w - (if s.side { s.sidebar_width() + GAP * 2.0 } else { 48.0 })
-    std.num.min(s.apps.len(), (std.f32.max(0.0, available - 284.0) / 30.0).to_u64())
+    std.num.min(s.apps.len(), (std.f32.max(0.0, available - 316.0) / 30.0).to_u64())
 }
 pub fn tray_width(s: State) -> f32 { (tray_count(s) + 1).to_f32() * 30.0 - 2.0 }
-pub fn tools_width(s: State) -> f32 { 127.6 + tray_width(s) }
+pub fn tools_width(s: State) -> f32 { 159.6 + tray_width(s) }
 
 pub fn plan(s: State) -> Plan {
     let w = s.w
@@ -94,7 +94,7 @@ pub fn plan(s: State) -> Plan {
     let tools = rect(w - GAP - 102.0 - 6.0 - tools_width(s), 10.0, tools_width(s), 36.0)
     let p = Plan {
         w, h, side, work, tools, left, panes: [], dividers: [], ide: if beside { rect(work.x + dock_w + GAP, work.y, work.w - dock_w - GAP, work.h) } else { work }
-        page: .None, apps: [], reader, over: .None, away: s.over is .Settings || s.over is .Usage, panels: [], drags: []
+        page: .None, apps: [], reader, over: .None, away: s.over is .Settings || s.over is .Usage || s.over is .Memory, panels: [], drags: []
     }
     if s.side && side is .Some(at) {
         p.panels.push(Panel { key: "side", at, radius: 14.0, glass: .Side, hole: .None })
@@ -173,6 +173,11 @@ pub fn plan(s: State) -> Plan {
 
     let over: Option<(ui.Rect, f32)> = match s.over {
         .Nothing => .None,
+        .Memory => {
+            let wide = std.f32.min(666.0, w - 40.0)
+            let tall = std.f32.min(548.0, h - 60.0)
+            .Some((rect((w - wide) * 0.5, (h - tall) * 0.5, wide, tall), 22.0))
+        },
         .Settings | .Usage => {
             let wide = std.f32.min(860.0, w - 40.0)
             let tall = std.f32.min(620.0, h - 60.0)

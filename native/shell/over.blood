@@ -5,9 +5,9 @@ priv const SECTIONS: [(str, str); 9] = [
     ("General", "gear"), ("Appearance", "palette"), ("Docked apps", "dock"), ("Agents", "bot"), ("Browser", "globe"), ("Chat", "chat"), ("Desktop apps", "window"), ("Shortcuts", "key"), ("About & updates", "help"),
 ]
 
-priv const SHORTCUTS: [(str, str); 12] = [
+priv const SHORTCUTS: [(str, str); 13] = [
     ("Ctrl 1 · 2 · 3", "Agents, IDE, Browser"), ("Ctrl K", "Search folders, files, tabs and bookmarks"), ("Ctrl O", "Add a folder"), ("Ctrl S", "Save the file"), ("Ctrl N", "New agent in the current folder"), ("Ctrl T", "New browser tab"), ("Ctrl W", "Close the tab or file"), ("Ctrl B", "Hide or show the sidebar")
-    ("Ctrl R", "Reload the page"), ("Alt ← · Alt →", "Back, forward"), ("Ctrl ,", "Settings"), ("Esc", "Close menus and dialogs"),
+    ("Ctrl Shift M", "Project memory · pin selected text"), ("Ctrl R", "Reload the page"), ("Alt ← · Alt →", "Back, forward"), ("Ctrl ,", "Settings"), ("Esc", "Close menus and dialogs"),
 ]
 
 priv fn heading(mut v: ui.View<Msg>, s: State, key: str, words: str) {

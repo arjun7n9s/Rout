@@ -57,6 +57,7 @@ pub struct Said {
 pub enum Tone { Plain, Asking, Trouble }
 
 pub struct Talk {
+    pub folder: str,
     pub chat: str,
     pub pieces: Vec<Said>,
     /// The column's width, all of its height, and how much of that can be seen.
@@ -88,7 +89,10 @@ pub fn column(pane: f32, dock: bool) -> (f32, f32) {
 pub fn talk_height(pane: f32, foot: f32) -> f32 { std.f32.max(pane - PAD * 2.0 - HEAD_H - foot - 1.0, 1.0) }
 pub const FOOT: f32 = 98.8
 
-pub fn State.talk_of(s: State, chat: str) -> Option<u64> { s.talks.find_index { t => t.chat == chat } }
+pub fn State.talk_of(s: State, chat: str) -> Option<u64> {
+    let folder = s.folder() ?? return .None
+    s.talks.find_index { t => t.chat == chat && t.folder == folder.id }
+}
 
 /// Lays out the conversations on screen that changed. True when one did.
 pub fn State.lay_out(mut s: State, p: Plan, window: ui.Window) -> bool needs { ui.WindowHost } {
@@ -101,7 +105,7 @@ pub fn State.lay_out(mut s: State, p: Plan, window: ui.Window) -> bool needs { u
         let at = s.talk_of(id) ?? {
             // Conversations nobody looked at for a while are laid out again when someone does.
             if s.talks.len() > 12 { let _ = s.talks.try_remove(0) }
-            s.talks.push(Talk { chat: id.clone(), pieces: [], wide: 0.0, h: 0.0, view, y: 0.0, stuck: true, open: [], version: 0, folds: 0 })
+            s.talks.push(Talk { folder: s.folders[s.active].id.clone(), chat: id.clone(), pieces: [], wide: 0.0, h: 0.0, view, y: 0.0, stuck: true, open: [], version: 0, folds: 0 })
             s.talks.len() - 1
         }
         let version = s.folders[s.active].chats[place].version
@@ -623,4 +627,24 @@ pub fn State.selection_current(s: State) -> bool {
     let at = s.talk_of(s.selected.chat) ?? return false
     let p = s.talks[at].pieces.get_view(s.selected.piece) ?? return false
     p.id == s.selected.message && p.stamp == s.selected.stamp
+}
+
+/// Only a finished answer or the user's own message in the visible project.
+/// A cached layout, tool details or an agent's private thoughts aren't sources.
+pub fn State.chat_reference(s: State) -> Option<str> {
+    if s.selected.words.is_empty() || !s.selection_current() { return .None }
+    let talk = s.talk_of(s.selected.chat) ?? return .None
+    let piece = s.talks[talk].pieces[s.selected.piece]
+    if piece.what != .Answer && piece.what != .User { return .None }
+    for (agent, _, _) in s.on_screen(plan(s)) {
+        let place = s.current(s.active, agent) ?? continue
+        let chat = s.folders[s.active].chats[place].chat
+        if chat.id != s.selected.chat { continue }
+        let message = chat.messages.get_view(piece.at) ?? return .None
+        if message.id != piece.id || message.streaming == .Some(true) { return .None }
+        if message.role != "user" && message.role != "agent" { return .None }
+        let who = if message.role == "user" { "You" } else { AGENTS[agent].name.clone() }
+        return .Some("$who · chat ${chat.id} · ${message.id}")
+    }
+    .None
 }

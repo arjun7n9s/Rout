@@ -123,7 +123,7 @@ pub struct Docked {
 pub struct Choice { pub handle: u64, pub title: str }
 
 @derive(Copy, Eq)
-pub enum Over { Nothing, Picker, Settings, Windows, Usage }
+pub enum Over { Nothing, Picker, Settings, Windows, Usage, Memory }
 
 @derive(Eq)
 pub enum Msg {
@@ -143,6 +143,11 @@ pub enum Msg {
     Grow { agent: u64 }
     AddAgent { agent: u64 }
     Open { over: Over }
+    SavePin
+    DiscardPin
+    Unpin { index: u64 }
+    CopyPin { index: u64 }
+    PinPage { start: u64 }
     Close
     Section { at: u64 }
     Wear { theme: u64 }
@@ -278,6 +283,7 @@ pub struct State {
     pub links: Vec<Link>,
     pub talks: Vec<Talk>,
     pub selected: Selection,
+    pub memory: Memory = Memory {},
     pub shelf: Shelf,
     pub usage: Usage,
     pub reader: Option<Reader> = .None

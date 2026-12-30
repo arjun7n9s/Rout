@@ -46,6 +46,17 @@ extern service Host {
 @derive(Copy, Eq)
 pub enum Win { Main }
 
+priv fn dialog(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    match s.over {
+        .Memory => memory_page(mut v, s, r),
+        .Settings => settings(mut v, s, r),
+        .Picker => picker(mut v, s, r),
+        .Windows => windows(mut v, s, r),
+        .Usage => usage_page(mut v, s, r),
+        .Nothing => (),
+    }
+}
+
 priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
     covers.clear()
     let p = plan(s)
@@ -57,6 +68,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
         for i in 0..keys.len() { v.key(ui.KeyIn.Char { ch: keys[i].0 }, ctrl, keys[i].1.clone()) }
         v.key(ui.KeyIn.Char { ch: 'u' }, ui.Mods { cmd: true, shift: true }, .Open(.Usage))
         v.key(ui.KeyIn.Char { ch: 'n' }, ui.Mods { cmd: true, shift: true }, .NewNative(""))
+        v.key(ui.KeyIn.Char { ch: 'm' }, ui.Mods { cmd: true, shift: true }, .Open(.Memory))
         v.key(ui.KeyIn.Escape, ui.Mods {}, .Close)
         // During a mode change the new glass can be a frame behind. Back only the
         // old gap so the title bar keeps its normal text rendering and hosted apps show through.
@@ -73,7 +85,9 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
             // Everything else is out of focus while a dialog is open; there's nothing to draw but that.
             v.image("away", ui.Size { w: p.w, h: p.h }, blurred.id)
             v.stack("behind", ui.Box { w: px(p.w), h: px(p.h) }) { mut v => v.on_click(.Close) }
-            for panel in p.panels { if panel.key == "over" { glass(mut v, s, panel, true, true, 0.0) { mut v => if s.over is .Usage { usage_page(mut v, s, panel.at) } else { settings(mut v, s, panel.at) } } } }
+            for panel in p.panels {
+                if panel.key == "over" { glass(mut v, s, panel, true, true, 0.0) { mut v => dialog(mut v, s, panel.at) } }
+            }
             toast(mut v, s, p)
             return
         }
@@ -103,9 +117,7 @@ priv fn draw(s: State, mut v: ui.View<Msg>, mut covers: Vec<f32>) {
                 if panel.key == "editor" { editor(mut v, s, p) }
                 if panel.key == "page" { page_panel(mut v, s, panel.at) }
                 if panel.key == "reader" { if s.reader is .Some(r) { reader_view(mut v, s, r, panel.at) } }
-                if panel.key == "over" {
-                    match s.over { .Settings => settings(mut v, s, panel.at), .Picker => picker(mut v, s, panel.at), .Windows => windows(mut v, s, panel.at), .Usage => usage_page(mut v, s, panel.at), .Nothing => () }
-                }
+                if panel.key == "over" { dialog(mut v, s, panel.at) }
             }
             if panel.key.starts_with("pane") { pane_index += 1 }
             // A click beside what's open closes it.
@@ -241,7 +253,15 @@ priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
     // Most of what one does is worth keeping. These come by the dozen and aren't.
     let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .MarkWords { .. } || msg is .EndMark || msg is .CopyWords || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
     if !passing { s.changed = true }
+    let folder = s.active
+    let mode = s.mode
+    let reviewing = s.over is .Memory
     act_on(mut s, move msg, mut cmds)
+    if folder != s.active || mode != s.mode {
+        s.selected = Selection {}
+        if reviewing { s.over = .Nothing }
+    }
+    if reviewing && s.over != .Memory { s.memory = Memory {} }
     s.cancel_hidden()
     if s.changed && !s.keeping {
         s.keeping = true
@@ -447,7 +467,19 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 s.folders[folder].open = true
             }
         },
+        .SavePin => s.update_pins(.None),
+        .DiscardPin => s.memory.preview = .None,
+        .Unpin(index) => s.update_pins(.Some(index)),
+        .CopyPin(index) => if s.over is .Memory && index < s.memory.pins.len() {
+            let pin = s.memory.pins[index]
+            if Host.copy(std.bytes.of_str("${pin.quote}\n${pin.source}")) { say(mut s, mut cmds, "Quote and source copied") }
+        },
+        .PinPage(start) => if start < s.memory.pins.len() {
+            s.memory.start = start
+            s.memory.removing = .None
+        },
         .Open(over) => {
+            if over is .Memory && s.over != .Memory { s.review_pins(now_ms()) }
             if over is .Windows { s.picking = .None; s.choosing = .None; s.windows = open_windows() }
             if over is .Usage { s.usage = read_usage("${s.rout_data}\\usage.json") }
             s.over = if s.over == over { .Nothing } else { over }
@@ -612,7 +644,10 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             s.pages[s.page].preview = on
             s.pages[s.page].top = 0.0
         },
-        .Edit(act) => s.edit(move act, text_room(plan(s).ide, s.scale)),
+        .Edit(act) => {
+            if act is .Press { .. } || act is .Drag { .. } { s.selected = Selection {} }
+            s.edit(move act, text_room(plan(s).ide, s.scale))
+        },
         .Outside => if s.page_place() is .Some(full) { if !Host.open(std.bytes.of_str(full), false) { say(mut s, mut cmds, "Windows doesn't know what to open it with") } },
         .Reveal => if s.page_place() is .Some(full) { let _ = Host.open(std.bytes.of_str(full), true) },
         .DockApp(at) => if at < s.apps.len() {

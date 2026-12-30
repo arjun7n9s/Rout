@@ -73,6 +73,13 @@ pub fn tools(mut v: ui.View<Msg>, s: State) {
         v.spacer("g3", px(6.0), px(1.0))
         line(mut v, s, "s2", px(1.0), px(18.0), 0.12)
         v.spacer("g4", px(6.0), px(1.0))
+        let marked = s.has_excerpt()
+        v.row("memory", ui.Box { w: px(30.0), h: px(28.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 8.0, bg: if marked { .Some(s.skin.inks.glow(0.24)) } else { .None }, hover_bg: .Some(s.skin.inks.edge(0.14)) }) }) { mut v =>
+            v.on_click(.Open(.Memory))
+            v.describe_click_label(if marked { "Pin selection to project memory" } else { "Project memory" })
+            icon(mut v, s, "icon", "pin", 18.0, if marked { 1.0 } else { 0.66 })
+        }
+        v.spacer("pins", px(2.0), px(1.0))
         icon_button(mut v, s, "panel", "shelf", 30.0, 28.0, 8.0, if s.shelf.shown { 1.0 } else { 0.66 }, "Shelf", .Shelf)
     }
 }
