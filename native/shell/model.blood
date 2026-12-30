@@ -143,6 +143,7 @@ pub enum Msg {
     Grow { agent: u64 }
     AddAgent { agent: u64 }
     Open { over: Over }
+    LabAct { act: LabAction }
     SavePin
     DiscardPin
     Unpin { index: u64 }

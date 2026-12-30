@@ -1,0 +1,500 @@
+/// Second look runs only while the memory panel is open. Experiments live
+/// here, never in the persisted workspace or the agent's project notebook.
+namespace shell
+
+@derive(Eq)
+pub enum LabAction {
+    Enter
+    Back
+    Pick { index: u64 }
+    Set { index: u64, answer: u64 }
+    Flip { index: u64 }
+    Reset
+    Rules
+    Source { words: str }
+    Record
+    Remove
+    Cancel
+    New
+    Draft { index: u64, words: str }
+    Create
+}
+
+pub struct Lab {
+    pub open: bool = false,
+    priv items: Vec<revisit.Review> = [],
+    priv at: u64 = 0,
+    priv changes: Vec<str> = [],
+    priv report: Option<revisit.Report> = .None,
+    priv impact: Vec<revisit.Impact> = [],
+    priv source: str = "",
+    priv notice: str = "",
+    priv removing: bool = false,
+    priv rules: bool = false,
+    priv draft: Vec<str> = [],
+}
+
+/// The studio might lose its sample. The website needs a visual, not a
+/// particular process. Packaging depends on the finish, not on the photo.
+priv fn example_review() -> revisit.Review {
+    let plan = revisit.Case {
+        title: "Launch visuals",
+        checks: [
+            revisit.Check { id: "sample", ask: "Can we photograph the sample?", cost: 3 }
+            revisit.Check { id: "render", ask: "Is the 3D render approved?", cost: 2 }
+            revisit.Check { id: "finish", ask: "Is the finish signed off?", cost: 1 }
+        ],
+        choices: [
+            revisit.Choice { id: "studio", name: "Use studio photography", owner: "Photo", active: true, paths: [["sample", "finish"]] }
+            revisit.Choice { id: "fallback", name: "Use the 3D render", owner: "3D", active: false, paths: [["!studio", "render", "finish"]] }
+            revisit.Choice { id: "page", name: "Publish the launch page", owner: "Web", active: true, paths: [["studio"], ["fallback"]] }
+            revisit.Choice { id: "proofs", name: "Keep the packaging proofs", owner: "Print", active: true, paths: [["finish"]] }
+        ],
+    }
+    let baseline = revisit.Revision { changes: ["sample", "finish"], source: "Studio brief", at: 0 }
+    revisit.Review { id: 0, plan, author: "Example", at: 0, history: [baseline] }
+}
+
+priv fn two_paths(form: Vec<str>) -> revisit.Case {
+    revisit.Case {
+        title: form[0].trim().clone(),
+        checks: [
+            revisit.Check { id: "primary_ok", ask: form[2].trim().clone(), cost: 1 }
+            revisit.Check { id: "backup_ok", ask: form[4].trim().clone(), cost: 1 }
+        ],
+        choices: [
+            revisit.Choice { id: "primary", name: form[1].trim().clone(), owner: "Primary", active: true, paths: [["primary_ok"]] }
+            revisit.Choice { id: "backup", name: form[3].trim().clone(), owner: "Backup", active: false, paths: [["!primary", "backup_ok"]] }
+            revisit.Choice { id: "goal", name: form[0].trim().clone(), owner: "Project", active: true, paths: [["primary"], ["backup"]] }
+        ],
+    }
+}
+
+/// Solve once per change, not on each paint. Show the last recorded delta
+/// until an experiment begins, then compare against the recorded present.
+priv fn Lab.evaluate(mut lab: Lab) {
+    let r = lab.items[lab.at]
+    let rev = r.history.len()
+    let since = if lab.changes.is_empty() { rev.saturating_sub(1) } else { rev }
+    lab.impact = []
+    lab.report = .None
+    match r.try_out(lab.changes) {
+        .Err(reason) => lab.notice = reason,
+        .Ok(report) => {
+            match r.impact(since, report, lab.changes) {
+                .Err(reason) => lab.notice = reason,
+                .Ok(affected) => lab.impact = move affected,
+            }
+            lab.report = .Some(move report)
+        },
+    }
+}
+
+priv fn Lab.select_review(mut lab: Lab, index: u64) {
+    if index >= lab.items.len() { return }
+    lab.at = index
+    lab.changes = []
+    lab.source = ""
+    lab.rules = false
+    lab.draft = []
+    lab.evaluate()
+}
+
+priv fn Lab.show_book(mut lab: Lab, move book: revisit.Book, preferred: u64) {
+    lab.items = move book.reviews
+    let index = lab.items.find_index({ r => r.id == preferred }) ?? lab.items.len().saturating_sub(1)
+    lab.items.push(example_review())
+    lab.select_review(index)
+}
+
+priv fn Lab.adjust(mut lab: Lab, key: str, answer: u64) {
+    let r = lab.items[lab.at]
+    let known = r.answers(r.history.len())
+    let prior = if known.contains(key) { 2u64 } else if known.contains("!$key") { 1u64 } else { 0u64 }
+    lab.changes.retain { a => a != key && a != "!$key" && a != "?$key" }
+    if answer != prior {
+        lab.changes.push(if answer == 2 { key.clone() } else if answer == 1 { "!$key" } else { "?$key" })
+    }
+    // A note typed for one set of changes must not silently attest to another.
+    lab.source = ""
+}
+
+priv fn Lab.apply(mut lab: Lab, move act: LabAction, path: str, shared: bool, now: i64) needs { std.sys.Fs } {
+    let confirming = lab.removing
+    lab.removing = false
+    lab.notice = ""
+    if act is .Back {
+        if !lab.draft.is_empty() { lab.draft = [] } else { lab = Lab {} }
+        return
+    }
+    if act is .Enter {
+        lab = Lab { open: true }
+        let book = revisit.empty()
+        if !path.is_empty() {
+            match revisit.load(path) {
+                .Ok(found) => book = move found,
+                .Err(reason) => lab.notice = reason,
+            }
+        }
+        lab.show_book(move book, 0)
+        return
+    }
+    if !lab.open || lab.at >= lab.items.len() { return }
+    let can_write = !path.is_empty() && shared
+    let id = lab.items[lab.at].id
+    match move act {
+        .Back | .Enter | .Cancel => (),
+        .Pick(index) => lab.select_review(index),
+        .Reset => lab.select_review(lab.at),
+        .Rules => lab.rules = !lab.rules,
+        .New => if can_write { lab.draft = ["", "", "", "", ""] },
+        .Draft { index, words } => if index < lab.draft.len() { lab.draft[index] = move words },
+        .Create => if can_write && lab.draft.len() == 5 {
+            match revisit.propose(path, two_paths(lab.draft), "You", now) {
+                .Err(reason) => lab.notice = reason,
+                .Ok(book) => lab.show_book(move book, 0),
+            }
+        },
+        .Set { index, answer } => if index < lab.items[lab.at].plan.checks.len() && answer <= 2 {
+            let key = lab.items[lab.at].plan.checks[index].id.clone()
+            lab.adjust(key, answer)
+            lab.evaluate()
+        },
+        .Flip(index) => {
+            let .Some(report) = lab.report else { return }
+            if index >= report.verdicts.len() { return }
+            let delta = report.verdicts[index].change.clone()
+            for check in delta {
+                if check.starts_with("!") { lab.adjust(check[1..check.len()].clone(), 1) }
+                else { lab.adjust(check.clone(), 2) }
+            }
+            lab.evaluate()
+        },
+        .Source(words) => lab.source = move words,
+        .Record => if can_write && id != 0 && !lab.changes.is_empty() {
+            let source = lab.source.trim().clone()
+            if !revisit.label(source, 160) {
+                lab.notice = "Add a source for these results (up to 160 UTF-8 bytes)."
+                return
+            }
+            let event = revisit.Revision { changes: lab.changes.clone(), source, at: now }
+            match revisit.record(path, lab.items[lab.at], event) {
+                .Err(reason) => lab.notice = reason,
+                .Ok(book) => lab.show_book(move book, id),
+            }
+        },
+        .Remove => if !path.is_empty() && id != 0 {
+            if !confirming {
+                lab.removing = true
+                return
+            }
+            match revisit.remove(path, lab.items[lab.at]) {
+                .Err(reason) => lab.notice = reason,
+                .Ok(book) => lab.show_book(move book, 0),
+            }
+        },
+    }
+}
+
+pub fn State.lab_act(mut s: State, move act: LabAction, now: i64) needs { std.sys.Fs } {
+    if s.over != .Memory { return }
+    if !s.memory.path.is_empty() {
+        let f = s.folder() ?? return
+        if f.id != s.memory.folder || f.path != s.memory.path { return }
+    }
+    s.memory.lab.apply(move act, s.memory.path, s.settings.share, now)
+}
+
+pub fn lab_button(mut v: ui.View<Msg>, s: State, key: str, label: str, move act: LabAction) {
+    let k = s.skin.inks
+    let face = v.style(ui.Style { radius: 9.0, bg: .Some(k.edge(0.06)), hover_bg: .Some(k.edge(0.12)), pressed_bg: .Some(k.edge(0.18)) })
+    v.row(key, ui.Box { w: .Hug, h: px(30.0), align: .Center, pad: ui.Insets.xy(12.0, 0.0), style: face }) { mut v =>
+        v.on_click(.LabAct(move act))
+        v.describe_click_label(label)
+        text(mut v, "label", label, 12.5, MEDIUM, k.text())
+    }
+}
+
+priv fn lab_field(mut v: ui.View<Msg>, s: State, key: str, hint: str, value: str, send: (move str) -> Msg) {
+    let k = s.skin.inks
+    let style = v.style(ui.Style { radius: 10.0, bg: .Some(k.edge(0.055)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.14)), hover_border: .Some(k.glow(0.5)), clip_children: true })
+    v.row(key, ui.Box { h: px(36.0), align: .Center, style, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+        plain_field(mut v, s, "field", hint, value, 34.0, 13.0, send)
+    }
+}
+
+priv fn lab_compose(mut v: ui.View<Msg>, s: State) {
+    let k = s.skin.inks
+    let form = s.memory.lab.draft
+    let labels = ["Goal", "Plan A", "What does A depend on?", "Plan B", "What does B depend on?"]
+    let hints = ["Publish the launch page", "Book a photo shoot", "Can we photograph the sample?", "Use a 3D render", "Has the render been approved?"]
+    v.scroll("builder", ui.Box { h: .Fill }) { mut v =>
+        v.col("form", ui.Box { gap: 15.0, pad: ui.Insets.xy(6.0, 5.0) }) { mut v =>
+            text(mut v, "headline", "One goal, two ways to get there", 20.0, SEMIBOLD, k.text())
+            text(mut v, "hint", "Plan B waits until A fails. Either plan delivers the goal. Each check costs one unit.", 13.0, REGULAR, k.soft())
+            for i in 0..form.len() {
+                v.col_at("input", i, ui.Box { h: .Hug, gap: 6.0 }) { mut v =>
+                    text(mut v, "name", labels[i], 12.5, MEDIUM, k.soft())
+                    lab_field(mut v, s, "box", hints[i], form[i], { move t => .LabAct(.Draft { index: i, words: t }) })
+                }
+            }
+            text(mut v, "help", "Use yes/no questions. Both start unanswered.", 12.0, REGULAR, k.faint())
+        }
+    }
+    v.row("save", ui.Box { h: px(40.0), gap: 10.0, align: .Center }) { mut v =>
+        text_fill(mut v, "project", "Agents in this project can read this review.", 12.5, REGULAR, k.soft())
+        lab_button(mut v, s, "cancel", "Cancel", .Back)
+        primary(mut v, s, "create", "plus", "Create review", .LabAct(.Create))
+    }
+}
+
+priv fn lab_head(mut v: ui.View<Msg>, s: State, r: revisit.Review) {
+    let k = s.skin.inks
+    let lab = s.memory.lab
+    let n = lab.items.len()
+    let folder = match s.folder() { .Some(f) => f.name.clone(), .None => "" }
+    v.row("head", ui.Box { h: px(38.0), align: .Center, gap: 9.0 }) { mut v =>
+        icon_button(mut v, s, "go", "back", 30.0, 30.0, 9.0, 0.82, "Go back", .LabAct(.Back))
+        text(mut v, "title", "Second look", 18.0, SEMIBOLD, k.text())
+        if !folder.is_empty() { text(mut v, "sep", "›", 15.0, REGULAR, k.faint()) }
+        text_fill(mut v, "folder", folder, 13.0, MEDIUM, k.soft())
+        if lab.draft.is_empty() {
+            if lab.removing {
+                lab_button(mut v, s, "confirm", "Delete review and history?", .Remove)
+                lab_button(mut v, s, "keep", "Cancel", .Cancel)
+            } else {
+                if n > 1 {
+                    let prev = (lab.at + n - 1) % n
+                    let next = (lab.at + 1) % n
+                    icon_button(mut v, s, "prev", "back", 26.0, 28.0, 8.0, 0.72, "Previous review", .LabAct(.Pick(prev)))
+                    text(mut v, "number", "${lab.at + 1} / $n", 12.0, MEDIUM, k.soft())
+                    icon_button(mut v, s, "next", "forward", 26.0, 28.0, 8.0, 0.72, "Next review", .LabAct(.Pick(next)))
+                }
+                if r.id > 0 { icon_button(mut v, s, "remove", "trash", 26.0, 28.0, 8.0, 0.68, "Remove review", .LabAct(.Remove)) }
+                if !s.memory.path.is_empty() && s.settings.share { lab_button(mut v, s, "new", "New review", .New) }
+            }
+        }
+        icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.78, "Close", .Close)
+    }
+}
+
+priv fn lab_check(mut v: ui.View<Msg>, s: State, r: revisit.Review, index: u64, wide: f32, next: str) {
+    let k = s.skin.inks
+    let lab = s.memory.lab
+    let check = r.plan.checks[index]
+    let id = check.id
+    let last = ""
+    let value = 0u64
+    for rev in r.history {
+        for token in rev.changes {
+            if token == id || token == "!$id" || token == "?$id" {
+                last = rev.source.clone()
+                value = if token == id { 2 } else if token == "!$id" { 1 } else { 0 }
+            }
+        }
+    }
+    let original = value
+    if lab.changes.contains(id) { value = 2 }
+    if lab.changes.contains("!$id") { value = 1 }
+    if lab.changes.contains("?$id") { value = 0 }
+    let changed = value != original
+    let recommended = id == next
+    let labels = ["?", "No", "Yes"]
+    let fill = if recommended { k.glow(0.10) } else { k.edge(0.045) }
+    let rim = if recommended { k.glow(0.42) } else { k.edge(0.08) }
+    let card = v.style(ui.Style { radius: 14.0, bg: .Some(fill), border_w: 1.0 / s.scale, border: .Some(rim) })
+    v.col_at("check", index, ui.Box { w: px(wide), h: .Hug, gap: 7.0, pad: ui.Insets.xy(14.0, 11.0), style: card }) { mut v =>
+        v.row("caption", ui.Box { h: px(16.0), align: .Center, gap: 8.0 }) { mut v =>
+            text_fill(mut v, "id", id, 11.5, ui.FACE_MONO, k.soft())
+            if recommended { text(mut v, "next", "CHECK NEXT", 10.5, SEMIBOLD, k.accent()) }
+            text(mut v, "cost", "Cost ${check.cost}", 11.5, REGULAR, k.soft())
+        }
+        text_wide(mut v, "question", check.ask, wide - 28.0, 14.0, MEDIUM, k.text())
+        v.row("options", ui.Box { h: px(29.0), align: .Center, gap: 4.0 }) { mut v =>
+            for i in 0..3u64 {
+                let selected = value == i
+                let bg = if selected { k.glow(0.26) } else { k.edge(0.04) }
+                let style = v.style(ui.Style { radius: 8.0, bg: .Some(bg), hover_bg: .Some(k.glow(if selected { 0.32 } else { 0.13 })) })
+                v.row_at("answer", i, ui.Box { w: px(42.0), h: px(27.0), align: .Center, justify: .Center, style }) { mut v =>
+                    v.on_click(.LabAct(.Set { index, answer: i }))
+                    v.describe_click_label(if i == 0 { "Unknown" } else { labels[i] })
+                    text(mut v, "value", labels[i], 12.5, SEMIBOLD, if selected { k.text() } else { k.soft() })
+                }
+            }
+            let note = if changed { "Was ${labels[original]}" } else if last.is_empty() { "Not checked" } else { last.clone() }
+            v.spacer("gap", .Fill, px(1.0))
+            let source = fit(mut v, note, wide - 180.0, 11.5, REGULAR)
+            text(mut v, "source", source, 11.5, REGULAR, if changed { k.accent() } else { k.soft() })
+        }
+    }
+}
+
+priv fn readable(terms: Vec<str>) -> str {
+    let out: Vec<str> = []
+    for key in terms {
+        if key.starts_with("!") { out.push("${key[1..key.len()]}: no") }
+        else { out.push("$key: yes") }
+    }
+    std.text.join(out, "  ·  ")
+}
+
+priv fn lab_choice(mut v: ui.View<Msg>, s: State, r: revisit.Review, i: u64, answer: revisit.Verdict, wide: f32) {
+    let k = s.skin.inks
+    let lab = s.memory.lab
+    let choice = r.plan.choices[i]
+    let changed = lab.impact.find_index({ item => item.id == choice.id })
+    let rerouted = changed is .Some(at) && lab.impact[at].rerouted
+    let label = if rerouted { "New reason" } else { match answer.state {
+        "keep" => "Keep",
+        "revisit" => "Revisit",
+        "blocked" => "Blocked",
+        "reopen" => "Reopen",
+        _ => "Open question",
+    } }
+    let badge = if rerouted { k.tinge(132, 174, 255, 0.25) }
+        else if answer.state == "revisit" { k.tinge(252, 130, 82, 0.26) }
+        else if answer.state == "reopen" { k.glow(0.23) }
+        else { k.edge(0.08) }
+    let card = v.style(ui.Style { radius: 14.0, bg: .Some(k.edge(if changed is .Some(_) { 0.066 } else { 0.033 })) })
+    v.col_at("choice", i, ui.Box { w: px(wide), h: .Hug, pad: ui.Insets.xy(14.0, 10.0), gap: 5.0, style: card }) { mut v =>
+        v.row("summary", ui.Box { h: px(23.0), gap: 7.0, align: .Center }) { mut v =>
+            text_fill(mut v, "owner", choice.owner, 12.0, MEDIUM, k.soft())
+            if rerouted { text(mut v, "still", if answer.state == "keep" { "Keep" } else { answer.state }, 12.0, MEDIUM, k.soft()) }
+            v.row("pill", ui.Box { w: .Hug, h: px(23.0), align: .Center, pad: ui.Insets.xy(9.0, 0.0), style: v.style(ui.Style { radius: 8.0, bg: .Some(badge) }) }) { mut v =>
+                text(mut v, "result", label, 11.5, SEMIBOLD, k.text())
+            }
+        }
+        text_wide(mut v, "name", choice.name, wide - 28.0, 14.0, SEMIBOLD, k.text())
+        if lab.rules {
+            let groups = [std.text.join(path, " and ") for path in choice.paths]
+            let plan = if choice.active { "Active" } else { "Parked" }
+            text_wide(mut v, "rule", "$plan  ·  ${choice.id} needs ${std.text.join(groups, "  OR  ")}", wide - 28.0, 12.0, REGULAR, k.soft())
+        } else {
+            let proof = if !answer.because.is_empty() { readable(answer.because) }
+                else if answer.state == "unknown" { "Not enough answers" } else { "Holds for all answers" }
+            let has_flip = !answer.change.is_empty()
+            let space = wide - (if has_flip { 108.0 } else { 28.0 })
+            v.row("why", ui.Box { h: .Hug, align: .Center, gap: 8.0 }) { mut v =>
+                text_wide(mut v, "reason", proof, space, 12.0, REGULAR, k.soft())
+                if has_flip {
+                    v.row("flip", ui.Box { w: px(72.0), h: px(23.0), justify: .Center, align: .Center, style: v.style(ui.Style { radius: 7.0, hover_bg: .Some(k.glow(0.12)) }) }) { mut v =>
+                        v.on_click(.LabAct(.Flip(i)))
+                        v.describe_click_label("Preview ${readable(answer.change)}")
+                        text(mut v, "try", if answer.state == "unknown" { "Try yes  ›" } else { "Reverse  ›" }, 11.5, MEDIUM, k.accent())
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn lab_details(mut v: ui.View<Msg>, s: State, r: revisit.Review, report: revisit.Report, wide: f32) {
+    let k = s.skin.inks
+    text_wide(mut v, "help", "! means no. A missing answer is not a no. Costs are relative effort, not a prediction of time.", wide, 12.0, REGULAR, k.soft())
+    if report.cautious is .Some(step) && report.uniform is .Some(avg) {
+        text_wide(mut v, "costs", "Limit worst cost: ${step.check} first (up to ${step.worst} in total). For equal odds: ${avg.check} first.", wide, 12.0, REGULAR, k.soft())
+        let yes = if step.if_yes.is_empty() { "nothing yet" } else { std.text.join(step.if_yes, ", ") }
+        let no = if step.if_no.is_empty() { "nothing yet" } else { std.text.join(step.if_no, ", ") }
+        text_wide(mut v, "outcomes", "Yes settles: $yes. No settles: $no.", wide, 12.0, REGULAR, k.soft())
+    }
+    if !r.history.is_empty() {
+        text(mut v, "log", "SOURCES  /  NEWEST FIRST", 11.0, SEMIBOLD, k.faint())
+        for i in 0..r.history.len() {
+            let rev = r.history.len() - i
+            let event = r.history[rev - 1]
+            v.col_at("entry", i, ui.Box { h: .Hug, gap: 3.0 }) { mut v =>
+                text_wide(mut v, "source", "r$rev   ${event.source}", wide, 12.5, MEDIUM, k.text())
+                text_wide(mut v, "result", std.text.join(event.changes, ", "), wide, 11.5, ui.FACE_MONO, k.soft())
+            }
+        }
+    }
+}
+
+priv fn lab_body(mut v: ui.View<Msg>, s: State, r: revisit.Review, report: revisit.Report, width: f32) {
+    let k = s.skin.inks
+    let lab = s.memory.lab
+    let left = ((width - 16.0) * 0.46).floor()
+    let right = width - 16.0 - left
+    let next = match report.cautious { .Some(a) => a.check.clone(), .None => "" }
+    let modified = !lab.changes.is_empty()
+    let rev = r.history.len()
+    let actor = if r.id == 0 { "Example  ·  never saved" } else { "r$rev  ·  ${r.author}" }
+    v.row("topic", ui.Box { h: px(42.0), align: .Center, gap: 10.0 }) { mut v =>
+        text_fill(mut v, "title", r.plan.title, 21.0, SEMIBOLD, k.text())
+        let tag = fit(mut v, actor, 172.0, 12.0, MEDIUM)
+        text(mut v, "who", tag, 12.0, MEDIUM, k.soft())
+        if modified { lab_button(mut v, s, "reset", "Reset", .Reset) }
+        lab_button(mut v, s, "rules", if lab.rules { "Results" } else { "Rules & sources" }, .Rules)
+    }
+    v.row("two", ui.Box { w: px(width), h: .Fill, gap: 16.0 }) { mut v =>
+        v.col("questions", ui.Box { w: px(left), h: .Fill, gap: 8.0 }) { mut v =>
+            v.row("header", ui.Box { h: px(22.0), align: .Center }) { mut v =>
+                text_fill(mut v, "title", if modified { "WHAT IF" } else { "CHECKS" }, 11.5, SEMIBOLD, k.accent())
+                let hint = if next.is_empty() { "No more checks needed" } else { "${report.worlds} possible outcomes" }
+                text(mut v, "hint", hint, 11.5, MEDIUM, k.soft())
+            }
+            v.scroll("checks-${r.id}", ui.Box { h: .Fill }) { mut v =>
+                v.col("list", ui.Box { gap: 9.0, pad: ui.Insets { bottom: 6.0 } }) { mut v =>
+                    for i in 0..r.plan.checks.len() { lab_check(mut v, s, r, i, left - 8.0, next) }
+                    if !lab.rules {
+                        text_wide(mut v, "unknown", "? leaves a check unanswered. Reverse tries the lowest-cost answers that flip a decision.", left - 12.0, 12.0, REGULAR, k.faint())
+                    }
+                }
+            }
+        }
+        v.col("choices", ui.Box { w: px(right), h: .Fill, gap: 8.0 }) { mut v =>
+            v.row("header", ui.Box { h: px(22.0), align: .Center }) { mut v =>
+                text_fill(mut v, "title", if lab.rules { "HOW IT WORKS" } else { "DECISIONS" }, 11.5, SEMIBOLD, k.soft())
+                let hint = if lab.rules { "Active or parked" } else if rev == 0 && !modified { "Proposed" }
+                    else { "${lab.impact.len()} affected  ·  vs r${if modified { rev } else { rev.saturating_sub(1) }}" }
+                text(mut v, "hint", hint, 11.5, MEDIUM, k.soft())
+            }
+            v.scroll("actions-${r.id}-${if lab.rules { "rules" } else { "impact" }}", ui.Box { h: .Fill }) { mut v =>
+                v.col("results", ui.Box { gap: 8.0, pad: ui.Insets { bottom: 6.0 } }) { mut v =>
+                    if lab.rules { lab_details(mut v, s, r, report, right - 10.0) }
+                    for i in 0..report.verdicts.len() { lab_choice(mut v, s, r, i, report.verdicts[i], right - 8.0) }
+                }
+            }
+        }
+    }
+}
+
+priv fn lab_footer(mut v: ui.View<Msg>, s: State, r: revisit.Review) {
+    let lab = s.memory.lab
+    let k = s.skin.inks
+    v.row("foot", ui.Box { h: px(40.0), align: .Center, gap: 10.0 }) { mut v =>
+        if r.id == 0 {
+            let hint = if s.memory.path.is_empty() { "Open a folder to create your own review." }
+                else if !s.settings.share { "Sharing is off. Enable it in Settings → Agents to save a review." }
+                else { "Try Sample → No, then Render → Yes. Watch what changes for the website." }
+            icon(mut v, s, "help", "library", 18.0, 0.8)
+            text_fill(mut v, "tip", hint, 13.0, MEDIUM, k.soft())
+        } else if !s.settings.share {
+            text_fill(mut v, "off", "Read only. Enable context sharing in Settings → Agents to record results.", 13.0, MEDIUM, k.soft())
+        } else if lab.changes.is_empty() {
+            text_fill(mut v, "help", "Test an answer. Agents see only what you record, not your experiments.", 13.0, MEDIUM, k.soft())
+        } else {
+            text(mut v, "preview", "Not saved", 12.5, MEDIUM, k.accent())
+            lab_field(mut v, s, "note", "Source for these changes · shared with this project", lab.source, { move t => .LabAct(.Source(t)) })
+            primary(mut v, s, "record", "plus", "Record results", .LabAct(.Record))
+        }
+    }
+}
+
+pub fn lab_page(mut v: ui.View<Msg>, s: State, rect: ui.Rect) {
+    let k = s.skin.inks
+    let lab = s.memory.lab
+    if lab.at >= lab.items.len() { return }
+    let r = lab.items[lab.at]
+    v.col("review", ui.Box { w: px(rect.w), h: px(rect.h), pad: ui.Insets.xy(22.0, 14.0), gap: 10.0 }) { mut v =>
+        lab_head(mut v, s, r)
+        line(mut v, s, "divider", .Fill, px(1.0), 0.10)
+        if !lab.notice.is_empty() { text_wide(mut v, "notice", lab.notice, rect.w - 44.0, 12.5, MEDIUM, k.text()) }
+        if !lab.draft.is_empty() { lab_compose(mut v, s) }
+        else if lab.report is .Some(report) {
+            lab_body(mut v, s, r, report, rect.w - 44.0)
+            line(mut v, s, "bottom", .Fill, px(1.0), 0.10)
+            lab_footer(mut v, s, r)
+        }
+    }
+}

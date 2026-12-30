@@ -251,7 +251,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .MarkWords { .. } || msg is .EndMark || msg is .CopyWords || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
+    let passing = msg is .LabAct { .. } || msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .MarkWords { .. } || msg is .EndMark || msg is .CopyWords || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
     if !passing { s.changed = true }
     let folder = s.active
     let mode = s.mode
@@ -467,6 +467,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 s.folders[folder].open = true
             }
         },
+        .LabAct(act) => s.lab_act(move act, now_ms()),
         .SavePin => s.update_pins(.None),
         .DiscardPin => s.memory.preview = .None,
         .Unpin(index) => s.update_pins(.Some(index)),

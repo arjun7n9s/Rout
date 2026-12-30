@@ -6,6 +6,7 @@ pub struct Memory {
     pub folder: str = "",
     pub path: str = "",
     pub pins: Vec<agents.Pin> = [],
+    pub lab: Lab = Lab {},
     pub preview: Option<agents.Pin> = .None,
     pub removing: Option<u64> = .None,
     pub start: u64 = 0,
@@ -146,6 +147,10 @@ priv fn pin_card(mut v: ui.View<Msg>, s: State, pin: agents.Pin, index: Option<u
 }
 
 pub fn memory_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    if s.memory.lab.open {
+        lab_page(mut v, s, r)
+        return
+    }
     let k = s.skin.inks
     let m = s.memory
     let n = m.pins.len()
@@ -161,7 +166,7 @@ pub fn memory_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
                 text(mut v, "arrow", "›", 15.0, REGULAR, k.faint())
                 text_fill(mut v, "name", name, 14.0, MEDIUM, k.soft())
             } else { v.spacer("gap", .Fill, px(1.0)) }
-            text(mut v, "keys", "Ctrl Shift M", 11.0, ui.FACE_MONO, k.faint())
+            lab_button(mut v, s, "review", "Second look", .Enter)
             icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.75, "Close", .Close)
         }
         line(mut v, s, "divider", .Fill, px(1.0), 0.10)

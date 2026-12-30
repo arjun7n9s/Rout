@@ -174,8 +174,8 @@ pub fn plan(s: State) -> Plan {
     let over: Option<(ui.Rect, f32)> = match s.over {
         .Nothing => .None,
         .Memory => {
-            let wide = std.f32.min(666.0, w - 40.0)
-            let tall = std.f32.min(548.0, h - 60.0)
+            let wide = std.f32.min(if s.memory.lab.open { 902.0 } else { 666.0 }, w - 40.0)
+            let tall = std.f32.min(if s.memory.lab.open { 646.0 } else { 548.0 }, h - 60.0)
             .Some((rect((w - wide) * 0.5, (h - tall) * 0.5, wide, tall), 22.0))
         },
         .Settings | .Usage => {

@@ -245,11 +245,12 @@ try {
   console.log('Native frame, dividers, shelf, IDE tabs, mode switch, folder isolation and release passed');
 
   // Ask the actual companion process while the native window is still running.
-  function recallPin(folder) {
+  const recallPin = (folder) => askHub(folder, 'recall', { scope: 'pins', query: 'river crossing' });
+  function askHub(folder, name, args) {
     const messages = [
       { id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } },
       { method: 'notifications/initialized' },
-      { id: 2, method: 'tools/call', params: { name: 'recall', arguments: { scope: 'pins', query: 'river crossing' } } },
+      { id: 2, method: 'tools/call', params: { name, arguments: args } },
     ];
     const input = messages.map((m) => JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n').join('');
     const reply = spawnSync(join(dirname(exe), 'rout-hub.exe'), ['--folder', folder, '--agent', 'Reader'], {
@@ -378,6 +379,48 @@ try {
     await drag(928, 368);
     await until('pin still present', () => readPins().length === 0);
     assert.ok(recallPin(folders[0].path).includes('No matches'));
+    // Try the example, then create a review while another process reads it.
+    const reviews = join(folders[0].path, '.rout', 'memory', 'reviews.json');
+    const review = () => JSON.parse(askHub(folders[0].path, 'review', { id: 1 }));
+    async function fill(x, y, value) {
+      await drag(x, y);
+      for (const ch of value) {
+        assert.ok(ownedBy(main, app));
+        assert.ok(post(main, 0x102, ch.charCodeAt(0), 0));
+        await sleep(14);
+      }
+      await sleep(110);
+    }
+    await drag(951, 220); // Second look
+    await drag(1098, 465); // reverse the parked choice
+    assert.ok(!existsSync(reviews), 'an example wrote to the project');
+    await drag(1074, 166); // New review
+    const answers = ['Ship catalog', 'Press', 'Press free?', 'PDF', 'PDF checked?'];
+    for (const [i, value] of answers.entries()) await fill(390, 326 + i * 73.5, value);
+    await drag(1088, 744); // create with no known answers
+    await until('review not saved', () => existsSync(reviews));
+    assert.equal(review().plan.title, answers[0]);
+    await drag(424, 363); // Press free: yes
+    assert.deepEqual(review().recorded, [], 'unsaved experiment was shared');
+    await fill(516, 745, 'Press booked');
+    await drag(1085, 745);
+    await until('first revision not saved', () => review().review.revision === 1);
+    const first = review();
+    assert.deepEqual(first.recorded, ['primary_ok']);
+    await drag(1101, 467); // reverse the parked choice, not the goal
+    await drag(1085, 745); // no source yet
+    assert.deepEqual(review(), first, 'recorded an experiment without a source');
+    await fill(516, 745, 'Replacement approved');
+    await drag(1085, 745);
+    await until('replacement not saved', () => review().review.revision === 2);
+    const after = review();
+    assert.equal(after.latest.source, 'Replacement approved');
+    assert.deepEqual(after.impact.map((a) => [a.id, a.after, a.rerouted]), [
+      ['primary', 'revisit', false], ['backup', 'reopen', false], ['goal', 'keep', true],
+    ]);
+    assert.deepEqual(JSON.parse(askHub(folders[1].path, 'review', {})), []);
+    await drag(314, 166); // back to pins
+    console.log('Native decision preview, sourced changes and an independent agent read passed');
     await drag(1024, 220); // close memory
     await sleep(270);
     console.log('Native selection, preview, scoped agent recall and unpin passed');
