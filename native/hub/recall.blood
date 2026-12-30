@@ -130,6 +130,33 @@ pub fn recent_pins(at: Place) -> str needs { std.sys.Fs } {
     out
 }
 
+/// A note may outlive a correction. Include the last answer *per check*,
+/// including withdrawals, not every historical answer or unsolved proposal.
+/// The original note stays searchable. Matching words alone don't revoke it.
+priv fn Search.reviews(mut q: Search, at: Place) needs { std.sys.Fs } {
+    if (try std.sys.Fs.stat(at.folder)) is .Err(reason) && reason.kind is .NotFound { return }
+    let .Ok(book) = revisit.load(at.folder) else {
+        q.partial = true
+        return
+    }
+    let rows: Vec<(i64, str, str)> = []
+    for r in book.reviews {
+        for event in r.evidence(r.history.len()) {
+            let value = event.answer
+            let clear = value.starts_with("?")
+            let negative = value.starts_with("!")
+            let key = if clear || negative { value[1..value.len()].clone() } else { value.clone() }
+            let i = r.plan.checks.find_index({ check => check.id == key }) ?? continue
+            let answer = if clear { "Withdrawn (unknown)" } else if negative { "No" } else { "Yes" }
+            let source = "review ${r.id} · r${event.revision} · $key"
+            let excerpt = "${r.plan.title} · ${r.plan.checks[i].ask} $answer · ${event.source}"
+            rows.push((event.at, source, excerpt))
+        }
+    }
+    rows.sort_by { a, b => b.0.cmp(a.0) }
+    for row in rows { q.consider(row.1, row.2, 8) }
+}
+
 priv fn Search.notes(mut q: Search, at: Place) needs { std.sys.Fs } {
     for (name, priority) in [("decisions.md", 5u64), ("tasks.md", 4u64), ("brief.md", 3u64), ("log.md", 1u64)] {
         let doc = q.load(at, "memory/$name", 1_048_576)
@@ -173,14 +200,15 @@ priv fn Search.report(q: Search) -> str {
 
 pub fn recall(at: Place, args: Query) -> Result<str, str> needs { std.sys.Fs } {
     if args.limit < 1 || args.limit > 8 { return .Err("Choose a limit between 1 and 8.") }
-    if args.scope != "all" && args.scope != "notes" && args.scope != "chats" && args.scope != "pins" {
-        return .Err("Choose all, pins, notes or chats.")
+    if args.scope != "all" && args.scope != "notes" && args.scope != "chats" && args.scope != "pins" && args.scope != "reviews" {
+        return .Err("Choose all, pins, reviews, notes or chats.")
     }
     if args.query.len() > OVERLAP { return .Err("Use at most $OVERLAP bytes of keywords.") }
     let phrase = args.query.trim().lower()
     let terms = keywords(phrase)
     if terms.is_empty() || terms.len() > 12 { return .Err("Use 1–12 distinct keywords.") }
     let q = Search { terms, phrase, limit: args.limit }
+    if args.scope == "all" || args.scope == "reviews" { q.reviews(at) }
     if args.scope == "all" || args.scope == "pins" {
         let pins = q.pins(at)
         for i in 0..pins.len() {

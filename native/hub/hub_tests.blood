@@ -189,3 +189,36 @@ test "a pinned reference wins a tie, but unpinning leaves the original chat" {
         assert !folder_context(at()).contains("1937")
     }
 }
+
+test "recall shows current answers and withdrawals beside old notes, never unanswered proposals" {
+    provide { std.sys.MemFs } {
+        setup()?
+        let plan = revisit.Case {
+            title: "Catalog delivery",
+            checks: [revisit.Check { id: "press", ask: "Press available?", cost: 1 }],
+            choices: [revisit.Choice { id: "issue", name: "Send to press", active: true, owner: "Studio", paths: [["press"]] }],
+        }
+        let .Ok(a) = revisit.propose("app", plan, "Planner", 10) else { fail Failure.Unreadable }
+        let .Ok(empty) = recall(at(), Query { query: "press" }) else { fail Failure.Unreadable }
+        assert empty.contains("No matches")
+        std.sys.write_text("app/.rout/memory/decisions.md", "Press available. Send on Friday.")?
+        let yes = revisit.Revision { changes: ["press"], source: "Trial booking", at: 11 }
+        let .Ok(b) = revisit.record("app", a.reviews[0], yes) else { fail Failure.Unreadable }
+        let no = revisit.Revision { changes: ["!press"], source: "Shop closed", at: 20 }
+        let .Ok(c) = revisit.record("app", b.reviews[0], no) else { fail Failure.Unreadable }
+        let .Ok(now) = recall(at(), Query { query: "press available" }) else { fail Failure.Unreadable }
+        assert now.contains("review 1 · r2 · press") && now.contains("No · Shop closed")
+        assert now.contains("Friday") && !now.contains("Trial booking")
+        let .Ok(one) = recall(at(), Query { query: "press", limit: 1 }) else { fail Failure.Unreadable }
+        assert one.contains("Shop closed") && !one.contains("Friday")
+        let clear = revisit.Revision { changes: ["?press"], source: "Schedule pending", at: 21 }
+        let .Ok(_) = revisit.record("app", c.reviews[0], clear) else { fail Failure.Unreadable }
+        let .Ok(last) = recall(at(), Query { query: "press", scope: "reviews" }) else { fail Failure.Unreadable }
+        assert last.contains("Withdrawn (unknown)") && !last.contains("Friday") && !last.contains("Shop closed")
+        let .Ok(notes) = recall(at(), Query { query: "press", scope: "notes" }) else { fail Failure.Unreadable }
+        assert notes.contains("Friday") && !notes.contains("Schedule pending")
+        std.sys.write_text("app/.rout/memory/reviews.json", "{")?
+        let .Ok(part) = recall(at(), Query { query: "press" }) else { fail Failure.Unreadable }
+        assert part.contains("Partial results") && part.contains("Friday")
+    }
+}

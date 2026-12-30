@@ -109,6 +109,10 @@ try {
   const digest = await ask('folder_context {}');
   check('the overview mentions the changed review', digest.includes('Receipt delivery') && digest.includes('"rerouted":true'));
 
+  const answer = await ask('recall {"query":"receipt delivery","scope":"reviews"}');
+  check('recall includes the current sourced answer, not a simulated withdrawal',
+    answer.includes('review 1 · r2 · print') && answer.includes('Provider down; printer tested')
+    && !answer.includes('Withdrawn'));
   const point = JSON.parse(await ask('checkpoint {"id":1,"revision":2,"choice":"available"}'));
   check('an agent can carry a small checkpoint without copying the sources',
     point.used.length === 1 && point.used[0] === 'print' && point.stamp.length === 64
