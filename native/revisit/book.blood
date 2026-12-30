@@ -262,3 +262,138 @@ pub fn record(root: str, before: Review, event: Revision) -> Result<Book, str> n
 pub fn remove(root: str, before: Review) -> Result<Book, str> needs { std.sys.Fs } {
     modify(root, .Remove(before.clone()))
 }
+
+/// A portable reminder for a particular piece of work, not a permission,
+/// signature or new project record. The prefix fingerprint catches a stale
+/// branch even when the revision numbers match. It omits paths and notes
+/// from the reminder itself; project text is never used as a filename.
+@derive(std.Json, Eq)
+pub struct Checkpoint {
+    pub id: u64,
+    pub revision: u64,
+    pub choice: str,
+    pub used: Vec<str>,
+    pub stamp: str,
+}
+
+@derive(std.Json, Eq)
+pub struct Observation {
+    pub answer: str,
+    pub revision: u64,
+    pub source: str,
+    pub at: i64,
+}
+
+/// Unknown by withdrawal has a source. Never observed has none.
+pub fn Review.evidence(r: Review, rev: u64) -> Vec<Observation> {
+    let out: Vec<Observation> = []
+    for check in r.plan.checks {
+        let id = check.id
+        let n = std.num.min(rev, r.history.len())
+        for offset in 0..n {
+            let i = n - 1 - offset
+            let event = r.history[i]
+            let index = event.changes.find_index({ a => a == id || a == "!$id" || a == "?$id" })
+            if index is .Some(at) {
+                out.push(Observation { answer: event.changes[at].clone(), revision: i + 1, source: event.source.clone(), at: event.at })
+                break
+            }
+        }
+    }
+    out
+}
+
+priv fn binding(root: str, head: Review, choice: str, used: Vec<str>) -> str {
+    let material = "rout/1\u{0}$root\u{0}${std.json.encode(head)}\u{0}$choice\u{0}${std.json.encode(used)}"
+    std.enc.hex_str(std.crypto.sha256(std.bytes.of_str(material)))
+}
+
+/// Only issue from recorded answers. If the user names the observations
+/// a deliverable used, they must independently support its decision.
+pub fn Review.checkpoint(r: Review, root: str, choice: str, used: Vec<str>) -> Result<Checkpoint, str> {
+    let i = r.plan.choices.find_index({ option => option.id == choice }) ?? return .Err("Choose a decision in this review.")
+    let rev = r.history.len()
+    let known = r.answers(rev)
+    let t = match prepare(r.plan) {
+        .Ok(table) => table,
+        .Err(reason) => return .Err(reason),
+    }
+    let row = row_for(t, known) ?? return .Err("Invalid recorded answers.")
+    let verdict = explain(r.plan, t.states, t.states[row], i)
+    if verdict.state == "unknown" { return .Err("An open question cannot be checkpointed.") }
+    let proof = if used.is_empty() { verdict.because.clone() } else { used.clone() }
+    if proof.is_empty() { return .Err("No checks are needed for this decision.") }
+    if proof.find_index({ key => !known.contains(key) }) is .Some(_) { return .Err("Use only recorded answers.") }
+    let why = row_for(t, proof) ?? return .Err("Use each recorded answer at most once.")
+    if status(r.plan.choices[i], i, t.states[why]) != verdict.state {
+        return .Err("Those answers do not establish this decision.")
+    }
+    let stamp = binding(root, r, choice, proof)
+    .Ok(Checkpoint { id: r.id, revision: rev, choice: choice.clone(), used: proof, stamp })
+}
+
+@derive(std.Json, Eq)
+pub struct LostAnswer {
+    pub used: str,
+    pub first_gap: Observation,
+    pub restored: bool,
+}
+
+@derive(std.Json, Eq)
+pub struct Recheck {
+    pub id: u64,
+    pub choice: str,
+    pub from_revision: u64,
+    pub current_revision: u64,
+    pub verdict: str,
+    pub decision_change: Option<Impact>,
+    pub basis: str,
+    pub gaps: Vec<LostAnswer>,
+    pub sufficient_now: Vec<str>,
+}
+
+/// A deliverable that specifically used A cannot silently inherit approval
+/// from B, even if A or B was enough for the overall decision all along.
+pub fn Review.recheck(r: Review, root: str, point: Checkpoint) -> Result<Recheck, str> {
+    let old = point.revision
+    let invalid = "Checkpoint doesn't match this folder and history. Review the decision again."
+    if point.id != r.id || old == 0 || old > r.history.len() || point.stamp.len() != 64 ||
+        point.used.is_empty() || point.used.len() > LIMIT || !identifier(point.choice) { return .Err(invalid) }
+    let i = r.plan.choices.find_index({ option => option.id == point.choice }) ?? return .Err(invalid)
+    if point.used.find_index({ key => key.len() > 25 }) is .Some(_) { return .Err(invalid) }
+    // Never treat the reminder as authority: establish its original claim again.
+    let prior = r.clone()
+    while prior.history.len() > old { let _ = prior.history.try_pop() }
+    let .Ok(baseline) = prior.checkpoint(root, point.choice, point.used) else { return .Err(invalid) }
+    if point != baseline { return .Err(invalid) }
+    let (report, affected) = match r.assess(old, []) {
+        .Ok(answer) => answer,
+        .Err(reason) => return .Err(reason),
+    }
+    let impact: Option<Impact> = match affected.find_index({ a => a.id == point.choice }) {
+        .Some(k) => .Some(affected[k].clone()),
+        .None => .None,
+    }
+    let final = r.answers(r.history.len())
+    let gaps: Vec<LostAnswer> = []
+    let basis = "intact"
+    for token in point.used {
+        let id = if token.starts_with("!") { token[1..token.len()].clone() } else { token.clone() }
+        for j in old..r.history.len() {
+            let ev = r.history[j]
+            let at = ev.changes.find_index({ a => a == id || a == "!$id" || a == "?$id" })
+            if at is .Some(k) && ev.changes[k] != token {
+                let first_gap = Observation { answer: ev.changes[k].clone(), revision: j + 1, source: ev.source.clone(), at: ev.at }
+                let restored = final.contains(token)
+                if !restored { basis = "lost" } else if basis == "intact" { basis = "restored" }
+                gaps.push(LostAnswer { used: token.clone(), first_gap, restored })
+                break
+            }
+        }
+    }
+    let current = report.verdicts[i]
+    .Ok(Recheck {
+        id: r.id, choice: point.choice.clone(), from_revision: old, current_revision: r.history.len(),
+        verdict: current.state.clone(), decision_change: impact, basis, gaps, sufficient_now: current.because.clone(),
+    })
+}

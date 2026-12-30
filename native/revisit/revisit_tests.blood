@@ -255,3 +255,45 @@ test "catch interruptions but stay quiet when any explanation held throughout" {
     }
     assert tried == 17576
 }
+
+test "two pieces of work can rely on different evidence for one decision" {
+    let c = study()
+    c.choices = [Choice { id: "publish", name: "Publish", owner: "Web", active: true, paths: [["visual"], ["stock", "fit"]] }]
+    let r = Review { id: 12, plan: c, at: 1, author: "Studio" }
+    assert r.checkpoint("work", "publish", []) is .Err(_)
+    r.history.push(Revision { changes: ["visual", "stock", "fit"], source: "Trial one", at: 2 })
+    let .Ok(short) = r.checkpoint("work", "publish", []) else { assert false; return }
+    let .Ok(long) = r.checkpoint("work", "publish", ["stock", "fit"]) else { assert false; return }
+    assert short.used == ["visual"] && !std.json.encode(short).contains("Trial one")
+    assert r.checkpoint("work", "publish", ["stock"]) is .Err(_)
+    assert r.checkpoint("work", "publish", ["!visual"]) is .Err(_)
+    assert r.checkpoint("work", "publish", ["visual", "visual"]) is .Err(_)
+    assert r.checkpoint("work", "missing", []) is .Err(_)
+    assert r.recheck("other", short) is .Err(_)
+    let edited = short.clone()
+    edited.used = ["visual", "fit"]
+    assert r.recheck("work", edited) is .Err(_)
+    r.history.push(Revision { changes: ["?visual"], source: "Awaiting approval", at: 4 })
+    let .Ok(a) = r.recheck("work", short) else { assert false; return }
+    let .Ok(b) = r.recheck("work", long) else { assert false; return }
+    assert a.decision_change is .None && a.verdict == "keep" && a.basis == "lost"
+    assert a.gaps.len() == 1 && a.gaps[0].first_gap.revision == 2 && !a.gaps[0].restored
+    assert b.decision_change is .None && b.basis == "intact" && b.gaps.is_empty()
+    let evidence = r.evidence(2)
+    assert evidence.len() == 3 && evidence[0].answer == "?visual" && evidence[1].revision == 1
+    r.history.push(Revision { changes: ["visual"], source: "Approved again", at: 5 })
+    let .Ok(ret) = r.recheck("work", short) else { assert false; return }
+    assert ret.basis == "restored" && ret.gaps[0].restored && ret.gaps[0].first_gap.source == "Awaiting approval"
+    r.history[0].source = "Another history"
+    assert r.recheck("work", short) is .Err(_)
+}
+
+test "a negative answer is evidence and a later withdrawal does not reverse it" {
+    let r = Review { id: 1, plan: study(), at: 1, author: "Lab" }
+    r.history.push(Revision { changes: ["!stock"], source: "No stock", at: 1 })
+    let .Ok(check) = r.checkpoint("lab", "original", ["!stock"]) else { assert false; return }
+    r.history.push(Revision { changes: ["?stock"], source: "Unsure", at: 2 })
+    let .Ok(state) = r.recheck("lab", check) else { assert false; return }
+    assert state.verdict == "unknown" && state.basis == "lost"
+    assert state.gaps[0].first_gap.answer == "?stock" && state.decision_change is .Some(_)
+}

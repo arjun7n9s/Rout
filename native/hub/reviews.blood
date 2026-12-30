@@ -27,6 +27,7 @@ priv struct View {
     priv plan: revisit.Case,
     priv compared_from: u64,
     priv recorded: Vec<str>,
+    priv evidence: Vec<revisit.Observation>,
     priv latest: Option<revisit.Revision>,
     priv hypothetical: bool,
     priv what_if: Vec<str>,
@@ -62,7 +63,8 @@ pub fn review(place: Place, request: Request) -> Result<str, str> needs { std.sy
     }
     let data = View {
         review: summary(r), plan: r.plan.clone(), compared_from: since,
-        recorded: r.answers(rev), latest: if rev == 0 { .None } else { .Some(r.history[rev - 1].clone()) },
+        recorded: r.answers(rev), evidence: r.evidence(rev),
+        latest: if rev == 0 { .None } else { .Some(r.history[rev - 1].clone()) },
         hypothetical, what_if: request.what_if.clone(), result, impact,
     }
     .Ok(std.json.encode(data))
@@ -95,4 +97,46 @@ pub fn review_digest(place: Place) -> str needs { std.sys.Fs } {
         }
     }
     out
+}
+
+@derive(std.Json)
+pub struct Reliance {
+    pub id: u64,
+    pub revision: u64,
+    pub choice: str,
+    pub used: Vec<str> = [],
+}
+
+priv fn find_review(place: Place, id: u64) -> Result<revisit.Review, str> needs { std.sys.Fs } {
+    let book = match revisit.load(place.folder) {
+        .Ok(found) => found,
+        .Err(reason) => return .Err(reason),
+    }
+    let i = book.reviews.find_index({ r => r.id == id }) ?? return .Err("No such review in this folder.")
+    .Ok(book.reviews[i].clone())
+}
+
+/// The caller keeps the checkpoint, not the server. No follow-up subscription
+/// or invisible activity log; another agent can use it at a handoff.
+pub fn checkpoint(place: Place, request: Reliance) -> Result<str, str> needs { std.sys.Fs } {
+    let r = match find_review(place, request.id) {
+        .Ok(found) => found,
+        .Err(reason) => return .Err(reason),
+    }
+    if r.history.len() != request.revision { return .Err("The review changed. Read it again before relying on it.") }
+    match r.checkpoint(place.folder, request.choice, request.used) {
+        .Ok(point) => .Ok(std.json.encode(point)),
+        .Err(reason) => .Err(reason),
+    }
+}
+
+pub fn recheck(place: Place, point: revisit.Checkpoint) -> Result<str, str> needs { std.sys.Fs } {
+    let r = match find_review(place, point.id) {
+        .Ok(found) => found,
+        .Err(reason) => return .Err(reason),
+    }
+    match r.recheck(place.folder, point) {
+        .Ok(status) => .Ok(std.json.encode(status)),
+        .Err(reason) => .Err(reason),
+    }
 }

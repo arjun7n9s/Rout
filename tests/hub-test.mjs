@@ -56,7 +56,7 @@ try {
     );
   };
   const tools = await ask('tools');
-  check('an agent gets the hub and its tools', tools === 'folder_context recall read_chat propose_review review add_note shelf', tools);
+  check('an agent gets the hub and its tools', tools === 'folder_context recall read_chat propose_review review checkpoint recheck add_note shelf', tools);
   const context = await ask('folder_context {}');
   check("it reads the folder's memory and sees the other agent's chat", context.includes('A shop for old maps.') && context.includes('c-codex · codex · Checkout bug'), context.slice(0, 80));
   const chatHit = await ask('recall {"query":"tax table","scope":"chats","limit":1}');
@@ -109,6 +109,10 @@ try {
   const digest = await ask('folder_context {}');
   check('the overview mentions the changed review', digest.includes('Receipt delivery') && digest.includes('"rerouted":true'));
 
+  const point = JSON.parse(await ask('checkpoint {"id":1,"revision":2,"choice":"available"}'));
+  check('an agent can carry a small checkpoint without copying the sources',
+    point.used.length === 1 && point.used[0] === 'print' && point.stamp.length === 64
+    && !JSON.stringify(point).includes('Provider') && readFileSync(reviewFile, 'utf8') === savedReview);
   // A returning reader would miss a reversal if the hub compared only endpoints.
   book.reviews[0].history.push(
     { changes: ['?print'], source: 'Release put on hold', at: 3 },
@@ -119,6 +123,11 @@ try {
   check('a returning reader sees an interruption, not a new reason or a false all clear',
     missed.impact.length === 2 && missed.impact.every((row) => row.before === row.after
       && !row.rerouted && row.interruption.revision === 3 && row.interruption.state === 'unknown'));
+
+  const status = JSON.parse(await ask(`recheck ${JSON.stringify(point)}`));
+  check('work that relied on a withdrawn answer is not silently cleared',
+    status.verdict === 'keep' && status.basis === 'restored' && status.gaps[0].first_gap.revision === 3
+    && status.gaps[0].first_gap.source === 'Release put on hold' && status.gaps[0].restored);
 
   const shelf = await ask('shelf {}');
   check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
@@ -152,7 +161,7 @@ try {
   const otherChat = await app.waitFor(`(${S}.chats['${otherId}'] || []).find((c) => c.agentId === 'kiro')?.id || null`, 8000);
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'tools')`);
   const withWeb = await app.waitFor(`(${S}.chats['${otherId}'] || []).flatMap((c) => c.messages).find((m) => m.role === 'agent' && !m.streaming)?.text || null`, 15000, 60);
-  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall read_chat propose_review review add_note shelf read_pages', withWeb);
+  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall read_chat propose_review review checkpoint recheck add_note shelf read_pages', withWeb);
 
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'recall {"query":"tax.csv","scope":"notes"}')`);
   const separate = await app.waitFor(`(() => {
