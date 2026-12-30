@@ -1,0 +1,228 @@
+/// One small, versioned notebook per project. A proposal has no answers. Each
+/// revision records only the checks that changed, not a new copy of the rule.
+namespace revisit
+
+@derive(std.Json, Eq)
+pub struct Revision {
+    pub changes: Vec<str>,
+    pub source: str,
+    pub at: i64,
+}
+
+@derive(std.Json, Eq)
+pub struct Review {
+    pub id: u64,
+    pub plan: Case,
+    pub author: str,
+    pub at: i64,
+    pub history: Vec<Revision> = [],
+}
+
+@derive(std.Json, Eq)
+pub struct Book {
+    pub version: u64,
+    pub next: u64,
+    pub reviews: Vec<Review>,
+}
+
+pub fn empty() -> Book { Book { version: 1, next: 1, reviews: [] } }
+
+/// A question mark retracts an answer. Unknown, failed and absent are distinct.
+priv fn amend(c: Case, mut answers: Vec<str>, changes: Vec<str>) -> bool {
+    if changes.len() > c.checks.len() { return false }
+    let seen: Vec<str> = []
+    for item in changes {
+        let clear = item.starts_with("?")
+        let negative = item.starts_with("!")
+        let key = if clear || negative { item[1..item.len()].clone() } else { item.clone() }
+        if seen.contains(key) || c.checks.find_index({ row => row.id == key }) is .None { return false }
+        answers.retain { old => old != key && old != "!$key" }
+        if !clear { answers.push(item.clone()) }
+        seen.push(key)
+    }
+    true
+}
+
+pub fn Review.answers(r: Review, revision: u64) -> Vec<str> {
+    let result: Vec<str> = []
+    for i in 0..std.num.min(revision, r.history.len()) {
+        let _ = amend(r.plan, mut result, r.history[i].changes)
+    }
+    result
+}
+
+pub fn Review.try_out(r: Review, changes: Vec<str>) -> Result<Report, str> {
+    let answers = r.answers(r.history.len())
+    if !amend(r.plan, mut answers, changes) { return .Err("Use each check once: id, !id or ?id.") }
+    solve(r.plan, answers)
+}
+
+@derive(std.Json, Eq)
+pub struct Impact {
+    pub id: str,
+    pub owner: str,
+    pub before: str,
+    pub after: str,
+    /// The outcome held, but its old certificate lost an observation.
+    pub rerouted: bool,
+}
+
+/// Don't alarm the whole team for unchanged decisions. A surviving verdict
+/// with lost support is a different message from a changed verdict.
+pub fn Review.impact(r: Review, since: u64, after: Report, changes: Vec<str>) -> Result<Vec<Impact>, str> {
+    if since > r.history.len() || after.verdicts.len() != r.plan.choices.len() {
+        return .Err("That revision isn't in this review.")
+    }
+    let before = match solve(r.plan, r.answers(since)) {
+        .Ok(report) => report,
+        .Err(reason) => return .Err(reason),
+    }
+    let current = r.answers(r.history.len())
+    if !amend(r.plan, mut current, changes) { return .Err("Invalid what-if answers.") }
+    let affected: Vec<Impact> = []
+    for i in 0..r.plan.choices.len() {
+        let a = before.verdicts[i]
+        let b = after.verdicts[i]
+        let same = a.state == b.state
+        if same && a.because.find_index({ key => !current.contains(key) }) is .None { continue }
+        affected.push(Impact {
+            id: a.id.clone(), owner: r.plan.choices[i].owner.clone(),
+            before: a.state.clone(), after: b.state.clone(), rerouted: same,
+        })
+    }
+    .Ok(move affected)
+}
+
+priv const BYTES: u64 = 262144
+priv const MAX_REVIEWS: u64 = 12
+priv const MAX_REVISIONS: u64 = 96
+
+priv fn valid(data: Book) -> bool {
+    if data.version != 1 || data.next == 0 || data.reviews.len() > MAX_REVIEWS { return false }
+    let last = 0u64
+    for review in data.reviews {
+        if review.id <= last || review.id >= data.next || !label(review.author, 60) { return false }
+        if review.history.len() > MAX_REVISIONS || compile_case(review.plan) is .Err(_) { return false }
+        let answers: Vec<str> = []
+        for event in review.history {
+            if !label(event.source, 160) || event.changes.is_empty() { return false }
+            if !amend(review.plan, mut answers, event.changes) { return false }
+        }
+        last = review.id
+    }
+    true
+}
+
+/// Only literal notebook paths. Do not follow a redirected directory or read
+/// a linked file. Missing is different from damaged or inaccessible.
+priv fn directory(root: str, create: bool) -> Result<str, str> needs { std.sys.Fs } {
+    if !((try std.sys.Fs.stat(root)) is .Ok(info) && info.kind is .Dir) { return .Err("The project folder isn't available.") }
+    let dir = root.clone()
+    for name in [".rout", "memory"] {
+        dir.push("/$name")
+        if (try std.sys.Fs.lstat(dir)) is .Err(failure) && failure.kind is .NotFound {
+            if !create { return .Ok("") }
+            if (try std.sys.Fs.make_dir_all(dir)) is .Err(_) { return .Err("Can't create the project notebook.") }
+        }
+        if !((try std.sys.Fs.lstat(dir)) is .Ok(info) && info.kind is .Dir) {
+            return .Err("A memory directory is linked or inaccessible.")
+        }
+    }
+    .Ok(dir)
+}
+
+priv fn available(path: str) -> bool needs { std.sys.Fs } {
+    match try std.sys.Fs.lstat(path) {
+        .Ok(info) => info.kind is .File && info.nlink <= 1,
+        .Err(failure) => failure.kind is .NotFound,
+    }
+}
+
+priv fn read_book(path: str) -> Result<Book, str> needs { std.sys.Fs } {
+    if !available(path) { return .Err("Can't read a linked or inaccessible notebook.") }
+    if (try std.sys.Fs.exists(path)) == .Ok(false) { return .Ok(empty()) }
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, BYTES) ?? return .Err("The review notebook is unreadable or too large.")
+    let text = bytes.into_str() ?? return .Err("The review notebook isn't UTF-8.")
+    let book = std.json.decode<Book>(text) ?? return .Err("The review notebook is damaged.")
+    if !valid(book) { return .Err("Unrecognized review format. Nothing was changed.") }
+    .Ok(move book)
+}
+
+pub fn load(root: str) -> Result<Book, str> needs { std.sys.Fs } {
+    match directory(root, false) {
+        .Ok(dir) => if dir.is_empty() { .Ok(empty()) } else { read_book("$dir/reviews.json") },
+        .Err(reason) => .Err(reason),
+    }
+}
+
+priv enum Update {
+    Propose { plan: Case, author: str, at: i64 }
+    Record { before: Review, event: Revision }
+    Remove { before: Review }
+}
+
+priv fn modify(root: str, move action: Update) -> Result<Book, str> needs { std.sys.Fs } {
+    let dir = match directory(root, action is .Propose { .. }) {
+        .Ok(path) => path,
+        .Err(reason) => return .Err(reason),
+    }
+    if dir.is_empty() { return .Err("The notebook has moved. Reopen project memory.") }
+    let guard = "$dir/reviews.lock"
+    if !available(guard) { return .Err("Can't lock this notebook.") }
+    let held = std.sys.Fs.try_lock_path(guard) ?? return .Err("Can't lock this notebook.")
+    let .Some(lock) = move held else { return .Err("Another window is saving. Try again.") }
+    defer std.sys.Fs.Lock.release(move lock)
+    let path = "$dir/reviews.json"
+    let data = match read_book(path) {
+        .Ok(book) => book,
+        .Err(reason) => return .Err(reason),
+    }
+    let stale = "The review changed elsewhere. Reopen project memory before saving."
+    match move action {
+        .Propose { plan, author, at } => {
+            if data.reviews.find_index({ item => item.plan == plan }) is .Some(_) { return .Err("That review already exists.") }
+            if data.reviews.len() >= MAX_REVIEWS || data.next >= 1_000_000 { return .Err("The project has no space for another review.") }
+            data.reviews.push(Review { id: data.next, plan, author, at })
+            data.next += 1
+        },
+        .Record { before, event } => {
+            let i = data.reviews.find_index({ item => item == before }) ?? return .Err(stale)
+            if before.history.len() >= MAX_REVISIONS { return .Err("The review history is full.") }
+            let answers = before.answers(before.history.len())
+            if !amend(before.plan, mut answers, event.changes) || !label(event.source, 160) {
+                return .Err("Give the results a short source and use each check at most once.")
+            }
+            let prior = before.answers(before.history.len())
+            if prior.len() == answers.len() && prior.find_index({ old => !answers.contains(old) }) is .None {
+                return .Err("No results changed.")
+            }
+            data.reviews[i].history.push(move event)
+        },
+        .Remove(before) => {
+            let i = data.reviews.find_index({ item => item == before }) ?? return .Err(stale)
+            let _ = data.reviews.try_remove(i)
+        },
+    }
+    let encoded = std.json.encode(data)
+    if encoded.len() > BYTES { return .Err("The project notebook is full.") }
+    if (try std.sys.Fs.write_atomic(path, std.bytes.of_str(encoded))) is .Err(_) {
+        return .Err("Couldn't save this review. Reopen to check.")
+    }
+    .Ok(move data)
+}
+
+/// Agents can propose a model but the MCP server has no tool to record a
+/// result. These are local assertions, not independently verified evidence.
+pub fn propose(root: str, plan: Case, author: str, at: i64) -> Result<Book, str> needs { std.sys.Fs } {
+    if !label(author, 60) { return .Err("Provide an author.") }
+    if compile_case(plan) is .Err(reason) { return .Err(reason) }
+    modify(root, .Propose { plan: plan.clone(), author: author.clone(), at })
+}
+
+pub fn record(root: str, before: Review, event: Revision) -> Result<Book, str> needs { std.sys.Fs } {
+    modify(root, .Record { before: before.clone(), event: event.clone() })
+}
+
+pub fn remove(root: str, before: Review) -> Result<Book, str> needs { std.sys.Fs } {
+    modify(root, .Remove(before.clone()))
+}

@@ -89,6 +89,7 @@ pub fn folder_context(at: Place) -> str needs { std.sys.Fs } {
         if !text.is_empty() { out.push("\n## $title\n\n${cut(text, 12_000)}\n") }
     }
     out.push(recent_pins(at))
+    out.push(review_digest(at))
     let log = last_lines(read(memory(at, "log.md")), LOG_LINES)
     if !log.is_empty() { out.push("\n## Lately\n\n$log\n") }
     let list = chats(at)

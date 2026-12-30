@@ -121,3 +121,84 @@ test "every partial answer agrees with all compatible completions" {
         }
     }
 }
+
+test "an agent's suggestion has no observations, and a what-if has no side effects" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("shop")?
+        std.sys.Fs.make_dir_all("elsewhere")?
+        let .Ok(blank) = load("shop") else { assert false; return }
+        assert blank == empty() && !std.sys.Fs.exists("shop/.rout")?
+        let .Ok(first) = propose("shop", study(), "Planner", 10) else { assert false; return }
+        assert first.reviews.len() == 1 && first.reviews[0].history.is_empty()
+        assert load("elsewhere") == .Ok(empty())
+        let r = first.reviews[0]
+        let .Ok(sim) = r.try_out(["!stock"]) else { assert false; return }
+        assert sim.verdicts[0].state == "revisit"
+        assert r.try_out(["stock", "!stock"]) is .Err(_)
+        assert load("shop") == .Ok(first.clone())
+        assert propose("shop", study(), "Other", 12) is .Err(_)
+    }
+}
+
+test "revision playback restores uncertainty and compares only decisions that changed" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("shop")?
+        let .Ok(first) = propose("shop", study(), "Planner", 10) else { assert false; return }
+        let result = Revision { source: "shop order", changes: ["stock", "visual"], at: 11 }
+        let .Ok(next) = record("shop", first.reviews[0], result) else { assert false; return }
+        let corrected = Revision { source: "order cancelled", changes: ["!stock"], at: 13 }
+        let .Ok(last) = record("shop", next.reviews[0], corrected) else { assert false; return }
+        let r = last.reviews[0]
+        assert r.answers(1) == ["stock", "visual"]
+        assert r.answers(2) == ["visual", "!stock"]
+        let .Ok(report) = r.try_out([]) else { assert false; return }
+        let .Ok(delta) = r.impact(1, report, []) else { assert false; return }
+        assert delta.len() == 3
+        assert delta[0].before == "unknown" && delta[0].after == "revisit"
+        assert delta[1].before == "blocked" && delta[1].after == "unknown"
+        assert delta[2].owner == "Design" && delta[2].after == "unknown"
+        assert r.impact(3, report, []) is .Err(_)
+        let .Ok(what_if) = r.try_out(["fastener"]) else { assert false; return }
+        let .Ok(reroute) = r.impact(1, what_if, ["fastener"]) else { assert false; return }
+        assert reroute[2].rerouted && reroute[2].after == "keep"
+        let reset = Revision { source: "withdrawn", changes: ["?stock"], at: 14 }
+        let .Ok(final) = record("shop", r, reset) else { assert false; return }
+        assert final.reviews[0].answers(3) == ["visual"]
+        assert final.reviews[0].answers(1) == ["stock", "visual"]
+    }
+}
+
+test "stale windows cannot overwrite a result or delete a replacement" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("shop")?
+        let .Ok(a) = propose("shop", study(), "Planner", 1) else { assert false; return }
+        let ev = Revision { source: "measurement", changes: ["fit"], at: 2 }
+        let .Ok(b) = record("shop", a.reviews[0], ev) else { assert false; return }
+        assert record("shop", a.reviews[0], ev) is .Err(_)
+        assert record("shop", b.reviews[0], ev) is .Err(_)
+        assert remove("shop", a.reviews[0]) is .Err(_)
+        assert load("shop") == .Ok(b.clone())
+        let .Ok(c) = remove("shop", b.reviews[0]) else { assert false; return }
+        assert c.reviews.is_empty()
+        let .Ok(d) = propose("shop", study(), "Planner", 1) else { assert false; return }
+        assert d.reviews[0].id == 2
+        assert remove("shop", a.reviews[0]) is .Err(_)
+    }
+}
+
+test "an invalid notebook or a busy writer never becomes an empty project" {
+    provide { std.sys.MemFs } {
+        let path = "shop/.rout/memory/reviews.json"
+        std.sys.Fs.make_dir_all("shop/.rout/memory")?
+        let lock = std.sys.Fs.lock_path("shop/.rout/memory/reviews.lock")?
+        let attempt = propose("shop", study(), "Planner", 10)
+        std.sys.Fs.Lock.release(move lock)
+        assert attempt is .Err(_) && !std.sys.Fs.exists(path)?
+        for raw in ["{", "", r#"{"version":2,"next":1,"reviews":[]}"#] {
+            std.sys.write_text(path, raw)?
+            assert load("shop") is .Err(_)
+            assert propose("shop", study(), "Planner", 10) is .Err(_)
+            assert std.sys.Fs.read_text(path)? == raw
+        }
+    }
+}

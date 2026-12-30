@@ -56,7 +56,7 @@ try {
     );
   };
   const tools = await ask('tools');
-  check('an agent gets the hub and its tools', tools === 'folder_context recall read_chat add_note shelf', tools);
+  check('an agent gets the hub and its tools', tools === 'folder_context recall read_chat propose_review review add_note shelf', tools);
   const context = await ask('folder_context {}');
   check("it reads the folder's memory and sees the other agent's chat", context.includes('A shop for old maps.') && context.includes('c-codex · codex · Checkout bug'), context.slice(0, 80));
   const chatHit = await ask('recall {"query":"tax table","scope":"chats","limit":1}');
@@ -70,6 +70,45 @@ try {
   const noteHit = await ask('recall {"query":"tax.csv","scope":"notes"}');
   check('a new decision is searchable without restarting the agent',
     noteHit.includes('decisions.md:') && noteHit.includes('Taxes come from tax.csv') && !noteHit.includes('look at tax.csv'));
+  // An agent proposes the conditions, not the answers. A window records two
+  // sets of observations. The next read sees the changes without a restart.
+  const suggestion = {
+    title: 'Receipt delivery',
+    checks: [
+      { id: 'email', ask: 'Can the mail provider deliver?', cost: 2 },
+      { id: 'print', ask: 'Is the printer working?', cost: 1 },
+      { id: 'consent', ask: 'Did the customer opt in?', cost: 1 },
+    ],
+    choices: [
+      { id: 'mail', name: 'Send email', owner: 'Checkout', active: true, paths: [['email', 'consent']] },
+      { id: 'paper', name: 'Offer paper', owner: 'Counter', active: false, paths: [['!email', 'print']] },
+      { id: 'available', name: 'Receipt available', owner: 'Support', active: true, paths: [['mail'], ['print']] },
+      { id: 'opt_in', name: 'Consent on file', owner: 'Privacy', active: true, paths: [['consent']] },
+    ],
+  };
+  const proposed = JSON.parse(await ask(`propose_review ${JSON.stringify(suggestion)}`));
+  const reviewFile = path.join(folder, '.rout', 'memory', 'reviews.json');
+  const book = JSON.parse(readFileSync(reviewFile, 'utf8'));
+  check('a proposal carries no observations', proposed.id === 1 && book.reviews[0].history.length === 0);
+  book.reviews[0].history = [
+    { changes: ['email', 'consent'], source: 'Mail trial', at: 1 },
+    { changes: ['!email', 'print'], source: 'Provider down; printer tested', at: 2 },
+  ];
+  const savedReview = JSON.stringify(book);
+  writeFileSync(reviewFile, savedReview);
+  const change = JSON.parse(await ask('review {"id":1,"since":1}'));
+  check('an independent reason saves a decision while the parked option reopens',
+    !change.hypothetical && change.review.revision === 2 && change.impact.length === 3
+    && change.impact[0].after === 'revisit' && change.impact[1].after === 'reopen'
+    && change.impact[2].rerouted && change.impact[2].after === 'keep'
+    && change.result.verdicts[2].because[0] === 'print');
+  const hypothetical = JSON.parse(await ask('review {"id":1,"what_if":["?print"]}'));
+  check('a what-if is labeled, does not become a result and cannot mutate history',
+    hypothetical.hypothetical && hypothetical.result.verdicts[1].state === 'unknown'
+    && readFileSync(reviewFile, 'utf8') === savedReview);
+  const digest = await ask('folder_context {}');
+  check('the overview mentions the changed review', digest.includes('Receipt delivery') && digest.includes('"rerouted":true'));
+
   const shelf = await ask('shelf {}');
   check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
 
@@ -102,7 +141,7 @@ try {
   const otherChat = await app.waitFor(`(${S}.chats['${otherId}'] || []).find((c) => c.agentId === 'kiro')?.id || null`, 8000);
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'tools')`);
   const withWeb = await app.waitFor(`(${S}.chats['${otherId}'] || []).flatMap((c) => c.messages).find((m) => m.role === 'agent' && !m.streaming)?.text || null`, 15000, 60);
-  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall read_chat add_note shelf read_pages', withWeb);
+  check('with the web reader on, agents can read pages too', withWeb === 'folder_context recall read_chat propose_review review add_note shelf read_pages', withWeb);
 
   await app.evaluate(`${S}.sendPrompt('${otherId}', 'kiro', '${otherChat}', 'recall {"query":"tax.csv","scope":"notes"}')`);
   const separate = await app.waitFor(`(() => {
