@@ -103,3 +103,29 @@ test "continuity: search within long multilingual replies and cap by encoded byt
         assert b.prompt().contains("TideAtlas") && b.prompt().len() <= 4096 && b.partial
     }
 }
+
+test "continuity: attach a separate reference only at delivery, even after session setup" {
+    provide { std.sys.MemFs } {
+        let a = Agent.start("shop", "[]")
+        let request = Prompt { chat: "receiver", session: "", text: "Continue the canopy", recap: "One older question about tiles" }
+        a.prompt(request.clone())
+        let _ = a.hear(r#"{"id":1,"result":{}}"#)
+        let _ = a.hear(r#"{"id":2,"result":{"sessionId":"r"}}"#)
+        let other = Thread.new("planner", 10)
+        exchange(mut other, "The canopy must be wood", "I used oak", 11)
+        exchange(mut other, "How many tiles?", "Do not include this", 30)
+        let sent = a.with_context([other.clone()])
+        assert sent.lines().len() == 3 && sent.contains("I used oak") && !sent.contains("Do not include this")
+        assert sent.contains(r#"},{"type":"text","text":"Context restored by Rout"#) && sent.count("Continue the canopy") == 1
+        let _ = a.hear(r#"{"id":3,"result":{"stopReason":"end_turn"}}"#)
+        a.prompt(request.clone())
+        let off = a.take()
+        assert off.contains(r#""prompt":[{"type":"text","text":"Continue the canopy"}]"#) && !off.contains("oak")
+        let _ = a.hear(r#"{"id":4,"result":{"stopReason":"end_turn"}}"#)
+        a.prompt(request)
+        exchange(mut other, "Actually, canopy must be pine instead", "Updated", 90)
+        let fresh = a.with_context([other])
+        assert fresh.contains("pine") && !fresh.contains("Context restored") && fresh.lines().len() == 1
+        assert a.take().is_empty()
+    }
+}

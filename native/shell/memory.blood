@@ -7,6 +7,11 @@ pub struct Memory {
     pub path: str = "",
     pub pins: Vec<agents.Pin> = [],
     pub lab: Lab = Lab {},
+    pub context: bool = false,
+    priv question: str = "",
+    priv recipient: str = "",
+    priv report: Option<agents.Brief> = .None,
+    priv copied: bool = false,
     pub preview: Option<agents.Pin> = .None,
     pub removing: Option<u64> = .None,
     pub start: u64 = 0,
@@ -147,6 +152,10 @@ priv fn pin_card(mut v: ui.View<Msg>, s: State, pin: agents.Pin, index: Option<u
 }
 
 pub fn memory_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    if s.memory.context {
+        context_page(mut v, s, r)
+        return
+    }
     if s.memory.lab.open {
         lab_page(mut v, s, r)
         return
@@ -166,6 +175,7 @@ pub fn memory_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
                 text(mut v, "arrow", "›", 15.0, REGULAR, k.faint())
                 text_fill(mut v, "name", name, 14.0, MEDIUM, k.soft())
             } else { v.spacer("gap", .Fill, px(1.0)) }
+            if !m.folder.is_empty() { context_button(mut v, s, "enter", "Context", .Inspect(.None)) }
             lab_button(mut v, s, "review", "Second look", .Enter)
             icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.75, "Close", .Close)
         }
@@ -214,6 +224,153 @@ pub fn memory_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
             if m.start > 0 { icon_button(mut v, s, "newer", "back", 26.0, 26.0, 7.0, 0.78, "Newer pins", .PinPage(m.start - GROUP_SIZE)) }
             if m.start + GROUP_SIZE < n { icon_button(mut v, s, "older", "forward", 26.0, 26.0, 7.0, 0.78, "Older pins", .PinPage(m.start + GROUP_SIZE)) }
             if !s.settings.share { text(mut v, "off", "Sharing off for new sessions", 11.5, MEDIUM, k.soft()) }
+        }
+    }
+}
+
+/// A local preview. Editing the lookup doesn't edit the composer. It can also
+/// be copied to a desktop agent that doesn't speak the agent protocol.
+@derive(Eq)
+pub enum ContextAction {
+    Inspect { agent: Option<u64> }
+    Question { words: str }
+    Refresh
+    Back
+    Copy
+}
+
+pub fn State.context_action(mut s: State, move action: ContextAction, now: i64) needs { Host, std.sys.Fs } {
+    if s.folder() is .None { return }
+    if action is .Inspect { .. } && s.over != .Memory {
+        s.review_pins(now)
+        s.over = .Memory
+    }
+    let f = s.folder() ?? return
+    if s.over != .Memory || f.id != s.memory.folder || f.path != s.memory.path { return }
+    match move action {
+        .Inspect(agent) => {
+            s.memory.context = true
+            s.memory.recipient = ""
+            s.memory.question = ""
+            if agent is .Some(n) && n < AGENTS.len() {
+                s.memory.question = s.draft(n)
+                if s.current(s.active, n) is .Some(i) { s.memory.recipient = s.folders[s.active].chats[i].chat.id.clone() }
+            }
+        },
+        .Back => {
+            s.memory.context = false
+            s.memory.report = .None
+            s.memory.question = ""
+            return
+        },
+        .Question(words) => {
+            s.memory.question = move words
+            s.memory.report = .None
+            s.memory.copied = false
+            return
+        },
+        .Copy => {
+            if s.memory.report is .Some(b) && !b.rows.is_empty() { s.memory.copied = Host.copy(std.bytes.of_str(b.prompt())) }
+            return
+        },
+        .Refresh => (),
+    }
+    s.memory.copied = false
+    s.memory.report = .None
+    if !s.memory.question.trim().is_empty() {
+        let request = agents.BriefRequest { query: s.memory.question.clone(), chat: s.memory.recipient.clone() }
+        let report = agents.live_brief(s.memory.path, s.folders[s.active].chats, request)
+        s.memory.report = .Some(move report)
+    }
+}
+
+priv fn context_button(mut v: ui.View<Msg>, s: State, key: str, label: str, move action: ContextAction) {
+    let k = s.skin.inks
+    let style = v.style(ui.Style { radius: 9.0, bg: .Some(k.glow(0.13)), hover_bg: .Some(k.glow(0.22)), pressed_bg: .Some(k.glow(0.27)) })
+    v.row(key, ui.Box { w: .Hug, h: px(31.0), align: .Center, gap: 7.0, pad: ui.Insets.xy(11.0, 0.0), style }) { mut v =>
+        v.on_click(.Context(action.clone()))
+        v.describe_click_label(label)
+        if action is .Copy { icon(mut v, s, "copy", "copy", 15.0, 0.94) }
+        text(mut v, "label", label, 12.5, SEMIBOLD, k.text())
+    }
+}
+
+priv fn reference(mut v: ui.View<Msg>, s: State, q: agents.Quote, wide: f32) {
+    let k = s.skin.inks
+    let live = q.via == "Parallel" || q.kind.starts_with("In progress")
+    let report = q.kind == "Agent report"
+    let shade = if live { k.tinge(235, 178, 86, 0.12) } else if report { k.edge(0.04) } else { k.glow(0.075) }
+    let badge = if live { "In progress" } else if q.kind == "User" { "You" } else { q.kind.clone() }
+    let source = match agent_index(q.source) { .Some(i) => AGENTS[i].name.clone(), .None => q.source.clone() }
+    let via = match q.via {
+        "Same symbol" => "Linked by code",
+        "Topic" => "Topic match",
+        "Follow-up" => "Follow-up",
+        "Parallel" => "Latest request",
+        _ => q.via.clone(),
+    }
+    let card = v.style(ui.Style { radius: 12.0, bg: .Some(shade), clip_children: true })
+    v.col("row", ui.Box { w: px(wide), h: .Hug, gap: 6.0, style: card, pad: ui.Insets.xy(14.0, 10.0) }) { mut v =>
+        v.row("from", ui.Box { h: px(18.0), align: .Center, gap: 7.0 }) { mut v =>
+            if agent_index(q.source) is .Some(n) { mark(mut v, s, "app", AGENTS[n].icon, 16.0) }
+            text(mut v, "who", badge, 12.0, SEMIBOLD, if live || report { k.text() } else { k.accent() })
+            text_fill(mut v, "where", source, 12.0, MEDIUM, k.soft())
+            text(mut v, "why", via, 11.5, MEDIUM, k.soft())
+            if q.at > 0 { text(mut v, "when", briefly(q.at, s.now), 11.5, REGULAR, k.faint()) }
+        }
+        text_wide(mut v, "quote", q.text, wide - 28.0, 13.5, REGULAR, k.text())
+    }
+}
+
+priv fn context_page(mut v: ui.View<Msg>, s: State, r: ui.Rect) {
+    let k = s.skin.inks
+    let m = s.memory
+    let f = s.folder() ?? return
+    let wide = r.w - 52.0
+    let auto = s.shares_briefs(s.active)
+    let field = v.style(ui.Style { radius: 10.0, bg: .Some(k.edge(0.055)), border_w: 1.0 / s.scale, border: .Some(k.edge(0.14)), hover_border: .Some(k.glow(0.5)), clip_children: true })
+    v.col("context", ui.Box { w: px(r.w), h: px(r.h), pad: ui.Insets.xy(22.0, 15.0), gap: 10.0 }) { mut v =>
+        v.row("head", ui.Box { h: px(38.0), align: .Center, gap: 9.0 }) { mut v =>
+            icon_button(mut v, s, "back", "back", 30.0, 30.0, 9.0, 0.82, "Project memory", .Context(.Back))
+            text(mut v, "title", "Project context", 18.0, SEMIBOLD, k.text())
+            text(mut v, "arrow", "›", 15.0, REGULAR, k.faint())
+            text_fill(mut v, "name", f.name, 14.0, MEDIUM, k.soft())
+            text(mut v, "mode", if auto { "Auto on" } else { "Manual" }, 12.0, SEMIBOLD, if auto { k.accent() } else { k.soft() })
+            icon_button(mut v, s, "close", "close", 30.0, 30.0, 9.0, 0.75, "Close", .Close)
+        }
+        v.row("query", ui.Box { h: px(38.0), align: .Center, gap: 10.0 }) { mut v =>
+            v.row("box", ui.Box { h: px(38.0), align: .Center, gap: 8.0, style: field, pad: ui.Insets.xy(12.0, 0.0) }) { mut v =>
+                icon(mut v, s, "look", "search", 16.0, 0.78)
+                plain_field(mut v, s, "field", "What are you about to ask?", m.question, 35.0, 13.5, { move t => .Context(.Question(t)) })
+            }
+            context_button(mut v, s, "preview", if m.report is .Some(_) { "Refresh" } else { "Preview" }, .Refresh)
+        }
+        if m.report is .Some(b) {
+            v.row("count", ui.Box { h: px(21.0), align: .Center, gap: 10.0 }) { mut v =>
+                let msg = if b.ambiguous { "More than one possibility · clarify before acting" } else if b.rows.is_empty() { "No matching excerpts" } else { "${b.rows.len()} excerpts · newest first" }
+                text_fill(mut v, "count", msg, 12.5, MEDIUM, k.soft())
+                if b.partial { text(mut v, "partial", "Partial context", 12.0, MEDIUM, k.text()) }
+            }
+            v.scroll("excerpts", ui.Box { h: .Fill }) { mut v =>
+                v.col("list", ui.Box { gap: 7.0, pad: ui.Insets { bottom: 5.0 } }) { mut v =>
+                    for i in 0..b.rows.len() {
+                        v.col_at("excerpt", i, ui.Box { h: .Hug }) { mut v => reference(mut v, s, b.rows[i], wide) }
+                    }
+                }
+            }
+        } else {
+            v.col("empty", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 9.0 }) { mut v =>
+                icon(mut v, s, "book", "library", 34.0, 0.74)
+                text(mut v, "title", "Pick up where you left off", 17.0, SEMIBOLD, k.text())
+                text(mut v, "help", "Find earlier instructions, related replies and work in progress.", 13.0, REGULAR, k.soft())
+                text(mut v, "local", "Preview stays local. It won’t send or change your draft.", 12.5, REGULAR, k.faint())
+            }
+        }
+        line(mut v, s, "line", .Fill, px(1.0), 0.10)
+        v.row("foot", ui.Box { h: px(34.0), align: .Center, gap: 10.0 }) { mut v =>
+            let info = if auto { "Rout refreshes context when you send an agent a prompt." } else { "Copy for a desktop app or turn on continuity in Settings → Agents." }
+            text_fill(mut v, "label", info, 12.0, REGULAR, k.soft())
+            if m.report is .Some(b) && !b.rows.is_empty() { context_button(mut v, s, "copy", if m.copied { "Copied" } else { "Copy context" }, .Copy) }
         }
     }
 }

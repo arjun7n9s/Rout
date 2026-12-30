@@ -144,6 +144,7 @@ pub enum Msg {
     AddAgent { agent: u64 }
     Open { over: Over }
     LabAct { act: LabAction }
+    Context { action: ContextAction }
     SavePin
     DiscardPin
     Unpin { index: u64 }
@@ -268,6 +269,8 @@ pub struct State {
     /// Rounded areas on top of a child window in the frame just presented, not the destination of a slide.
     pub covers: Vec<f32> = []
     pub settings: Settings,
+    /// Folder paths approved here, never by a file in a checkout.
+    pub project_briefs: Vec<str> = [],
     pub folders: Vec<Folder>,
     pub active: u64,
     /// The agent that has the whole workspace to itself.
@@ -343,6 +346,10 @@ pub struct State {
 }
 
 pub fn State.folder(s: State) -> Option<view Folder> { s.folders.get_view(s.active) }
+
+pub fn State.shares_briefs(s: State, index: u64) -> bool {
+    s.settings.share && index < s.folders.len() && s.project_briefs.contains(s.folders[index].path)
+}
 
 /// Which box a draft is in: every agent in every folder has its own.
 pub fn State.draft_place(s: State, agent: u64) -> str { "${match s.folder() { .Some(folder) => folder.id.clone(), .None => "" }}/$agent" }

@@ -256,7 +256,17 @@ priv fn composer(mut v: ui.View<Msg>, s: State, agent: u64, pane: f32, dock: boo
             v.row("bar", ui.Box { h: px(30.0), align: .Center, gap: 8.0 }) { mut v =>
                 state_dot(mut v, s, "dot", status, 12.0)
                 text_fill(mut v, "status", words, 11.5, REGULAR, k.soft())
-                if wide >= 280.0 { text(mut v, "route", fit(mut v, route, wide * 0.36, 11.5, REGULAR), 11.5, REGULAR, k.faint()) }
+                if wide >= 228.0 {
+                    let enabled = s.shares_briefs(s.active)
+                    let face = v.style(ui.Style { radius: 8.0, bg: .Some(if enabled { k.glow(0.13) } else { k.edge(0.045) }), hover_bg: .Some(k.glow(0.20)) })
+                    v.row("context", ui.Box { w: .Hug, h: px(24.0), pad: ui.Insets.xy(9.0, 0.0), align: .Center, gap: 5.0, style: face }) { mut v =>
+                        v.on_click(.Context(.Inspect(.Some(agent))))
+                        v.describe_click_label(if enabled { "Preview automatic project context" } else { "Preview project context locally" })
+                        icon(mut v, s, "book", "library", 14.0, 0.75)
+                        if wide >= 320.0 { text(mut v, "label", if enabled { "Context · Auto" } else { "Context" }, 11.5, MEDIUM, if enabled { k.accent() } else { k.soft() }) }
+                    }
+                }
+                if wide >= 465.0 { text(mut v, "route", fit(mut v, route, wide * 0.36, 11.5, REGULAR), 11.5, REGULAR, k.faint()) }
                 if full is .Some(part) { meter(mut v, s, part) }
                 if busy && draft.is_empty() {
                     v.row("stop", ui.Box { w: px(30.0), h: px(30.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 15.0, bg: .Some(k.edge(0.90)) }) }) { mut v =>

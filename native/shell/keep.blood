@@ -121,6 +121,7 @@ pub fn load(path: str) -> State needs { std.sys.Fs } {
         windows: [], apps: [], docked: [], large_dock: .None, toast: "", toast_stamp: 0, zoomed: false, ready: false, waiting: true
         w: 1280.0, h: 820.0, scale: 1.0, skin: Skin.empty()
     }
+    if s.settings.share { s.project_briefs = texts_at(child(saved, "settings"), "projectBriefs") }
     s.mode = match text_at(saved, "mode") { "ide" => .Ide, "browser" => .Browser, _ => .Agents }
     let dock_agent = child(child(saved, "ide"), "dockAgent")
     s.shelf.place = read_shelf_place(child(child(saved, "shelf"), "place"))
@@ -283,6 +284,7 @@ priv fn State.written(s: State, was: std.json.Value) -> str {
     let on = s.settings
     let settings: Vec<(str, str)> = [
         ("notify", yes(on.notify)), ("confirmQuit", yes(on.confirm_quit)), ("redock", yes(on.redock)), ("adoptWindows", yes(on.adopt)), ("shareContext", yes(on.share))
+        ("projectBriefs", listed([quoted(path) for path in s.project_briefs]))
         ("webReader", yes(on.reader)), ("autoUpdate", yes(on.auto_update)), ("shelf", yes(on.shelf)), ("docksOnQuit", if on.close_apps { "\"close\"" } else { "\"keep\"" })
         ("openLinksIn", if on.links_outside { "\"system\"" } else { "\"rout\"" }), ("searchEngine", quoted(ENGINES[on.engine].id))
     ]

@@ -89,6 +89,16 @@ pub fn Link.send(mut l: Link) needs { Kids } {
     if !lines.is_empty() { let _ = Kids.write(l.child, std.bytes.of_str(lines)) }
 }
 
+/// Use the sending project's live threads, even if the user has switched
+/// projects while the agent was starting. The lookup runs only on a prompt.
+pub fn State.deliver(mut s: State, i: u64, folder: u64) needs { Kids, std.sys.Fs } {
+    if !s.shares_briefs(folder) || s.links[i].folder != s.folders[folder].id { s.links[i].send(); return }
+    let child = s.links[i].child
+    if child <= 0 { return }
+    let lines = s.links[i].talk.with_context(s.folders[folder].chats)
+    if !lines.is_empty() { let _ = Kids.write(child, std.bytes.of_str(lines)) }
+}
+
 pub fn State.drop_link(mut s: State, at: u64) needs { Kids } {
     let child = s.links[at].child
     if child > 0 { Kids.stop(child) }
@@ -166,7 +176,7 @@ priv fn State.pump_one(mut s: State, i: u64, now: i64, mut changed: bool) -> boo
             if !s.happened(i, folder, move event, now) { return false }
         }
     }
-    s.links[i].send()
+    s.deliver(i, folder)
     if code >= 0 {
         changed = true
         return s.lost(i, folder, "exit code $code", now)
@@ -180,6 +190,7 @@ priv fn State.pump_one(mut s: State, i: u64, now: i64, mut changed: bool) -> boo
         let chat = s.links[i].halted_chat.clone()
         if s.folders[folder].chat_at(chat) is .Some(place) { if s.folders[folder].chats[place].busy() { s.folders[folder].chats[place].stop(now) } }
         s.drop_link(i)
+        s.save(folder)
         return false
     }
     true
@@ -234,8 +245,9 @@ priv fn State.happened(mut s: State, i: u64, folder: u64, move event: agents.Eve
             s.folders[folder].chats[place].queued = ""
             let p = s.folders[folder].chats[place].say(next, now)
             s.links[i].talk.prompt(move p)
+            s.save(folder)
         }
-    }
+    } else if calls { s.save(folder) }
     true
 }
 
@@ -289,6 +301,7 @@ priv fn State.lost(mut s: State, i: u64, folder: u64, why: str, now: i64) -> boo
         t.fail(words, now)
     }
     s.drop_link(i)
+    s.save(folder)
     Host.call()
     false
 }

@@ -72,6 +72,16 @@ priv enum Wait {
 
 priv struct Waiting { priv id: u64, priv what: Wait }
 
+/// Keep each question separate until handoff. A turn can have waited for
+/// startup or sign-in; neither its project references nor consent are cached.
+priv struct Outgoing {
+    priv before: str,
+    priv id: u64,
+    priv session: str,
+    priv request: BriefRequest,
+    priv recap: str,
+}
+
 /// Which session is which chat. While an old one is loaded, the agent repeats it; Rout has it already.
 priv struct Link { priv chat: str, priv session: str, priv repeating: bool }
 
@@ -83,6 +93,7 @@ pub struct Agent {
     /// The MCP servers it gets, as a JSON list.
     priv servers: str,
     priv out: str,
+    priv outgoing: Vec<Outgoing> = [],
     priv next: u64,
     priv waiting: Vec<Waiting>,
     priv links: Vec<Link>,
@@ -113,13 +124,37 @@ pub fn Agent.start(folder: str, servers: str) -> Agent {
 pub fn Agent.greet(mut a: Agent) {
     a.phase = .Starting
     a.out = ""
+    a.outgoing.clear()
     a.waiting.clear()
     a.request("initialize", HELLO, .Hello)
 }
 
-/// The lines to send, which are the caller's from here on.
-pub fn Agent.take(mut a: Agent) -> str {
-    let lines = a.out.clone()
+/// The lines to send, without looking at any other chat.
+pub fn Agent.take(mut a: Agent) -> str { a.drain([]) }
+
+pub fn Agent.with_context(mut a: Agent, threads: Vec<Thread>) -> str needs { std.sys.Fs } {
+    let references: Vec<str> = []
+    for turn in a.outgoing { references.push(live_brief(a.folder, threads, turn.request).prompt()) }
+    a.drain(references)
+}
+
+priv fn Agent.drain(mut a: Agent, references: Vec<str>) -> str {
+    if a.outgoing.is_empty() { return std.mem.replace(mut a.out, "") }
+    let lines = ""
+    for i in 0..a.outgoing.len() {
+        let t = a.outgoing[i]
+        lines.push(t.before)
+        lines.push("{\"jsonrpc\":\"2.0\",\"id\":${t.id},\"method\":\"session/prompt\",\"params\":{\"sessionId\":${quoted(t.session)},\"prompt\":[")
+        if i < references.len() && !references[i].is_empty() {
+            lines.push("{\"type\":\"text\",\"text\":${quoted(references[i])}},")
+        }
+        let question = if t.recap.is_empty() { t.request.query.clone() } else {
+            "Context restored by Rout. This chat so far:\n${t.recap}\n\nNew message from the user:\n${t.request.query}"
+        }
+        lines.push("{\"type\":\"text\",\"text\":${quoted(question)}}]}}\n")
+    }
+    a.outgoing.clear()
+    lines.push(a.out)
     a.out = ""
     lines
 }
@@ -152,7 +187,7 @@ pub fn Agent.prompt(mut a: Agent, move p: Prompt) {
     }
     let known = a.session_of(p.chat)
     if !known.is_empty() {
-        a.turn(known, move p)
+        a.turn(known, move p, false)
     } else if !p.session.is_empty() && a.loads {
         a.links.push(Link { chat: p.chat.clone(), session: p.session.clone(), repeating: true })
         a.load(move p, true)
@@ -172,9 +207,14 @@ priv fn Agent.open(mut a: Agent, move p: Prompt, shared: bool) {
     a.request("session/new", params, .New { prompt: move p, shared: shared && a.servers != "[]" })
 }
 
-priv fn Agent.turn(mut a: Agent, session: str, move p: Prompt) {
-    let params = "{\"sessionId\":${quoted(session)},\"prompt\":[{\"type\":\"text\",\"text\":${quoted(p.text)}}]}"
-    a.request("session/prompt", params, .Turn { chat: p.chat.clone(), prompt: move p })
+priv fn Agent.turn(mut a: Agent, session: str, move p: Prompt, restore: bool) {
+    let id = a.next
+    a.next += 1
+    let request = BriefRequest { chat: p.chat.clone(), query: p.text.clone() }
+    let before = std.mem.replace(mut a.out, "")
+    let recap = if restore { p.recap.clone() } else { "" }
+    a.outgoing.push(Outgoing { before, id, session: session.clone(), request, recap })
+    a.waiting.push(Waiting { id, what: .Turn { chat: p.chat.clone(), prompt: move p } })
 }
 
 /// Stops the turn of a chat. True when the agent is at it and will end it itself, with `Done`; otherwise it's over now.
@@ -314,7 +354,7 @@ priv fn Agent.answered(mut a: Agent, id: u64, message: std.json.Value, mut event
             events.push(.Session { chat: prompt.chat.clone(), session: prompt.session.clone(), resumed: true })
             if a.was_dropped(prompt.chat) { return }
             let session = prompt.session.clone()
-            a.turn(session, move prompt)
+            a.turn(session, move prompt, false)
         },
         .New { prompt, shared } => {
             if error is .Some(e) {
@@ -331,9 +371,7 @@ priv fn Agent.answered(mut a: Agent, id: u64, message: std.json.Value, mut event
             a.links.push(Link { chat: prompt.chat.clone(), session: session.clone(), repeating: false })
             events.push(.Session { chat: prompt.chat.clone(), session: session.clone(), resumed: false })
             if a.was_dropped(prompt.chat) { return }
-            let told = move prompt
-            if !told.recap.is_empty() { told.text = "Context restored by Rout. This chat so far:\n${told.recap}\n\nNew message from the user:\n${told.text}" }
-            a.turn(session, move told)
+            a.turn(session, move prompt, true)
         },
         .Turn { chat, prompt } => {
             // A question of a turn that's over needs no answer.

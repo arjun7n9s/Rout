@@ -209,7 +209,7 @@ priv fn ask(mut s: State, folder: u64, agent: u64, place: u64, move p: agents.Pr
     match s.reach(folder, agent, now) {
         .Ok(at) => {
             s.links[at].talk.prompt(move p)
-            s.links[at].send()
+            s.deliver(at, folder)
         },
         .Err(why) => s.folders[folder].chats[place].fail(why, now),
     }
@@ -251,7 +251,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .LabAct { .. } || msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .MarkWords { .. } || msg is .EndMark || msg is .CopyWords || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
+    let passing = msg is .Context { .. } || msg is .LabAct { .. } || msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .MarkWords { .. } || msg is .EndMark || msg is .CopyWords || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
     if !passing { s.changed = true }
     let folder = s.active
     let mode = s.mode
@@ -313,7 +313,16 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
                 1 => s.settings.confirm_quit = !s.settings.confirm_quit,
                 2 => s.settings.redock = !s.settings.redock,
                 3 => s.settings.adopt = !s.settings.adopt,
-                4 => { s.settings.share = !s.settings.share; s.shelf.changed = true },
+                4 => {
+                    s.settings.share = !s.settings.share
+                    s.shelf.changed = true
+                    if !s.settings.share { s.project_briefs.clear() }
+                },
+                8 => if s.settings.share && s.active < s.folders.len() {
+                    let path = s.folders[s.active].path.clone()
+                    if s.project_briefs.contains(path) { s.project_briefs.retain { file => file != path } }
+                    else if !path.is_empty() { s.project_briefs.push(path) }
+                },
                 6 => { s.settings.shelf = !s.settings.shelf; s.shelf.changed = true; s.shelf.pinned = false },
                 7 => s.settings.close_apps = !s.settings.close_apps,
                 _ => s.settings.reader = !s.settings.reader,
@@ -370,7 +379,10 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             s.save(folder)
         },
         .Send(agent) => send(mut s, agent),
-        .Stop(agent) => s.halt(s.active, agent, now_ms()),
+        .Stop(agent) => {
+            s.halt(s.active, agent, now_ms())
+            if s.active < s.folders.len() { s.save(s.active) }
+        },
         .Again(agent) => if s.current(s.active, agent) is .Some(place) {
             let folder = s.active
             let now = now_ms()
@@ -468,6 +480,7 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             }
         },
         .LabAct(act) => s.lab_act(move act, now_ms()),
+        .Context(action) => s.context_action(move action, now_ms()),
         .SavePin => s.update_pins(.None),
         .DiscardPin => s.memory.preview = .None,
         .Unpin(index) => s.update_pins(.Some(index)),
