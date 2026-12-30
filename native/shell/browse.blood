@@ -20,6 +20,8 @@ pub struct Navigator {
     priv room: f32 = 0.0,
     priv limit: f32 = 0.0,
     priv copies: Vec<page.Snapshot> = [],
+    pub drag: Option<(u32, u32)> = .None,
+    pub marked: Option<(u32, u32)> = .None,
 }
 
 pub fn State.native_tab(s: State) -> bool {
@@ -205,6 +207,25 @@ pub fn State.scroll_document(mut s: State, to: f32, relative: bool) {
     s.tabs[s.tab].top = std.f32.clamp(top, 0.0, s.nav.limit)
 }
 
+/// Two offsets in display text, never a copy of the web page. A click clears the
+/// range; a double click selects one word and a drag includes the two end words.
+pub fn State.mark_words(mut s: State, serial: u64, x: f32, y: f32, clicks: u32) {
+    if !s.native_tab() || s.nav.serial != serial { return }
+    let hit = s.nav.laid.word_at(x, y)
+    if clicks > 0 {
+        s.nav.drag = hit
+        s.nav.marked = if clicks > 1 { hit } else { .None }
+    } else if s.nav.drag is .Some(a) && hit is .Some(b) {
+        s.nav.marked = if a.0 <= b.0 { .Some((a.0, b.1)) } else { .Some((b.0, a.1)) }
+    }
+}
+
+pub fn State.marked_words(s: State) -> str {
+    if !s.native_tab() || s.nav.owner != s.tabs[s.tab].id { return "" }
+    let .Some((a, z)) = s.nav.marked else { return "" }
+    s.nav.doc.quote(a, z)
+}
+
 priv fn typeface(font: page.Font) -> flow.Face { if font.mono { .Mono } else if font.bold { .Strong } else { .Regular } }
 
 priv const PAGE_PAD: f32 = 36.0
@@ -292,6 +313,9 @@ pub fn document_view(mut v: ui.View<Msg>, s: State, at: ui.Rect) {
                     if span.font.background != page.CLEAR {
                         e.box(mut v, span.x, span.y, span.w, span.h, ui.Style { bg: .Some(rgb_page(span.font.background)) })
                     }
+                    if s.nav.marked is .Some((a, z)) && span.from < z && span.to > a {
+                        e.box(mut v, span.x - 1.0, span.y, span.w + 2.0, span.h, ui.Style { bg: .Some(ui.Color.srgb(81, 157, 255, 0.38)), radius: 2.0 })
+                    }
                     let top = e.dy + span.y
                     if span.link > 0 && top >= 0.0 {
                         e.box(mut v, span.x, span.y + span.h - 3.0, span.w, 1.0 / s.scale, ui.Style { bg: .Some(color) })
@@ -315,7 +339,14 @@ pub fn document_view(mut v: ui.View<Msg>, s: State, at: ui.Rect) {
             let bright = ui.Color.srgb(125, 136, 147, 0.91)
             scroll_ink(mut v, w - 16.0, h, now, s.nav.limit + h, at.y + HEAD_H + PAD, bar, bright, { to => .NativeScroll { to, relative: false } })
         }
+        let serial = s.nav.serial
+        let dragging = s.nav.drag is .Some(_)
+        let marked = s.nav.marked is .Some(_)
         v.on_input({ move ev => match ev.kind {
+            .Down { button, clicks } if button is .Left => .Send(.MarkWords { serial, x: ev.x - PAD - left, y: ev.y + now - PAGE_PAD, clicks }),
+            .Move if dragging => .Send(.MarkWords { serial, x: ev.x - PAD - left, y: ev.y + now - PAGE_PAD, clicks: 0 }),
+            .Up { .. } | .Cancel if dragging => .Send(.EndMark),
+            .Key { key, .. } if marked && ev.mods.cmd && key is .Char { ch } && ch == 'c' => .Send(.CopyWords),
             .Wheel { dy, .. } => .Send(.NativeScroll { to: dy, relative: true }),
             _ => .Pass,
         } })

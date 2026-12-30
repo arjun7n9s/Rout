@@ -239,7 +239,7 @@ priv fn follow(mut s: State, mut cmds: ui.Cmds<Msg>, link: str) needs { Host, st
 
 priv fn update(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host, Kids, std.sys.Clock, std.sys.Env, std.sys.Fs } {
     // Most of what one does is worth keeping. These come by the dozen and aren't.
-    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
+    let passing = msg is .Collect { .. } || msg is .DragItem { .. } || msg is .MoveShelf { .. } || msg is .Resize { .. } || msg is .Select { .. } || msg is .ReleaseText || msg is .CopyText || msg is .Pen { .. } || msg is .Edit { .. } || msg is .Roll { .. } || msg is .Slide { .. } || msg is .Tick || msg is .Look || msg is .Keep || msg is .AppsYet || msg is .Search { .. } || msg is .ToastGone { .. } || msg is .Await { .. } || msg is .ReaderRoll { .. } || msg is .ReaderSlide { .. } || msg is .CoolWallpaper || msg is .NativeReady || msg is .MarkWords { .. } || msg is .EndMark || msg is .CopyWords || msg is .NativeScroll { .. } || msg is .TypeAddress { .. } || msg is .FocusAddress { .. }
     if !passing { s.changed = true }
     act_on(mut s, move msg, mut cmds)
     s.cancel_hidden()
@@ -551,6 +551,12 @@ priv fn act_on(mut s: State, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { Host
             }
         },
         .NativeReady => s.receive_document(),
+        .MarkWords { serial, x, y, clicks } => s.mark_words(serial, x, y, clicks),
+        .EndMark => s.nav.drag = .None,
+        .CopyWords => {
+            let words = s.marked_words()
+            if !words.is_empty() && Host.copy(std.bytes.of_str(words)) { say(mut s, mut cmds, "Copied") }
+        },
         .CoolWallpaper => s.skin.cool(now_ms()),
         .NativeLink { serial, link } => if !s.follow_document(serial, link) { say(mut s, mut cmds, "Native tabs only open HTTPS links") },
         .NativeScroll { to, relative } => s.scroll_document(to, relative),

@@ -320,3 +320,46 @@ priv fn compose(doc: Document, width: f32, mut widths: Vec<f32>, measure: ([u8],
     finish(mut output, mut line, 0.0)
     output
 }
+
+/// Snap to the nearest visible word on this line. The result indexes Document.text,
+/// not a span, so it keeps pointing at the same words when the page reflows.
+pub fn Layout.word_at(l: Layout, x: f32, y: f32) -> Option<(u32, u32)> {
+    let best = 1.0e20f32
+    let picked: Option<(u32, u32)> = .None
+    for i in l.first_candidate(y - 10.0)..l.spans.len() {
+        let r = l.spans[i]
+        if r.y > y + 64.0 { break }
+        if r.from == r.to { continue }
+        let dy = (y - std.f32.clamp(y, r.y, r.y + r.h)).abs()
+        if dy > 10.0 { continue }
+        let dx = (x - std.f32.clamp(x, r.x, r.x + r.w)).abs()
+        let distance = dy * 1000.0 + dx
+        if distance < best {
+            best = distance
+            picked = .Some((r.from, r.to))
+        }
+    }
+    picked
+}
+
+/// The document text joins adjacent inline nodes literally. Insert a space for
+/// a block boundary, not for a soft wrap, and never go back to the hidden HTML.
+pub fn Document.quote(d: Document, first: u32, end: u32) -> str {
+    if end <= first || end.to_u64() > d.text.len() || !d.text.is_char_boundary(first.to_u64()) || !d.text.is_char_boundary(end.to_u64()) { return "" }
+    let text = ""
+    for piece in d.pieces {
+        match piece.kind {
+            .Text => {
+                if piece.from >= end { break }
+                if piece.to <= first { continue }
+                let a = std.num.max(first.to_u64(), piece.from.to_u64())
+                let z = std.num.min(end.to_u64(), piece.to.to_u64())
+                text.push(d.text[a..z])
+                if piece.to >= end { break }
+            },
+            .Block | .Break | .Rule => if !text.is_empty() { text.push(" ") },
+            .Anchor => (),
+        }
+    }
+    std.text.join(text.split_whitespace(), " ")
+}

@@ -162,6 +162,9 @@ pub enum Msg {
     FocusAddress { id: ui.Id }
     OpenAddress
     NativeReady
+    MarkWords { serial: u64, x: f32, y: f32, clicks: u32 }
+    EndMark
+    CopyWords
     CoolWallpaper
     NativeLink { serial: u64, link: u32 }
     NativeScroll { to: f32, relative: bool }

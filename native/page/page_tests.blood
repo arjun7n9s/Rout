@@ -271,3 +271,21 @@ test "a viewport skips distant lines but never cuts through a mixed-height line"
     }
     assert l.position(l.height + 1.0) is .None
 }
+
+test "a browser quote survives wrapping, inline formatting and hidden nodes" {
+    let html = "<p>Don't copy. Research<em>er</em> &amp; 猫<script>not visible</script></p><p>proof<br>last <span hidden>secret</span>word</p><p>Unselected</p>"
+    let .Some(doc) = document(html) else { assert false; return }
+    let l = layout(doc, 480.0, ruler)
+    let begin = l.spans[2]
+    let end = l.spans[l.spans.len() - 2]
+    let .Some((a, _)) = l.word_at(begin.x + 1.0, begin.y + 4.0) else { assert false; return }
+    let .Some((_, z)) = l.word_at(end.x + 1.0, end.y + 4.0) else { assert false; return }
+    assert doc.quote(a, z) == "Researcher & 猫 proof last word"
+    let small = layout(doc, 105.0, ruler)
+    assert small.spans.len() > 0 && small.height > l.height
+    assert doc.quote(a, z) == "Researcher & 猫 proof last word"
+    assert doc.quote(z, a).is_empty() && doc.quote(a, 99999).is_empty()
+    assert l.word_at(30.0, -40.0) is .None
+    let inside = doc.text.find("猫")?.to_u32() + 1
+    assert doc.quote(inside, z).is_empty()
+}
