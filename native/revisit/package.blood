@@ -1,0 +1,7 @@
+/// Decision reviews, shared between the native window and the hub.
+Package {
+    name: "revisit"
+    version: "0.1.0"
+    src: "."
+    caps: [.Fs]
+}

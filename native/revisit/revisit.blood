@@ -1,0 +1,301 @@
+/// Second look: a small, explicit decision problem. `paths` are OR, entries in
+/// a path are AND; ! means an actual negative result, never a missing result.
+/// Only check ids and earlier choices are legal. There is no expression evaluator.
+namespace revisit
+
+@derive(std.Json, Eq)
+pub struct Check { pub id: str, pub ask: str, pub cost: u64 }
+
+@derive(std.Json, Eq)
+pub struct Choice {
+    pub id: str,
+    pub name: str,
+    pub owner: str,
+    pub active: bool,
+    pub paths: Vec<Vec<str>>,
+}
+
+@derive(std.Json, Eq)
+pub struct Case { pub title: str, pub checks: Vec<Check>, pub choices: Vec<Choice> }
+
+@derive(std.Json, Eq)
+pub struct Verdict {
+    pub id: str,
+    pub state: str,
+    /// One smallest sufficient subset of the given answers. No guesses.
+    pub because: Vec<str>,
+    /// One cheapest sufficient hypothetical change. Open decisions aim for yes.
+    pub change: Vec<str>,
+}
+
+@derive(std.Json, Eq)
+pub struct Advice {
+    pub check: str,
+    pub worst: u64,
+    /// Sum over complete assignments. Divide by worlds for the uniform mean.
+    pub total: u64,
+    pub if_yes: Vec<str>,
+    pub if_no: Vec<str>,
+}
+
+@derive(std.Json, Eq)
+pub struct Report {
+    pub worlds: u64,
+    pub verdicts: Vec<Verdict>,
+    pub cautious: Option<Advice>,
+    pub uniform: Option<Advice>,
+}
+
+pub const LIMIT: u64 = 8
+priv const MAX_CHOICES: u64 = 12
+
+priv fn bit(i: u64) -> u64 { 1u64 << i }
+
+priv fn identifier(id: str) -> bool {
+    if id.is_empty() || id.len() > 24 { return false }
+    for c in std.bytes.of_str(id) {
+        if !(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-' && c != '_' { return false }
+    }
+    true
+}
+
+pub fn label(text: str, bound: u64) -> bool {
+    if text.len() > bound || text.trim().is_empty() { return false }
+    for c in std.bytes.of_str(text) { if c < 32 || c == 127 { return false } }
+    true
+}
+
+@derive(Copy)
+priv struct Facts { priv yes: u64 = 0, priv no: u64 = 0 }
+
+priv fn Facts.mask(f: Facts) -> u64 { f.yes | f.no }
+
+priv fn parse(tokens: Vec<str>, ids: Vec<str>) -> Option<Facts> {
+    if tokens.len() > ids.len() { return .None }
+    let f = Facts {}
+    for key in tokens {
+        let negative = key.starts_with("!")
+        let name = if negative { key[1..key.len()].clone() } else { key.clone() }
+        let i = ids.find_index({ id => id == name }) ?? return .None
+        if f.mask() & bit(i) != 0 { return .None }
+        if negative { f.no |= bit(i) } else { f.yes |= bit(i) }
+    }
+    .Some(f)
+}
+
+priv fn compile_case(c: Case) -> Result<Vec<Vec<Facts>>, str> {
+    if c.checks.is_empty() || c.checks.len() > LIMIT || c.choices.is_empty() || c.choices.len() > MAX_CHOICES {
+        return .Err("Use 1–8 checks and 1–12 choices.")
+    }
+    if !label(c.title, 96) { return .Err("Give the review a short title.") }
+    let ids: Vec<str> = []
+    for check in c.checks {
+        if !identifier(check.id) || ids.contains(check.id) { return .Err("Check ids must be short, lowercase and unique.") }
+        if !label(check.ask, 120) || check.cost == 0 || check.cost > 999 { return .Err("Each check needs a question and cost from 1 to 999.") }
+        ids.push(check.id.clone())
+    }
+    let gates: Vec<Vec<Facts>> = []
+    for choice in c.choices {
+        if !identifier(choice.id) || ids.contains(choice.id) { return .Err("Use a different short id for every check and choice.") }
+        if !label(choice.name, 96) || !label(choice.owner, 40) { return .Err("Each choice needs a name and owner.") }
+        if choice.paths.is_empty() || choice.paths.len() > 4 { return .Err("Give each choice 1–4 alternative paths.") }
+        let paths: Vec<Facts> = []
+        for terms in choice.paths {
+            if terms.is_empty() || terms.len() > LIMIT { return .Err("Each path needs 1–8 conditions.") }
+            let path = parse(terms, ids) ?? return .Err("A path must use distinct check ids or earlier choices. Prefix a negative condition with !.")
+            paths.push(path)
+        }
+        gates.push(move paths)
+        ids.push(choice.id.clone())
+    }
+    .Ok(move gates)
+}
+
+/// The same check reused in two paths is one observation, not two votes.
+priv fn evaluate(gates: Vec<Vec<Facts>>, input: u64, checks: u64) -> u64 {
+    let truth = input
+    for i in 0..gates.len() {
+        for gate in gates[i] {
+            if truth & gate.yes == gate.yes && truth & gate.no == 0 {
+                truth |= bit(checks + i)
+                break
+            }
+        }
+    }
+    truth >> checks
+}
+
+@derive(Copy)
+priv struct Policy { priv next: u64 = LIMIT, priv worst: u64 = 0, priv total: u64 = 0 }
+
+priv struct State {
+    priv facts: Facts = Facts {},
+    priv must: u64 = 0,
+    priv may: u64 = 0,
+    priv cautious: Policy = Policy {},
+    priv uniform: Policy = Policy {},
+}
+
+priv fn combine(i: u64, cost: u64, worlds: u64, yes: Policy, no: Policy) -> Policy {
+    Policy { next: i, worst: cost + std.num.max(yes.worst, no.worst), total: worlds * cost + yes.total + no.total }
+}
+
+priv fn Policy.better(p: Policy, old: Policy, mean: bool) -> bool {
+    if old.next == LIMIT { return true }
+    if mean && p.total != old.total { return p.total < old.total }
+    if p.worst != old.worst { return p.worst < old.worst }
+    p.total < old.total
+}
+
+/// Each trit is unknown (0), yes (1) or no (2). Both children of a question
+/// have a higher address. Fill the table backwards: 3^8 entries at most.
+priv fn solve_all(c: Case, gates: Vec<Vec<Facts>>, step: Vec<u64>, count: u64) -> Vec<State> {
+    let n = c.checks.len()
+    let states = [State {} for _ in 0..count]
+    for reverse in 0..count {
+        let index = count - 1 - reverse
+        let here = State {}
+        for i in 0..n {
+            let digit = (index / step[i]) % 3
+            if digit == 1 { here.facts.yes |= bit(i) }
+            if digit == 2 { here.facts.no |= bit(i) }
+        }
+        let open = n - here.facts.mask().popcount()
+        if open == 0 {
+            here.must = evaluate(gates, here.facts.yes, n)
+            here.may = here.must
+        } else {
+            for i in 0..n {
+                if here.facts.mask() & bit(i) != 0 { continue }
+                let yes = states[index + step[i]]
+                let no = states[index + 2 * step[i]]
+                if here.cautious.next == LIMIT {
+                    here.must = yes.must & no.must
+                    here.may = yes.may | no.may
+                    if here.must == here.may { break }
+                }
+                let cost = c.checks[i].cost
+                let guard = combine(i, cost, bit(open), yes.cautious, no.cautious)
+                if guard.better(here.cautious, false) { here.cautious = guard }
+                let mean = combine(i, cost, bit(open), yes.uniform, no.uniform)
+                if mean.better(here.uniform, true) { here.uniform = mean }
+            }
+        }
+        states[index] = move here
+    }
+    states
+}
+
+priv fn address(f: Facts, step: Vec<u64>) -> u64 {
+    let index = 0u64
+    for i in 0..step.len() {
+        if f.yes & bit(i) != 0 { index += step[i] }
+        if f.no & bit(i) != 0 { index += 2 * step[i] }
+    }
+    index
+}
+
+priv fn describe(c: Case, facts: Facts) -> Vec<str> {
+    let labels: Vec<str> = []
+    for i in 0..c.checks.len() {
+        if facts.yes & bit(i) != 0 { labels.push(c.checks[i].id.clone()) }
+        if facts.no & bit(i) != 0 { labels.push("!${c.checks[i].id}") }
+    }
+    labels
+}
+
+priv fn status(choice: Choice, i: u64, s: State) -> str {
+    if s.must & bit(i) != 0 { return if choice.active { "keep" } else { "reopen" } }
+    if s.may & bit(i) == 0 { return if choice.active { "revisit" } else { "blocked" } }
+    "unknown"
+}
+
+priv fn newly_settled(c: Case, before: State, after: State) -> Vec<str> {
+    let changed: Vec<str> = []
+    let unknown = before.must ^ before.may
+    let still_open = after.must ^ after.may
+    for i in 0..c.choices.len() {
+        if unknown & bit(i) != 0 && still_open & bit(i) == 0 {
+            changed.push("${c.choices[i].id}:${status(c.choices[i], i, after)}")
+        }
+    }
+    changed
+}
+
+priv fn advice(c: Case, plan: Policy, states: Vec<State>, here: u64, step: Vec<u64>) -> Option<Advice> {
+    if plan.next == LIMIT { return .None }
+    let jump = step[plan.next]
+    .Some(Advice {
+        check: c.checks[plan.next].id.clone(), worst: plan.worst, total: plan.total,
+        if_yes: newly_settled(c, states[here], states[here + jump]),
+        if_no: newly_settled(c, states[here], states[here + 2 * jump]),
+    })
+}
+
+/// A certificate is a subset of observations sufficient in *every* completion.
+/// A repair keeps all answers unless explicitly flipped. It may also supply a
+/// missing answer. Cost measures checks, not the engineering effort of a fix.
+priv fn explain(c: Case, states: Vec<State>, now: State, i: u64) -> Verdict {
+    let positive = now.must & bit(i) != 0
+    let resolved = positive || now.may & bit(i) == 0
+    let known = now.facts
+    let proof = Facts {}
+    let size = LIMIT + 1
+    let change = Facts {}
+    let cheapest = std.u64.MAX
+    for state in states {
+        let yes = state.must & bit(i) != 0
+        if !yes && state.may & bit(i) != 0 { continue }
+        let f = state.facts
+        if yes == positive {
+            if resolved && f.yes & known.yes == f.yes && f.no & known.no == f.no {
+                let count = f.mask().popcount()
+                if count < size {
+                    proof = f
+                    size = count
+                }
+            }
+            continue
+        }
+        if f.mask() & known.mask() != known.mask() { continue }
+        let delta = Facts { yes: f.yes ^ (f.yes & known.yes), no: f.no ^ (f.no & known.no) }
+        let cost = 0u64
+        for j in 0..c.checks.len() {
+            if delta.mask() & bit(j) != 0 { cost += c.checks[j].cost }
+        }
+        if cost < cheapest || (cost == cheapest && delta.mask().popcount() < change.mask().popcount()) {
+            cheapest = cost
+            change = delta
+        }
+    }
+    Verdict {
+        id: c.choices[i].id.clone(), state: status(c.choices[i], i, now),
+        because: describe(c, proof), change: describe(c, change),
+    }
+}
+
+/// Cases have a fixed additive effort per check. Unknown checks are independent
+/// binary possibilities for this calculation, not predictions of the real world.
+pub fn solve(c: Case, answers: Vec<str>) -> Result<Report, str> {
+    let gates = match compile_case(c) {
+        .Ok(compiled) => compiled,
+        .Err(reason) => return .Err(reason),
+    }
+    let ids = [check.id.clone() for check in c.checks]
+    let f = parse(answers, ids) ?? return .Err("Supply an answer at most once per check. Use id or !id.")
+    let steps: Vec<u64> = []
+    let count = 1u64
+    for _ in c.checks {
+        steps.push(count)
+        count *= 3
+    }
+    let states = solve_all(c, gates, steps, count)
+    let here = address(f, steps)
+    let now = states[here]
+    .Ok(Report {
+        worlds: bit(c.checks.len() - f.mask().popcount()),
+        verdicts: [explain(c, states, now, i) for i in 0..c.choices.len()],
+        cautious: advice(c, now.cautious, states, here, steps),
+        uniform: advice(c, now.uniform, states, here, steps),
+    })
+}

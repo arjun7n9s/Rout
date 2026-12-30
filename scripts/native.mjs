@@ -84,8 +84,7 @@ function run(blood, args, cwd, env = {}) {
 const TESTS = [
   { name: 'slideover', pure: true },
   { name: 'files', pure: true },
-  { name: 'hub', pure: false },
-  // The workspace covers agents, flow, page, web and the shell in one run.
+  // The workspace includes the shared decision model, hub, agents, flow, page, web and shell.
   { name: 'agents', pure: false },
   // Nothing to test without a screen, but it should keep compiling.
   { name: 'shell', check: true },

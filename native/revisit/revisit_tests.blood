@@ -1,0 +1,123 @@
+namespace revisit
+
+priv fn study() -> Case {
+    Case {
+        title: "Cooling design",
+        checks: [
+            Check { id: "fastener", ask: "Can the mount take the new screw?", cost: 1 },
+            Check { id: "thermal", ask: "Thermal test passes?", cost: 6 },
+            Check { id: "pressure", ask: "Pressure test passes?", cost: 4 },
+            Check { id: "visual", ask: "Appearance approved?", cost: 2 },
+            Check { id: "stock", ask: "Original available?", cost: 2 },
+            Check { id: "fit", ask: "Does it fit?", cost: 3 },
+        ],
+        choices: [
+            Choice { id: "original", name: "Keep the original", owner: "Hardware", active: true, paths: [["stock", "fit", "pressure", "thermal"]] },
+            Choice { id: "backup", name: "Reopen the backup", owner: "Hardware", active: false, paths: [["!stock", "fit", "fastener", "thermal"]] },
+            Choice { id: "hero", name: "Use the product photo", owner: "Design", active: true, paths: [["stock", "visual"], ["!stock", "fastener", "visual"]] },
+        ],
+    }
+}
+
+test "different first moves optimize the worst case and the equal-world mean" {
+    let .Ok(report) = solve(study(), []) else { assert false; return }
+    assert report.worlds == 64
+    let .Some(safe) = report.cautious else { assert false; return }
+    let .Some(mean) = report.uniform else { assert false; return }
+    assert safe.check == "stock" && safe.worst == 17 && safe.total == 560
+    assert mean.check == "fastener" && mean.worst == 18 && mean.total == 552
+    assert safe.if_yes == ["backup:blocked"] && safe.if_no == ["original:revisit"]
+    for verdict in report.verdicts { assert verdict.state == "unknown" && verdict.because.is_empty() }
+}
+
+test "one shared blocker can resurrect a parked design without invalidating an independent reason" {
+    let .Ok(after) = solve(study(), ["fastener", "thermal", "visual", "!stock", "fit"]) else { assert false; return }
+    assert after.worlds == 2 && after.cautious is .None && after.uniform is .None
+    assert after.verdicts[0].state == "revisit" && after.verdicts[0].because == ["!stock"]
+    assert after.verdicts[0].change == ["pressure", "stock"]
+    assert after.verdicts[1].state == "reopen" && after.verdicts[1].change == ["!fastener"]
+    assert after.verdicts[2].state == "keep" && after.verdicts[2].because == ["fastener", "visual"]
+}
+
+test "a missing check proves neither a claim nor its opposite; logical constants need no checks" {
+    let c = study()
+    c.choices = [
+        Choice { id: "first", name: "First", owner: "A", active: true, paths: [["stock"]] },
+        Choice { id: "second", name: "Second", owner: "B", active: false, paths: [["!first"]] },
+        Choice { id: "always", name: "Always", owner: "C", active: true, paths: [["first"], ["second"]] },
+        Choice { id: "never", name: "Never", owner: "D", active: false, paths: [["first", "second"]] },
+    ]
+    let .Ok(before) = solve(c, []) else { assert false; return }
+    assert before.verdicts[1].state == "unknown" && before.verdicts[1].change == ["!stock"]
+    assert before.verdicts[2].state == "keep" && before.verdicts[2].because.is_empty() && before.verdicts[2].change.is_empty()
+    assert before.verdicts[3].state == "blocked" && before.verdicts[3].change.is_empty()
+    let .Some(next) = before.cautious else { assert false; return }
+    assert next.check == "stock" && next.worst == 2
+    let .Ok(after) = solve(c, ["!stock"]) else { assert false; return }
+    assert after.verdicts[1].state == "reopen" && after.verdicts[1].because == ["!stock"]
+}
+
+test "bad references, cycles, contradictory or unbounded inputs are not plans" {
+    let c = study()
+    assert solve(c, ["stock", "!stock"]) is .Err(_)
+    assert solve(c, ["not-here"]) is .Err(_)
+    assert solve(c, ["original"]) is .Err(_)
+    c.choices[0].paths = [["hero"]]
+    assert solve(c, []) is .Err(_)
+    c.choices[0].paths = [["stock", "!stock"]]
+    assert solve(c, []) is .Err(_)
+    c.choices[0].paths = [[]]
+    assert solve(c, []) is .Err(_)
+    c.choices[0].paths = [["stock"]]
+    c.checks[0].id = "stock"
+    assert solve(c, []) is .Err(_)
+    c.checks[0].id = "fastener"
+    c.checks[1].cost = 0
+    assert solve(c, []) is .Err(_)
+}
+
+/// Cross-check every partial assignment against an independent direct evaluation
+/// of the three conditions, not the compiler or the incremental table above.
+test "every partial answer agrees with all compatible completions" {
+    let c = study()
+    for index in 0..729u64 {
+        let answers: Vec<str> = []
+        let yes = 0u64
+        let no = 0u64
+        let rest = index
+        for i in 0..6u64 {
+            if rest % 3 == 1 {
+                answers.push(c.checks[i].id.clone())
+                yes |= 1u64 << i
+            }
+            if rest % 3 == 2 {
+                answers.push("!${c.checks[i].id}")
+                no |= 1u64 << i
+            }
+            rest /= 3
+        }
+        let .Ok(result) = solve(c, answers) else { assert false; return }
+        let count = 0u64
+        let hits = [0u64; 3]
+        for world in 0..64u64 {
+            if world & yes != yes || world & no != 0 { continue }
+            count += 1
+            let fastener = world & 1 != 0
+            let thermal = world & 2 != 0
+            let pressure = world & 4 != 0
+            let visual = world & 8 != 0
+            let stock = world & 16 != 0
+            let fit = world & 32 != 0
+            if stock && fit && pressure && thermal { hits[0] += 1 }
+            if !stock && fit && fastener && thermal { hits[1] += 1 }
+            if visual && (stock || fastener) { hits[2] += 1 }
+        }
+        assert result.worlds == count
+        for i in 0..3u64 {
+            let state = result.verdicts[i].state
+            if hits[i] == 0 { assert state == (if i == 1 { "blocked" } else { "revisit" }) }
+            else if hits[i] == count { assert state == (if i == 1 { "reopen" } else { "keep" }) }
+            else { assert state == "unknown" }
+        }
+    }
+}

@@ -7,6 +7,7 @@ Package {
     src: "."
     caps: [.Clock, .Env, .Fs, .Stdio]
     deps: [
+        Dep { name: "revisit", source: .Path { path: "../revisit" }, caps: [.Fs] }
         Dep { name: "mcp", source: .Blood }
         Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
     ]

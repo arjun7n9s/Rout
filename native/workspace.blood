@@ -5,5 +5,5 @@ Workspace {
         Grant { via: ["http", "tls"], caps: [.Fs] }
         Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
-    members: ["agents", "flow", "page", "shell", "web"]
+    members: ["agents", "flow", "hub", "page", "revisit", "shell", "web"]
 }

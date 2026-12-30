@@ -53,7 +53,7 @@ export function withWindowSources(blood, root, build) {
   const home = join(root, '.native');
   const stage = mkdtempSync(join(home, 'ui-'));
   try {
-    for (const member of ['workspace.blood', 'package.lock', 'shell', 'agents', 'page', 'flow', 'web']) {
+    for (const member of ['workspace.blood', 'package.lock', 'shell', 'agents', 'hub', 'page', 'flow', 'revisit', 'web']) {
       cpSync(join(source, member), join(stage, member), { recursive: true });
     }
     localUI(blood, source, stage);
