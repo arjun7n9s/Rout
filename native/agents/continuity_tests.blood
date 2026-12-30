@@ -129,3 +129,61 @@ test "continuity: attach a separate reference only at delivery, even after sessi
         assert a.take().is_empty()
     }
 }
+
+test "continuity: a live turn supersedes the disk tail, not earlier work or newer corrections" {
+    provide { std.sys.MemFs } {
+        let a = Thread.new("agent", 1)
+        exchange(mut a, "Build the orange banner", "It is in BannerView", 2)
+        let _ = a.say("Never animate the banner", 30)
+        a.take(.Said { chat: "", thought: false, text: "orange banner playing" }, "T", 31)
+        let saved: Vec<Chat> = [a.chat.clone()]
+        std.sys.Fs.make_dir_all("here/.rout")?
+        std.sys.write_text("here/.rout/chats.json", std.json.encode(saved))?
+        let q = BriefRequest { query: "orange banner" }
+        let before = brief("here", q).prompt()
+        assert before.contains("In progress") && !before.contains("playing")
+        a.take(.Said { chat: "", thought: false, text: " is disabled" }, "T", 32)
+        a.take(.Done { chat: "", reason: "end_turn" }, "T", 33)
+        let live = a.chat.clone()
+        live.messages = live.messages.slice(2, 4)
+        let updated = with_recent("here", q, [live.clone()]).prompt()
+        assert updated.contains("disabled") && updated.contains("BannerView") && !updated.contains("In progress")
+        assert updated.count("Never animate") == 1 && brief("here", q).prompt() == before
+        live.updated = 22
+        assert with_recent("here", q, [live]).prompt() == before
+    }
+}
+
+test "continuity: the first decision survives saving and reopening a chat longer than 600 messages" {
+    provide { std.sys.MemFs } {
+        let t = Thread.new("designer", 1)
+        exchange(mut t, "The glass drawer stays local", "Use FrostRail.tsx", 2)
+        let _ = t.say("Inspect the code", 5)
+        for i in 0..605 {
+            t.take(.Tool { chat: "", id: "$i", title: "Inspect", status: "completed", kind: "read" }, "T", 6)
+        }
+        t.take(.Done { chat: "", reason: "end_turn" }, "T", 8)
+        let chats: Vec<Thread> = [move t]
+        assert save_chats("project", mut chats)
+        let back = load_chats("project")
+        assert back.len() == 1 && back[0].chat.messages.len() == 603
+        let text = live_brief("project", back, BriefRequest { query: "glass drawer" }).prompt()
+        assert text.contains("stays local") && text.contains("FrostRail")
+    }
+}
+
+test "continuity: a crashed, cancelled or failed turn stays unfinished after the next reply" {
+    provide { std.sys.MemFs } {
+        for status in ["crash", "cancelled", "error", "max_tokens"] {
+            let thread = Thread.new("agent", 1)
+            let _ = thread.say("Inspect skylight", 2)
+            thread.take(.Said { chat: "", thought: false, text: "Skylight result not finished" }, "T", 3)
+            if status == "error" { thread.fail("lost", 4) }
+            else if status != "crash" { thread.take(.Done { chat: "", reason: status.clone() }, "T", 4) }
+            let back = Thread.of(thread.chat.clone())
+            exchange(mut back, "Other question", "Done", 5)
+            let reply = live_brief("project", [back], BriefRequest { query: "skylight" }).prompt()
+            assert reply.contains("Inspect skylight") && !reply.contains("not finished")
+        }
+    }
+}

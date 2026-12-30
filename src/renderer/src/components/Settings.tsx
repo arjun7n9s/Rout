@@ -247,6 +247,8 @@ function Agents() {
   const availability = useStore((s) => s.availability);
   const plugins = useStore((s) => s.ui.plugins.agents);
   const shareContext = useStore((s) => s.ui.settings.shareContext !== false);
+  const folder = useStore((s) => s.ui.folders.find((f) => f.id === s.ui.active));
+  const approved = useStore((s) => s.ui.settings.projectBriefs);
   const webReader = useStore((s) => s.ui.settings.webReader === true);
   const store = useStore.getState();
   return (
@@ -258,6 +260,18 @@ function Agents() {
         >
           <Toggle label="Share context between agents" on={shareContext} onChange={(on) => store.setSetting({ shareContext: on })} />
         </Row>
+        {shareContext && folder ? (
+          <Row
+            title={`Project continuity · ${folder.name}`}
+            detail="Send relevant excerpts from this folder’s chats and memory to the selected agent’s provider with each prompt. Review them with Context in the composer."
+          >
+            <Toggle
+              label="Project continuity"
+              on={approved.includes(folder.path)}
+              onChange={(on) => store.setSetting({ projectBriefs: on ? [...approved, folder.path] : approved.filter((p) => p !== folder.path) })}
+            />
+          </Row>
+        ) : null}
         <Row
           title="Fast web reader (experimental)"
           detail="Agents can read up to a dozen public web pages at once, as plain text, in a second or two and without a browser. It never sees your sign-ins or files. Its encryption is new and hasn't been audited. Counts for chats you start from now on."

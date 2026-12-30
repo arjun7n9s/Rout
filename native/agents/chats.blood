@@ -13,6 +13,9 @@ pub struct Message {
     pub at: i64 = 0
     @std.Json(omit_empty)
     pub streaming: Option<bool>
+    /// A stopped reply stays visible, but isn't a result to share next turn.
+    @std.Json(omit_empty)
+    pub incomplete: Option<bool> = .None
     @std.Json(omit_empty)
     pub tool_status: Option<str>
     @std.Json(omit_empty)
@@ -60,12 +63,25 @@ pub struct Thread {
     pub queued: str,
 }
 
-priv const SAID_MOST: u64 = 600
+priv const RECENT: u64 = 600
+priv const EARLIER_BYTES: u64 = 2_097_152
+
+priv fn Chat.interrupt(mut c: Chat) {
+    for back in 0..c.messages.len() {
+        let i = c.messages.len() - 1 - back
+        if c.messages[i].role == "user" { break }
+        if c.messages[i].role == "agent" { c.messages[i].incomplete = .Some(true) }
+    }
+}
 
 pub fn Thread.of(move chat: Chat) -> Thread {
     // A turn that was running when the program closed can't be running still.
+    if chat.status != "done" { chat.interrupt() }
     if chat.status == "working" || chat.status == "needs" { chat.status = "idle" }
-    for m in mut chat.messages { m.streaming = .None }
+    for m in mut chat.messages {
+        if m.role == "agent" && m.streaming == .Some(true) { m.incomplete = .Some(true) }
+        m.streaming = .None
+    }
     Thread { chat: move chat, version: 1, saved: 1, asks: [], methods: [], signing: false, trouble: "", room: .None, queued: "" }
 }
 
@@ -128,7 +144,7 @@ pub fn Thread.recap(t: Thread) -> str {
     let said: Vec<str> = []
     for m in t.chat.messages {
         if m.role == "user" { said.push("User: ${cut(m.text, 700)}") }
-        if m.role == "agent" { said.push("Assistant: ${cut(m.text, 700)}") }
+        if m.role == "agent" && m.incomplete != .Some(true) && m.streaming != .Some(true) { said.push("Assistant: ${cut(m.text, 700)}") }
     }
     let from = if said.len() > 12 { said.len() - 12 } else { 0 }
     std.text.join(said.slice(from, said.len()), "\n")
@@ -164,6 +180,7 @@ priv fn Thread.begin(mut t: Thread, now: i64) {
 
 /// It was stopped, and the agent has nothing more to say about it.
 pub fn Thread.stop(mut t: Thread, now: i64) {
+    t.chat.interrupt()
     t.settle()
     t.asks.clear()
     t.signing = false
@@ -174,6 +191,7 @@ pub fn Thread.stop(mut t: Thread, now: i64) {
 }
 
 pub fn Thread.fail(mut t: Thread, why: str, now: i64) {
+    t.chat.interrupt()
     t.settle()
     t.asks.clear()
     t.chat.status = "error"
@@ -272,6 +290,7 @@ pub fn Thread.take(mut t: Thread, move event: Event, name: str, now: i64) {
         },
         .Room { used, size, .. } => t.room = .Some((used, size)),
         .Done { reason, .. } => {
+            if reason != "end_turn" { t.chat.interrupt() }
             t.settle()
             t.asks.clear()
             let said = ""
@@ -331,14 +350,37 @@ pub fn merged(before: str, changed: Vec<Chat>) -> Option<str> {
     .Some("[${std.text.join(rows, ",\n")}]")
 }
 
+/// Keep the last 600 entries intact. Before those, preserve up to 2 MiB of
+/// earlier dialogue instead of letting tool activity evict old decisions.
+/// No second archive: deleting the chat still removes its history.
+priv fn Chat.for_disk(c: Chat) -> Chat {
+    if c.messages.len() <= RECENT { return c.clone() }
+    let split = c.messages.len() - RECENT
+    let keep: Vec<u64> = []
+    let bytes: u64 = 0
+    for back in 0..split {
+        let i = split - 1 - back
+        let m = c.messages[i]
+        if m.role != "user" && m.role != "agent" && !(m.role == "system" && m.text == "Stopped") { continue }
+        let cost = std.json.encode(m).len() + 1
+        if bytes + cost > EARLIER_BYTES || keep.len() == 4096 { break }
+        keep.push(i)
+        bytes += cost
+    }
+    let chat = c.clone()
+    let selected: Vec<Message> = []
+    for j in 0..keep.len() { selected.push(c.messages[keep[keep.len() - 1 - j]].clone()) }
+    for i in split..c.messages.len() { selected.push(c.messages[i].clone()) }
+    chat.messages = move selected
+    chat
+}
+
 /// Saves the chats that changed since the last time. False when that didn't work.
 pub fn save_chats(folder: str, mut threads: Vec<Thread>) -> bool needs { std.sys.Fs } {
     let changed: Vec<Chat> = []
     for t in threads {
         if t.version == t.saved || t.chat.messages.len() == 0 { continue }
-        let chat = t.chat.clone()
-        if chat.messages.len() > SAID_MOST { chat.messages = chat.messages.slice(chat.messages.len() - SAID_MOST, chat.messages.len()) }
-        changed.push(move chat)
+        changed.push(t.chat.for_disk())
     }
     if changed.len() == 0 { return true }
     let path = chats_path(folder)

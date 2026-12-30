@@ -136,6 +136,7 @@ export function prefillComposer(paneKey: string, text: string): void {
 function Composer({ pane, chat, agentName, working, status }: { pane: Pane; chat: Chat | null; agentName: string; working: boolean; status: ComposerStatus }) {
   const [text, setText] = useState(drafts.get(pane.key) ?? '');
   const ref = useRef<HTMLTextAreaElement>(null);
+  const automatic = useStore((s) => s.ui.settings.shareContext && s.ui.settings.projectBriefs.includes(folderById(s, pane.folderId)?.path ?? ''));
   const store = useStore.getState();
 
   useEffect(() => {
@@ -245,6 +246,17 @@ function Composer({ pane, chat, agentName, working, status }: { pane: Pane; chat
         <span className="composer-route" title={status.route}>
           {status.route}
         </span>
+        <button
+          className={`context-chip${automatic ? ' auto' : ''}`}
+          title={automatic ? 'Preview automatic project context' : 'Preview project context locally'}
+          onClick={(event) => {
+            event.stopPropagation();
+            store.openOverlay({ kind: 'context', folderId: pane.folderId, chat: chat?.id ?? '', query: text.trim() });
+          }}
+        >
+          <Ic name="library" size={14} />
+          <span>{automatic ? 'Context · Auto' : 'Context'}</span>
+        </button>
         {working && chat ? (
           <button className="stop-btn" title="Stop" onClick={() => store.cancelTurn(pane.folderId, pane.agentId, chat.id)}>
             <StopGlyph />
@@ -390,9 +402,14 @@ function PaneViewInner({ pane, index = 0, docked = false }: { pane: Pane; index?
   const subtitle = desktop && bound ? (bound.state === 'pending' ? `${bound.name} · opening…` : bound.title) : (chat?.title ?? 'New chat');
   const desktopActions =
     desktop && bound?.state === 'live' ? (
-      <button title={`Pop ${bound.name} out as a normal window`} onClick={() => store.releaseDock(bound.id, 'popout')}>
-        <Ic name="arrowOut" />
-      </button>
+      <>
+        <button title="Copy project context for this app" onClick={() => store.openOverlay({ kind: 'context', folderId: pane.folderId, chat: '', query: '' })}>
+          <Ic name="library" />
+        </button>
+        <button title={`Pop ${bound.name} out as a normal window`} onClick={() => store.releaseDock(bound.id, 'popout')}>
+          <Ic name="arrowOut" />
+        </button>
+      </>
     ) : null;
   // An app that opened more windows (Cursor's agent window, say) gets a switcher in place of the title.
   const titleArea =

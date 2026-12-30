@@ -10,6 +10,7 @@ export interface ChatMessage {
   text: string;
   at: number;
   streaming?: boolean;
+  incomplete?: boolean;
   toolStatus?: string;
   toolKind?: string;
   entries?: Array<{ content: string; status: string }>;
@@ -91,6 +92,24 @@ export interface AgentAvailability {
   detail: string;
 }
 
+/** Live tail sent to the local picker while the on-disk copy catches up. */
+export type RecentTurn = Pick<Chat, 'id' | 'agentId' | 'updated' | 'status' | 'messages'>;
+
+export interface ContextRequest {
+  query: string;
+  chat: string;
+  recent: RecentTurn[];
+}
+
+export interface ProjectContext {
+  prompt: string;
+  brief: {
+    ambiguous: boolean;
+    partial: boolean;
+    rows: Array<{ source: string; chat: string; message: string; at: number; kind: string; via: string; text: string }>;
+  };
+}
+
 export interface PromptArgs {
   folderId: string;
   agentId: AgentId;
@@ -99,6 +118,7 @@ export interface PromptArgs {
   sessionId: string | null;
   text: string;
   history: Array<{ role: 'user' | 'agent'; text: string }>;
+  recent?: RecentTurn[];
 }
 
 interface AgentEventBase {
@@ -268,6 +288,8 @@ export interface Settings {
   shelf: boolean;
   /** Agents can read their folder's memory and each other's chats there, leave notes, and see the shelf. */
   shareContext: boolean;
+  /** Explicit opt-in for automatic excerpts. Stored here, never in the project. */
+  projectBriefs: string[];
   /** Agents get a fast reader for web pages (experimental). */
   webReader: boolean;
 }
@@ -284,6 +306,7 @@ export const DEFAULT_SETTINGS: Settings = {
   zoom: 1,
   shelf: true,
   shareContext: true,
+  projectBriefs: [],
   webReader: false,
 };
 

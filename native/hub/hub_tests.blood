@@ -86,12 +86,16 @@ test "chat hits name one source and exclude private or unfinished output" {
                 {"role":"tool","text":"cookie trace"},
                 {"role":"system","text":"cookie system"},
                 {"role":"agent","id":"m2","text":"The cookie expired"},
+                {"role":"agent","incomplete":true,"text":"cookie cancelled"},
                 {"role":"agent","streaming":true,"text":"cookie draft"}]}
         ]"#)?
         let _ = add_note(at(), "decision", "cookie decision", "today")?
         let .Ok(hits) = recall(at(), Query { query: "cookie", scope: "chats" }) else { fail Failure.Unreadable }
         assert hits.contains("c1 · m2 · one · agent") && hits.contains("The cookie expired")
-        for hidden in ["thought", "trace", "system", "draft", "decision"] { assert !hits.contains(hidden) }
+        let .Some(chat) = read_chat(at(), "c1") else { fail Failure.Unreadable }
+        for hidden in ["thought", "trace", "system", "draft", "cancelled", "decision"] {
+            assert !hits.contains(hidden) && !chat.contains(hidden)
+        }
     }
 }
 

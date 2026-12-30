@@ -6,6 +6,9 @@ priv struct ReadChatArgs { priv id: str }
 @derive(std.Json)
 priv struct NoteArgs { priv kind: str = "note", priv text: str }
 
+@derive(std.Json)
+priv struct LocalQuery { priv query: str, priv chat: str = "", priv recent: Vec<agents.Chat> = [] }
+
 priv fn catalog() -> mcp.Catalog fails { mcp.Error } {
     let nothing = r#"{"type":"object","properties":{}}"#
     let looks = mcp.Tool.Annotations { read_only_hint: .Some(true), open_world_hint: .Some(false) }
@@ -165,9 +168,12 @@ pub fn main() -> u8 {
         // session. Only the path is on the command line, never the question.
         let args = std.os.args()
         if args.len() == 3 && args[0] == "--folder" && args[2] == "--brief" {
-            let input = std.sys.Stdio.read_all_bytes(65536) ?? return 2
-            let request = std.json.decode<agents.BriefRequest>(input.into_str() ?? return 2) ?? return 2
-            let out = agents.brief(at.folder, request).prompt()
+            let input = std.sys.Stdio.read_all_bytes(262144) ?? return 2
+            let local = std.json.decode<LocalQuery>(input.into_str() ?? return 2) ?? return 2
+            let LocalQuery { query, chat, recent } = move local
+            if recent.len() > 12 { return 2 }
+            let b = agents.with_recent(at.folder, agents.BriefRequest { query, chat }, move recent)
+            let out = "{\"prompt\":${std.json.encode(b.prompt())},\"brief\":${std.json.encode(b)}}"
             let _ = std.sys.Stdio.write_out(std.bytes.of_str(out)) ?? return 2
             return 0
         }

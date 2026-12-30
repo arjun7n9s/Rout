@@ -57,6 +57,9 @@ try {
   };
   const tools = await ask('tools');
   check('an agent gets the hub and its tools', tools === 'folder_context recall project_brief read_chat propose_review review checkpoint recheck add_note shelf', tools);
+  const inspect = 'inspect: Why does checkout fail?';
+  const manual = JSON.parse(await ask(inspect));
+  check('automatic excerpts are off by default', manual.length === 1 && manual[0].text === inspect);
   const context = await ask('folder_context {}');
   check("it reads the folder's memory and sees the other agent's chat", context.includes('A shop for old maps.') && context.includes('c-codex · codex · Checkout bug'), context.slice(0, 80));
   const chatHit = await ask('recall {"query":"tax table","scope":"chats","limit":1}');
@@ -157,6 +160,60 @@ try {
     check(`saving keeps what others wrote, ${round}`, titles.includes('Made elsewhere') && titles.includes('Checkout works again') && titles.length === before.length + 1, titles.join(' | '));
   }
 
+  // This other chat has not hit the disk yet. Its latest request can be
+  // shared, but not a claim the agent is still composing.
+  await app.evaluate(`${S}.setSetting({ projectBriefs: [${JSON.stringify(folder)}] })`);
+  await app.evaluate(`__rout.setState((s) => {
+    s.chats['${id}'].push({
+      id: 'pending', agentId: 'gemini', status: 'working', created: Date.now(), updated: Date.now(),
+      messages: [
+        { id: 'q', role: 'user', text: 'Review keyboard support', at: Date.now() },
+        { id: 'a', role: 'agent', text: 'Never send this partial', streaming: true, at: Date.now() },
+      ],
+    });
+  })`);
+  const parts = JSON.parse(await ask(inspect));
+  const attached = parts[0].text;
+  check('context is its own block, not a rewrite of the current question',
+    parts.length === 2 && parts[1].text === inspect && attached.includes('The tax table is empty ☕') && !attached.includes(inspect));
+  check('the newest parallel request arrives without its streaming reply',
+    attached.includes('Review keyboard support') && attached.includes('In progress') && !attached.includes('Never send this partial'));
+  await app.evaluate(`${S}.openOverlay({ kind: 'context', folderId: '${id}', chat: '${chatId}', query: ${JSON.stringify(inspect)} })`);
+  const preview = await app.waitFor(`document.querySelector('.context-list article') && document.querySelector('.context-list').textContent`, 4000);
+  check('preview shows the source and the active request', preview.includes('The tax table is empty') && preview.includes('Review keyboard support'));
+  await app.evaluate(`${S}.closeOverlay()`);
+  await app.evaluate(`__rout.setState((s) => {
+    const chat = s.chats['${id}'].find((c) => c.id === 'pending');
+    chat.status = 'done';
+    chat.updated = Date.now();
+    chat.messages[1] = { id: 'a', role: 'agent', text: 'Checkout buttons passed.', at: Date.now() };
+  })`);
+  const refreshed = JSON.parse(await ask(inspect));
+  check('the next send sees the completed reply, not a stale busy flag',
+    refreshed.length === 2 && refreshed[0].text.includes('Checkout buttons passed.') && !refreshed[0].text.includes('In progress'));
+  await app.evaluate(`${S}.setSetting({ projectBriefs: [] })`);
+  check('revoking one project works without restarting the agent', JSON.parse(await ask(inspect)).length === 1);
+  await app.evaluate(`${S}.setSetting({ projectBriefs: [${JSON.stringify(folder)}] })`);
+
+  // A long conversation used to lose the original exchange as soon as the
+  // renderer wrote a 601st message. Read it again from disk, not the UI.
+  await app.evaluate(`__rout.setState((s) => {
+    const c = s.chats['${id}'].find((item) => item.id === 'pending');
+    c.messages = [
+      { id: 'first', at: 1, role: 'user', text: 'The canopy stays blue' },
+      { id: 'second', at: 2, role: 'agent', text: 'Implemented in SkyRail' },
+      ...Array.from({length: 321}, (_, i) => [
+        { id: 'u'+i, at: i*2+3, role: 'user', text: 'Revise a caption' },
+        { id: 'a'+i, at: i*2+4, role: 'agent', text: 'Caption updated' },
+      ]).flat(),
+    ];
+    c.updated = Date.now();
+  })`);
+  await sleep(1150);
+  const reloaded = await ask('project_brief {"query":"canopy","chat":"' + chatId + '"}');
+  check('the saved history keeps a decision more than 600 messages ago',
+    reloaded.includes('The canopy stays blue') && reloaded.includes('SkyRail') && !reloaded.includes('Revise a caption'));
+
   // The web reader is its own switch, and an agent picks it up with its next start.
   const other = path.join(work, 'other');
   mkdirSync(other, { recursive: true });
@@ -179,6 +236,8 @@ try {
 
   await app.evaluate(`${S}.setSetting({ shareContext: false })`);
   await sleep(700);
+  check('switching off sharing also forgets automatic project approvals',
+    await app.evaluate(`${S}.ui.settings.projectBriefs.length === 0`) && JSON.parse(await ask(inspect)).length === 1);
   check('switched off, the copy of the shelf is gone', !existsSync(path.join(work, 'profile', 'hub', 'shelf.json')));
   check('no renderer errors', app.consoleLines.filter((line) => line.startsWith('[e')).length === 0, app.consoleLines.filter((line) => line.startsWith('[e')).slice(0, 2).join(' | '));
 } catch (error) {

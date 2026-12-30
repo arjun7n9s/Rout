@@ -325,6 +325,24 @@
   .composer.stacked { flex-direction: column; align-items: stretch; gap: 4px; padding: 11px 10px 8px 14px; cursor: text; }
   .composer-bar { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-3); cursor: default; }
   .composer-status { color: var(--text-2); white-space: nowrap; }
+  .context-chip { display: flex; align-items: center; gap: 5px; flex: none; padding: 5px 8px; border-radius: 8px; color: var(--text-2); background: rgba(var(--edge), .06); font-size: 11.5px; }
+  .context-chip.auto, .context-chip:hover { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  @container (max-width: 375px) { .context-chip span { display: none; } }
+  .modal.context-preview { display: flex; flex-direction: column; width: min(665px, 94vw); max-height: min(88vh, 660px); gap: 14px; }
+  .context-preview header, .context-preview form { display: flex; align-items: center; gap: 10px; }
+  .context-preview header span { min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); }
+  .context-preview header button { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; }
+  .context-preview header button:hover { background: rgba(var(--edge), .08); }
+  .modal.context-preview input[type="text"] { min-width: 0; font: 13.5px var(--font); }
+  .context-preview .btn { flex: none; gap: 6px; }
+  .context-preview [role="status"], .context-preview .modal-actions span { color: var(--text-2); font-size: 12px; }
+  .context-preview .modal-actions { align-items: center; justify-content: space-between; }
+  .context-list { overflow-y: auto; display: grid; gap: 7px; }
+  .context-list article { padding: 11px 14px; border-radius: 12px; background: rgba(var(--edge), .055); font-size: 12px; }
+  .context-list article.live { background: rgba(220, 162, 82, .12); }
+  .context-list header img { width: 16px; height: 16px; }
+  .context-list header small { font-size: 11.5px; color: var(--text-3); }
+  .context-list article p { margin: 6px 0 0; font-size: 13.5px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .composer-route { flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
   .send-btn { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; color: #05110d; background: var(--accent); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent); transition: transform .15s ease, background-color .2s ease, box-shadow .2s ease; }
   .send-btn:disabled { color: var(--text-3); background: rgba(var(--edge), .1); box-shadow: none; cursor: default; }

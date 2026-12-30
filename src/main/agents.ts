@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
 import * as acp from '@agentclientprotocol/sdk';
-import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo, PromptArgs } from '../shared/types';
+import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo, ContextRequest, PromptArgs } from '../shared/types';
 import { hideChildConsole } from './console';
-import { hubServers, type McpServer } from './hub';
+import { hubServers, previewContext, promptBrief, type McpServer } from './hub';
 
 interface LaunchSpec {
   label: string;
@@ -187,6 +187,7 @@ class AgentProcess {
   private readonly chatToSession = new Map<string, string>();
   private readonly replaying = new Set<string>();
   private readonly pendingAuth = new Map<string, PromptArgs>();
+  private readonly preparing = new Map<string, symbol>();
   private readonly stderr: string[] = [];
 
   constructor(private readonly host: AcpHost, readonly folderId: string, readonly agentId: AgentId, readonly cwd: string) {
@@ -426,6 +427,8 @@ class AgentProcess {
 
   async prompt(args: PromptArgs): Promise<void> {
     const { chatId } = args;
+    const turn = Symbol();
+    this.preparing.set(chatId, turn);
     try {
       const { sessionId, restored, fresh } = await this.ensureSession(chatId, args.sessionId);
       if (fresh || restored) {
@@ -439,11 +442,22 @@ class AgentProcess {
           .join('\n');
         text = `Context restored by Rout. This chat so far:\n${recap}\n\nNew message from the user:\n${args.text}`;
       }
-      const response = await this.connection!.agent.request('session/prompt', { sessionId, prompt: [{ type: 'text', text }] });
+      const reference = await promptBrief(this.cwd, { chat: chatId, query: args.text, recent: args.recent ?? [] });
+      if (this.disposed || this.preparing.get(chatId) !== turn) {
+        return;
+      }
+      this.preparing.delete(chatId);
+      const prompt: acp.ContentBlock[] = [];
+      if (reference) {
+        prompt.push({ type: 'text', text: reference });
+      }
+      prompt.push({ type: 'text', text });
+      const response = await this.connection!.agent.request('session/prompt', { sessionId, prompt });
       this.emit({ type: 'turn-end', chatId, stopReason: response.stopReason });
     } catch (error) {
       if (isAuthError(error)) {
-        this.pendingAuth.set(chatId, args);
+        // A delayed retry needs a fresh disk read, not the previous snapshot.
+        this.pendingAuth.set(chatId, { ...args, recent: undefined });
         const methods: AuthMethodInfo[] = (this.init?.authMethods ?? []).map((method) => ({
           id: method.id,
           name: method.name,
@@ -460,10 +474,19 @@ class AgentProcess {
       }
       const explained = explain(this.agentId, message, tail);
       this.emit({ type: 'error', chatId, message: explained.message, log: tail, hint: explained.hint });
+    } finally {
+      if (this.preparing.get(chatId) === turn) {
+        this.preparing.delete(chatId);
+      }
     }
   }
 
   cancel(chatId: string): void {
+    this.pendingAuth.delete(chatId);
+    if (this.preparing.delete(chatId)) {
+      this.emit({ type: 'turn-end', chatId, stopReason: 'cancelled' });
+      return;
+    }
     const sessionId = this.chatToSession.get(chatId);
     if (sessionId && this.connection) {
       this.connection.agent.notify('session/cancel', { sessionId }).catch(() => undefined);
@@ -583,6 +606,9 @@ export class AcpHost {
   private get(folderId: string, agentId: AgentId, cwd: string): AgentProcess {
     const key = `${folderId}|${agentId}`;
     let process = this.processes.get(key);
+    if (process && process.cwd !== cwd) {
+      throw new Error('The agent belongs to a different project. Reopen it first.');
+    }
     if (!process || process.disposed) {
       process = new AgentProcess(this, folderId, agentId, cwd);
       this.processes.set(key, process);
@@ -602,6 +628,7 @@ export class AcpHost {
       this.get(args.folderId, args.agentId, args.cwd).warm().catch(() => undefined);
       return true;
     });
+    ipcMain.handle('agents:context', (_event, folder: string, request: ContextRequest) => previewContext(folder, request));
     ipcMain.handle('agents:prompt', (_event, args: PromptArgs) => {
       this.get(args.folderId, args.agentId, args.cwd).prompt(args).catch(() => undefined);
       return true;

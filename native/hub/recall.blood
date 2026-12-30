@@ -164,7 +164,7 @@ priv fn Search.conversations(mut q: Search, at: Place) needs { std.sys.Fs } {
         for i in 0..chat.messages.len() {
             let number = chat.messages.len() - i
             let m = chat.messages[number - 1]
-            if m.streaming == .Some(true) || (m.role != "user" && m.role != "agent") { continue }
+            if m.streaming == .Some(true) || m.incomplete == .Some(true) || (m.role != "user" && m.role != "agent") { continue }
             let ref = if m.id.is_empty() { "#$number" } else { cut(m.id, 50) }
             q.consider("chat ${cut(chat.id, 80)} · $ref · ${cut(chat.agent_id, 32)} · ${m.role}", m.text, 2)
         }

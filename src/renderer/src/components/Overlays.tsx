@@ -1,12 +1,12 @@
 // Popovers (agent picker, menus, look), modals (settings, new file) and the toast.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { BookmarkProfile, DockableWindow } from '@shared/types';
+import type { BookmarkProfile, DockableWindow, ProjectContext } from '@shared/types';
 import { ACCENTS, AGENTS, PRESET_NAMES, PRESETS, WALLPAPERS } from '../catalog';
 import { Brand, Ic } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
 import { SettingsPanel } from './Settings';
 import { UsagePanel } from './Usage';
-import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, useStore, type Rect } from '../store';
+import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, recentTurns, useStore, type Rect } from '../store';
 
 type Placement = 'right' | 'above' | 'below';
 
@@ -555,11 +555,116 @@ function BookmarkImport() {
   );
 }
 
+function ContextPreview({ folderId, chat, query }: { folderId: string; chat: string; query: string }) {
+  const folder = useStore((s) => folderById(s, folderId));
+  const automatic = useStore((s) => s.ui.settings.shareContext && s.ui.settings.projectBriefs.includes(folder?.path ?? ''));
+  const [question, setQuestion] = useState(query);
+  const [submitted, setSubmitted] = useState({ text: query });
+  const [result, setResult] = useState<ProjectContext | null>();
+  const [copied, setCopied] = useState(false);
+  const store = useStore.getState();
+  useEffect(() => {
+    if (!folder || !submitted.text.trim()) {
+      return;
+    }
+    let active = true;
+    const recent = recentTurns(useStore.getState(), folderId, chat);
+    setResult(undefined);
+    setCopied(false);
+    window.rout.agents.context(folder.path, { query: submitted.text, chat, recent })
+      .then((reply) => {
+        if (active) {
+          setResult(reply);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setResult(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [folder, folderId, chat, submitted]);
+  if (!folder) {
+    return null;
+  }
+  const rows = result?.brief.rows ?? [];
+  const copy = async () => {
+    if (result?.prompt) {
+      try {
+        await navigator.clipboard.writeText(result.prompt);
+        setCopied(true);
+      } catch {
+        store.showToast('Could not copy the project context.');
+      }
+    }
+  };
+  const summary = !submitted.text.trim() ? 'Preview stays local. Nothing is sent or saved.'
+    : result === undefined ? 'Looking through this project…'
+      : result === null ? 'The local context helper is unavailable.'
+        : result.brief.ambiguous ? 'More than one possibility · clarify before acting'
+          : rows.length ? `${rows.length} ${rows.length === 1 ? 'excerpt' : 'excerpts'} · newest first` : 'No matching excerpts';
+  return (
+    <div className="modal-back" onMouseDown={store.closeOverlay}>
+      <section className="modal glass-strong context-preview" role="dialog" aria-label="Project context" onMouseDown={(event) => event.stopPropagation()}>
+        <header>
+          <h3>Project context</h3>
+          <span title={folder.path}>{folder.name}</span>
+          <button aria-label="Close" onClick={store.closeOverlay}><Ic name="close" /></button>
+        </header>
+        <form onSubmit={(event) => { event.preventDefault(); setSubmitted({ text: question }); }}>
+          <input
+            type="text"
+            autoFocus
+            aria-label="Context question"
+            placeholder="What are you about to ask?"
+            value={question}
+            onChange={(event) => {
+              setQuestion(event.target.value);
+              setSubmitted({ text: '' });
+              setResult(undefined);
+              setCopied(false);
+            }}
+          />
+          <button className="btn" disabled={!question.trim()}>{result ? 'Refresh' : 'Preview'}</button>
+        </form>
+        <div role="status">{summary}{result?.brief.partial ? ' · Partial context' : ''}</div>
+        <div className="context-list">
+          {rows.map((row, i) => {
+            const agent = AGENTS.find((a) => a.id === row.source);
+            const live = row.kind.startsWith('In progress');
+            return (
+              <article key={i} className={live ? 'live' : ''}>
+                <header title={[row.chat, row.message].filter(Boolean).join(' · ')}>
+                  {agent ? <Brand name={agent.icon} /> : null}
+                  <b>{live ? 'In progress' : row.kind === 'User' ? 'You' : row.kind}</b>
+                  <span>{agent?.name ?? row.source}</span>
+                  <small>{row.via === 'Same symbol' ? 'Linked by code' : row.via}</small>
+                  {row.at > 0 ? <small>{ago(row.at)}</small> : null}
+                </header>
+                <p>{row.text}</p>
+              </article>
+            );
+          })}
+        </div>
+        <div className="modal-actions">
+          <span>{automatic ? 'Auto refreshes on send in Rout chats.' : 'Automatic context is off for this folder.'} Desktop apps use a copy.</span>
+          <button className="btn primary" disabled={!rows.length} onClick={copy}><Ic name="copy" size={14} />{copied ? 'Copied' : 'Copy context'}</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function Overlays() {
   const overlay = useStore((s) => s.overlay);
   const closeOverlay = useStore((s) => s.closeOverlay);
   if (!overlay) {
     return null;
+  }
+  if (overlay.kind === 'context') {
+    return <ContextPreview key={`${overlay.folderId}/${overlay.chat}`} {...overlay} />;
   }
   if (overlay.kind === 'settings') {
     return <SettingsPanel section={overlay.section} />;

@@ -17,6 +17,7 @@ pub struct Place {
 pub struct Message {
     pub id: str = "",
     pub streaming: Option<bool> = .None,
+    pub incomplete: Option<bool> = .None,
     pub role: str = "",
     pub text: str = "",
 }
@@ -111,6 +112,7 @@ pub fn read_chat(at: Place, id: str) -> Option<str> needs { std.sys.Fs } {
         if chat.id != id { continue }
         let said: Vec<str> = []
         for message in chat.messages {
+            if message.streaming == .Some(true) || message.incomplete == .Some(true) { continue }
             let who = if message.role == "user" { "User" } else if message.role == "agent" { chat.agent_id } else { continue }
             said.push("$who: ${cut(message.text, MESSAGE_CHARS)}")
         }

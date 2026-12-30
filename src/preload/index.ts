@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { AgentEvent, AgentId, AimlEvent, Chat, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
+import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
@@ -48,6 +48,7 @@ const api = {
   agents: {
     availability: () => ipcRenderer.invoke('agents:availability'),
     warm: (args: { folderId: string; agentId: AgentId; cwd: string }) => ipcRenderer.invoke('agents:warm', args),
+    context: (folder: string, request: ContextRequest) => ipcRenderer.invoke('agents:context', folder, request) as Promise<ProjectContext | null>,
     prompt: (args: PromptArgs) => ipcRenderer.invoke('agents:prompt', args),
     cancel: (args: { folderId: string; agentId: AgentId; chatId: string }) => ipcRenderer.invoke('agents:cancel', args),
     permission: (requestId: string, optionId: string | null) => ipcRenderer.invoke('agents:permission', requestId, optionId),

@@ -20,6 +20,7 @@ import type {
   FolderChanges,
   FolderRecord,
   PermissionOptionInfo,
+  RecentTurn,
   Settings,
   ShelfItem,
   StartApp,
@@ -200,13 +201,14 @@ export type Overlay =
   | { kind: 'menu'; anchor: Rect }
   | { kind: 'theme'; anchor: Rect }
   | { kind: 'settings'; section?: string }
+  | { kind: 'context'; folderId: string; chat: string; query: string }
   | { kind: 'new-file'; folderId: string }
   | { kind: 'dock-picker' }
   | { kind: 'bookmarks' }
   | { kind: 'usage' };
 
 /** Overlays that dim the whole window, as opposed to menus that float. */
-export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker', 'bookmarks', 'usage']);
+export const DIALOG_KINDS = new Set<Overlay['kind']>(['settings', 'new-file', 'dock-picker', 'bookmarks', 'usage', 'context']);
 
 export interface PermissionRequest {
   requestId: string;
@@ -481,6 +483,36 @@ export function folderById(state: Pick<Store, 'ui'>, id: string | null | undefin
   return state.ui.folders.find((folder) => folder.id === id) ?? null;
 }
 
+/** Last user exchange per chat, not thoughts, tools, unsent drafts or
+ * partial replies. Local only; the same picker filters it and disk history. */
+export function recentTurns(state: View, folderId: string, receiver: string): RecentTurn[] {
+  const recent: RecentTurn[] = [];
+  const chats = (state.chats[folderId] ?? []).filter((c) => c.id !== receiver);
+  for (const c of chats.sort((a, b) => b.updated - a.updated)) {
+    const start = c.messages.findLastIndex((m) => m.role === 'user');
+    const user = c.messages[start];
+    if (!user || user.streaming || user.text.length > 8192) {
+      continue;
+    }
+    const messages = [user];
+    if (c.status === 'done') {
+      const index = c.messages.findLastIndex((m) => m.role === 'agent');
+      const reply = c.messages[index];
+      if (index > start && !reply.streaming && !reply.incomplete && reply.text.length <= 8192) {
+        messages.push(reply);
+      }
+    }
+    recent.push({
+      id: c.id, agentId: c.agentId, status: c.status, updated: c.updated,
+      messages: messages.map(({ id, role, text, at }) => ({ id, role, text, at })),
+    });
+    if (recent.length === 12) {
+      break;
+    }
+  }
+  return recent;
+}
+
 export function listedFolders(state: Pick<Store, 'ui'>): FolderRecord[] {
   return state.ui.folderList.map((id) => folderById(state, id)).filter((folder): folder is FolderRecord => Boolean(folder));
 }
@@ -632,6 +664,16 @@ function newChatRecord(agentId: AgentId): Chat {
   return { id: uid(), agentId, title: 'New chat', sub: '', sessionId: null, status: 'idle', created: now, updated: now, messages: [] };
 }
 
+// A past partial answer must not turn into a result just because another
+// question was asked later, or the app reopened with nothing streaming.
+function interruptReply(chat: Chat): void {
+  for (let i = chat.messages.length - 1; i >= 0 && chat.messages[i].role !== 'user'; i--) {
+    if (chat.messages[i].role === 'agent') {
+      chat.messages[i].incomplete = true;
+    }
+  }
+}
+
 function finalizeStreaming(chat: Chat): void {
   for (const message of chat.messages) {
     if (message.streaming) {
@@ -703,6 +745,9 @@ function mergeUi(saved: unknown): UiState {
     plugins: { ...base.plugins, ...(value.plugins ?? {}) },
     settings: { ...base.settings, ...(value.settings ?? {}) },
   };
+  if (!ui.settings.shareContext || !Array.isArray(ui.settings.projectBriefs)) {
+    ui.settings.projectBriefs = [];
+  }
   for (const [folderId, list] of Object.entries(ui.open)) {
     ui.open[folderId] = list.filter((agentId) => AGENT_IDS.has(agentId));
   }
@@ -723,11 +768,17 @@ function mergeUi(saved: unknown): UiState {
 function sanitizeChats(chats: Chat[]): Chat[] {
   return chats
     .filter((chat) => chat && AGENT_IDS.has(chat.agentId) && Array.isArray(chat.messages))
-    .map((chat) => ({
-      ...chat,
-      status: chat.status === 'working' || chat.status === 'needs' ? 'idle' : chat.status,
-      messages: chat.messages.map((message) => ({ ...message, streaming: false })),
-    }));
+    .map((chat) => {
+      const clean: Chat = {
+        ...chat,
+        status: chat.status === 'working' || chat.status === 'needs' ? 'idle' : chat.status,
+        messages: chat.messages.map((m) => ({ ...m, streaming: false, incomplete: m.incomplete || (m.role === 'agent' && m.streaming) || undefined })),
+      };
+      if (chat.status !== 'done') {
+        interruptReply(clean);
+      }
+      return clean;
+    });
 }
 
 /** A pane's desktop window is going away: show another of its windows, or go back to the terminal if none is left. */
@@ -827,11 +878,13 @@ export const useStore = create<Store>()(
         return;
       }
       const recap = history
-        .filter((message) => message.role === 'user' || message.role === 'agent')
+        .filter((message) => message.role === 'user' || (message.role === 'agent' && !message.incomplete && !message.streaming))
         .slice(-12)
         .map((message) => ({ role: message.role as 'user' | 'agent', text: message.text }));
+      const settings = state.ui.settings;
+      const recent = settings.shareContext && settings.projectBriefs.includes(folder.path) ? recentTurns(state, folderId, chatId) : undefined;
       window.rout.agents
-        .prompt({ folderId, agentId, cwd: folder.path, chatId, sessionId: chat.sessionId, text, history: recap })
+        .prompt({ folderId, agentId, cwd: folder.path, chatId, sessionId: chat.sessionId, text, history: recap, recent })
         .catch((error: unknown) => {
           get().handleAgentEvent({ type: 'error', folderId, agentId, chatId, message: String((error as Error)?.message ?? error) });
         });
@@ -1237,6 +1290,9 @@ export const useStore = create<Store>()(
         if (!folder) {
           return;
         }
+        if (state.ui.settings.projectBriefs.includes(folder.path)) {
+          state.setSetting({ projectBriefs: state.ui.settings.projectBriefs.filter((path) => path !== folder.path) });
+        }
         state.flushAll();
         for (const agentId of state.ui.open[folderId] ?? []) {
           window.rout.agents.stop({ folderId, agentId }).catch(() => undefined);
@@ -1346,6 +1402,7 @@ export const useStore = create<Store>()(
           for (const chat of s.chats[folderId] ?? []) {
             if (chat.agentId === agentId && (chat.status === 'working' || chat.status === 'needs')) {
               chat.status = 'idle';
+              interruptReply(chat);
               finalizeStreaming(chat);
             }
           }
@@ -1597,6 +1654,7 @@ export const useStore = create<Store>()(
                 if (target) {
                   target.status = 'idle';
                   target.sub = 'Stopped';
+                  interruptReply(target);
                   finalizeStreaming(target);
                   target.messages.push({ id: uid(), role: 'system', text: 'Stopped', at: Date.now() });
                 }
@@ -1833,6 +1891,9 @@ export const useStore = create<Store>()(
               }
               finalizeStreaming(chat);
               const lastAgent = [...chat.messages].reverse().find((message) => message.role === 'agent');
+              if (event.stopReason !== 'end_turn') {
+                interruptReply(chat);
+              }
               chat.status = event.stopReason === 'cancelled' ? 'idle' : 'done';
               chat.updated = Date.now();
               chat.sub =
@@ -1871,6 +1932,7 @@ export const useStore = create<Store>()(
               s.errors[chatId] = { message: event.message, log: event.log, hint: event.hint };
               const chat = findChat(s, event.folderId, chatId);
               if (chat) {
+                interruptReply(chat);
                 finalizeStreaming(chat);
                 chat.status = 'error';
                 chat.sub = 'Stopped with an error';
@@ -3202,6 +3264,9 @@ export const useStore = create<Store>()(
       setSetting: (patch) => {
         set((s) => {
           Object.assign(s.ui.settings, patch);
+          if (!s.ui.settings.shareContext) {
+            s.ui.settings.projectBriefs = [];
+          }
         });
         window.rout.settings.apply(get().ui.settings).catch(() => undefined);
       },
@@ -3244,8 +3309,30 @@ export const useStore = create<Store>()(
 const chatSaveTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 let uiSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Match the native writer: 600 complete recent entries plus up to 2 MiB
+// of older dialogue. Older tools and thoughts don't crowd out decisions.
 function trimForDisk(chats: Chat[]): Chat[] {
-  return chats.map((chat) => (chat.messages.length > 600 ? { ...chat, messages: chat.messages.slice(-600) } : chat));
+  const encoder = new TextEncoder();
+  return chats.map((chat) => {
+    const split = chat.messages.length - 600;
+    if (split <= 0) {
+      return chat;
+    }
+    const earlier: ChatMessage[] = [];
+    let bytes = 0;
+    for (let i = split - 1; i >= 0 && earlier.length < 4096; i--) {
+      const m = chat.messages[i];
+      if (m.role !== 'user' && m.role !== 'agent' && !(m.role === 'system' && m.text === 'Stopped')) {
+        continue;
+      }
+      bytes += encoder.encode(JSON.stringify(m)).length + 1;
+      if (bytes > 2 * 1024 * 1024) {
+        break;
+      }
+      earlier.push(m);
+    }
+    return { ...chat, messages: earlier.reverse().concat(chat.messages.slice(split)) };
+  });
 }
 
 function scheduleChatSave(folderId: string): void {

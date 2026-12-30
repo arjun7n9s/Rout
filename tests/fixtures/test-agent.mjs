@@ -37,9 +37,12 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     servers.push(...params.mcpServers.map(connect));
     say({ id, result: { sessionId: 'test-session' } });
   } else if (method === 'session/prompt') {
-    const asked = params.prompt.map((part) => part.text ?? '').join('');
+    const asked = params.prompt.at(-1)?.text ?? '';
     let answer = 'no tools';
-    if (servers.length) {
+    if (asked.startsWith('inspect:')) {
+      // Echo the wire shape to the isolated test profile, not to another tool.
+      answer = JSON.stringify(params.prompt);
+    } else if (servers.length) {
       const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(asked);
       const offers = await Promise.all(servers.map((server) => server.request('tools/list', {}).then((list) => list.result.tools.map((item) => item.name))));
       if (tool === 'tools') {

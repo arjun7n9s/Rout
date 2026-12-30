@@ -20,6 +20,7 @@ pub struct Quote {
     pub text: str,
 }
 
+@derive(std.Json)
 pub struct Brief {
     pub rows: Vec<Quote> = [],
     pub ambiguous: bool = false,
@@ -75,7 +76,7 @@ priv fn sensitive(text: str) -> bool {
 
 priv fn excerpt_of(m: Message) -> Snippet {
     let text = m.text.trim()
-    if text.is_empty() || text.starts_with("/") || m.streaming == .Some(true) || sensitive(text) { return Snippet {} }
+    if text.is_empty() || text.starts_with("/") || m.streaming == .Some(true) || m.incomplete == .Some(true) || sensitive(text) { return Snippet {} }
     Snippet { id: cut(m.id, 80), at: m.at, text: text.clone() }
 }
 
@@ -392,18 +393,45 @@ pub fn live_brief(folder: str, threads: Vec<Thread>, request: BriefRequest) -> B
 }
 
 pub fn brief(folder: str, request: BriefRequest) -> Brief needs { std.sys.Fs } {
+    with_recent(folder, request, [])
+}
+
+/// The regular window saves chats on a delay. A local snapshot of the newest
+/// exchange can complete or supersede the saved tail, never the older turns.
+/// The hub's public tools can't supply these. No write to the project.
+priv fn merge_recent(mut chats: Vec<Chat>, move recent: Vec<Chat>) {
+    for fresh in move recent {
+        if fresh.messages.is_empty() || fresh.messages[0].role != "user" { continue }
+        let .Some(i) = chats.find_index({ c => c.id == fresh.id }) else {
+            chats.push(move fresh)
+            continue
+        }
+        if chats[i].agent_id != fresh.agent_id || chats[i].updated > fresh.updated { continue }
+        let key = fresh.messages[0].id
+        let start = chats[i].messages.find_index({ m => m.role == "user" && m.id == key })
+        if start is .Some(at) {
+            chats[i].messages.truncate(at)
+        } else if fresh.messages[0].at < chats[i].updated { continue }
+        chats[i].updated = fresh.updated
+        chats[i].status = fresh.status.clone()
+        for m in fresh.messages { chats[i].messages.push(m.clone()) }
+    }
+}
+
+pub fn with_recent(folder: str, request: BriefRequest, move recent: Vec<Chat>) -> Brief needs { std.sys.Fs } {
     if !usable(folder, request) { return Brief {} }
     if !directory(folder) { return Brief { partial: true } }
     let dir = "$folder/.rout"
     if (try std.sys.Fs.exists(dir)) == .Ok(false) { return Brief {} }
     if !directory(dir) { return Brief { partial: true } }
     let h = notebook_history(folder)
+    let chats: Vec<Chat> = []
     if local_text("$dir/chats.json", MAX_HISTORY) is .Some(raw) {
         if !raw.is_empty() {
-            if (try std.json.decode<Vec<Chat>>(raw)) is .Ok(chats) {
-                for c in chats { h.add_chat(c, request.chat) }
-            } else { h.partial = true }
+            chats = std.json.decode<Vec<Chat>>(raw) ?? { h.partial = true; [] }
         }
-    } else { h.partial = true }
+    } else { return Brief { partial: true } }
+    merge_recent(mut chats, move recent)
+    for c in chats { h.add_chat(c, request.chat) }
     h.answer(request.query)
 }
