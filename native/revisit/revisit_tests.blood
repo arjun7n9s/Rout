@@ -132,9 +132,9 @@ test "an agent's suggestion has no observations, and a what-if has no side effec
         assert first.reviews.len() == 1 && first.reviews[0].history.is_empty()
         assert load("elsewhere") == .Ok(empty())
         let r = first.reviews[0]
-        let .Ok(sim) = r.try_out(["!stock"]) else { assert false; return }
+        let .Ok((sim, _)) = r.assess(0, ["!stock"]) else { assert false; return }
         assert sim.verdicts[0].state == "revisit"
-        assert r.try_out(["stock", "!stock"]) is .Err(_)
+        assert r.assess(0, ["stock", "!stock"]) is .Err(_)
         assert load("shop") == .Ok(first.clone())
         assert propose("shop", study(), "Other", 12) is .Err(_)
     }
@@ -151,16 +151,15 @@ test "revision playback restores uncertainty and compares only decisions that ch
         let r = last.reviews[0]
         assert r.answers(1) == ["stock", "visual"]
         assert r.answers(2) == ["visual", "!stock"]
-        let .Ok(report) = r.try_out([]) else { assert false; return }
-        let .Ok(delta) = r.impact(1, report, []) else { assert false; return }
+        let .Ok((_, delta)) = r.assess(1, []) else { assert false; return }
         assert delta.len() == 3
         assert delta[0].before == "unknown" && delta[0].after == "revisit"
         assert delta[1].before == "blocked" && delta[1].after == "unknown"
         assert delta[2].owner == "Design" && delta[2].after == "unknown"
-        assert r.impact(3, report, []) is .Err(_)
-        let .Ok(what_if) = r.try_out(["fastener"]) else { assert false; return }
-        let .Ok(reroute) = r.impact(1, what_if, ["fastener"]) else { assert false; return }
-        assert reroute[2].rerouted && reroute[2].after == "keep"
+        assert r.assess(3, []) is .Err(_)
+        let .Ok((_, recovery)) = r.assess(1, ["fastener"]) else { assert false; return }
+        assert !recovery[2].rerouted && recovery[2].after == "keep"
+        assert recovery[2].interruption == .Some(Interruption { revision: 2, state: "unknown" })
         let reset = Revision { source: "withdrawn", changes: ["?stock"], at: 14 }
         let .Ok(final) = record("shop", r, reset) else { assert false; return }
         assert final.reviews[0].answers(3) == ["visual"]
@@ -201,4 +200,58 @@ test "an invalid notebook or a busy writer never becomes an empty project" {
             assert std.sys.Fs.read_text(path)? == raw
         }
     }
+}
+
+/// Three alternative ways to deliver. Build the oracle directly from their
+/// recorded yes/no/unknown masks, not from the planner or its chosen proof.
+priv struct Routes { priv yes: u64, priv no: u64, priv event: Revision }
+
+priv fn Routes.expected(r: Routes) -> str {
+    if r.yes > 0 { "keep" } else if r.no == 7 { "revisit" } else { "unknown" }
+}
+
+test "catch interruptions but stay quiet when any explanation held throughout" {
+    let checks = ["a", "b", "c"]
+    let plan = Case {
+        title: "Delivery",
+        checks: [Check { id: name.clone(), ask: "Ready?", cost: 1 } for name in checks],
+        choices: [Choice { id: "deliver", name: "Ship", owner: "Shop", active: true, paths: [["a"], ["b"], ["c"]] }],
+    }
+    let inputs: Vec<Routes> = []
+    for yes in 0..8u64 {
+        for no in 0..8u64 {
+            if yes & no != 0 { continue }
+            let changes: Vec<str> = []
+            for i in 0..3u64 {
+                let id = checks[i]
+                let mask = 1u64 << i
+                changes.push(if yes & mask != 0 { id.clone() } else if no & mask != 0 { "!$id" } else { "?$id" })
+            }
+            inputs.push(Routes { yes, no, event: Revision { changes, at: 0, source: "dispatch" } })
+        }
+    }
+    let tried = 0u64
+    for start in inputs {
+        if start.yes | start.no == 0 { continue }
+        for middle in inputs {
+            if middle.event == start.event { continue }
+            for end in inputs {
+                if end.event == middle.event { continue }
+                let history: Vec<Revision> = [start.event.clone(), middle.event.clone(), end.event.clone()]
+                let r = Review { id: 1, author: "Planner", plan: plan.clone(), at: 0, history }
+                let .Ok((_, delta)) = r.assess(1, []) else { assert false; return }
+                if start.expected() != end.expected() {
+                    assert delta.len() == 1 && delta[0].after == end.expected()
+                    assert !delta[0].rerouted && delta[0].interruption is .None
+                } else if start.expected() != middle.expected() {
+                    assert delta.len() == 1 && !delta[0].rerouted
+                    assert delta[0].interruption == .Some(Interruption { revision: 2, state: middle.expected() })
+                } else if start.yes != 0 && start.yes & middle.yes & end.yes == 0 {
+                    assert delta.len() == 1 && delta[0].rerouted && delta[0].interruption is .None
+                } else { assert delta.is_empty() }
+                tried += 1
+            }
+        }
+    }
+    assert tried == 17576
 }

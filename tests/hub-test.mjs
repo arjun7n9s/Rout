@@ -109,6 +109,17 @@ try {
   const digest = await ask('folder_context {}');
   check('the overview mentions the changed review', digest.includes('Receipt delivery') && digest.includes('"rerouted":true'));
 
+  // A returning reader would miss a reversal if the hub compared only endpoints.
+  book.reviews[0].history.push(
+    { changes: ['?print'], source: 'Release put on hold', at: 3 },
+    { changes: ['print'], source: 'Release approved', at: 4 },
+  );
+  writeFileSync(reviewFile, JSON.stringify(book));
+  const missed = JSON.parse(await ask('review {"id":1,"since":2}'));
+  check('a returning reader sees an interruption, not a new reason or a false all clear',
+    missed.impact.length === 2 && missed.impact.every((row) => row.before === row.after
+      && !row.rerouted && row.interruption.revision === 3 && row.interruption.state === 'unknown'));
+
   const shelf = await ask('shelf {}');
   check("it sees what's on the shelf", shelf.includes('look at tax.csv'), shelf);
 

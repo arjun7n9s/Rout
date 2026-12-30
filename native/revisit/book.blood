@@ -51,11 +51,8 @@ pub fn Review.answers(r: Review, revision: u64) -> Vec<str> {
     result
 }
 
-pub fn Review.try_out(r: Review, changes: Vec<str>) -> Result<Report, str> {
-    let answers = r.answers(r.history.len())
-    if !amend(r.plan, mut answers, changes) { return .Err("Use each check once: id, !id or ?id.") }
-    solve(r.plan, answers)
-}
+@derive(std.Json, Eq)
+pub struct Interruption { pub revision: u64, pub state: str }
 
 @derive(std.Json, Eq)
 pub struct Impact {
@@ -63,34 +60,73 @@ pub struct Impact {
     pub owner: str,
     pub before: str,
     pub after: str,
-    /// The outcome held, but its old certificate lost an observation.
+    /// The verdict held at every step but no one reason covers them all.
     pub rerouted: bool,
+    /// The verdict left and came back. Only recorded steps count, not guesses
+    /// about the time between observations.
+    pub interruption: Option<Interruption>,
 }
 
-/// Don't alarm the whole team for unchanged decisions. A surviving verdict
-/// with lost support is a different message from a changed verdict.
-pub fn Review.impact(r: Review, since: u64, after: Report, changes: Vec<str>) -> Result<Vec<Impact>, str> {
-    if since > r.history.len() || after.verdicts.len() != r.plan.choices.len() {
-        return .Err("That revision isn't in this review.")
+/// A continuously sufficient reason exists iff the observations that never
+/// changed already settle the decision. This covers alternative proofs, even
+/// if the shortest proof shown on a particular day used different checks.
+priv fn changes_along(c: Case, t: Table, trail: Vec<u64>, since: u64) -> Vec<Impact> {
+    let common = t.states[trail[0]].facts
+    for row in trail {
+        let f = t.states[row].facts
+        common.yes = common.yes & f.yes
+        common.no = common.no & f.no
     }
-    let before = match solve(r.plan, r.answers(since)) {
-        .Ok(report) => report,
+    let stable = t.states[address(common, t.steps)]
+    let affected: Vec<Impact> = []
+    for i in 0..c.choices.len() {
+        let choice = c.choices[i]
+        let before = status(choice, i, t.states[trail[0]])
+        let after = status(choice, i, t.states[trail[trail.len() - 1]])
+        let interruption: Option<Interruption> = .None
+        let rerouted = false
+        if before == after {
+            if before != "unknown" && status(choice, i, stable) == before { continue }
+            for j in 1..trail.len() {
+                let state = status(choice, i, t.states[trail[j]])
+                if state != before {
+                    interruption = .Some(Interruption { revision: since + j, state })
+                    break
+                }
+            }
+            if interruption is .None {
+                if before == "unknown" { continue }
+                rerouted = true
+            }
+        }
+        affected.push(Impact { id: choice.id.clone(), owner: choice.owner.clone(), before, after, rerouted, interruption })
+    }
+    affected
+}
+
+/// Play all revisions from the given point, optionally adding one unsaved
+/// future at the end. A revision changes all its checks in a single step.
+pub fn Review.assess(r: Review, since: u64, changes: Vec<str>) -> Result<(Report, Vec<Impact>), str> {
+    if since > r.history.len() { return .Err("That revision isn't in this review.") }
+    let t = match prepare(r.plan) {
+        .Ok(table) => table,
         .Err(reason) => return .Err(reason),
     }
-    let current = r.answers(r.history.len())
-    if !amend(r.plan, mut current, changes) { return .Err("Invalid what-if answers.") }
-    let affected: Vec<Impact> = []
-    for i in 0..r.plan.choices.len() {
-        let a = before.verdicts[i]
-        let b = after.verdicts[i]
-        let same = a.state == b.state
-        if same && a.because.find_index({ key => !current.contains(key) }) is .None { continue }
-        affected.push(Impact {
-            id: a.id.clone(), owner: r.plan.choices[i].owner.clone(),
-            before: a.state.clone(), after: b.state.clone(), rerouted: same,
-        })
+    let answers = r.answers(since)
+    let trail: Vec<u64> = []
+    for j in since..(r.history.len() + 1) {
+        let here = row_for(t, answers) ?? return .Err("Invalid recorded answers.")
+        trail.push(here)
+        if j < r.history.len() && !amend(r.plan, mut answers, r.history[j].changes) {
+            return .Err("Invalid recorded answers.")
+        }
     }
-    .Ok(move affected)
+    if !changes.is_empty() {
+        if !amend(r.plan, mut answers, changes) { return .Err("Use each check once: id, !id or ?id.") }
+        let here = row_for(t, answers) ?? return .Err("Invalid what-if answers.")
+        trail.push(here)
+    }
+    .Ok((report_at(t, r.plan, trail[trail.len() - 1]), changes_along(r.plan, t, trail, since)))
 }
 
 priv const BYTES: u64 = 262144

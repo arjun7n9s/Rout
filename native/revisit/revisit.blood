@@ -274,15 +274,19 @@ priv fn explain(c: Case, states: Vec<State>, now: State, i: u64) -> Verdict {
     }
 }
 
-/// Cases have a fixed additive effort per check. Unknown checks are independent
-/// binary possibilities for this calculation, not predictions of the real world.
-pub fn solve(c: Case, answers: Vec<str>) -> Result<Report, str> {
+/// All answers, including the partial ones, share one table. Reading a long
+/// history needs a row lookup per recorded revision, not a new plan each time.
+priv struct Table {
+    priv ids: Vec<str>,
+    priv steps: Vec<u64>,
+    priv states: Vec<State>,
+}
+
+priv fn prepare(c: Case) -> Result<Table, str> {
     let gates = match compile_case(c) {
         .Ok(compiled) => compiled,
         .Err(reason) => return .Err(reason),
     }
-    let ids = [check.id.clone() for check in c.checks]
-    let f = parse(answers, ids) ?? return .Err("Supply an answer at most once per check. Use id or !id.")
     let steps: Vec<u64> = []
     let count = 1u64
     for _ in c.checks {
@@ -290,12 +294,31 @@ pub fn solve(c: Case, answers: Vec<str>) -> Result<Report, str> {
         count *= 3
     }
     let states = solve_all(c, gates, steps, count)
-    let here = address(f, steps)
-    let now = states[here]
-    .Ok(Report {
-        worlds: bit(c.checks.len() - f.mask().popcount()),
-        verdicts: [explain(c, states, now, i) for i in 0..c.choices.len()],
-        cautious: advice(c, now.cautious, states, here, steps),
-        uniform: advice(c, now.uniform, states, here, steps),
-    })
+    .Ok(Table { ids: [check.id.clone() for check in c.checks], steps, states })
+}
+
+priv fn row_for(t: Table, answers: Vec<str>) -> Option<u64> {
+    let f = parse(answers, t.ids) ?? return .None
+    .Some(address(f, t.steps))
+}
+
+priv fn report_at(t: Table, c: Case, here: u64) -> Report {
+    let now = t.states[here]
+    Report {
+        worlds: bit(c.checks.len() - now.facts.mask().popcount()),
+        verdicts: [explain(c, t.states, now, i) for i in 0..c.choices.len()],
+        cautious: advice(c, now.cautious, t.states, here, t.steps),
+        uniform: advice(c, now.uniform, t.states, here, t.steps),
+    }
+}
+
+/// Cases have a fixed additive effort per check. Unknown checks are independent
+/// binary possibilities for this calculation, not predictions of the real world.
+pub fn solve(c: Case, answers: Vec<str>) -> Result<Report, str> {
+    let t = match prepare(c) {
+        .Ok(table) => table,
+        .Err(reason) => return .Err(reason),
+    }
+    let here = row_for(t, answers) ?? return .Err("Supply an answer at most once per check. Use id or !id.")
+    .Ok(report_at(t, c, here))
 }

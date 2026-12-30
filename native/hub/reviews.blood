@@ -56,12 +56,8 @@ pub fn review(place: Place, request: Request) -> Result<str, str> needs { std.sy
     let hypothetical = !request.what_if.is_empty()
     let since = request.since ?? (if hypothetical { rev } else { rev.saturating_sub(1) })
     if since > rev { return .Err("That revision isn't in this review.") }
-    let result = match r.try_out(request.what_if) {
-        .Ok(report) => report,
-        .Err(reason) => return .Err(reason),
-    }
-    let impact = match r.impact(since, result, request.what_if) {
-        .Ok(changes) => changes,
+    let (result, impact) = match r.assess(since, request.what_if) {
+        .Ok(answer) => answer,
         .Err(reason) => return .Err(reason),
     }
     let data = View {
@@ -91,8 +87,7 @@ pub fn review_digest(place: Place) -> str needs { std.sys.Fs } {
         out.push(std.json.encode(summary(r)))
         out.push("\n")
         if revision == 0 { continue }
-        let .Ok(current) = r.try_out([]) else { continue }
-        let .Ok(delta) = r.impact(revision - 1, current, []) else { continue }
+        let .Ok((_, delta)) = r.assess(revision - 1, []) else { continue }
         for change in delta {
             let row = std.json.encode(change)
             if out.len() + row.len() > 2000 { out.push("More in review.\n"); return out }
