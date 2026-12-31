@@ -414,3 +414,154 @@ also: humour, comedy, joke, absurd, meme, silly
 feels: amused
 how: timing before everything: the funny thing comes 2 to 5 frames later than expected and nobody in the film finds it funny. Hold still, show it plainly in the middle of the frame, cut away one beat too early. Music stops for it. The third time is different
 with: smash-cut, punch-in, freeze-name, reversal, stamp
+
+
+# Making it visible: what to show when the voice talks about something nobody can photograph
+
+## too-much: Too much at once
+group: showing
+also: overload, overwhelmed, drowning in, piling up, pile up faster than, too many, chaos, notifications, jam, backlog, can't keep up, stress, information overload
+feels: pressure, no way out
+use: jobs, messages, windows, orders or bills that come faster than anybody can deal with them
+not: a number and the word "overload". Nobody feels a number
+how: let it happen. One lands, then two, then four, each sooner than the last and from another side, until they cover the frame and the one who has to deal with them. Every piece is real and readable (a job, a mail, a window), 12 to 40 of them. The same small sound for each, so that it becomes noise. Cut at the fullest moment to one still thing and nothing to hear
+with: window-swarm, people-dots, evidence-board, silence
+
+
+## running-out: It runs out
+group: showing
+also: countdown, time runs out, deadline, fuel, battery, altitude, seconds left, budget, last chance, limited, race against time
+feels: tense, closer and closer
+use: anything with an end that comes nearer: time, fuel, height, money, breath
+not: a clock that is shown once and forgotten
+how: one gauge that stays in the same place from the first shot to the last and only goes one way: a height that falls, a bar that burns down. Small and calm at first. In the last fifth it takes the accent colour and grows, and the cuts get shorter with it. At zero everything stops for a whole second. The number is true at every moment
+with: rolling-number, share-ring, pace-curve, rhyme
+
+
+## how-big: How big is that
+group: showing
+also: scale, huge, enormous, billions, millions, tiny, size comparison, how much is, compared to, enough to fill
+feels: wow
+use: numbers nobody can imagine: large, small, far, long
+not: three comparisons in a row, or a football field
+how: put it next to something everybody has held or stood beside, on the same ground. Fill the frame with the small one first, then pull back until it's a dot next to the big one, and keep pulling longer than expected. Say the number only after it has been seen
+with: pull-back, people-dots, small-in-big, bars
+
+
+## decision: Two ways
+group: showing
+also: choice, dilemma, yes or no, go or abort, either or, choose, should they, hesitation, crossroads
+feels: holding your breath
+use: the moment somebody has to decide
+how: split the frame. Both sides run at the same time, each with its own colour and sound; the one who decides is on the line between them. Hold it half a second longer than is comfortable, let one sound after the other drop out. Then a hard cut takes one side away
+with: before-after, panels, breath, smash-cut
+
+
+## inside-it: What nobody sees
+group: showing
+also: how it works, inside, behind the scenes, hidden, invisible, mechanism, under the hood, secret, explain a machine, software, process
+feels: aha
+use: machines, software, bodies, companies: anything that works behind a surface
+how: go in. The surface opens along a line that wipes across it, or the camera passes through, or the parts come apart along one axis. Then one thing travels through all of it (a drop, a message, a job) and the camera stays with it. Three labels at most, one at a time
+with: exploded-view, type-portal, zoom-through, callout
+
+
+## chain: One thing leads to the next
+group: showing
+also: because of that, chain reaction, domino, consequence, step by step, sequence, led to, causes, butterfly effect
+feels: it had to come like this
+use: how something small became something big, processes with steps
+how: something keeps moving through every shot: what leaves the frame on the right comes in on the left of the next one, and each touch starts the next thing within a beat. No two steps look the same, all go in the same direction. Each lands on a beat
+with: match-cut, cut-on-action, timeline-walk, passer-by
+
+
+## growing: It grows and grows
+group: showing
+also: growth, grew, viral, spread, exponential, explode, record, more and more, doubled, popular, success
+feels: unstoppable
+use: users, money, followers, a fire, a rumour
+not: a bar chart that is simply there
+how: the frame isn't big enough. The line hits the upper edge and the camera has to pull back, twice, the second time further. Or one dot becomes two, four, eight on every beat until they are a colour. The last number comes after the camera has stopped
+with: line-chart, people-dots, pull-back, rolling-number
+
+
+## it-breaks: Something goes wrong
+group: showing
+also: error, bug, failure, crash, mistake, problem, breaks, wrong number, alarm, malfunction, disaster, plan fails
+feels: that wasn't supposed to happen
+use: the turn of the story, the bug, the crack in the plan
+how: show it working first, three times in the same rhythm, same frame, same sound. The fourth time something is missing: the colour is wrong, the sound doesn't come, it stands still. Half a second of nothing. Then as close as possible to the exact spot
+with: three-and-one, glitch-cut, stamp, tape-stop
+
+
+## connected: They belong together
+group: showing
+also: connection, network, communicate, link, message arrives, signal, team, sync, talk to each other, internet, relationship
+feels: something passes between them
+use: people, places, programs that reach each other, or don't
+how: a line drawn from one to the other at the speed of a look, and what is at the end reacts when it arrives: a face turns, a lamp goes on. For no connection the line starts, searches and falls short. The distance has to be seen
+with: evidence-board, map-route, chat, lamp-on
+
+
+## waiting: Nothing happens
+group: showing
+also: waiting, boring, slow, loading, hours pass, takes forever, patience, tedious, wasted time, routine
+feels: endless
+use: queues, loading bars, night shifts, copying things by hand
+how: the camera doesn't move at all. Hard cuts in the same frame, only the light and one small thing change: the cup, the clock, the pile. One sound that goes on (a fridge, a fan). Two or three jumps, then one that is much longer. Use it before something fast
+with: jump-cut, lamp-on, room-tone
+
+
+## underdog: Small against big
+group: showing
+also: david and goliath, beginner, outsider, one against all, powerful, giant, weak, alone against
+feels: rooting for somebody
+use: a person and a company, a kid and a job, a small thing that decides everything
+how: the same frame twice. The first time the small one stands at the lower edge and looks up at what fills the rest. At the end the camera looks up at the small one. Nothing explains it, the frame does
+with: low-high, small-in-big, rhyme
+
+
+## proof: That really happened
+group: showing
+also: evidence, source, study, document, quote, article, original recording, archive, fact, true story, statistics say
+feels: no doubt
+use: claims somebody could doubt, true stories
+how: show the thing itself with its date, its edges, its stamp, not a retyped quote. Travel to the line, mark the words while they are read. Let the original sound speak and keep quiet over it. Name where it's from, small
+with: highlight, stamp, old-film, through-a-wall
+
+
+## what-it-costs: What it costs
+group: showing
+also: price, expensive, cheap, salary, waste, hours of work, worth, save money, budget
+feels: that much?
+use: prices, wages, waste, savings
+how: turn it into what people buy or the hours they work for it, and stack that to scale, one after the other, each with a sound. The sum comes last and stands alone. For savings the pile gets carried away piece by piece
+with: bars, rolling-number, people-dots
+
+
+## then-and-now: Then and now
+group: showing
+also: history, over the years, changed, evolution, used to be, back then, today, before after, anniversary
+feels: time went by
+use: places, products, people, habits
+how: the same place from the same spot, laid exactly over each other, and a line that wipes from one to the other. One thing stays the same in both and holds the eye. The sound changes with the line. Three times at most, the last one is today
+with: before-after, match-cut, timeline-walk, old-film
+
+
+## in-his-head: What somebody thinks
+group: showing
+also: thoughts, memory, remember, idea, fear, imagine, dream, realize, doubt, point of view, daydream
+feels: being him
+use: memories, doubts, an idea that comes
+how: close to the eyes and hold. What is thought plays behind and around the head, in another light and with another sound (a big room, dull). A sound from outside brings us back in one frame, and we are exactly where we were
+with: type-behind, photo-in-depth, under-water, slow-push
+
+
+## all-in-one: Suddenly it's simple
+group: showing
+also: solution, all in one place, simple, relief, order, one window, clean up, everything together, fixed, product reveal
+feels: breathing out
+use: the product, the answer, the end of the chaos
+not: a logo on white
+how: first all of it, loud and everywhere. Then one move: every piece flies on its own curve into the place where it belongs, 40 to 80 ms apart, small sounds that end on one full one. What is left is still, has space around it, and can be read in a second. Hold it for two
+with: window-swarm, logo-build, silence, breath

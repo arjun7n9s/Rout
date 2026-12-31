@@ -27,6 +27,7 @@ export const GROUPS: Record<string, string> = {
   energy: 'Energy',
   time: 'Time',
   footage: 'Footage',
+  showing: 'Making it visible',
   cutting: 'Cutting',
   rhythm: 'Rhythm',
   story: 'Story',
