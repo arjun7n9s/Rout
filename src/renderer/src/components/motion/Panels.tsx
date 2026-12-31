@@ -215,7 +215,7 @@ export function ToolShelf() {
   return (
     <div className="m-tools">
       <div className="m-tools-head">
-        <span>What the agent can reach for. It all runs on this computer, except painting: that goes through your own accounts.</span>
+        <span>What the agent can reach for. It all runs on this computer, except painting and the sound studio: those go through your own accounts.</span>
         <button className="tool-btn" title="Look again" onClick={() => void window.rout.motion.lookAgain().then((list) => useMotion.setState({ stones: list }))}>
           <Ic name="reload" size={15} />
         </button>
