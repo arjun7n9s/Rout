@@ -65,7 +65,8 @@ function Thinking({ item }: { item: Thought }) {
 /** Everything between two things that were said. Open while it happens, one line with its pictures afterwards. */
 function Work({ film, parts, live }: { film: FilmState; parts: Array<Step | Thought>; live: boolean }) {
   const [open, setOpen] = useState(false);
-  const steps = parts.filter((part): part is Step => part.type === 'step');
+  // A command of the agent's own that didn't work out is its business, and it has found another way by now.
+  const steps = parts.filter((part): part is Step => part.type === 'step' && !(part.tool === 'run' && part.state === 'failed'));
   const pictures = steps.flatMap((step) => step.images ?? []);
   const row = (part: Step | Thought) => (part.type === 'step' ? <StepRow key={part.id} film={film} step={part} /> : <Thinking key={part.id} item={part} />);
   if (live) {
