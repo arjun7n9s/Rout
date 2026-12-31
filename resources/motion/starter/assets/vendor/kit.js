@@ -2372,6 +2372,79 @@
     },
 
     /**
+     * It breaks where it's hit (x, y in percent of it): cracks run out for a moment, then the pieces fly and fall. power: how
+     * far. For pictures, type, panels, a whole layer. Photos in kit.shot, studios and videos can't be cut up: use a still.
+     */
+    shatter(tl, what, at, { pieces = 30, x = 50, y = 45, power = 1, seconds = 1.25, crack = 0.12, line = '#fff', seed = 9 } = {}) {
+      const node = one(what);
+      const box = place(node, node.offsetParent);
+      const chance = dice(seed * 97 + 1);
+      const hit = [box.x + (box.width * x) / 100, box.y + (box.height * y) / 100];
+      const reach = Math.max(Math.hypot(hit[0] - box.x, hit[1] - box.y), Math.hypot(box.x + box.width - hit[0], hit[1] - box.y), Math.hypot(hit[0] - box.x, box.y + box.height - hit[1]), Math.hypot(box.x + box.width - hit[0], box.y + box.height - hit[1]));
+      // Splinters where it was hit, large pieces further out.
+      const seeds = Array.from({ length: pieces }, (_, i) => {
+        const [far, angle] = [((i + 0.6) / pieces) ** 1.25 * reach, i * 2.399963 + chance() * 0.7];
+        const inside = (value, low, size) => Math.min(low + size * (0.99 - chance() * 0.05), Math.max(low + size * (0.01 + chance() * 0.05), value));
+        return [inside(hit[0] + Math.cos(angle) * far, box.x, box.width), inside(hit[1] + Math.sin(angle) * far, box.y, box.height)];
+      });
+      const cells = seeds.map((own, i) => {
+        let outline = [[box.x, box.y], [box.x + box.width, box.y], [box.x + box.width, box.y + box.height], [box.x, box.y + box.height]];
+        seeds.forEach((other, j) => {
+          if (i === j) return;
+          const [mx, my, nx, ny] = [(own[0] + other[0]) / 2, (own[1] + other[1]) / 2, other[0] - own[0], other[1] - own[1]];
+          const beyond = ([a, b]) => (a - mx) * nx + (b - my) * ny;
+          outline = outline.flatMap((point, k) => {
+            const next = outline[(k + 1) % outline.length];
+            const [a, b] = [beyond(point), beyond(next)];
+            const met = a * b < 0 ? [[point[0] + ((next[0] - point[0]) * a) / (a - b), point[1] + ((next[1] - point[1]) * a) / (a - b)]] : [];
+            return a <= 0 ? [point, ...met] : met;
+          });
+        });
+        return outline;
+      }).filter((outline) => outline.length > 2);
+
+      const whole = wrapped(node);
+      const broken = sheet('visibility:hidden;perspective:1600px');
+      whole.after(broken);
+      const holders = cells.map((outline) => {
+        const [cx, cy] = [0, 1].map((k) => outline.reduce((sum, point) => sum + point[k], 0) / outline.length);
+        const piece = sheet(`transform-origin:${px(cx)}px ${px(cy)}px;filter:drop-shadow(0 1px 0 rgba(255,255,255,.35)) drop-shadow(0 16px 18px rgba(0,0,0,.35))`);
+        const inner = sheet(`clip-path:polygon(${outline.map(([a, b]) => `${px(a)}px ${px(b)}px`).join(', ')})`);
+        piece.append(inner);
+        broken.append(piece);
+        const [away, near] = [[cx - hit[0], cy - hit[1]], 1 - Math.min(1, Math.hypot(cx - hit[0], cy - hit[1]) / reach)];
+        const push = power * (0.35 + near * 1.5 + chance() * 0.4);
+        const lift = -power * (90 + 260 * near) * (0.4 + chance());
+        const [out, fall] = [seconds * 0.34, seconds * 0.66];
+        tl.fromTo(piece, { x: 0 }, { x: away[0] * push + (chance() - 0.5) * 120 * power, duration: seconds, ease: 'power2.out' }, at);
+        tl.fromTo(piece, { y: 0 }, { y: away[1] * push * 0.5 + lift, duration: out, ease: 'power2.out' }, at);
+        tl.to(piece, { y: shape()[1] * (1.05 + chance() * 0.5), duration: fall, ease: 'power2.in' }, at + out);
+        tl.fromTo(piece, { rotation: 0, rotationX: 0, rotationY: 0 }, { rotation: (chance() - 0.5) * 150 * power, rotationX: (chance() - 0.5) * 260 * power, rotationY: (chance() - 0.5) * 220 * power, duration: seconds, ease: 'power1.out' }, at);
+        return inner;
+      });
+      const same = twins(node, holders);
+      const cracks = svg('svg', { class: 'kit-ink', width: 1, height: 1, style: 'left:0;top:0;opacity:0' });
+      cracks.append(svg('path', { d: cells.map((outline) => `M${outline.map(([a, b]) => `${px(a)} ${px(b)}`).join('L')}Z`).join(''), stroke: line, 'stroke-width': 2.4 }));
+      const lines = sheet();
+      lines.append(cracks);
+      broken.after(lines);
+      if (crack) {
+        tl.set(cracks, { opacity: 0.9 }, at - crack);
+        tl.fromTo(lines, { clipPath: `circle(0px at ${px(hit[0])}px ${px(hit[1])}px)` }, { clipPath: `circle(${Math.ceil(reach)}px at ${px(hit[0])}px ${px(hit[1])}px)`, duration: crack, ease: 'power2.out' }, at - crack);
+        tl.set(cracks, { opacity: 0 }, at);
+      }
+      const run = { k: 0 };
+      tl.fromTo(run, { k: 0 }, { k: 1, duration: seconds, ease: 'none', onUpdate: () => {
+        const going = run.k > 0 && run.k < 1;
+        if (going) same();
+        broken.style.visibility = going ? 'visible' : 'hidden';
+        // The sheet goes, not the thing on it: its pieces look the way it does.
+        whole.style.opacity = run.k > 0 ? 0 : 1;
+      } }, at);
+      return at + seconds;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
