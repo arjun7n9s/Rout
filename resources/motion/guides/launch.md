@@ -1,26 +1,35 @@
 # launch: a product, an app, a feature, a website, in 15 to 45 seconds
 
 ## The idea
-Not a list of features. One person's one problem, one move of the product, one result. Find the moment where people say "oh" and build everything towards it. Show it working on something real within the first five seconds.
+Not a list of features. One person's one problem, one move of the product, one result. Find the moment where people say "oh" and build everything towards it. Show it working on something real within the first ten seconds. With the sound off somebody still has to know after five seconds what hurts, and at the end what it's called and what it does: three to six lines of big type, two or three words each, say it.
+
+## Two worlds
+Before and after have nothing in common, and one sees it from across the room. Before: cold, grey or glaring, crowded, crooked, hard cuts, dense noise. It is everybody's desk, not the product: never build the mess out of the product's own screens, and when there is only their material, take the colour out of it. After: the product's own colours for the first time, room, one light, slow camera, one warm chord. The turn between them is one move on the downbeat, after a moment of nothing.
 
 ## The real thing
-- Everything that claims to be the product is the product: `capture` its pages (width 1280 to 1440 for a desktop, 390 for a phone; `selector` for one part, sharp), ask the person for screens behind a sign-in, use their logo file. Never draw an interface that doesn't exist, never invent numbers, users or quotes.
-- Crop hard. The viewer sees one thing at a time: the field, the button, the result, 2 to 3 times its size. Whole pages only to say where we are.
+- Everything that claims to be the product is the product: `capture` its pages (width 1280 to 1440 for a desktop, 390 for a phone; `selector` for one part, sharp), ask the person for screens behind a sign-in, use their logo file. Never draw an interface that doesn't exist, never invent numbers, users or quotes. Nobody's and everybody's windows in the mess may be drawn: they claim nothing.
+- **Big enough to read.** The viewer sees one thing at a time: the field, the button, the answer, two to four times its size, its type at 40 px and more. A whole window stands for a second, to say where we are. `look` with file and words finds every line on a screenshot and says where it is; `cam.at(picture, at, { part })` goes there, `kit.lift` takes the part out of the window and holds it up, `mouse.over` points at it.
+- Recordings are proof: somebody types, the answer comes. Crop them to where it happens, and cut in when it starts.
 - Rebuild only what has to move (a field that is typed into, a list that fills), with its real words, colours and corners, exactly over the screenshot.
 
 ## Moves that do it
-In `craft`: screen-zoom (into the click), tilted-screen (the screen as an object), exploded-view (what it's made of), window-swarm (the mess before), search and chat, before-after, share-ring and bars, logo-build for the end. Start scenes from them.
-In a studio (guide 3d): device-wakes with their own recording on the screen, panes-in-space for several windows, taken-apart, light-cuts on the beat, logo-in-metal for the last second. One or two of these in a film, for the moments when the thing should be wanted. In between the interface itself, full size: that is what they came for.
+In `craft`. The mess: window-swarm, window-trails, too-much. The turn: slash, into-place, flows-into-one, hard-stop, light-cuts. The product: lifted-out, screen-zoom, exploded-view, search and chat, many-hands, read-by-light, day-to-night. The proof: before-after, share-ring, bars. The end: logo-in-metal, logo-build. Start scenes from them.
+In a studio (guide 3d): device-wakes with their own recording on the screen, panes-in-space for several windows, close-along, taken-apart. Two or three of these in a film, for the moments when the thing should be wanted.
 
-## The shape
-Hook (the pain or the result, 0 to 3 s), the name (as big type, not a logo on a plain ground), three to five moves of the product, each with its own picture and at most four words, the "oh", the way to get it (address or command, held 2 s).
+## The shape, for 35 seconds
+1. **0 to 8: it hurts.** In the middle of it from frame one, with a hit. The same thing again and again, each time in half the time, the number that says how bad it is as large as the frame. Louder, denser, until nothing fits any more.
+2. **8 to 9: nothing.** It freezes. No sound.
+3. **9 to 12: the turn.** One move takes it all away. Colour, a chord, the name or the promise in two or three words. This is the peak: half of the work goes here.
+4. **12 to 27: three to five things it does.** Each is a pair: two or three big words, then the thing itself, near. Never the same composition twice: type alone, a lift, a close recording, a studio, a whole window. Each one hands over to the next with something that moves.
+5. **27 to 31: a run.** Six to eight shots of half a second on the beat, all its faces, looks and places.
+6. **31 to 35: the end.** Everything stops. The name, one line, where to get it. Two seconds without a move.
 
 ## How it moves
 - The pointer is big, comes from outside, moves in an arc, and what it clicks causes the next thing on the same frame (`kit.cursor`).
 - The button becomes the next world; a card grows until it is the screen; the result flies out of the window. No scene simply ends.
-- Real type: huge, short, against flat colour, in the brand's face. Sentences of the kind "One button." "Take it."
+- Real type: huge, short, against flat colour or alone in the dark, in the brand's face. Sentences of the kind "One button." "Take it."
 - Between two screens a second without any screen: colour, type, an object. It lets the eye rest.
-- Music: upbeat or minimal, cuts on bars, a click under every click.
+- Music: upbeat or minimal, cuts on bars, a click under every click. In the turn it stops and comes back as another piece.
 
 ## A scene that does it
 ```html

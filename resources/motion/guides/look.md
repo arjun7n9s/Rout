@@ -27,6 +27,7 @@ Write these as variables into index.html's `:root` and keep to them:
 - One thing is biggest. Put it off the middle, or so big that it's cut off.
 - Three depths: something near, dark and soft, the subject, something far, pale and calm.
 - One accent colour, on what matters in this second.
+- One world for each part of the story, and a hard change where the story turns. A film whose frames are all equally dark from start to end has no turn, whatever happens in them.
 - Type over a picture needs a quiet place in it, a dark side, or its own strip of paper. No grey box behind text.
 - Empty space is fine when it's meant: then it's most of the frame and the subject is strong.
 
