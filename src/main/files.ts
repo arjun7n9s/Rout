@@ -7,12 +7,13 @@ import { existsSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { insideFolder, isKnownFolder } from './folders';
+import { FILM_SCHEME } from './motion/serve';
 
 const SCHEME = 'rout-file';
 
-/** Must run before the app is ready. */
+/** Must run before the app is ready, and only once: Rout's files, and the films of Motion (motion/serve.ts). */
 export function registerFileScheme(): void {
-  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+  protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }, FILM_SCHEME]);
 }
 
 /** rout-file://folder/<folder path>/<path inside it>, both URL-encoded. */
