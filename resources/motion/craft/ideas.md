@@ -157,6 +157,14 @@ feels: surprise, a laugh
 use: once in a film, at about four fifths
 how: make sure they expect one thing: show it twice the normal way. The third time the frame is a bit wider, or the sound tells another story. The clue was in the picture from the start
 
+## counter: Against its surroundings
+group: story
+also: counterpoint, juxtaposition, irony, opposite mood, sad in a happy place, tension between picture and sound
+feels: it hits twice as hard
+use: the moment that matters most, a feeling, a loss, a joke
+how: put it where it belongs least. Somebody who grieves in the middle of a party, one whispered word after the loudest bar, an empty chair at a full table, slow motion in the middle of a rush. Make the surroundings stronger, not the thing: more colour, more people, more noise around it. Both in one frame, or one cut apart
+with: difference, silence, reversal, one-colour-room
+
 ## rhyme: The end answers the start
 group: story
 also: bookend, callback, ending, circular story, last shot
@@ -258,6 +266,31 @@ feels: strong, readable
 use: every frame
 how: look at it small and without colour. One clear light shape on dark or one dark shape on light, and the subject is the place of the greatest contrast. Real black and a real white exist somewhere. Less than a fifth of the frame lies in the murky greys between. The ground is calmer than the subject: less contrast, less detail, less colour
 
+## difference: Contrast is any difference
+group: colour
+also: contrast, kinds of contrast, make it pop, stand out, emphasis, hierarchy, where to look
+feels: clear
+use: whenever something has to be seen first
+not: all kinds at once. That is a Christmas tree
+how: the eye goes to what is different from its neighbours, and there are many ways to be different: lighter, another colour, more or less saturated, warmer, larger, at another angle, out of line, sharper, rougher, fuller of detail, round among squares, grown among things that were made, with space around it, moving while the rest stands still. Choose two for the one thing that matters and keep everything alike in all the others. It's a dial and not a switch: the second most important thing gets half of it, the rest nothing
+with: value-first, one-subject, flatten, dial, the-one
+
+## flatten: Make the rest boring
+group: colour
+also: competing elements, busy picture, too much going on, desaturate the background, simplify, clutter, noise
+feels: calm, and suddenly obvious
+use: when the subject is as strong as it can get and still doesn't come out
+how: contrast is relative. Don't push the subject further, take from everything else: one hue for all of it, half the saturation, its light and dark closer together, patterns and small shapes out, edges softer. First what touches the subject, then the rest. Fine detail away from the subject is noise, however pretty it is. In a still kit.only does it in one move; in footage a darker, greyer copy runs behind the subject that was lifted out
+with: difference, hidden, the-one, one-colour-room
+
+## hidden: Why nobody sees it
+group: colour
+also: subject blends in, lost in the background, separate from background, camouflage, compositing problem, muddy, doesn't read
+feels: found
+use: when a stranger, the reader or the person says that something doesn't come out
+how: write down what it shares with what lies behind it: the same lightness, hue, angle, sharpness, material, as much small detail. Then change these one by one, the cheapest first: darker and greyer behind it; the pattern behind it out; another colour behind it, not on it; a thin light along its edge; its own marks brighter. Turn it so that a hand, a nose, a corner sticks out of the outline against something plain: that is what one recognises from afar. Stop as soon as it reads
+with: flatten, difference, motivated-light, value-first
+
 ## one-accent: One accent
 group: colour
 also: colour palette, 60-30-10, brand colour, colour scheme
@@ -285,6 +318,14 @@ also: mood, colour psychology, atmosphere, temperature
 feels: by its nature
 use: choosing the look of a scene
 how: warm and low light: home, memory, evening. Cold and even: work, distance, truth. One warm lamp in a cold room: hope. Green and hard: sick, digital. Little colour: past, exhaustion. Full colour: childhood, advertising. A change of colour at the turn of the story is worth more than any single choice
+
+## mean-it: Big enough to be meant
+group: frame
+also: looks like a mistake, almost aligned, slightly off, commit to it, exaggerate, on purpose, proportions
+feels: sure
+use: sizes, angles, distances and colours that are nearly the same
+how: a small difference looks like a mistake, a clear one like a decision. Type sizes next to each other differ by half at least, better by three times. Something tilted is tilted by 3 degrees or more, or not at all. What stands out of line does it by a third of its size. Two greys are the same or a fifth of the scale apart. If somebody could ask whether it's on purpose: double it or take it back. And its neighbours have to agree with it: a giant word gets a frame built for it
+with: difference, wall-to-wall, big-and-small, one-subject
 
 ## one-subject: One thing in the frame
 group: frame
@@ -447,6 +488,15 @@ not: three comparisons in a row, or a football field
 how: put it next to something everybody has held or stood beside, on the same ground. Fill the frame with the small one first, then pull back until it's a dot next to the big one, and keep pulling longer than expected. Say the number only after it has been seen
 with: pull-back, people-dots, small-in-big, bars
 
+
+## in-its-place: Only one thing changes
+group: showing
+also: a/b, swap, toggle, compare versions, same frame, spot the difference, live change
+feels: I see it myself
+use: two or three versions of the same thing: a price, a draft, an outfit, a setting
+not: with a slide or a wipe in between. That hides what is different
+how: same frame, same size, same place, hard cut, and only the one thing changes. The eye finds it by itself. Each stands 0.5 to 1 s, then once more back to the first and forth again. The voice says what it does, not what it is. If you need an arrow the difference is too small
+with: before-after, dial, mean-it
 
 ## decision: Two ways
 group: showing
