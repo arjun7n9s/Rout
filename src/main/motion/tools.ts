@@ -24,6 +24,8 @@ import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, ty
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
+import { numbered, talk, wordsOf } from './talk';
+import { track } from './track';
 import { objections } from './board';
 
 export interface StepEnd {
@@ -784,7 +786,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'footage',
-      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs where it's fast and fills in frames where it's slow. hold freezes a moment. steady takes the shake out. shape reframes it and follows the subject. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
+      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs where it's fast and fills in frames where it's slow. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
       {
         file: { type: 'string' },
         name: { type: 'string' },
@@ -795,6 +797,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         mirror: { type: 'boolean' },
         hold: { type: 'object', properties: { at: { type: 'number' }, seconds: { type: 'number' } }, required: ['at', 'seconds'] },
         steady: { type: 'boolean' },
+        balance: { type: 'boolean' },
+        match: { type: 'string', description: 'A picture or video in the film to look like' },
         look: { type: 'string', enum: Object.keys(GRADES) },
         shape: { type: 'string', enum: ['wide', 'tall', 'square'] },
         sound: { type: 'string', enum: ['keep', 'none', 'voice'] },
@@ -822,6 +826,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           mirror: Boolean(args.mirror),
           ...(hold ? { hold: { at: Number(hold.at), seconds: Number(hold.seconds) } } : {}),
           steady: Boolean(args.steady),
+          balance: Boolean(args.balance),
+          ...(text(args.match) ? { match: asset(args.match) } : {}),
           look: text(args.look) || undefined,
           shape: text(args.shape) || undefined,
           sound: text(args.sound) || undefined,
@@ -839,6 +845,70 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           images.push(out);
         }
         return { text: `${await describeFile(film, rel)} is ready.${made.notes.length ? ` ${made.notes.join(' ')}` : ''}`, images, say: { title: `Made ${basename(rel)}`, detail: `${round(made.seconds, 1)} s` } };
+      },
+      { needs: ['file'] },
+    ),
+
+    tool(
+      'track',
+      'Follows something that moves in a video, frame by frame, so that a name, an arrow, a blur or another picture can stick to it. at is the second of the video where it is plain to see, box is where it stands then: left, top, width, height in percent of the picture, snug around something with detail in it (a face, a wheel, a number plate, a logo), not around sky or a bare wall. Look at that frame first (look with file) to read the numbers off. In a scene, kit.follow(tl, \'#label\', \'<name>\', { on: \'#video\' }) puts an element on it.',
+      {
+        file: { type: 'string', description: 'A video in the film' },
+        name: { type: 'string', description: 'One word for what it is: car, face' },
+        at: { type: 'number' },
+        box: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4 },
+        from: { type: 'number', description: 'Up to 40 s are followed. Around at, if not given' },
+        to: { type: 'number' },
+      },
+      (args) => `Following the ${text(args.name) || 'thing'}`,
+      async (args, signal) => {
+        const path = asset(args.file);
+        const name = text(args.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'thing';
+        const [from, to] = [num(args.from), num(args.to)];
+        const made = await track(film, path, name, num(args.at) ?? 0, (args.box as number[]).map(Number) as [number, number, number, number], from !== undefined || to !== undefined ? [from ?? 0, to ?? Infinity] : undefined, signal);
+        const frames = await framesAt(path, made.places.map(({ time }) => time), film.own('cache', 'frames'), 640, signal);
+        const out = shown('track');
+        await onBench('sheet', { cells: frames.map((src, i) => ({ src, label: `${made.places[i].time.toFixed(2)} s`, box: made.places[i].box })), columns: 4, width: 1500, out });
+        const lost = made.lost.length ? ` It wasn't to be seen at ${made.lost.map(([a, b]) => `${a}–${b} s`).join(', ')}: what sticks to it is hidden there.` : '';
+        return {
+          text: `Followed "${name}" from ${round(made.from)} to ${round(made.to)} s of the video. Check in the picture that the frame stays on it; if it slips off, give a snugger box, a better moment, or a shorter stretch.${lost} In a scene: <video id="clip" …> and kit.follow(tl, '#label', '${name}', { on: '#clip', y: -120 }). For a blur over it: an element with backdrop-filter: blur(24px) and { near: 1 }.`,
+          images: [out],
+          say: { title: `Followed the ${name}`, detail: made.lost.length ? 'lost it for a moment' : undefined },
+        };
+      },
+      { needs: ['file', 'name', 'at', 'box'] },
+    ),
+
+    tool(
+      'talk',
+      'Cuts a video or a recording of somebody who talks, by the words. The first call with only file gives you everything that is said, with numbers; what is in {braces} is an um or a start that was given up. Then call it again with what goes: it takes out ums, repeats and long pauses by itself, plus everything in drop, or puts sentences into another order, and joins the rest where it is quiet. You get a new file, the new times of all words (for captions and for everything that lands on a word) and the joins, where the picture jumps: hide those with a step closer on the cut, a cutaway, or let them be a style.',
+      {
+        file: { type: 'string' },
+        name: { type: 'string' },
+        drop: { type: 'array', items: { type: 'string' }, maxItems: 80, description: 'What goes: numbers of words like "34-51", or the words themselves' },
+        order: { type: 'array', items: { type: 'string' }, maxItems: 60, description: 'Only these stretches, in this order: ["120-141", "0-33"]' },
+        gap: { type: 'number', description: 'Seconds of silence left between sentences: 0.15 to 0.25 for a short, 0.3 to 0.5 for a calm film. 0.22 if not given' },
+        keep_ums: { type: 'boolean' },
+        language: { type: 'string', description: 'Two letters, if it is known' },
+      },
+      (args) => (args.drop || args.order || args.gap !== undefined || text(args.name) ? `Cutting ${basename(text(args.file))} by its words` : `Reading what is said in ${basename(text(args.file))}`),
+      async (args, signal) => {
+        const path = asset(args.file);
+        const language = text(args.language) || 'auto';
+        const list = (value: unknown): string[] => (Array.isArray(value) ? value.map(text).filter(Boolean) : []);
+        if (!args.drop && !args.order && args.gap === undefined && !text(args.name)) {
+          const words = await wordsOf(film, path, language, signal);
+          return { text: `${plural(words.length, 'word')} in ${round(words.at(-1)?.end ?? 0)} s:\n${numbered(words).slice(0, 14_000)}`, say: { title: `Read ${plural(words.length, 'word')}` } };
+        }
+        const kind = assetKind(path);
+        const rel = film.freeName(`${text(args.name) || `${basename(path, extname(path))}-talk`}${kind === 'audio' ? '.wav' : '.mp4'}`);
+        const made = await talk(film, path, film.path(rel), { drop: list(args.drop), order: list(args.order), gap: num(args.gap), tidy: !args.keep_ums, language }, signal);
+        const { fillers, repeats, pauses } = made.said;
+        const out = made.joins.length ? [plural(fillers, 'um'), plural(repeats, 'repeated word'), plural(pauses, 'long pause')].join(', ') : 'nothing';
+        return {
+          text: `${rel}: ${round(made.was)} s became ${made.seconds} s (out by itself: ${out}).\nThe picture jumps at ${made.joins.join(', ') || 'no moment'}.\nWords now: ${wordTimes(made.words)}`,
+          say: { title: `Cut ${round(made.was, 1)} s to ${round(made.seconds, 1)} s`, detail: out },
+        };
       },
       { needs: ['file'] },
     ),

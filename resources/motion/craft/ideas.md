@@ -6,7 +6,7 @@ also: rough cut, talking head edit, interview edit, remove silence, filler words
 feels: clear, alive, respectful of time
 use: every film in which somebody talks. The voice is finished before the first picture is placed
 not: so tight that nobody breathes. A breath between two thoughts is part of the thought
-how: read the words, keep the sentences that carry the story, put the best one first. Drop ums, repeats and false starts. Leave 0.15 to 0.25 s between sentences in a short, 0.3 to 0.5 s in a calm film, 0.4 to 0.8 s before the line that counts. Start 50 ms before a word and end 80 ms after it. Every join gets a crossfade of 10 to 20 ms. Then listen with your eyes closed: if a join is heard, move it
+how: read the words, keep the sentences that carry the story, put the best one first. Drop ums, repeats and false starts. Leave 0.15 to 0.25 s between sentences in a short, 0.3 to 0.5 s in a calm film, 0.4 to 0.8 s before the line that counts. Start 50 ms before a word and end 80 ms after it. Every join gets a crossfade of 10 to 20 ms. Then listen with your eyes closed: if a join is heard, move it. The tool talk does all of this: read the words, say what goes
 sound: room tone under the gaps, or they sound like holes
 
 ## jump-cut: Jump cut
