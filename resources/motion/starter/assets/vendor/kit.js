@@ -1750,9 +1750,10 @@
 
     /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
-     * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch'.
+     * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
+     * angle turn, and the picture falls apart in two halves).
      */
-    cut(tl, out, into, at, how = 'whip', { dir = 'left', x = 960, y = 540, color = '#fff', seconds, width = 1920, height = 1080 } = {}) {
+    cut(tl, out, into, at, how = 'whip', { dir = 'left', x = 960, y = 540, color = '#fff', seconds, turn = -24, width = 1920, height = 1080 } = {}) {
       const [a, b] = [one(out), one(into)];
       const side = dir === 'left' || dir === 'right';
       const sign = dir === 'left' || dir === 'up' ? -1 : 1;
@@ -1861,6 +1862,83 @@
         }).join('')}')`;
         tl.fromTo(run, { k: 0 }, { k: 1, duration: time, ease: 'none', onUpdate: () => (b.style.clipPath = run.k >= 1 ? 'none' : bars(run.k)) }, show(at));
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'slash') {
+        // The blade is through before anybody sees it. For a breath nothing happens, then both halves slide off along the cut.
+        const time = seconds ?? 0.95;
+        const [cut, fall] = [time * 0.1, time * 0.24];
+        const lean = (turn * Math.PI) / 180;
+        const [along, across] = [[Math.cos(lean), Math.sin(lean)], [-Math.sin(lean), Math.cos(lean)]];
+        const far = Math.hypot(width, height) * 1.4;
+        const reaches = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
+        const corner = (way, off) => `${px(x + along[0] * way + across[0] * off)}px ${px(y + along[1] * way + across[1] * off)}px`;
+        const band = (from, to) => `polygon(${corner(-far, from)}, ${corner(far, from)}, ${corner(far, to)}, ${corner(-far, to)})`;
+        const frame = (from) => {
+          const node = document.createElement('div');
+          node.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+          node.setAttribute('data-layout-ignore', '');
+          from(node);
+          return node;
+        };
+        const line = (host, thick, glow) => {
+          const node = document.createElement('i');
+          node.style.cssText = `position:absolute;left:${px(x - reaches)}px;top:${px(y - thick / 2)}px;width:${px(reaches * 2)}px;height:${thick}px;background:${color};box-shadow:0 0 ${glow}px ${glow / 4}px ${color}`;
+          gsap.set(node, { rotation: turn });
+          host.append(node);
+          return node;
+        };
+        const layers = b.parentNode;
+        // Paintings, studios and videos are only there once. They stay whole, and the next world opens from the cut.
+        const whole = Boolean(a.matches('.kit-shot, video, canvas') || a.querySelector('.kit-shot, video, canvas'));
+        if (whole) {
+          const run = { w: 0 };
+          tl.fromTo(run, { w: 0 }, { w: far * 0.62, duration: time - fall, ease: 'power3.in', onUpdate: () => (b.style.clipPath = run.w >= far * 0.61 ? 'none' : band(-run.w, run.w)) }, show(at + fall));
+          tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        } else {
+          const upper = frame((node) => (a.before(node), node.append(a)));
+          const lower = frame((node) => upper.after(node));
+          let pairs = [];
+          // The other half is a copy, made once the scene has set everything up, and kept the same while it's cut.
+          queueMicrotask(() => {
+            const twin = a.cloneNode(true);
+            const copies = [twin, ...twin.querySelectorAll('*')];
+            pairs = [a, ...a.querySelectorAll('*')].map((node, i) => [node, copies[i]]);
+            lower.prepend(twin);
+          });
+          const same = () => {
+            for (const [from, to] of pairs) {
+              if (from.style && to.style.cssText !== from.style.cssText) to.style.cssText = from.style.cssText;
+              if (!from.childElementCount && to.textContent !== from.textContent) to.textContent = from.textContent;
+            }
+          };
+          const run = { k: 0 };
+          lower.style.opacity = 0;
+          tl.fromTo(run, { k: 0 }, { k: 1, duration: time, ease: 'none', onUpdate: () => {
+            // Whole until the blade is through: a seam that shows earlier gives it away.
+            const going = run.k >= cut / time && run.k < 1;
+            if (going) same();
+            upper.style.clipPath = going ? band(-far, 0.6) : 'none';
+            lower.style.clipPath = band(-0.6, far);
+            upper.style.zIndex = lower.style.zIndex = run.k > 0 ? 9 : '';
+            lower.style.opacity = going ? 1 : 0;
+            upper.style.visibility = run.k >= 1 ? 'hidden' : '';
+          } }, at);
+          [[upper, -1], [lower, 1]].forEach(([half, way]) => {
+            const edge = line(half, 3, 14);
+            tl.fromTo(edge, { opacity: 0 }, { opacity: 0.9, duration: 0.001 }, at + cut);
+            tl.fromTo(half, { x: 0, y: 0, rotation: 0 }, { x: way * (along[0] * width * 0.34 + across[0] * height * 1.05), y: way * (along[1] * width * 0.34 + across[1] * height * 1.05), rotation: way * 5, transformOrigin: `${px(x)}px ${px(y)}px`, duration: time - fall, ease: 'power3.in' }, at + fall);
+          });
+          show(at + cut);
+        }
+        tl.fromTo(b, { scale: 1.07 }, { scale: 1, duration: time, ease: 'expo.out' }, at + fall);
+        const blade = frame((node) => layers.append(node));
+        blade.style.zIndex = 10;
+        // The light runs from one end of the cut to the other: a window that opens over the line.
+        const light = line(blade, 6, 60);
+        tl.fromTo(light, { clipPath: 'inset(-90px 100% -90px 0%)' }, { clipPath: 'inset(-90px 0% -90px 0%)', duration: cut, ease: 'power2.in' }, at);
+        tl.fromTo(light, { opacity: 1 }, { opacity: 0, duration: fall, ease: 'power2.out', immediateRender: false }, at + cut);
+        tl.fromTo(blade, { opacity: 0 }, { opacity: 1, duration: 0.001 }, at);
         return at + time;
       }
       if (how === 'glitch') {

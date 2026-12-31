@@ -1,0 +1,37 @@
+<!--
+The blade
+group: joins
+also: slash, sword cut, katana cut, slice transition, split in two, cut in half, diagonal cut, tear apart
+feels: sudden, final, a little cruel
+use: when something is over and something else begins: the old way and the new, before and after, a name that arrives
+not: more than once in a film, and not between two shots of the same thing
+how: silence for a third of a second before it. The blade is through in 2 frames, a thin line of light from edge to edge. Then nothing for 3 frames: that breath is the whole trick. Then both halves slide off along the cut, faster and faster (0.7 s), and the new world is already there behind them, moving. It works best when something big lies across the cut, a word or a face, and when the two worlds have nothing in common: light and dark, grey and colour. kit.cut(tl, '#old', '#new', at, 'slash', { x, y, turn })
+sound: everything stops, one thin blade, a breath, then a deep hit with the new music
+see: 0.8, 1.06, 1.24, 1.5, 1.7, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  #sl-old, #sl-new { position: absolute; inset: 0; overflow: hidden; }
+  #sl-old { background: #dcdcd8; }
+  #sl-old h1 { position: absolute; left: 0; width: 1920px; top: 164px; margin: 0; text-align: center; font: 400 800px/.94 "League Gothic"; letter-spacing: -.01em; color: #17181a; }
+  #sl-old p { position: absolute; left: 70px; top: 52px; margin: 0; font: 600 44px/1 Inter; letter-spacing: -.02em; color: #17181a; }
+  #sl-new img { position: absolute; inset: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  #sl-new h2 { position: absolute; left: 96px; bottom: 84px; margin: 0; font: 700 150px/1 Inter; letter-spacing: -.05em; color: #fff; text-shadow: 0 6px 60px rgba(0, 0, 0, .45); }
+</style>
+<div id="root" data-composition-id="slash" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="sl-new"><img id="sl-sea" src="stock/surfer.webp"><h2 id="sl-word">Saturday.</h2></div>
+  <div id="sl-old"><p>Again</p><h1 id="sl-day">MONDAY</h1></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#sl-day', { scale: 1 }, { scale: 1.05, duration: 1.3, ease: 'none' }, 0);
+  kit.cut(tl, '#sl-old', '#sl-new', 1, 'slash', { x: 980, y: 560, turn: -21 });
+  tl.fromTo('#sl-sea', { scale: 1.02 }, { scale: 1.09, duration: 2.6, ease: 'sine.out' }, 1);
+  kit.enter(tl, '#sl-word', 1.75, 'rise');
+  window.__timelines['slash'] = tl;
+})();
+</script>
+</template>

@@ -74,7 +74,7 @@ Space
 - `const cam = kit.camera(tl, '#world', { x, y, zoom, turn })`, then `cam.to(at, { x, y, zoom, turn, seconds, ease })`, `cam.at('#thing', at, { zoom })` or `cam.at('#app img', at, { part: [21, 16, 24, 8], fill: 0.8 })`, `cam.drift(at, seconds)`, `cam.shake(at, power)`. The world can be as big as you like. `cam.behind(kit.stars('#root'))` puts dust behind it that moves by its distance; anything with `data-depth` can go there.
 - `kit.parallax(tl, '.layer', at, seconds, { x })` layers by `data-depth`. For a camera through a still photo: `depth`, then `kit.shot`. `kit.floor(host, 'checker' | 'grid')`.
 - `kit.punch(tl, what, at, { zoom, x, y, how })` a step closer on footage.
-- `kit.cut(tl, '#one', '#two', at, how, { dir, x, y, color, seconds })` whip, zoom, iris, push, flash, blot (ink), burn (light eats the film), panels, glitch: between two layers of one scene. `kit.glitch(tl, what, at)` for a hit in between.
+- `kit.cut(tl, '#one', '#two', at, how, { dir, x, y, color, seconds })` whip, zoom, iris, push, flash, blot (ink), burn (light eats the film), panels, glitch, slash (a blade cuts the picture in two, { x, y, turn }): between two layers of one scene. `kit.glitch(tl, what, at)` for a hit in between.
 - `kit.place(node, '#root')` where something lies: x, y, width, height. `kit.part('#app img', [21, 16, 24, 8], '#root')` where a part of a picture does.
 - `kit.grain(tl, '#root', seconds)` last, over everything. Class `kit-vignette`.
 
