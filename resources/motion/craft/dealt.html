@@ -1,0 +1,43 @@
+<!--
+Dealt onto the table
+group: studio
+also: cards fly in, deck of cards, photos on a table, deal, spread out, collection appears, moodboard 3d
+feels: abundance, a hand that knows what it does
+use: to bring in many things at once and give each a place: photos, templates, projects, a team
+not: with fewer than eight, or when they have to be read one by one
+how: close on a pile first: what is this? It ducks a little, and then the cards go out one after the other, each interval shorter than the one before (0.2 s down to 0.04 s). Every card flies in a low arc, turning as it goes, and stops without a bounce. The camera rises with them and ends high above a full table. Then nothing moves for a second
+sound: card on felt, faster and faster, a hand laid flat on the table for the last one
+see: 0.3, 0.9, 1.4, 2.0, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+
+</style>
+<div id="root" data-composition-id="dealt" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="dt-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const some = ['stock/peak.webp', 'stock/surfer.webp', 'stock/pour.webp', 'stock/park.webp', 'stock/hiker.webp', 'stock/bar.webp', 'stock/skater.webp', 'stock/cup.webp'];
+  const pictures = [...some, ...some.slice(1, 5)];
+  const studio = kit.stage(tl, '#dt-studio', { look: 'lamp', floor: 'matte', back: '#1c140f', turn: -34, tilt: 20, far: 3, x: -2.2, y: 0.1, z: 1.4, lens: 60, blur: 34, fill: 1.4 });
+  const [pile, across] = [{ x: -2.2, z: 1.4 }, 4];
+  let at = 0.75;
+  pictures.forEach((picture, i) => {
+    const [column, row] = [i % across, Math.floor(i / across)];
+    const card = studio.card(picture, { size: 1.18, flat: true, thick: 0.014, round: 0.03, x: (column - 1.5) * 1.34, z: (row - 1) * 0.88, ry: ((i * 37) % 7) - 3 });
+    // They lie on the pile until it is their turn, the first one on top.
+    const high = (pictures.length - i) * 0.017;
+    card.from(at, { x: pile.x, z: pile.z, y: high, ry: ((i * 53) % 13) - 6, seconds: 0.5, ease: 'power3.out' });
+    card.to(at + 0.001, { rz: 7, seconds: 0.14, ease: 'power2.out' });
+    card.to(at + 0.15, { rz: 0, seconds: 0.32, ease: 'power2.out' });
+    at += Math.max(0.045, 0.2 * 0.8 ** i);
+  });
+  studio.to(0.6, { x: 0, z: 0, y: 0, turn: -8, tilt: 58, far: 7.6, blur: 12, seconds: 1.75, ease: 'power2.inOut' });
+  window.__timelines['dealt'] = tl;
+})();
+</script>
+</template>

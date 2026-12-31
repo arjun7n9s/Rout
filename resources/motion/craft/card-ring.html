@@ -1,0 +1,50 @@
+<!--
+A ring of cards
+group: studio
+also: carousel 3d, cover flow, rotating gallery, circle of cards, showcase, portfolio
+feels: a small theatre, one after the other
+use: to show six to ten things of the same kind one by one, and that there are more: works, people, templates
+not: for a list with an order or a winner
+how: eight cards in a circle, all facing out. The ring rests at each card and moves on with a push (0.5 s of moving, 0.4 s of rest), so every one gets its moment in front. Only the one in front is bright. The name below changes on the push, not after it. The camera stands still, a little above, and never tips the cards
+sound: a soft ratchet on every push, one note higher each time
+see: 0.2, 0.7, 1.15, 2.0, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  .cr-name { position: absolute; left: 0; width: 1920px; bottom: 92px; text-align: center; font: 700 64px/1.2 var(--text); letter-spacing: -2.6px; color: #fff; }
+</style>
+<div id="root" data-composition-id="card-ring" data-width="1920" data-height="1080" data-duration="4">
+  <div id="cr-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cards = [['stock/peak.webp', 'Aoraki'], ['stock/surfer.webp', 'Baja'], ['stock/pour.webp', 'Slow bar'], ['stock/park.webp', 'The bowl'], ['stock/hiker.webp', 'First light'], ['stock/bar.webp', 'Lisboa'], ['stock/skater.webp', 'Over it'], ['stock/cup.webp', 'Sunday']];
+  const [step, beat, wide] = [360 / cards.length, 0.9, 2.05];
+  const studio = kit.stage(tl, '#cr-studio', { look: 'dark', floor: 'gloss', turn: 0, tilt: 7, far: 8.4, y: 0.62, lens: 50, blur: 22 });
+  const ring = cards.map(([picture], i) => {
+    const angle = (i * step * Math.PI) / 180;
+    return studio.card(picture, { size: 1.42, x: Math.sin(angle) * wide, z: Math.cos(angle) * wide, y: 0.12, ry: i * step, glow: i ? 0.3 : 1, thick: 0.03 });
+  });
+  cards.forEach(([, name], i) => {
+    const at = 0.35 + (i - 1) * beat;
+    if (at > 3.2) return;
+    // Going round with the lamps is the same as turning the ring.
+    if (i) {
+      studio.to(at, { turn: i * step, lamp: i * step, seconds: 0.5, ease: 'power3.inOut' });
+      ring[i - 1].to(at + 0.05, { glow: 0.3, seconds: 0.35 });
+      ring[i].to(at + 0.12, { glow: 1, seconds: 0.35 });
+    }
+    const label = document.createElement('div');
+    label.className = 'cr-name';
+    label.textContent = name;
+    document.querySelector('#root').append(label);
+    tl.fromTo(label, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.24, ease: 'power3.out' }, i ? at + 0.24 : 0);
+    if (at + beat < 3.2) tl.to(label, { opacity: 0, y: -22, duration: 0.16, ease: 'power2.in' }, at + beat + 0.04);
+  });
+  window.__timelines['card-ring'] = tl;
+})();
+</script>
+</template>
