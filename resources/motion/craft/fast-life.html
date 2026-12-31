@@ -1,0 +1,73 @@
+<!--
+Locked and fast
+group: style
+also: fast montage, tiktok edit, rapid cuts, life goes fast, hype edit, centre lock edit, beat edit, short film on speed
+feels: a rush, breathless, then very quiet
+use: 8 to 20 seconds about a feeling, a year, a city, a sport; openings
+not: when anything has to be understood: here one only feels
+how: a flood of pictures in which the eye never has to move: every one has its main shape in the exact middle. One small figure on black comes back again and again, and in the end everything else stops and only it is left
+cut: 0.13, 0.35
+pace: 0.13 to 0.3 s a shot, about 30 shots in 10 s, on every beat and half beat. Two or three shots of 1 s and more, the last one the longest
+type: almost none. One or two words, small, in the middle, at the very end
+colours: black and white, hard. One accent (yellow or orange) that appears in every fifth shot and fills the frame once. Every fourth cut a negative
+pictures: close things with one shape: an eye, a cell, a wheel, a lamp, hands, a tunnel, the sun, a crowd from above. All cut to the same middle, most of them round
+order: the figure; three shapes, half a second each; quicker and quicker, with the figure in between; one frame full of the accent; black for 6 pictures; the long quiet shot
+sound: a pulse at 140 to 170 with a dry click on every cut, breath, one low note that goes on when the rush ends
+with: locked-on, negative-beat, many-of-it, match-cut, small-in-big, breath
+see: 0.2, 0.75, 1.2, 1.75, 2.15, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .fl { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .fl > img { position: absolute; }
+  .fl-who { left: 885px; top: 440px; width: 150px; filter: brightness(0) invert(1); }
+  #fl-9 { background: #f6f4ef; }
+  #fl-full { background: #ffd12e; }
+  #fl-full > img { left: 660px; top: 150px; width: 600px; filter: brightness(0); }
+  #fl-end > img { left: 0; top: -180px; width: 1920px; height: 1440px; filter: grayscale(1) contrast(1.25) brightness(.8); }
+  #fl-end p { position: absolute; left: 790px; top: 236px; margin: 0; font: 600 44px/1 Inter; letter-spacing: -.02em; color: #0c0c0c; }
+</style>
+<div id="root" data-composition-id="fast-life" data-width="1920" data-height="1080" data-duration="4.8">
+  <div class="fl" id="fl-1"><img class="fl-who" src="stock/skater-cut.webp" alt=""></div>
+  <div class="fl" id="fl-2"><img src="stock/eye.webp" alt="" data-round="552 277 165"></div>
+  <div class="fl" id="fl-3"><img src="stock/moon.webp" alt="" data-round="320 320 269"></div>
+  <div class="fl" id="fl-4"><img class="fl-who" src="stock/skater-cut.webp" alt=""></div>
+  <div class="fl" id="fl-5"><img src="stock/worker.webp" alt="" data-round="418 595 287"></div>
+  <div class="fl" id="fl-6"><img src="stock/cup.webp" alt="" data-round="470 320 211" data-tone="negative"></div>
+  <div class="fl" id="fl-7"><img src="stock/eye.webp" alt="" data-round="552 277 165" data-tone="negative"></div>
+  <div class="fl" id="fl-8"><img class="fl-who" src="stock/skater-cut.webp" alt=""></div>
+  <div class="fl" id="fl-9"><img src="stock/moon.webp" alt="" data-round="320 320 269" data-tone="negative"></div>
+  <div class="fl" id="fl-full"><img src="stock/skater-cut.webp" alt=""></div>
+  <div class="fl" id="fl-dark"></div>
+  <div class="fl" id="fl-end"><img src="stock/hiker.webp" alt=""><p>slow down</p></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  const beats = [0, 0.42, 0.72, 0.96, 1.12, 1.3, 1.46, 1.58, 1.72, 1.84, 2.1, 2.32];
+  document.querySelectorAll('.fl').forEach((shot, i) => {
+    show(shot, beats[i]);
+    const image = shot.querySelector('img');
+    if (image?.dataset.round) {
+      const [x, y, r] = image.dataset.round.split(' ').map(Number);
+      image.style.cssText = `left:${960 - x}px;top:${540 - y}px;transform-origin:${x}px ${y}px`;
+      kit.tone(image, image.dataset.tone ?? 'mono', { contrast: 1 });
+      tl.fromTo(image, { scale: (430 / r) * 1.1 }, { scale: 430 / r, duration: 0.3, ease: 'power2.out' }, beats[i]);
+    }
+  });
+  tl.fromTo('#fl-full > img', { scale: 0.8 }, { scale: 1.25, duration: 0.26, ease: 'none' }, 1.84);
+  tl.fromTo('#fl-end > img', { scale: 1.16 }, { scale: 1.02, duration: 2.5, ease: 'power1.out' }, 2.32);
+  tl.fromTo('#fl-end p', { opacity: 0 }, { opacity: 1, duration: 0.5 }, 3.2);
+  kit.grain(tl, '#root', 4.8, { amount: 0.24 });
+  window.__timelines['fast-life'] = tl;
+})();
+</script>
+</template>
