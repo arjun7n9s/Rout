@@ -38,6 +38,9 @@ interface MotionStore {
   opening: boolean;
   items: MotionItem[];
   director: DirectorInfo | null;
+  /** Films an agent is working on, and films with a question nobody has answered: open or not. */
+  working: string[];
+  waiting: string[];
   /** How far the video being written is, 0 to 1. */
   exporting: number | null;
   stones: Stone[];
@@ -95,8 +98,55 @@ function put(items: MotionItem[], item: MotionItem): MotionItem[] {
   return at < 0 ? [...items, item] : items.map((one, i) => (i === at ? item : one));
 }
 
+const without = (list: string[], id: string): string[] => (list.includes(id) ? list.filter((one) => one !== id) : list);
+const withIt = (list: string[], id: string): string[] => (list.includes(id) ? list : [...list, id]);
+
 export const useMotion = create<MotionStore>()((set, get) => {
+  /** Films take minutes, and people are elsewhere meanwhile. */
+  const call = (id: string, words: string): void => {
+    const main = useStore.getState();
+    const film = get().films.find((one) => one.id === id);
+    if (!film) {
+      return;
+    }
+    const go = () => {
+      main.setMode('motion');
+      void get().open(id);
+    };
+    void window.rout.win.isFocused().then((focused) => {
+      if (!focused && main.ui.settings.notify && typeof Notification !== 'undefined') {
+        const note = new Notification(film.name, { body: words });
+        note.onclick = () => {
+          window.rout.win.focus();
+          go();
+        };
+      } else if (focused && (useStore.getState().ui.mode !== 'motion' || get().film?.id !== id)) {
+        main.showToast(`${film.name}: ${words}`);
+      }
+    });
+  };
+
+  /** What goes on in every film, not only in the open one. */
+  const follow = (event: MotionEvent): void => {
+    const { working, waiting } = get();
+    if (event.type === 'director') {
+      const busy = event.info.state === 'working';
+      if (!busy && working.includes(event.film) && !waiting.includes(event.film)) {
+        call(event.film, 'ready to watch');
+      }
+      set({ working: busy ? withIt(working, event.film) : without(working, event.film) });
+    } else if (event.type === 'item' && (event.item.type === 'choice' || event.item.type === 'permission')) {
+      if (!event.item.picked && !waiting.includes(event.film)) {
+        call(event.film, 'has a question for you');
+      }
+      set({ waiting: event.item.picked ? without(waiting, event.film) : withIt(waiting, event.film) });
+    } else if (event.type === 'item' && event.item.type === 'you') {
+      set({ waiting: without(waiting, event.film) });
+    }
+  };
+
   const onEvent = (event: MotionEvent): void => {
+    follow(event);
     const { film } = get();
     switch (event.type) {
       case 'films':
@@ -164,6 +214,8 @@ export const useMotion = create<MotionStore>()((set, get) => {
     opening: false,
     items: [],
     director: null,
+    working: [],
+    waiting: [],
     exporting: null,
     stones: [],
     side: 'chat',

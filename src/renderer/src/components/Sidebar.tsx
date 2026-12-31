@@ -414,12 +414,12 @@ function BrowserTree() {
   );
 }
 
-/** Films, newest first. The open one says what its agent is doing. */
+/** Films, newest first, and what goes on in them. */
 function FilmsTree() {
   const films = useMotion((s) => s.films);
   const open = useMotion((s) => s.film?.id);
-  const state = useMotion((s) => s.director?.state);
-  const asks = useMotion((s) => s.items.some((item) => item.type === 'permission' && !item.picked));
+  const working = useMotion((s) => s.working);
+  const waiting = useMotion((s) => s.waiting);
   useEffect(() => useMotion.getState().start(), []);
   if (!films.length) {
     return <div className="side-hint">No films yet. Say what you want to make, and it shows up here.</div>;
@@ -433,9 +433,9 @@ function FilmsTree() {
           </span>
           <span className="film-text">
             <span>{film.name}</span>
-            <small>{film.id === open && asks ? 'needs you' : film.id === open && state === 'working' ? 'working on it' : film.duration ? `${Math.round(film.duration * 10) / 10} s · ${ago(film.opened)}` : ago(film.opened)}</small>
+            <small>{waiting.includes(film.id) ? 'needs you' : working.includes(film.id) ? 'working on it' : film.duration ? `${Math.round(film.duration * 10) / 10} s · ${ago(film.opened)}` : ago(film.opened)}</small>
           </span>
-          {film.id === open && asks ? <span className="dot-needs" /> : film.id === open && state === 'working' ? <span className="st working mini" /> : null}
+          {waiting.includes(film.id) ? <span className="dot-needs" /> : working.includes(film.id) ? <span className="st working mini" /> : null}
           <button
             className="row-btn hover"
             title="Off this list. The folder stays where it is."
@@ -478,7 +478,7 @@ export function Sidebar() {
   const store = useStore.getState();
   const mode = MODE[ui.mode];
   const needsDot = ui.mode !== 'agents' && anyNeedsYou({ ui, chats });
-  const filmDot = useMotion((s) => ui.mode !== 'motion' && s.items.some((item) => (item.type === 'permission' || item.type === 'choice') && !item.picked));
+  const filmDot = useMotion((s) => ui.mode !== 'motion' && s.waiting.length > 0);
   useMotion((s) => s.film?.id);
 
   const onNew = (event: MouseEvent) => {
