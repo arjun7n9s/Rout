@@ -1,0 +1,73 @@
+<!--
+The curve is in the picture
+group: data
+also: chart in landscape, graph on a mountain, stock line over photo, data in the scene, ridge line, growth curve in nature, environmental data
+feels: the number has a body, wide
+use: one development with a story: it fell, it nearly ended, it rose. Where a chart on white would lose everybody
+not: when the exact values matter, or with more than one curve
+how: find the line that is there already: a ridge, a staircase, a skyline, a road. The curve runs along it, 6 to 8 px thick, bright, at a steady speed, a little slower at the lowest point. A fine grid lies over the picture at a tenth of its strength. A dot leads, and leaves one behind with a word at the two moments that matter. The picture is darker than usual and gets lighter where the line has been. The camera goes along
+sound: a tone that follows the curve up and down
+with: line-chart, off-the-chart, map-route, photo-in-depth
+see: 0.6, 1.2, 1.8, 2.4, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0a0d12; }
+  #land-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1280px; }
+  #land-world img { position: absolute; left: 0; top: 0; width: 1920px; height: 1280px; }
+  #land-dark { filter: brightness(.36) saturate(.45) contrast(1.1); }
+  #land-lit { filter: brightness(.92) contrast(1.12) saturate(.9); }
+  #land-grid { position: absolute; inset: 0; opacity: .13; background: linear-gradient(#fff 0 1px, transparent 1px) 0 0 / 100% 96px, linear-gradient(90deg, #fff 0 1px, transparent 1px) 0 0 / 96px 100%; }
+  #land-line { position: absolute; left: 0; top: 0; overflow: visible; }
+  #land-line path { fill: none; stroke: #ffd12e; stroke-width: 7; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 14px rgba(255, 190, 30, .6)); }
+  .land-dot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: #ffd12e; }
+  .land-note { position: absolute; margin: 0; font: 700 40px/1.1 Inter; letter-spacing: -.02em; color: #fff; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="line-in-the-land" data-width="1920" data-height="1080" data-duration="3.8">
+  <div id="land-world">
+    <img id="land-dark" src="stock/peak.webp" alt="">
+    <img id="land-lit" src="stock/peak.webp" alt="">
+    <div id="land-grid"></div>
+    <svg id="land-line" width="1920" height="1280"><path d=""/></svg>
+    <i class="land-dot" id="land-low"></i><p class="land-note" id="land-low-note">two weeks of money left</p>
+    <i class="land-dot" id="land-high"></i><p class="land-note" id="land-high-note">today</p>
+    <i class="land-dot" id="land-lead"></i>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // The ridge, in percent of the photo.
+  const ridge = [[0, 34], [2.5, 36], [5, 39.4], [7.5, 41.8], [10, 44.6], [12.5, 47], [15, 50], [17.5, 53.3], [20, 56.6], [22.5, 60], [25, 62.4], [27.2, 63.6], [29, 60.6], [31, 55], [33, 50.5], [35, 46.4], [37, 42.6], [39, 38.6], [41, 35.4], [43, 32.6], [45, 31.2], [47, 31.8], [49, 30.2], [51, 28], [53, 26], [55, 23.6], [57, 21.4], [59, 19], [60.6, 17.4], [62, 16.4], [63.4, 16.2]].map(([x, y]) => [x * 19.2, y * 12.8]);
+  const path = document.querySelector('#land-line path');
+  path.setAttribute('d', ridge.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(''));
+  const long = path.getTotalLength();
+  const run = { way: 0 };
+  const lit = document.querySelector('#land-lit');
+  const lead = document.querySelector('#land-lead');
+  const go = () => {
+    const spot = path.getPointAtLength(run.way * long);
+    path.style.strokeDasharray = `${run.way * long} ${long}`;
+    lead.style.translate = `${spot.x}px ${spot.y}px`;
+    // Light comes to where the line has been.
+    lit.style.maskImage = lit.style.webkitMaskImage = `linear-gradient(90deg, #000 ${spot.x - 260}px, transparent ${spot.x + 120}px)`;
+  };
+  go();
+  const [low, high] = [ridge[11], ridge.at(-1)];
+  [['#land-low', low], ['#land-high', high]].forEach(([id, [x, y]]) => gsap.set(id, { x, y }));
+  gsap.set('#land-low-note', { x: low[0] - 210, y: low[1] + 34 });
+  gsap.set('#land-high-note', { x: high[0] - 46, y: high[1] - 84 });
+  const cam = kit.camera(tl, '#land-world', { x: 700, y: 700, zoom: 1.4 });
+  tl.fromTo(run, { way: 0 }, { way: 0.41, duration: 1.1, ease: 'power1.out', onUpdate: go }, 0.15);
+  tl.to(run, { way: 1, duration: 1.35, ease: 'power2.in', onUpdate: go }, 1.55);
+  tl.fromTo('#land-low', { scale: 0 }, { scale: 1, duration: 0.2, ease: 'back.out(3)' }, 1.24);
+  kit.enter(tl, '#land-low-note', 1.26, 'blur', { by: 'whole' });
+  tl.fromTo('#land-high', { scale: 0 }, { scale: 1.5, duration: 0.3, ease: 'back.out(3)' }, 2.9);
+  kit.enter(tl, '#land-high-note', 2.94, 'rise', { by: 'whole' });
+  cam.to(0.2, { x: 690, y: 750, seconds: 1.1, ease: 'sine.inOut' });
+  cam.to(1.5, { x: 990, y: 560, zoom: 1.04, seconds: 1.6, ease: 'power2.inOut' });
+  window.__timelines['line-in-the-land'] = tl;
+})();
+</script>
+</template>
