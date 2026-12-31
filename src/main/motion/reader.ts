@@ -164,8 +164,15 @@ export function aboutReading(stills: ReadStill[], own: string[]): string {
     // One word alone is easily on a button too.
     return words.length > 1 ? words.filter((word) => known.has(word)).length >= words.length * 0.6 : pieces.some((piece) => alike(piece, plain(line.text)));
   };
+  // Many small lines at once are a drawn screen, even when the scene wrote them itself.
+  const caption = new Set(
+    stills.flatMap(({ lines }) => {
+      const ours = lines.filter(mine);
+      return ours.filter(({ phone }) => !phone).length > 4 ? ours.filter(({ phone }) => phone) : ours;
+    }),
+  );
   const small = new Map<string, { text: string; size: number; ever: boolean }>();
-  for (const line of stills.flatMap(({ lines }) => lines).filter(mine)) {
+  for (const line of caption) {
     const key = plain(line.text);
     const before = small.get(key);
     small.set(key, { text: line.text, size: Math.max(line.size, before?.size ?? 0), ever: line.phone || Boolean(before?.ever) });
@@ -175,7 +182,7 @@ export function aboutReading(stills: ReadStill[], own: string[]): string {
     said.push(`Too small for a phone: ${lost.slice(0, 4).map(({ text, size }) => `“${text.slice(0, 48)}” (about ${size} px)`).join(', ')}. Type is read there from 40 px on.`);
   }
   const screens = stills.map(({ time, lines }) => {
-    const theirs = lines.filter((line) => !mine(line));
+    const theirs = lines.filter((line) => !caption.has(line));
     const count = (list: Line[]): number => list.reduce((sum, { words }) => sum + words, 0);
     return { time, words: count(theirs), read: count(theirs.filter(({ phone }) => phone)), sizes: theirs.map(({ size }) => size) };
   });
@@ -185,7 +192,7 @@ export function aboutReading(stills: ReadStill[], own: string[]): string {
     const sizes = blind.flatMap((one) => one.sizes).sort((a, b) => a - b);
     const words = Math.round(blind.reduce((sum, one) => sum + one.words, 0) / blind.length);
     said.push(
-      `Nobody can read the screen at ${blind.map(({ time }) => `${round(time)} s`).join(', ')}: about ${words} words, type of ${sizes[Math.floor(sizes.length / 2)]} px, a grey pattern on a phone. A whole window says where we are, for a second. For the rest go in to the one thing that counts here, until its type has 40 px and more: look (file, words) says where it is, cam.at(picture, at, { part }) goes there, kit.lift takes it out of the window.`,
+      `Nobody can read the screen at ${blind.map(({ time }) => `${round(time)} s`).join(', ')}: about ${words} words, type of ${sizes[Math.floor(sizes.length / 2)]} px. On a phone that is a pattern: right for a mess, or for a first look at the whole, one second long. Whatever is to be understood here has to come nearer, until its type has 40 px and more: look (file, words) says where it is, cam.at(picture, at, { part }) goes there, kit.lift takes it out of the window.`,
     );
   }
   return said.join('\n');

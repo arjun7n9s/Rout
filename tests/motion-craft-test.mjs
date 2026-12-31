@@ -72,6 +72,11 @@ const ASKED = [
   ['switch to dark mode', ['day-to-night']],
   ['all your tools flow into one app', ['flows-into-one', 'all-in-one']],
   ['somebody talks to it and it writes it down', ['it-listens']],
+  ['cut the screen in half like with a sword', ['slash']],
+  ['way too many apps and windows open, total mess', ['window-swarm']],
+  ['pull that card out of the screenshot so one can read it', ['lifted-out']],
+  ['the error window that copies itself like in windows xp', ['window-trails']],
+  ['all the windows snap into one tidy app', ['into-place']],
 ];
 for (const [question, right] of ASKED) {
   const found = (await fitting(question, { count: 3 })).map(({ one }) => one.id);
