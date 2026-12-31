@@ -34,8 +34,9 @@ import { remarksInWords, strangersView, understood } from './stranger';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
+import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { aboutDim, aboutMurk } from './values';
-import { walk, walked, type Step } from './walk';
+import { walk, type Step } from './walk';
 
 export interface StepEnd {
   title?: string;
@@ -362,7 +363,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           } else {
             await onBench('sheet', { cells: [{ src: path, label: info ? `${info.width}×${info.height}` : '', checker: true }], width: 1200, ratio: info?.width ? Math.min(2.4, Math.max(0.6, info.width / info.height)) : 16 / 9, out });
           }
-          return { text: await describeFile(film, film.rel(path)), images: [out], say: say(`Looked at ${basename(path)}`) };
+          const take = await takeOf(film, film.rel(path));
+          return { text: take ? aboutTake(take) : await describeFile(film, film.rel(path)), images: [out], say: say(`Looked at ${basename(path)}`) };
         }
         if (args.scene) {
           const wanted = text(args.scene);
@@ -433,7 +435,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       {
         name: { type: 'string', description: 'One word. The scene is compositions/<name>.html, and its data-composition-id is the same word' },
         html: { type: 'string' },
-        from: { type: 'string', description: 'Start from one of Rout\'s techniques instead of html: its name in craft, like whip-pan. Give your words, pictures and times as changes in the same call' },
+        from: { type: 'string', description: 'Start from one of Rout\'s techniques instead of html: its name in craft, like whip-pan. Give your words, pictures and times as changes in the same call. Or a recording of an app, like assets/figma.mp4: a scene whose camera and pointer follow what was done in it' },
         changes: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, with: { type: 'string' } }, required: ['find', 'with'] } },
         start: { type: 'number' },
         duration: { type: 'number' },
@@ -450,7 +452,12 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         let examples: string[] = [];
         if (!html.trim()) {
           if (text(args.from)) {
-            ({ html, examples } = await asScene(film, text(args.from).toLowerCase(), name));
+            const take = await takeOf(film, text(args.from));
+            if (take) {
+              html = followed(take, name, film.timeline ?? { width: 1920, height: 1080 });
+            } else {
+              ({ html, examples } = await asScene(film, text(args.from).toLowerCase(), name));
+            }
           } else {
             html = await readFile(film.path(src), 'utf8').catch(() => '');
           }
@@ -1081,7 +1088,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const frames = await framesAt(film.path(made.rel), [...moments, made.seconds - 0.1], film.own('cache', 'frames'), 640, signal);
           await onBench('sheet', { cells: frames.map((src, i) => ({ src, label: made.done[i] && i < moments.length ? `${made.done[i].at} s ${made.done[i].do} ${made.done[i].what}`.slice(0, 44) : 'the end' })), columns: 4, width: 1500, ratio: made.width / made.height, out });
           await film.credit(made.rel, `${made.title || url}, ${new URL(url).hostname}`, url);
-          return { text: walked(made), images: [out], say: { title: `Used ${made.title || new URL(url).hostname} and filmed it`, detail: `${round(made.seconds, 1)} s, ${plural(made.done.length, 'step')}` } };
+          const take = { rel: made.rel, of: made.title || new URL(url).hostname, width: made.width, height: made.height, seconds: made.seconds, done: made.done, hand: [] };
+          await keepTake(film, take);
+          return { text: aboutTake(take), images: [out], say: { title: `Used ${made.title || new URL(url).hostname} and filmed it`, detail: `${round(made.seconds, 1)} s, ${plural(made.done.length, 'step')}` } };
         }
         const made = await capture(film, { url, name: text(args.name) || 'page', width: num(args.width), height: num(args.height), full: Boolean(args.full), selector: text(args.selector) || undefined, dark: Boolean(args.dark), wait: num(args.wait), scroll: num(args.scroll) }, signal);
         const out = shown('page');

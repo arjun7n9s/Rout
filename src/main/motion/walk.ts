@@ -4,8 +4,7 @@
 import type { NativeImage } from 'electron';
 import { open, strip, STRIP, type Opened, type Shot } from './capture';
 import type { Film } from './films';
-
-export type Deed = 'click' | 'type' | 'press' | 'hover' | 'drag' | 'scroll' | 'wait';
+import { changedIn, GRID, type Deed, type Done } from './takes';
 
 export interface Step {
   do: Deed;
@@ -21,15 +20,6 @@ export interface Step {
   by?: number;
   /** How long it takes, or how long to wait. */
   seconds?: number;
-}
-
-export interface Done {
-  at: number;
-  /** shows: what changed on the page because of the step before. */
-  do: Deed | 'shows';
-  what: string;
-  /** Where on the picture, in percent: x, y, width, height. */
-  part: number[];
 }
 
 /**
@@ -190,37 +180,6 @@ export function keyOf(said: string): { key: string; code: string; keyCode: numbe
 
 const MOST_SECONDS = 40;
 const ease = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-
-/** Small enough to compare two frames in no time, large enough to know a line of a list. */
-const GRID = 96;
-
-/** Where two frames differ, in percent, or null when they hardly do. Everything, when most of it does. */
-export function changedIn(before: Uint8Array, after: Uint8Array, wide: number): number[] | null {
-  const high = before.length / 4 / wide;
-  const columns = new Uint16Array(wide);
-  const rows = new Uint16Array(high);
-  let count = 0;
-  for (let i = 0; i < before.length; i += 4) {
-    if (Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) > 26) {
-      columns[(i / 4) % wide]++;
-      rows[Math.floor(i / 4 / wide)]++;
-      count++;
-    }
-  }
-  if (count < 6) {
-    return null;
-  }
-  if (count > wide * high * 0.5) {
-    return [0, 0, 100, 100];
-  }
-  // A stray dot far off isn't part of it.
-  const span = (list: Uint16Array): [number, number] => {
-    const least = Math.max(1, Math.max(...list) * 0.12);
-    return [list.findIndex((value) => value >= least), list.findLastIndex((value) => value >= least) + 1];
-  };
-  const [[left, right], [top, bottom]] = [span(columns), span(rows)];
-  return [left / wide, top / high, (right - left) / wide, (bottom - top) / high].map((value) => Math.round(value * 1000) / 10);
-}
 
 interface Box {
   x: number;
@@ -445,10 +404,4 @@ function busyLine(page: Opened): () => Promise<void> {
     going.clear();
     await pause(20);
   };
-}
-
-/** What happened, for whoever builds the scene around it. */
-export function walked({ rel, width, height, seconds, done }: { rel: string; width: number; height: number; seconds: number; done: Done[] }): string {
-  const steps = done.map(({ at, do: deed, what, part }) => `${at} s ${deed}${what ? ` “${what.slice(0, 40)}”` : ''} [${part.join(', ')}]`);
-  return `${rel} (${width}×${height}, ${seconds} s) shows the page while it's used, the pointer is in it. What happened when, and where on the picture in percent:\n${steps.join('\n')}\nIn a scene: <video id="take" src="${rel}" muted playsinline data-start="0" data-duration="${seconds}" data-track-index="1"> inside the world of a camera, and kit.tour(tl, cam, '#take', [${done.map(({ at, do: deed, part }) => `[${at}, '${deed}', [${part.join(', ')}]]`).join(', ')}]) goes in where something happens and back out again. Sounds: a click at each click, typing under what is typed.`;
 }
