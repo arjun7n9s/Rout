@@ -15,9 +15,20 @@ Then you change things.
 - **In words.** "The robots are just boxes", "hit harder", "make the ending the best second of the film".
 - **By pointing.** Click something in the picture and say what's wrong with it. The agent knows what "this" is.
 - **By hand.** Drag clips, pull their edges, split, set volume and speed, double-click words in the picture to rewrite them. Ctrl+Z works across everything, also what the agent did. It's told what you changed and leaves it alone.
+- **By example.** The Moves tab plays every technique Rout knows. Type what you're after ("make it tense", "show how much bigger") and send one to the agent, or put it into the film yourself.
 - **By choosing.** Ask for directions and it puts up two or three moving samples to pick from.
 
 Every message has a "Go back to before this". Rout remembers what you like when you correct it (Tools, at the bottom), and starts the next film from there.
+
+## What it knows
+
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 60 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a newspaper with the line that matters, windows that swarm, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 53 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up.
+
+The agent looks things up by what one should feel, the storyboard names a technique for each shot, and Rout suggests what fits when a shot has none. `scene` can start from any of them and only change words, pictures and times.
+
+It learns, too. Give it a video or a tutorial with something it doesn't have. It builds the move, tries it and keeps it, for this film and the next ones. Those are under Yours in Moves.
+
+None of this needs a generated picture. Your footage, photos and screens come first, then what the archives have, then type, maps, charts and light. Painting is for what nobody can film.
 
 ## What the agent can do
 
@@ -25,17 +36,18 @@ It gets these as MCP tools, whichever agent it is:
 
 | | |
 | --- | --- |
-| See | `look` at any moment, strip or scene, as real frames in a second or two. `watch` a video from its link: cuts, pace, moves, words. `pace` measures its own film against the reference |
+| Know | `craft`: the techniques above, by name, by what they should do, or a new one to keep. `guide` for whole kinds of films |
+| See | `look` at any moment, strip or scene, as real frames in a second or two, with a word about light when a frame is murky. `watch` a video from its link: cuts, pace, moves, words. `pace` measures its own film against the reference |
 | Hear | `listen` for loudness, beats, silences and every word with its time, or for the mix itself |
 | Check | `check` finds text that's cut off, covered or hard to read, missing files, scripts that break, scenes where nothing moves |
-| Scenes | `scene` writes one, puts it on the timeline and shows it, in one call. The kit has cameras, type, transitions, and pins that make a painted figure nod, wave and talk |
-| Pictures | `imagine` has them painted, whole sheets at once, each thing cut out clean and named. `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, `cutout`, `depth` |
-| Footage | `footage`: ramps, freezes, looks, reframing that follows the subject, voice clean-up |
+| Scenes | `scene` writes one, or starts from a technique, puts it on the timeline and shows it, in one call. The kit has cameras, type, cuts, a shutter for fast moves, and a player for painted shots and photos: acting in poses, lamps that go on, focus, haze |
+| Pictures | `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, `cutout`, `depth`. `imagine` has things painted: a shot with its poses, its lights and other camera angles, or a sheet of things, each cut out |
+| Footage | `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it |
 | Sound | `speak`, `music` and `sound` |
 | 3D | `blender`, when you have it, and three.js |
 | You | `storyboard`, `ask` with moving samples, `remember` |
 
-When it's done, Rout checks the film itself and sends faults back before you have to find them.
+When it's done, Rout checks the film itself, with a stopwatch and a light meter, and sends faults back before you have to find them.
 
 ## What it runs on
 
