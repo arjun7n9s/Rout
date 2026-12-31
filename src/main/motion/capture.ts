@@ -79,6 +79,8 @@ export async function open(shot: Shot, signal?: AbortSignal, before = ''): Promi
   page.setAudioMuted(true);
   page.setWindowOpenHandler(() => ({ action: 'deny' }));
   let onPaint: ((image: NativeImage) => void) | null = null;
+  // A page can cover the mark. Then it isn't waited for any longer.
+  let unseen = 0;
   page.on('paint', (_event, _dirty, image) => onPaint?.(image));
   const paint = (mark?: [number, number, number]): Promise<NativeImage> =>
     new Promise((resolve, reject) => {
@@ -88,12 +90,14 @@ export async function open(shot: Shot, signal?: AbortSignal, before = ''): Promi
       }, 6000);
       let tries = 0;
       onPaint = (image) => {
-        if (mark && tries++ < 12) {
+        if (mark) {
           const [blue, green, red] = image.crop({ x: Math.round(8 * scale), y: Math.round((height + STRIP / 2) * scale), width: 1, height: 1 }).toBitmap();
-          if ([red, green, blue].some((value, i) => Math.abs(value - mark[i]) > 7)) {
+          const wrong = [red, green, blue].some((value, i) => Math.abs(value - mark[i]) > 7);
+          if (wrong && tries++ < (unseen > 1 ? 1 : 60)) {
             setTimeout(() => page.invalidate(), 4);
             return;
           }
+          unseen = wrong ? unseen + 1 : 0;
         }
         clearTimeout(late);
         onPaint = null;
