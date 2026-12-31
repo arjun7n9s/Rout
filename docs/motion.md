@@ -26,7 +26,7 @@ Pick a clip and there's a panel for it. Everything in it shows in the picture wh
 
 - **Moment.** All of the raw clip as a strip, with a window over the part that's seen. Drag it, or jump to where something happens. Or put another raw clip in its place: the cut, the camera and the look stay.
 - **Camera.** Two frames on the picture: what it sees at the start, and at the end. Or take a push, a pan, a punch-in right where you are. It finds what the shot is about and goes there.
-- **Look.** Eight looks on your own picture, light, contrast, colour and warmth, and "Set right", which measures the clip and fixes blacks, whites and a colour cast. One click gives all clips the same.
+- **Look.** Fourteen looks on your own picture, from late sun to a print in one ink, light, contrast, colour and warmth, and "Set right", which measures the clip and fixes blacks, whites and a colour cast. One click gives all clips the same.
 - **Speed.** A curve you bend. Play it before it's made. "The cuts stay" means a clip shows more or less of what was filmed and stays as long as it is, so everything after it stays on its beat. In slow parts the pictures between two frames are drawn, so half a second of a wave lasts three and still flows. Fast parts blur the way a shutter would do it.
 - **Join.** Click any cut on the timeline: dissolve, whip, push, zoom through, slash, light leak and so on. It happens where the cut was, nothing else moves.
 
@@ -42,9 +42,19 @@ Drop in what you filmed on a trip, at a match, at a party. "First cut" in Materi
 
 It's where an edit starts. Throw out what you don't care for, or tell the agent what the film should be about: it has seen all of the clips by then.
 
+## Styles
+
+A style is a whole way of cutting: how long a shot stands, which type and where, which colours, what kind of pictures, which shot comes after which, what one hears. There are twelve to begin with, on the first page and under Moves, and they play when the mouse is on them. Pick one and it goes along with your wish. Pick none and the agent chooses, or shows you three.
+
+![Archive and serif, locked and fast, fire and shadow, straight to you, dark documentary, type does it, a picture for every phrase, rooms with words in them, paper and marker, an old voice then you, pictures in the dark, shown and never explained](motion-styles.webp)
+
+They came from watching what people cut for the web right now, shot by shot with a stopwatch. The manner is taken, never the words or the pictures: everything in the previews is made for Rout, out of photos that belong to everybody. The storyboard knows the style too. If a film is supposed to be locked and fast and the shots are three seconds long, it says so before anything is built.
+
+Show Rout a video you like and what it learns from it stands next to them.
+
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 91 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 116 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 81 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 ![A few of them](motion-moves.webp)
 
