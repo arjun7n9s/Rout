@@ -24,6 +24,7 @@ import type { Reply, Tool } from './mcp';
 import { MOVES, planInWords, ROLES, type Span, THROUGH } from './mix';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
+import { aboutReading, ownWords, readStills, written } from './reader';
 import { record, type Take } from './record';
 import { build, languageOf, scriptFor, shapedInWords, show } from './shapes';
 import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
@@ -309,7 +310,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'look',
-      'Shows you the film as it will be: real frames, drawn in a second or two. Without arguments: a sheet of every scene, the frames around every cut, and how it reads on a phone. at: single moments (one or two come large). from, to, count: a strip of frames in a row, to judge movement, with the sound under it. area zooms into a part. scene shows one scene by itself, also one that isn\'t on the timeline yet: that is how you try directions before you choose. file shows a picture or video from the film\'s assets instead. Look after every change you make, and look at moments in the middle of moves, not only at finished poses.',
+      'Shows you the film as it will be: real frames, drawn in a second or two. Without arguments: a sheet of every scene, the frames around every cut, and how it reads on a phone. at: single moments (one or two come large). from, to, count: a strip of frames in a row, to judge movement, with the sound under it. area zooms into a part. scene shows one scene by itself, also one that isn\'t on the timeline yet: that is how you try directions before you choose. file shows a picture or video from the film\'s assets instead; words with it reads what is written there and says exactly where, for the camera, the pointer and kit.lift. Look after every change you make, and look at moments in the middle of moves, not only at finished poses.',
       {
         at: { type: 'array', items: { type: 'number' }, maxItems: 16, description: 'Moments in seconds of the film' },
         from: { type: 'number' },
@@ -318,10 +319,30 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         area: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'x, y, width, height in film pixels. With at' },
         scene: { type: 'string', description: 'A scene\'s file, like compositions/map.html. Times are the scene\'s own then' },
         file: { type: 'string', description: 'A picture or video in the film, like assets/plane.webp' },
+        words: { type: 'string', description: 'With file: the words you want the place of, like "New folder", or "all" for everything written on it. Of a video, the frame at from' },
       },
-      (args) => (args.file ? `Looking at ${basename(text(args.file))}` : args.scene ? `Looking at ${basename(text(args.scene), '.html')} by itself` : Array.isArray(args.at) ? `Looking at ${args.at.map((time) => `${round(Number(time))} s`).slice(0, 4).join(', ')}${args.at.length > 4 ? ' …' : ''}` : args.from !== undefined ? `Watching ${round(Number(args.from))}–${round(Number(args.to))} s` : 'Looking through the film'),
+      (args) => (args.file ? `${args.words ? 'Reading' : 'Looking at'} ${basename(text(args.file))}` : args.scene ? `Looking at ${basename(text(args.scene), '.html')} by itself` : Array.isArray(args.at) ? `Looking at ${args.at.map((time) => `${round(Number(time))} s`).slice(0, 4).join(', ')}${args.at.length > 4 ? ' …' : ''}` : args.from !== undefined ? `Watching ${round(Number(args.from))}–${round(Number(args.to))} s` : 'Looking through the film'),
       async (args, signal) => {
         const say = (title: string): StepEnd => ({ title });
+        if (args.file && text(args.words)) {
+          const path = asset(args.file);
+          const info = await probe(path);
+          const moves = Boolean(info?.width && info.duration > 0.2 && /\.(mp4|mov|webm|mkv|m4v)$/i.test(path));
+          const [still] = moves ? await framesAt(path, [Math.min((info?.duration ?? 0) - 0.05, Math.max(0, num(args.from) ?? (info?.duration ?? 0) / 2))], film.own('cache', 'frames'), 3840, signal) : [path];
+          const wanted = /^(all|everything|\*)$/i.test(text(args.words)) ? '' : text(args.words);
+          const found = await written(still, wanted, cache, signal);
+          if (!found) {
+            throw new Error('Windows has no reader for pictures here. Look at the picture and measure.');
+          }
+          const out = shown('read');
+          await onBench('sheet', { cells: [{ src: still, label: info?.width ? `${info.width}×${info.height}` : '', checker: true, boxes: wanted ? found.map(({ part }) => part) : [] }], width: 1200, ratio: info?.width ? Math.min(2.4, Math.max(0.6, info.width / info.height)) : 16 / 9, out });
+          const lines = found.slice(0, 90).map((one) => `“${one.text}” [${one.part.join(', ')}]`);
+          return {
+            text: lines.length ? `On ${film.rel(path)}, each with its part of the picture in percent (x, y, width, height), as cam.at(picture, at, { part }), kit.lift and mouse.over take it:\n${lines.join('\n')}` : wanted ? `“${wanted}” isn't written on it, or can't be made out. words "all" gives everything there is.` : 'Nothing is written on it.',
+            images: [out],
+            say: { title: wanted ? `Looked for “${wanted.slice(0, 40)}” on ${basename(path)}` : `Read ${basename(path)}`, detail: wanted ? (found.length ? `found ${found.length === 1 ? 'it' : `${found.length} times`}` : 'not there') : plural(found.length, 'line') },
+          };
+        }
         if (args.file) {
           const path = asset(args.file);
           const info = await probe(path);
@@ -456,7 +477,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         return film.alone(src, async (page, seconds) => {
           const at = Array.isArray(args.at) && args.at.length ? args.at.map((time) => Math.min(Math.max(0, Number(time) || 0), seconds - 0.02)) : [0.08, 0.25, 0.42, 0.6, 0.78, 0.95].map((share) => share * seconds);
           const made = await look(film, { at, page }, signal);
-          const { errors, warnings } = await check(film, signal, { src, page });
+          const [{ errors, warnings }, read] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal)]);
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));
@@ -468,6 +489,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const words = [
             `${src} is written${clip ? ` and plays from ${round(clip.start)} to ${round(clip.start + clip.duration)} s of the film` : ', off the timeline'}. By itself at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}:`,
             aboutMurk(made.stills),
+            aboutReading(read, ownWords(html)),
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
             left.length ? `It still shows example pictures: ${left.join(', ')}. Put yours in their place with changes.` : '',

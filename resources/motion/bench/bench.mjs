@@ -860,9 +860,9 @@ async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title,
         const scale = (contain || cell.checker ? Math.min : Math.max)(w / image.width, h / image.height);
         const [left, high] = [x + (w - image.width * scale) / 2, y + (h - image.height * scale) / 2];
         g.drawImage(image, left, high, image.width * scale, image.height * scale);
-        if (cell.box) {
+        for (const box of cell.boxes ?? (cell.box ? [cell.box] : [])) {
           // Left, top, width and height in percent of the picture.
-          const [bx, by, bw, bh] = cell.box.map((value, i) => ((value / 100) * (i % 2 ? image.height : image.width)) * scale);
+          const [bx, by, bw, bh] = box.map((value, i) => ((value / 100) * (i % 2 ? image.height : image.width)) * scale);
           for (const [size, color] of [[5, '#000'], [2.5, '#ff2f6d']]) {
             g.lineWidth = size;
             g.strokeStyle = color;
