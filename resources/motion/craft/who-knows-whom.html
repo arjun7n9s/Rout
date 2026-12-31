@@ -1,0 +1,69 @@
+<!--
+Who belongs to whom
+group: showing
+also: relationship chart, org chart, network, family tree, connections, investigation, org map, ties between people, power map
+feels: now I see it
+use: a story with three to seven people or companies in it: who founded what, who is related, who pays whom
+not: all at once. Nobody reads a finished chart
+how: small portraits, all cut and coloured the same, on squared paper. The first one lands in the middle. Then each new one comes with the line that ties it to somebody who is there already: line first, then the face, then two words at the line. The camera goes to the newest and makes the whole visible every third time. At the end one line changes colour, and that is the point
+sound: a pencil for each line, a stamp for each face
+with: evidence-board, chain, people-dots, connected
+see: 0.4, 0.9, 1.5, 2.1, 2.8, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #efece3; }
+  #tie-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; background: #efece3; }
+  #tie-paper { position: absolute; inset: -600px; background: linear-gradient(rgba(40, 60, 90, .15) 0 1.5px, transparent 1.5px) 0 0 / 100% 54px, linear-gradient(90deg, rgba(40, 60, 90, .15) 0 1.5px, transparent 1.5px) 0 0 / 54px 100%; }
+  .tie-who { position: absolute; width: 230px; height: 270px; background: url("stock/faces.webp") 0 0 / 600% 100%; filter: contrast(1.2); outline: 10px solid #fff; box-shadow: 0 10px 24px rgba(20, 20, 30, .28); }
+  .tie-name { position: absolute; margin: 0; width: 330px; text-align: center; font: 700 36px/1.1 Inter; letter-spacing: -.02em; color: #15171c; }
+  .tie-what { position: absolute; margin: 0; font: 500 30px/1 "Space Mono"; color: #15171c; background: #efece3; padding: 6px 12px; white-space: nowrap; }
+  #tie-lines { position: absolute; left: 0; top: 0; overflow: visible; }
+  #tie-lines path { fill: none; stroke: #15171c; stroke-width: 6; stroke-linecap: round; }
+</style>
+<div id="root" data-composition-id="who-knows-whom" data-width="1920" data-height="1080" data-duration="3.9">
+  <div id="tie-world">
+    <div id="tie-paper"></div>
+    <svg id="tie-lines" width="1920" height="1080"><path d="M960 470 C 760 380 640 420 500 390"/><path d="M960 470 C 1160 400 1290 330 1450 340"/><path d="M1450 400 C 1500 620 1400 700 1360 790"/><path d="M500 440 C 560 720 900 880 1240 860"/></svg>
+    <div class="tie-who" style="left:845px;top:330px;background-position:40% 0"></div><p class="tie-name" style="left:795px;top:622px">the founder</p>
+    <div class="tie-who" style="left:300px;top:250px;background-position:60% 0"></div><p class="tie-name" style="left:250px;top:542px">the engineer</p>
+    <div class="tie-who" style="left:1420px;top:200px;background-position:80% 0"></div><p class="tie-name" style="left:1370px;top:492px">the investor</p>
+    <div class="tie-who" style="left:1230px;top:720px;background-position:100% 0"></div><p class="tie-name" style="left:1470px;top:850px">the lawyer</p>
+    <p class="tie-what" style="left:580px;top:352px">built it with</p>
+    <p class="tie-what" style="left:1124px;top:326px">bought 40%</p>
+    <p class="tie-what" style="left:1412px;top:616px">pays</p>
+    <p class="tie-what" style="left:640px;top:760px;color:#fff;background:#d5202c">old friends</p>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#tie-world', { x: 960, y: 480, zoom: 1.7 });
+  const [who, names, what, lines] = ['.tie-who', '.tie-name', '.tie-what', '#tie-lines path'].map((all) => [...document.querySelectorAll(all)]);
+  const land = (i, at) => {
+    kit.put(tl, who[i], at, { from: 'front', seconds: 0.26, tilt: [-2, 1.5, -1, 2][i] });
+    kit.enter(tl, names[i], at + 0.16, 'blur', { by: 'whole' });
+  };
+  const tie = (i, at) => {
+    kit.draw(tl, lines[i], at, { seconds: 0.34 });
+    kit.enter(tl, what[i], at + 0.24, 'pop', { by: 'whole' });
+  };
+  land(0, 0.15);
+  tie(0, 0.6);
+  cam.to(0.6, { x: 640, y: 450, zoom: 1.5, seconds: 0.6 });
+  land(1, 0.88);
+  tie(1, 1.35);
+  cam.to(1.35, { x: 1260, y: 440, zoom: 1.45, seconds: 0.65 });
+  land(2, 1.64);
+  tie(2, 2.1);
+  cam.to(2.1, { x: 960, y: 560, zoom: 0.94, seconds: 0.7 });
+  land(3, 2.38);
+  // The line nobody knew of.
+  lines[3].style.stroke = '#d5202c';
+  lines[3].style.strokeWidth = 9;
+  tie(3, 3.0);
+  window.__timelines['who-knows-whom'] = tl;
+})();
+</script>
+</template>
