@@ -1,0 +1,79 @@
+<!--
+Shown, never explained
+group: style
+also: motion graphics essay, design essay, educational animation, flat shapes explainer, visual essay, naka style, art tutorial, interactive prop
+feels: playful, clear, made by somebody who thinks
+use: explaining an idea, a rule, a craft; lessons, essays, how a product thinks; 30 s to 10 min
+not: with stock footage
+how: one flat dark stage, a handful of plain shapes, and every sentence is done to them instead of said over them. A single prop (a slider, a switch, a scale) stands for the idea and comes back in every chapter. Only one thing changes at a time, and what it does is seen at once
+cut: 1.5, 4.5
+pace: calm: 2 to 5 s for a thought, but something on the stage changes with every half sentence. New things are simply there within two pictures. The camera stands still
+type: cut-out capitals for the names of the chapters; small notes in handwriting; otherwise no words that are also spoken
+colours: warm black (#2b2826), cream, one red, one yellow that belongs to the thing we should look at. The frame has round corners and lies on black
+pictures: squares, circles, a character made of a few flat colours, the author's own work as example, the real mistake and its repair side by side
+order: something odd from daily life as the hook; the name of the idea as a card; what most people think it is, and that it's more; the grid of shapes, one of them changes; the prop turned to nothing, to right, to far too much; three rules, three cards; a real example that failed and gets better before our eyes
+sound: a voice that talks to a friend, small clicks and wood, a quiet tape hum all the time, a drop of noise between the chapters
+with: dial, all-but-one, in-its-place, difference, chapter-card, vhs, needle, enter-late
+see: 0.4, 1.0, 1.9, 2.8, 3.7, 4.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  #si-stage { position: absolute; inset: 18px; border-radius: 34px; overflow: hidden; background: #2b2826; }
+  #si-card { position: absolute; inset: 0; background: linear-gradient(90deg, #cba97a 0 32%, #da4a35 32%); }
+  #si-card h1 { position: absolute; left: 0; right: 0; top: 440px; margin: 0; text-align: center; font: 400 170px/1 "Archivo Black"; letter-spacing: .02em; color: #2b2826; }
+  #si-grid i { position: absolute; width: 128px; height: 128px; border-radius: 18px; background: #c65f50; }
+  #si-prop { position: absolute; left: 582px; top: 800px; width: 720px; height: 140px; border-radius: 12px; background: #e3cda2; }
+  #si-prop b { position: absolute; left: 36px; right: 36px; top: 74px; height: 34px; background: repeating-linear-gradient(90deg, #2b2826 0 4px, transparent 4px 32.2px); }
+  #si-prop span { position: absolute; left: 36px; top: 22px; font: 700 24px/1 "Space Mono"; letter-spacing: .3em; color: #2b2826; }
+  #si-knob { position: absolute; left: 36px; top: 60px; width: 28px; height: 62px; margin-left: -14px; border-radius: 5px; background: #da4a35; }
+  .si-noise { position: absolute; left: 0; right: 0; height: 9px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .85) 0 60px, transparent 60px 74px, rgba(255, 255, 255, .5) 74px 190px, transparent 190px 260px); filter: blur(.6px); }
+</style>
+<div id="root" data-composition-id="show-it" data-width="1920" data-height="1080" data-duration="5.4">
+  <div id="si-stage">
+    <div id="si-grid"></div>
+    <div id="si-prop"><span>ATTENTION</span><b></b><div id="si-knob"></div></div>
+    <div id="si-card"><h1>LOOK HERE</h1></div>
+    <div class="si-noise" style="top:120px"></div><div class="si-noise" style="top:610px;height:4px"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const grid = document.querySelector('#si-grid');
+  const cells = Array.from({ length: 20 }, (_, i) => {
+    const cell = document.createElement('i');
+    cell.style.left = `${500 + (i % 5) * 184}px`;
+    cell.style.top = `${70 + Math.floor(i / 5) * 174}px`;
+    grid.append(cell);
+    return cell;
+  });
+  kit.cut(tl, '#si-card', '#si-grid', 0.9, 'dissolve', { seconds: 0.001 });
+  tl.set('#si-card h1', { y: 6 }, 0.3);
+  // One after the other becomes different in its own way.
+  const ways = [[1, { backgroundColor: '#4fb79c' }], [8, { rotation: 45 }], [11, { scale: 1.5 }], [13, { backgroundColor: '#ff3a20' }], [17, { opacity: 0.3 }], [4, { x: 70 }]];
+  ways.forEach(([i, change], n) => tl.set(cells[i], change, 1.15 + n * 0.17));
+  // And then all of them step back for the one.
+  tl.to(cells.filter((_, i) => i !== 11), { backgroundColor: '#4a3a36', rotation: 0, scale: 1, opacity: 1, x: 0, duration: 0.24, ease: 'power2.inOut' }, 2.55);
+  tl.to(cells[11], { backgroundColor: '#ffc83a', scale: 1.7, duration: 0.24, ease: 'back.out(2)' }, 2.62);
+  // The prop does the same to it.
+  tl.fromTo('#si-prop', { autoAlpha: 0, y: 200 }, { autoAlpha: 1, y: 0, duration: 0.3, ease: 'back.out(1.4)' }, 3.0);
+  const dial = { at: 1 };
+  const set = () => {
+    document.querySelector('#si-knob').style.translate = `${dial.at * 648}px 0`;
+    grid.style.filter = `saturate(${dial.at})`;
+    grid.style.opacity = 0.07 + dial.at * 0.93;
+  };
+  set();
+  tl.fromTo(dial, { at: 1 }, { at: 0, duration: 0.6, ease: 'power2.inOut', onUpdate: set }, 3.5);
+  tl.to(dial, { at: 1, duration: 0.7, ease: 'power2.inOut', onUpdate: set }, 4.4);
+  // The hum of the tape, to be seen.
+  const chance = kit.dice(8);
+  document.querySelectorAll('.si-noise').forEach((line) => {
+    for (let t = 0; t < 5.4; t += 1 / 12) tl.set(line, { y: Math.round((chance() - 0.5) * 900), x: Math.round((chance() - 0.5) * 300), opacity: chance() > 0.72 ? 0.5 * chance() : 0 }, t);
+  });
+  window.__timelines['show-it'] = tl;
+})();
+</script>
+</template>
