@@ -406,7 +406,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const blocks: ContentBlock[] = [];
     const about: string[] = [];
     if (opening && this.behind) {
-      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand: techniques with their scenes (craft), painted shots with poses and lights, a shutter for fast moves.');
+      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand: techniques with their scenes and ways to show what nobody can photograph (craft), a mixing desk that sets levels and makes the music step back under a voice (mix, never your own filters), a stranger who watches the film (stranger), painted shots with poses and lights, a shutter for fast moves.');
       this.behind = false;
     }
     if (opening && !this.briefed) {
