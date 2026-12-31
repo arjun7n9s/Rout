@@ -1,0 +1,45 @@
+<!--
+The room in one colour, the person as they are
+group: light
+also: colour isolation, selective colour, red room, background recolor, creator setup look, colour pop, monochrome background
+feels: a stage, the only one who counts
+use: somebody who talks to us, a product on a messy table, footage from a room that isn't pretty
+not: with a rough edge around the hair: then rather darken the room
+how: the room keeps its light and its shapes but gets one scale of colours (red, blue, the brand's), the person or thing keeps its own. Cut out over the same shot, not a hair moved. The room is a stop darker than it was, skin a little warmer. The same colour for the whole film: it's the sign of this voice. footage with lift cuts a person out of a video, kit.tone colours what is behind
+sound: a dry voice close up, the room away
+with: big-and-small, one-accent, type-behind, handheld
+see: 0.3, 0.75, 1.2, 2.0
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #red-world { position: absolute; left: 0; top: -60px; width: 1920px; height: 1310px; }
+  #red-world img { position: absolute; }
+  #red-back { left: 0; top: 0; width: 1920px; height: 1310px; }
+  #red-plain { left: 0; top: 0; width: 1920px; height: 1310px; }
+  #red-who { left: 1052px; top: 284px; width: 392px; filter: brightness(1.1) contrast(1.1) saturate(1.1); }
+  #red-talk { position: absolute; left: 60px; top: 0; width: 960px; height: 1080px; font: 700 50px/1 Inter; color: #fff; }
+</style>
+<div id="root" data-composition-id="one-colour-room" data-width="1920" data-height="1080" data-duration="2.6">
+  <div id="red-world">
+    <img id="red-back" src="stock/skater.webp" alt="">
+    <img id="red-plain" src="stock/skater.webp" alt="">
+    <img id="red-who" src="stock/skater-cut.webp" alt="">
+  </div>
+  <div id="red-talk"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  kit.tone('#red-back', ['#0a0002', '#5a0010', '#c4062a', '#ff3b52', '#ffb3b3'], { contrast: 0.6, light: -0.35 });
+  const cam = kit.camera(tl, '#red-world', { x: 1010, y: 660, zoom: 1.04 });
+  cam.to(0, { x: 1040, y: 640, zoom: 1.16, seconds: 2.6, ease: 'none' });
+  // The room changes, the person doesn't.
+  tl.to('#red-plain', { autoAlpha: 0, duration: 0.001 }, 0.5);
+  kit.flash(tl, '#red-plain', 0.44, 'burn');
+  kit.speak(tl, '#red-talk', [[['only', 0.62], ['one', 0.8], ['of', 0.92], ['you', 1.1, 'big'], ['is', 1.4], ['real', 1.52]]], { size: 50, until: 2.6 });
+  window.__timelines['one-colour-room'] = tl;
+})();
+</script>
+</template>
