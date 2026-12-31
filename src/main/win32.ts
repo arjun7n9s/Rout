@@ -79,6 +79,9 @@ function bind() {
   koffi.struct('RECT', { left: 'long', top: 'long', right: 'long', bottom: 'long' });
   koffi.proto('bool __stdcall EnumWindowsProc(intptr_t hwnd, intptr_t lParam)');
   koffi.struct('POINT', { x: 'long', y: 'long' });
+  koffi.struct('MONITORINFO', { cbSize: 'uint32_t', rcMonitor: 'RECT', rcWork: 'RECT', dwFlags: 'uint32_t' });
+  koffi.struct('LASTINPUTINFO', { cbSize: 'uint32_t', dwTime: 'uint32_t' });
+  koffi.struct('CURSORINFO', { cbSize: 'uint32_t', flags: 'uint32_t', hCursor: 'intptr_t', ptScreenPos: 'POINT' });
   koffi.struct('BITMAPINFOHEADER', {
     biSize: 'uint32_t',
     biWidth: 'int32_t',
@@ -132,6 +135,12 @@ function bind() {
     ClientToScreen: user32.func('bool __stdcall ClientToScreen(intptr_t hwnd, _Inout_ POINT *point)'),
     GetCursorPos: user32.func('bool __stdcall GetCursorPos(_Out_ POINT *point)'),
     WindowFromPoint: user32.func('intptr_t __stdcall WindowFromPoint(POINT point)'),
+    MonitorFromWindow: user32.func('intptr_t __stdcall MonitorFromWindow(intptr_t hwnd, uint32_t flags)'),
+    MonitorFromPoint: user32.func('intptr_t __stdcall MonitorFromPoint(POINT point, uint32_t flags)'),
+    GetMonitorInfoW: user32.func('bool __stdcall GetMonitorInfoW(intptr_t monitor, _Inout_ MONITORINFO *info)'),
+    GetLastInputInfo: user32.func('bool __stdcall GetLastInputInfo(_Inout_ LASTINPUTINFO *info)'),
+    GetCursorInfo: user32.func('bool __stdcall GetCursorInfo(_Inout_ CURSORINFO *info)'),
+    LoadCursorW: user32.func('intptr_t __stdcall LoadCursorW(intptr_t instance, uintptr_t name)'),
     GetGUIThreadInfo: user32.func('bool __stdcall GetGUIThreadInfo(uint32_t thread, _Inout_ GUITHREADINFO *info)'),
     IsHungAppWindow: user32.func('bool __stdcall IsHungAppWindow(intptr_t hwnd)'),
     GetDesktopWindow: user32.func('intptr_t __stdcall GetDesktopWindow()'),
@@ -412,6 +421,47 @@ export function cursorPos(): { x: number; y: number } {
   const point = { x: 0, y: 0 };
   win().GetCursorPos(point);
   return point;
+}
+
+/** Has a window put on the screen once more, just as it is. Whoever films it gets a picture, also when nothing moves in it. */
+export function stirWindow(hwnd: number): void {
+  win().SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+}
+
+let pointers: { hand: number; text: number } | null = null;
+/** What the pointer looks like now: the hand over a link, the bar over text, nothing while somebody types, or else an arrow. */
+export function pointerLook(): 'arrow' | 'hand' | 'text' | 'hidden' {
+  const w = win();
+  const info = { cbSize: koffi.sizeof('CURSORINFO'), flags: 0, hCursor: 0, ptScreenPos: { x: 0, y: 0 } };
+  if (!w.GetCursorInfo(info) || !(info.flags & 1)) {
+    return 'hidden';
+  }
+  pointers ??= { hand: Number(w.LoadCursorW(0, 32649)), text: Number(w.LoadCursorW(0, 32513)) };
+  const now = Number(info.hCursor);
+  return now === pointers.hand ? 'hand' : now === pointers.text ? 'text' : 'arrow';
+}
+
+/** When a key, a button, the wheel or the mouse was last used, in Windows' own milliseconds. Not which one. */
+export function lastInput(): number {
+  const info = { cbSize: koffi.sizeof('LASTINPUTINFO'), dwTime: 0 };
+  return win().GetLastInputInfo(info) ? info.dwTime : 0;
+}
+
+/** The screen a window or a point is on, and where that screen lies among the others. */
+export function screenOf(where: number | { x: number; y: number }): { handle: number; rect: WinRect } {
+  const w = win();
+  const nearest = 2;
+  const handle = Number(typeof where === 'number' ? w.MonitorFromWindow(where, nearest) : w.MonitorFromPoint(where, nearest));
+  const none = { left: 0, top: 0, right: 0, bottom: 0 };
+  const info = { cbSize: koffi.sizeof('MONITORINFO'), rcMonitor: { ...none }, rcWork: { ...none }, dwFlags: 0 };
+  w.GetMonitorInfoW(handle, info);
+  return { handle, rect: info.rcMonitor };
+}
+
+/** What one sees of a window: without the border around it that only the mouse feels. */
+export function seenRect(hwnd: number): WinRect {
+  const [rect, border] = [windowRect(hwnd), frameInsets(hwnd)];
+  return { left: rect.left + border.left, top: rect.top + border.top, right: rect.right - border.right, bottom: rect.bottom - border.bottom };
 }
 
 /** The deepest visible window under a screen point. */
