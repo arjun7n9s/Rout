@@ -221,9 +221,8 @@ export class Director {
         });
         this.line = made;
         await this.openSession(made);
-        const about = made.init.agentInfo;
         this.info.signIn = false;
-        this.status('idle', about ? `${about.title || about.name} ${about.version}` : LAUNCH[agent].label);
+        this.status('idle', this.nameOf(made));
         return made;
       } catch (error) {
         this.line?.close();
@@ -234,6 +233,11 @@ export class Director {
       }
     })();
     return this.opening;
+  }
+
+  private nameOf({ init }: Link): string {
+    const about = init.agentInfo;
+    return about ? `${about.title || about.name} ${about.version}` : LAUNCH[this.kept.agent].label;
   }
 
   private async openSession(made: Link): Promise<void> {
@@ -512,7 +516,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     try {
       const made = await this.open();
       film.agentWorking = true;
-      this.status('working');
+      this.status('working', this.nameOf(made));
       let blocks = await this.blocks(message, true);
       for (let round = 0; ; round++) {
         const answer = await made.agent.request('session/prompt', { sessionId: this.session as string, prompt: blocks });
