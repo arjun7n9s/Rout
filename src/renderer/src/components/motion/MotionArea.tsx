@@ -8,6 +8,7 @@ import { filmFile, useMotion, type SideTab } from '../../motion/store';
 import type { FilmState } from '@shared/motion';
 import { startGutterDrag } from '../Workspace';
 import { Director } from './Director';
+import { Subjects } from './Filming';
 import { Home } from './Home';
 import { Moves } from './Moves';
 import { Media, ToolShelf } from './Panels';
@@ -122,6 +123,7 @@ function Studio({ film }: { film: FilmState }) {
         <Side film={film} />
       </div>
       <Lightbox film={film} />
+      <Subjects film={film} />
     </div>
   );
 }

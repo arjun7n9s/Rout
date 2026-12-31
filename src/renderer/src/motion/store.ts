@@ -1,7 +1,7 @@
 // What the Motion screen knows: the films, the open one, its chat, its agent, and the tools it works with. The main
 // process has the truth; this is its picture of it.
 import { create } from 'zustand';
-import type { DirectorInfo, FilmState, FilmSummary, MotionEvent, MotionItem, Stone, TimelineEdit, ViewTarget } from '@shared/motion';
+import type { DirectorInfo, FilmingState, FilmState, FilmSummary, MotionEvent, MotionItem, Stone, Subject, TimelineEdit, ViewTarget } from '@shared/motion';
 import type { AgentId } from '@shared/types';
 import { useStore } from '../store';
 import { clock } from './clock';
@@ -44,6 +44,9 @@ interface MotionStore {
   /** How far the video being written is, 0 to 1. */
   exporting: number | null;
   stones: Stone[];
+  /** The choice of windows is open, and what goes on once one was picked. */
+  choosing: boolean;
+  filming: FilmingState | null;
   side: SideTab;
   target: ViewTarget | null;
   selected: string | null;
@@ -64,6 +67,12 @@ interface MotionStore {
   forget: (id: string) => Promise<void>;
   send: (words?: string) => Promise<void>;
   edit: (edits: TimelineEdit[], label: string) => Promise<boolean>;
+  choose: (open: boolean) => void;
+  /** Films a window until somebody stops it. talk: with what is said meanwhile. */
+  record: (film: string, subject: Subject, talk: boolean) => Promise<void>;
+  stopFilming: () => void;
+  /** Puts a file of the film into the next message. */
+  mention: (film: FilmState, name: string) => void;
   setSide: (side: SideTab) => void;
   setTarget: (target: ViewTarget | null) => void;
   select: (id: string | null) => void;
@@ -96,6 +105,25 @@ export function nameFrom(words: string): string {
 function put(items: MotionItem[], item: MotionItem): MotionItem[] {
   const at = items.findIndex((one) => one.id === item.id);
   return at < 0 ? [...items, item] : items.map((one, i) => (i === at ? item : one));
+}
+
+/** What is said while a window is filmed. */
+let voice: { end: () => void } | null = null;
+async function listen(): Promise<{ end: () => void }> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+  const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 160_000 });
+  const parts: Blob[] = [];
+  let began = 0;
+  recorder.onstart = () => {
+    began = performance.timeOrigin + performance.now();
+  };
+  recorder.ondataavailable = ({ data }) => parts.push(data);
+  recorder.onstop = () => {
+    stream.getTracks().forEach((track) => track.stop());
+    void new Blob(parts).arrayBuffer().then((data) => window.rout.motion.heard(began, new Uint8Array(data)));
+  };
+  recorder.start();
+  return { end: () => recorder.state === 'inactive' || recorder.stop() };
 }
 
 const without = (list: string[], id: string): string[] => (list.includes(id) ? list.filter((one) => one !== id) : list);
@@ -161,6 +189,12 @@ export const useMotion = create<MotionStore>()((set, get) => {
       case 'stones':
         set({ stones: event.stones });
         return;
+      case 'filming':
+        set({ filming: event.state === 'off' ? null : event });
+        if (event.state === 'after') {
+          voice?.end();
+        }
+        return;
       default:
     }
     if (!film || event.film !== film.id) {
@@ -218,6 +252,8 @@ export const useMotion = create<MotionStore>()((set, get) => {
     waiting: [],
     exporting: null,
     stones: [],
+    choosing: false,
+    filming: null,
     side: 'chat',
     target: null,
     selected: null,
@@ -342,6 +378,44 @@ export const useMotion = create<MotionStore>()((set, get) => {
         complain(error);
         return false;
       }
+    },
+
+    choose: (choosing) => set({ choosing }),
+    record: async (id, subject, talk) => {
+      if (get().filming) {
+        return;
+      }
+      try {
+        voice = talk ? await listen() : null;
+      } catch {
+        complain(new Error('There is no microphone Rout may use. It films without your voice.'));
+        voice = null;
+      }
+      set({ filming: { state: 'soon', name: subject.app || subject.name } });
+      try {
+        const rel = await motion().filmWindow(id, subject, Boolean(voice));
+        if (rel) {
+          set({ side: 'chat' });
+          // The director asked to be shown something: this is the answer.
+          const asked = get().items.findLast((item) => item.type === 'choice' || item.type === 'you');
+          const { film } = get();
+          if (film?.id === id && asked?.type === 'choice' && asked.film) {
+            await motion().send(id, 'Here it is.', [`${film.path}/${rel}`], true);
+          }
+        }
+      } catch (error) {
+        complain(error);
+      } finally {
+        voice?.end();
+        voice = null;
+        set({ filming: null });
+      }
+    },
+    stopFilming: () => void motion().stopFilming().catch(complain),
+    mention: (film, name) => {
+      get().attach([{ key: `m${name}`, name, path: `${film.path}/assets/${name}` }]);
+      set({ side: 'chat' });
+      setTimeout(() => document.getElementById('m-say')?.focus(), 30);
     },
 
     setSide: (side) => set({ side }),

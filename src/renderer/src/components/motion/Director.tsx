@@ -8,6 +8,7 @@ import { Markdown } from '../../markdown';
 import { useStore } from '../../store';
 import { clock } from '../../motion/clock';
 import { complainInMotion, filmFile, useMotion } from '../../motion/store';
+import { FilmingButton, TakeCard } from './Filming';
 import { AgentPicker, agentName, ModelPickers, Prompt } from './Prompt';
 
 type Step = Extract<MotionItem, { type: 'step' }>;
@@ -199,7 +200,8 @@ function ChoiceCard({ film, item, last }: { film: FilmState; item: Of<'choice'>;
           </button>
         ))}
       </div>
-      {last && !item.picked ? <p>Or say it in your own words.</p> : null}
+      {item.film && last && !item.picked ? <FilmingButton /> : null}
+      {last && !item.picked ? <p>{item.film ? 'Or tell it in your own words.' : 'Or say it in your own words.'}</p> : null}
     </div>
   );
 }
@@ -364,6 +366,8 @@ function Entry({ film, block, last, busy }: { film: FilmState; block: Block; las
       return <Permission film={film} item={item} />;
     case 'movie':
       return <Movie film={film} item={item} />;
+    case 'take':
+      return <TakeCard film={film} item={item} />;
     case 'note':
       return <div className={`m-note ${item.tone}`}>{item.text}</div>;
     default:
@@ -500,6 +504,7 @@ export function Director({ film }: { film: FilmState }) {
         foot={
           info ? (
             <>
+              <FilmingButton small />
               <AgentPicker agent={agent} onPick={(next) => void window.rout.motion.agent(film.id, next).then(() => window.rout.motion.warm(film.id)).catch(complainInMotion)} />
               <ModelPickers info={info} onChoose={(id, value) => void window.rout.motion.choose(film.id, id, value).catch(complainInMotion)} />
               {info.queued ? <span className="m-dim">{info.queued} waiting</span> : null}

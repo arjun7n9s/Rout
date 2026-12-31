@@ -5,6 +5,7 @@ import { Ic, type IconName } from '../../icons';
 import { useStore } from '../../store';
 import { clock } from '../../motion/clock';
 import { attachmentsFrom, complainInMotion, filmFile, useMotion } from '../../motion/store';
+import { FilmingButton } from './Filming';
 
 const size = (bytes: number): string => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);
 const nameOf = (path: string): string => path.replace(/^.*\//, '');
@@ -122,6 +123,7 @@ export function Media({ film }: { film: FilmState }) {
           </button>
         ))}
         <span className="grow" />
+        <FilmingButton />
         <button className="chip-btn" onClick={() => picker.current?.click()}>
           <Ic name="plus" size={13} />
           Add files
@@ -137,7 +139,7 @@ export function Media({ film }: { film: FilmState }) {
       ) : (
         <div className="m-hello">
           <b>No material yet</b>
-          <p>Drop pictures, footage and sound here. What the agent finds and makes lands here too, with where it came from.</p>
+          <p>Drop pictures, footage and sound here, or film a window while you use it. What the agent finds and makes lands here too, with where it came from.</p>
         </div>
       )}
       <button className="m-link" onClick={() => void window.rout.motion.reveal(film.id)}>
