@@ -18,14 +18,16 @@ export interface Treatment {
   /** Stand still on this moment for so long. */
   hold?: { at: number; seconds: number };
   steady?: boolean;
-  /** Set its darkest and lightest points and take out a colour cast, before any look. */
-  balance?: boolean;
+  /** Set its darkest and lightest points and take out a colour cast, before any look. Or with what its scopes show, when that is known. */
+  balance?: boolean | Levels;
   /** A picture or a video it should look like: the same blacks, whites, middle and amount of colour. */
   match?: string;
   look?: string;
   shape?: string;
   /** Leave the sound out, or clean up a voice. */
   sound?: string;
+  /** One of many for a first cut: written by the graphics card where it can, and not looked at twice. */
+  quick?: boolean;
 }
 
 /** What a colourist would do first. Written for ffmpeg. */
@@ -55,7 +57,7 @@ function pieces(points: Array<[number, number]>, variable: string): string {
     .join('+');
 }
 
-interface Levels {
+export interface Levels {
   /** For red, green and blue: how dark the darkest is, where the middle lies, how light the lightest is. 0 to 1. */
   low: number[];
   mid: number[];
@@ -161,6 +163,27 @@ async function withoutBars(path: string, from: number, seconds: number, width: n
   return gone > 0.05 && gone < 0.5 ? { crop: `crop=${wide - 4}:${high - 4}:${x + 2}:${y + 2}`, width: wide - 4, height: high - 4 } : null;
 }
 
+let found: Promise<string[]> | null = null;
+/** The quickest way to write a good video here. Every maker of graphics cards has one of its own, and it has to be tried. */
+function quickest(): Promise<string[]> {
+  found ??= (async () => {
+    const program = await locate('ffmpeg');
+    const ways = [
+      ['-c:v', 'h264_nvenc', '-preset', 'p4', '-tune', 'hq', '-rc', 'vbr', '-cq', '20', '-b:v', '0', '-bf', '0'],
+      ['-c:v', 'h264_amf', '-rc', 'cqp', '-qp_i', '18', '-qp_p', '20'],
+      ['-c:v', 'h264_qsv', '-global_quality', '20', '-look_ahead', '0'],
+    ];
+    for (const way of program ? ways : []) {
+      const tried = await run(program as string, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=320x240:r=30:d=0.2', ...way, '-pix_fmt', 'yuv420p', '-f', 'null', '-'], { timeout: 15_000 }).catch(() => null);
+      if (tried?.code === 0) {
+        return way;
+      }
+    }
+    return ['-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast'];
+  })();
+  return found;
+}
+
 export async function treat(film: Film, path: string, out: string, how: Treatment, signal?: AbortSignal): Promise<{ seconds: number; notes: string[] }> {
   const info = await probe(path);
   if (!info?.duration) {
@@ -182,7 +205,7 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
   let quiet = !info.sound || how.sound === 'none';
   try {
     let picture = { width: info.width, height: info.height };
-    const bars = info.width ? await withoutBars(path, from, length, info.width, info.height, signal) : null;
+    const bars = info.width && !how.quick ? await withoutBars(path, from, length, info.width, info.height, signal) : null;
     if (bars) {
       chain.push(bars.crop);
       picture = bars;
@@ -193,8 +216,10 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
       const program = await locate('ffmpeg');
       const careful = program && /vidstabdetect/.test((await run(program, ['-hide_banner', '-filters'], { timeout: 20_000 })).stdout);
       if (careful) {
-        await ffmpeg([...input, '-an', '-vf', `${bars ? `${bars.crop},` : ''}vidstabdetect=shakiness=7:accuracy=13:result=moves.trf`, '-f', 'null', '-'], { cwd: work, signal, timeout: 1_800_000 });
-        chain.push('vidstabtransform=input=moves.trf:smoothing=24:optzoom=1:interpol=bicubic', 'unsharp=5:5:.35');
+        // It draws into the frames it gets, and the decoder still needs those for the next ones. So it gets copies.
+        const own = `${bars ? `${bars.crop},` : ''}${how.quick ? 'fps=30,' : ''}copy`;
+        await ffmpeg([...input, '-an', '-vf', `${own},vidstabdetect=shakiness=${how.quick ? '5:accuracy=9:stepsize=8' : '7:accuracy=13'}:result=moves.trf`, '-f', 'null', '-'], { cwd: work, signal, timeout: 1_800_000 });
+        chain.push(...(how.quick ? ['fps=30'] : []), 'copy', `vidstabtransform=input=moves.trf:smoothing=24:optzoom=1:interpol=${how.quick ? 'bilinear' : 'bicubic'}`, 'unsharp=5:5:.35');
       } else {
         chain.push('deshake=rx=32:ry=32');
       }
@@ -220,7 +245,7 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
       chain.push('hflip');
     }
     if (how.balance || how.match) {
-      const is = await levels(path, from, length, signal);
+      const is = typeof how.balance === 'object' ? how.balance : await levels(path, from, length, signal);
       const model = how.match ? await probe(how.match) : null;
       chain.push(toLevels(is, how.match ? await levels(how.match, 0, model?.duration ?? 0, signal) : balanced(is)));
       notes.push(how.match ? 'Its blacks, whites and colours are those of the other one now.' : 'Blacks, whites and colour cast are set right.');
@@ -279,7 +304,8 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
     }
     chain.push('fps=30', 'pad=ceil(iw/2)*2:ceil(ih/2)*2');
     await mkdir(dirname(out), { recursive: true });
-    const video = info.width ? ['-vf', chain.join(','), '-c:v', 'libx264', '-crf', /noise/.test(chain.join()) ? '24' : '17', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart'] : ['-vn'];
+    const written = how.quick ? await quickest() : ['-c:v', 'libx264', '-crf', /noise/.test(chain.join()) ? '24' : '17', '-preset', 'fast'];
+    const video = info.width ? ['-vf', chain.join(','), ...written, '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart'] : ['-vn'];
     await ffmpeg([...input, ...video, ...(quiet ? ['-an'] : ['-af', sound.join(','), '-c:a', info.width ? 'aac' : 'pcm_s16le', '-ar', '48000']), ...(how.hold ? [] : ['-t', String(round(seconds, 3))]), out], { cwd: work, signal, timeout: 1_800_000 });
     return { seconds: (await probe(out))?.duration ?? seconds, notes };
   } finally {
