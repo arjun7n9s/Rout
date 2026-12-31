@@ -37,6 +37,23 @@ export function assetKind(path: string): AssetKind {
   return kind === 'video' || kind === 'audio' || kind === 'image' ? kind : /\.(woff2?|ttf|otf)$/i.test(path) ? 'font' : 'other';
 }
 
+/** What a film can use out of a folder somebody drops: pictures, footage, sound, fonts, models, notes. */
+async function usable(folder: string, depth = 0): Promise<string[]> {
+  const found: string[] = [];
+  for (const one of (await readdir(folder, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
+    const path = join(folder, one.name);
+    if (one.isDirectory() && depth < 2 && !one.name.startsWith('.') && !LEFT_OUT.has(one.name)) {
+      found.push(...(await usable(path, depth + 1)));
+    } else if (one.isFile() && (assetKind(path) !== 'other' || /\.(glb|gltf|txt|md|srt|vtt|pdf)$/i.test(path))) {
+      found.push(path);
+    }
+    if (found.length >= 80) {
+      break;
+    }
+  }
+  return found.slice(0, 80);
+}
+
 export interface MediaInfo {
   duration: number;
   width: number;
@@ -591,11 +608,12 @@ export class Film {
     }
   }
 
-  /** Copies files into the film. Files that are in it already stay where they are. */
+  /** Copies files into the film, and what a film can use out of folders. Files that are in it already stay where they are. */
   async bringIn(paths: string[]): Promise<string[]> {
     const placed: string[] = [];
     await mkdir(this.path('assets'), { recursive: true });
-    for (const path of paths) {
+    const files = (await Promise.all(paths.map(async (path) => ((await stat(path).catch(() => null))?.isDirectory() && !resolve(path).toLowerCase().startsWith(this.root.toLowerCase()) ? usable(resolve(path)) : [path])))).flat();
+    for (const path of files) {
       const full = resolve(path);
       if (full.toLowerCase().startsWith(this.root.toLowerCase() + sep)) {
         placed.push(this.rel(full));

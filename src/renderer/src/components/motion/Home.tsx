@@ -11,7 +11,7 @@ import { AgentPicker, Prompt } from './Prompt';
 const IDEAS: Array<{ icon: IconName; name: string; words: string }> = [
   { icon: 'mic', name: 'Tell a story', words: 'A 30 second story about the first people who walked on the sea floor. Fast, with a voice, pictures popping up on every word.' },
   { icon: 'eye', name: 'Learn from a video', words: 'Watch the first 60 seconds of this and make me one in the same style about ___:\n' },
-  { icon: 'globe', name: 'Show a website', words: 'A 20 second launch film for https://___, one strong idea, the real pages, a beat I can feel.' },
+  { icon: 'globe', name: 'Launch an app', words: 'A 25 second launch film for https://___. Open it, use it and film that. One strong idea, a few big words one gets without the sound, a beat I can feel.' },
   { icon: 'scissors', name: 'Cut my footage', words: 'Cut the clips I added into a fast 30 second reel: best moments only, speed ramps, cuts on the beat, captions for what is said.' },
   { icon: 'gauge', name: 'Explain a number', words: 'Explain in 25 seconds why ___, with one number that hurts and a chart made of the real thing.' },
 ];
@@ -72,7 +72,7 @@ export function Home() {
           onChange={setWords}
           onSend={go}
           attachments={attachments}
-          onAttach={(list) => setAttachments((now) => [...now, ...list].slice(0, 12))}
+          onAttach={(list) => setAttachments((now) => [...now, ...list].slice(0, 60))}
           onDetach={(key) => setAttachments((now) => now.filter((one) => one.key !== key))}
           placeholder="An idea, a link to a video you like, your footage, a website…"
           foot={

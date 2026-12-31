@@ -348,7 +348,7 @@ export const useMotion = create<MotionStore>()((set, get) => {
     setTarget: (target) => set({ target }),
     select: (selected) => set({ selected }),
     setDraft: (draft) => set({ draft }),
-    attach: (list) => set((s) => ({ attachments: [...s.attachments, ...list.filter((one) => !one.path || !s.attachments.some((other) => other.path === one.path))].slice(0, 12) })),
+    attach: (list) => set((s) => ({ attachments: [...s.attachments, ...list.filter((one) => !one.path || !s.attachments.some((other) => other.path === one.path))].slice(0, 60) })),
     detach: (key) => set((s) => ({ attachments: s.attachments.filter((one) => one.key !== key) })),
     show: (pictures, index) => set({ lightbox: { pictures, index } }),
     hide: () => set({ lightbox: null }),
