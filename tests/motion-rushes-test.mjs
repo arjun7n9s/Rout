@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { treat } from '../src/main/motion/footage.ts';
-import { arrange, bestIn, FRAME, Looker, RATE, SIZE, slotsFor } from '../src/main/motion/sift.ts';
+import { arrange, bestIn, FRAME, heardIn, Looker, RATE, SIZE, slotsFor, soundInWords } from '../src/main/motion/sift.ts';
 
 let passed = 0;
 async function check(name, run) {
@@ -112,6 +112,17 @@ await check('what the person picked is what is shown', () => {
   const shots = arrange(pile, slots.slice(0, 3), [{ rel: 'assets/clip-5.mp4', at: 4 }, { rel: 'assets/clip-2.mp4', at: 6 }, { rel: 'assets/clip-3.mp4', at: 2 }]);
   assert.deepEqual(shots.map(({ rel }) => rel), ['assets/clip-5.mp4', 'assets/clip-2.mp4', 'assets/clip-3.mp4']);
   shots.forEach(({ from, duration }, i) => assert.ok(from <= [4, 6, 2][i] && from + duration >= [4, 6, 2][i]));
+});
+
+await check('wind on the microphone, water and silence are told apart', () => {
+  const rate = 8000;
+  const noise = Float32Array.from({ length: rate * 6 }, () => (chance() - 0.5) * 0.4);
+  let held = 0;
+  const wind = noise.map((value) => (held += (value * 6 - held) * 0.03));
+  const wave = noise.map((value, i) => value * (i > rate * 4 && i < rate * 5 ? 1 : 0.15));
+  assert.match(soundInWords(heardIn(wind, rate)), /rumbling/);
+  assert.match(soundInWords(heardIn(wave, rate)), /rushing, swells at 4\.\d s/);
+  assert.equal(soundInWords(heardIn(new Float32Array(rate * 3), rate)), 'silent');
 });
 
 // A real file with a shaking picture, its frames built on each other the way phones write them. Steadying once drew into

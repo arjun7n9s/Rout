@@ -225,6 +225,58 @@ export class Looker {
   }
 }
 
+export interface Heard {
+  /** How loud it is on the whole, in dB under the loudest a file can hold, and where it gets loudest. */
+  level: number;
+  loudest: number;
+  above: number;
+  /** How much of it is rumble under 150 Hz, which is mostly wind that hits the microphone, and how much lies over 1500 Hz. */
+  rumble: number;
+  hiss: number;
+}
+
+/** What a clip sounds like, by its samples. */
+export function heardIn(wave: Float32Array, rate: number): Heard | null {
+  const span = Math.floor(rate / 2);
+  if (wave.length < span) {
+    return null;
+  }
+  const [slow, fast] = [1 - Math.exp((-2 * Math.PI * 150) / rate), 1 - Math.exp((-2 * Math.PI * 1500) / rate)];
+  let [low, middle, all, deep, high] = [0, 0, 0, 0, 0];
+  const steps: number[] = [];
+  let sum = 0;
+  for (let i = 0; i < wave.length; i++) {
+    low += (wave[i] - low) * slow;
+    middle += (wave[i] - middle) * fast;
+    const power = wave[i] * wave[i];
+    all += power;
+    deep += low * low;
+    high += (wave[i] - middle) ** 2;
+    sum += power;
+    if ((i + 1) % span === 0) {
+      steps.push(sum / span);
+      sum = 0;
+    }
+  }
+  const mean = all / wave.length;
+  if (mean < 1e-8) {
+    return null;
+  }
+  // The first and the last moment are somebody at the button.
+  const inner = steps.length > 4 ? steps.map((value, i) => (i && i < steps.length - 1 ? value : 0)) : steps;
+  const top = inner.indexOf(Math.max(...inner));
+  return { level: Math.round(10 * Math.log10(mean)), loudest: top / 2, above: Math.round(10 * Math.log10(steps[top] / mean)), rumble: round(deep / all), hiss: round(high / all) };
+}
+
+/** The same in a few words. */
+export function soundInWords(heard: Heard | null): string {
+  if (!heard) {
+    return 'silent';
+  }
+  const kind = heard.rumble > 0.6 ? 'mostly wind rumbling on the microphone' : heard.hiss > 0.07 ? 'bright and rushing' : '';
+  return [`sound ${heard.level} dB`, kind, heard.above >= 5 ? `swells at ${heard.loudest.toFixed(1)} s` : ''].filter(Boolean).join(', ');
+}
+
 /** How good a stretch is: sharp and steady all the way, and better when something happens in it. */
 export function scoreOf({ good, event, cuts, draw }: Survey, from: number, to: number): number {
   const [a, b] = [Math.round(from * RATE), Math.max(Math.round(from * RATE) + 1, Math.round(to * RATE))];

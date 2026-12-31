@@ -37,7 +37,7 @@ import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study 
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
 import { goThrough, rawIn, roughCut } from './rushes';
-import { bestIn, RATE, type Pace } from './sift';
+import { bestIn, RATE, soundInWords, type Pace } from './sift';
 import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { aboutDim, aboutMurk } from './values';
 import { walk, type Step } from './walk';
@@ -934,9 +934,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const hands = (shaky: number): string => (shaky < 0.35 ? 'on a stand' : shaky < 1.1 ? 'a calm hand' : shaky < 2.2 ? 'shaky, gets steadied' : 'very shaky');
         return {
           text: `${plural(gone.length, 'clip')}, ${Math.round(gone.reduce((sum, { seconds }) => sum + seconds, 0))} s of footage, in the order it was filmed. Moments as from–to, and how good they are (over 0.9 is good, under 0.5 hardly usable):\n${gone
-            .map(({ rel, seconds, survey, moments, sound }) => {
+            .map(({ rel, seconds, survey, moments, heard }) => {
               const loud = survey.event.map((value, i) => ({ value, at: i / RATE })).sort((a, b) => b.value - a.value)[0];
-              return `${rel}  ${seconds.toFixed(1)} s, ${hands(survey.shaky)}${sound ? '' : ', silent'}${survey.cuts.length ? `, has cuts at ${survey.cuts.map((cut) => cut.toFixed(1)).join(', ')}` : ''}: ${moments.map(({ from, to, score }) => `${from.toFixed(1)}–${to.toFixed(1)} (${score.toFixed(2)})`).join(', ')}${loud && loud.value > 1.2 ? `; most happens at ${loud.at.toFixed(1)} s` : ''}`;
+              return `${rel}  ${seconds.toFixed(1)} s, ${hands(survey.shaky)}, ${soundInWords(heard)}${survey.cuts.length ? `, has cuts at ${survey.cuts.map((cut) => cut.toFixed(1)).join(', ')}` : ''}: ${moments.map(({ from, to, score }) => `${from.toFixed(1)}–${to.toFixed(1)} (${score.toFixed(2)})`).join(', ')}${loud && loud.value > 1.2 ? `; most happens at ${loud.at.toFixed(1)} s` : ''}`;
             })
             .join('\n')}\nThese are measurements, not taste. Look at the sheet, and closer at a clip you like (this tool with only that file), then choose with picks, or have it cut with cut: true.`,
           images: sheets,

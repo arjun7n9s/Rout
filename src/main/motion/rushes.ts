@@ -9,10 +9,10 @@ import { STYLES } from './compose';
 import { balanced } from './desk';
 import { probe, type Film } from './films';
 import { treat, type Levels } from './footage';
-import { beatsOf, kept, peaks, PEAKS_PER_SECOND } from './hear';
+import { beatsOf, kept, peaks, PEAKS_PER_SECOND, samples } from './hear';
 import { pretty } from './markup';
 import { locate, run } from './programs';
-import { arrange, bestIn, slotsFor, type Moment, type Pace, type Rush, type Shot, type Survey } from './sift';
+import { arrange, bestIn, heardIn, slotsFor, type Heard, type Moment, type Pace, type Rush, type Shot, type Survey } from './sift';
 import createSifter from './sift-worker?nodeWorker';
 import { makeTrack } from './sound';
 
@@ -69,7 +69,7 @@ async function takenAt(path: string): Promise<string> {
 
 export interface Gone extends Rush {
   moments: Moment[];
-  sound: boolean;
+  heard: Heard | null;
 }
 
 /** The raw footage of a film: its videos, without what Rout made itself. */
@@ -88,9 +88,12 @@ export async function goThrough(film: Film, files: string[], tell: (done: number
     if (!info?.width || info.duration < 0.6) {
       return null;
     }
-    const survey = await kept(path, film.own('cache'), 'rushes 3', () => sift(program, path, signal));
+    const [survey, heard] = await Promise.all([
+      kept(path, film.own('cache'), 'rushes 3', () => sift(program, path, signal)),
+      info.sound ? kept(path, film.own('cache'), 'heard 1', async () => heardIn(await samples(path, 8000), 8000)) : null,
+    ]);
     tell(++done / files.length);
-    return { rel, seconds: info.duration, taken: '', clock: await takenAt(path), survey, sound: info.sound, moments: bestIn(survey, Math.min(2.6, info.duration)) };
+    return { rel, seconds: info.duration, taken: '', clock: await takenAt(path), survey, heard, moments: bestIn(survey, Math.min(2.6, info.duration)) };
   });
   const found = gone.filter((one) => one !== null);
   // One clip without a time would end up anywhere. Then the names tell: cameras count.
