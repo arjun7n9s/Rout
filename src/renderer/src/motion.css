@@ -76,9 +76,13 @@
 
 /* ---- the timeline ---- */
 .m-timeline { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.m-tl-bar { flex: none; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 14px; border-bottom: 1px solid rgba(var(--edge), .07); }
+.m-tl-bar { container-type: inline-size; flex: none; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 14px; border-bottom: 1px solid rgba(var(--edge), .07); }
 .m-clip-tools { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
-.m-clip-tools b { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-clip-tools b { max-width: 180px; min-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-clip-tools .m-dim { white-space: nowrap; }
+@container (max-width: 900px) {
+  .m-clip-tools .m-dim { display: none; }
+}
 .m-clip-tools label { display: flex; align-items: center; gap: 6px; margin-left: 8px; color: var(--text-2); }
 .m-clip-tools label input { width: 80px; }
 .m-clip-tools em { width: 34px; font: 11px var(--mono); color: var(--text-3); }
@@ -128,11 +132,15 @@
 .m-menu { position: fixed; z-index: 60; width: 200px; padding: 5px; animation: pop-in .16s cubic-bezier(.22, 1, .36, 1) both; }
 
 /* ---- the pane next to it ---- */
-.m-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.m-side { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; }
 .m-tabs { flex: none; height: 46px; display: flex; align-items: center; gap: 2px; padding: 0 8px; border-bottom: 1px solid rgba(var(--edge), .08); }
 .m-tabs > button[role="tab"] { position: relative; height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 11px; border-radius: 9px; color: var(--text-2); font-weight: 550; }
 .m-tabs > button[role="tab"]:hover { color: var(--text); background: rgba(var(--edge), .06); }
 .m-tabs > button[role="tab"].on { color: var(--text); background: rgba(var(--edge), .1); }
+/* Where four names don't fit, the open one keeps its name. */
+@container (max-width: 440px) {
+  .m-tabs > button[role="tab"]:not(.on) { padding: 0 9px; gap: 0; font-size: 0; }
+}
 .m-tabs > button i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .m-tabs > button i.needs { background: var(--amber); }
 .m-state { width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: rgba(var(--edge), .25); }

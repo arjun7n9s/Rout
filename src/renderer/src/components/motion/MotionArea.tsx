@@ -32,7 +32,7 @@ function Side({ film }: { film: FilmState }) {
     <aside className="m-side glass">
       <div className="m-tabs" role="tablist">
         {TABS.map((tab) => (
-          <button key={tab.id} role="tab" aria-selected={side === tab.id} className={side === tab.id ? 'on' : ''} onClick={() => setSide(tab.id)}>
+          <button key={tab.id} role="tab" title={tab.name} aria-selected={side === tab.id} className={side === tab.id ? 'on' : ''} onClick={() => setSide(tab.id)}>
             <Ic name={tab.icon} size={15} />
             {tab.name}
             {tab.id === 'chat' && side !== 'chat' && (state === 'working' || waiting) ? <i className={waiting ? 'needs' : ''} /> : null}
