@@ -14,11 +14,30 @@ Then you change things.
 
 - **In words.** "The robots are just boxes", "hit harder", "make the ending the best second of the film".
 - **By pointing.** Click something in the picture and say what's wrong with it. The agent knows what "this" is.
-- **By hand.** Drag clips, pull their edges, split, set volume and speed, double-click words in the picture to rewrite them. Ctrl+Z works across everything, also what the agent did. It's told what you changed and leaves it alone.
+- **By hand.** Drag clips, pull their edges, split, double-click words in the picture to rewrite them, and what's below under By hand. Ctrl+Z works across everything, also what the agent did. It's told what you changed and leaves it alone.
 - **By example.** The Moves tab plays every technique Rout knows. Type what you're after ("make it tense", "show how much bigger") and send one to the agent, or put it into the film yourself.
 - **By choosing.** Ask for directions and it puts up two or three moving samples to pick from.
 
 Every message has a "Go back to before this". Rout remembers what you like when you correct it (Tools, at the bottom), and starts the next film from there.
+
+## By hand
+
+Pick a clip and there's a panel for it. Everything in it shows in the picture while you drag, and is in the finished file as you saw it.
+
+- **Camera.** Two frames on the picture: what it sees at the start, and at the end. Or take a push, a pan, a punch-in right where you are. It finds what the shot is about and goes there.
+- **Look.** Eight looks on your own picture, light, contrast, colour and warmth, and "Set right", which measures the clip and fixes blacks, whites and a colour cast. One click gives all clips the same.
+- **Speed.** A curve you bend. Play it before it's made. "The cuts stay" means a clip shows more or less of what was filmed and stays as long as it is, so everything after it stays on its beat. In slow parts the pictures between two frames are drawn, so half a second of a wave lasts three and still flows. Fast parts blur the way a shutter would do it.
+- **Join.** Click any cut on the timeline: dissolve, whip, push, zoom through, slash, light leak and so on. It happens where the cut was, nothing else moves.
+
+![The panel for a clip: joins, camera, looks](motion-shot.webp)
+
+Nothing is lost by trying. A clip is always made anew from the file you filmed.
+
+## A pile of raw clips
+
+Drop in what you filmed on a trip, at a match, at a party. "First cut" in Material goes through all of it, about twenty times as fast as you could watch it. It looks for what is sharp and steady and for the seconds in which something happens. Then it puts the best of each clip on the timeline, on the beat of your song or of music it writes. It opens with the strongest moment, sets light and colours right and steadies what shakes. No account and no agent is needed for that.
+
+It's where an edit starts. Throw out what you don't care for, or tell the agent what the film should be about: it has seen all of the clips by then.
 
 ## What it knows
 
@@ -64,7 +83,7 @@ It gets these as MCP tools, whichever agent it is:
 | Check | `check` finds text that's cut off, covered or hard to read, missing files, scripts that break, scenes where nothing moves |
 | Scenes | `scene` writes one, or starts from a technique, puts it on the timeline and shows it, in one call. The kit has cameras, type, cuts, a shutter for fast moves, and a player for painted shots and photos: acting in poses, lamps that go on, focus, haze |
 | Pictures | `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, or uses one and films it, `cutout`, `depth`. `imagine` has things painted: a shot with its poses, its lights and other camera angles, or a sheet of things, each cut out |
-| Footage | `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it |
+| Footage | `rushes` goes through raw clips and lays a first cut. `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it. On the timeline it has the same camera, look, speed and joins as you |
 | Sound | `speak`, `music`, `sound`, and `mix`, the desk: levels, music that steps back while somebody speaks (and does it again when you move the voice), a tape that stops, a voice over the phone or in a church |
 | 3D | `model` builds a thing from a script and names its parts, the studio films it. `blender`, when you have it, for cloth, smoke and things that break |
 | You | `storyboard` with the idea and what runs through the film, `ask` with moving samples, or to be shown a program, `remember` |
@@ -84,6 +103,7 @@ Rout's installer has none of the big parts in it. The Tools tab fetches each whe
 - [bloodmotion](https://github.com/bikinmotion/bloodmotion), written in Blood, draws the frames, checks the film and writes the video.
 - BEN2 cuts subjects out, Depth Anything sees depth in photos, Whisper writes down speech, Kokoro speaks. On the graphics card where that helps.
 - [Sculta](https://github.com/wrong-nebula/sculta) builds the models. It's three megabytes and comes by itself when the first one is wanted. The studio draws them with [three.js](https://threejs.org), and that is in Rout.
+- [RIFE](https://github.com/hzwer/Practical-RIFE) draws the frames in between for slow motion. It comes by itself the first time a clip is slowed down.
 - FFmpeg is taken from your computer, and Blender if you have it.
 
 Some things go through accounts you already have, and count against those plans:
@@ -112,6 +132,7 @@ It's the [HyperFrames](https://github.com/heygen-com/hyperframes) format: HTML w
 - The film engine is brand new. If it can't draw something, `check` says so.
 - The narrators that come with it speak English. Other languages need the sound studio, or your own voice: any phone recording will do.
 - Lifting a moving person out of a video takes about half a minute for each second.
+- A film has as many frames a second as its footage. Export lets you choose another number.
 - [GSAP](https://gsap.com/community/standard-license/) moves things in films. It's free, also for commercial work, but its licence isn't an open source one.
 
 ## Working on it
@@ -120,7 +141,9 @@ It's the [HyperFrames](https://github.com/heygen-com/hyperframes) format: HTML w
 
 ```
 node tests/motion-test.mjs                                        # a whole film, with a stand-in for the agent
-node --import ./tests/ts-hooks.mjs tests/motion-markup-test.mjs   # also: craft, board, mix, rhythm, sound, footage, solid, handoff
+node --import ./tests/ts-hooks.mjs tests/motion-markup-test.mjs   # also: shots, rushes, footage, takes, craft, board, mix, rhythm, sound, solid, handoff
 ```
 
 Set `ROUT_MOTION_TOOLS` to a folder with the tools in it, and the first one draws, checks and writes the film too.
+
+The harbour and the sea in the pictures above were filmed by [Maoileann](https://commons.wikimedia.org/wiki/User:Maoileann), CC BY-SA 4.0. Those pictures are under the same licence.
