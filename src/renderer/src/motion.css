@@ -345,3 +345,41 @@
 @media (prefers-reduced-motion: reduce) {
   .m-items > *, .m-orb, .m-pop, .m-menu, .m-picker-menu { animation: none; }
 }
+
+/* What Rout knows how to do. */
+.m-moves { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px; overflow-y: auto; }
+.m-find { flex: none; display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 12px; border-radius: 12px; background: rgba(var(--edge), .06); box-shadow: inset 0 0 0 1px rgba(var(--edge), .09); color: var(--text-3); transition: box-shadow .16s; }
+.m-find:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+.m-find input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text); font: inherit; }
+.m-find input::placeholder { color: var(--text-3); }
+.m-find button { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
+.m-chips { flex: none; display: flex; flex-wrap: wrap; gap: 5px; }
+.m-chips button { height: 25px; padding: 0 10px; border-radius: 999px; font-size: 12px; color: var(--text-2); background: rgba(var(--edge), .05); }
+.m-chips button:hover { color: var(--text); }
+.m-chips button.on { color: var(--text); background: rgba(var(--edge), .15); }
+.m-moves section { flex: none; display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
+.m-moves h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.m-move-grid { flex: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 10px; }
+.m-move { display: flex; flex-direction: column; gap: 6px; text-align: left; min-width: 0; }
+.m-move b { font-size: 12.5px; font-weight: 550; line-height: 1.3; color: var(--text); }
+.m-move-face, .m-move-stage { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 11px; background: #0b0c0f; box-shadow: 0 0 0 1px rgba(var(--edge), .1); transition: box-shadow .16s; }
+.m-move:hover .m-move-face { box-shadow: 0 0 0 1.5px var(--accent); }
+.m-move-face img { width: 100%; height: 100%; object-fit: cover; }
+.m-move-face iframe, .m-move-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; opacity: 0; transition: opacity .16s; }
+.m-move-face iframe.here, .m-move-stage iframe.here { opacity: 1; }
+.m-move-face em { position: absolute; left: 7px; top: 7px; padding: 2px 7px; border-radius: 999px; font: 600 10px/1.4 inherit; font-style: normal; color: #fff; background: rgba(0, 0, 0, .6); }
+.m-move.written { padding: 12px 13px; border-radius: 12px; background: rgba(var(--edge), .045); }
+.m-move.written:hover { background: rgba(var(--edge), .09); }
+.m-move.written small { font-size: 11.5px; line-height: 1.4; color: var(--text-3); }
+.m-move-one { display: flex; flex-direction: column; gap: 12px; }
+.m-move-one .m-link { align-self: flex-start; margin: 0; }
+.m-move-one h3 { margin: 4px 0 0; font-size: 18px; letter-spacing: -.01em; }
+.m-move-feels { margin: -6px 0 0; color: var(--text-2); }
+.m-move-do { display: flex; align-items: center; gap: 8px; }
+.m-move-one dl { margin: 4px 0 0; display: flex; flex-direction: column; gap: 11px; }
+.m-move-one dl div { display: grid; grid-template-columns: 52px 1fr; gap: 10px; }
+.m-move-one dt { color: var(--text-3); font-size: 12px; line-height: 1.6; }
+.m-move-one dd { margin: 0; line-height: 1.55; color: var(--text-2); user-select: text; }
+.m-move-friends { display: flex; flex-wrap: wrap; gap: 6px; }
+.m-move-friends button { padding: 5px 11px; border-radius: 999px; font-size: 12px; color: var(--text-2); background: rgba(var(--edge), .06); }
+.m-move-friends button:hover { color: var(--text); background: rgba(var(--edge), .12); }

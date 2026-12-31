@@ -9,6 +9,7 @@ import type { FilmState } from '@shared/motion';
 import { startGutterDrag } from '../Workspace';
 import { Director } from './Director';
 import { Home } from './Home';
+import { Moves } from './Moves';
 import { Media, ToolShelf } from './Panels';
 import { Timeline } from './Timeline';
 import { Viewer } from './Viewer';
@@ -16,6 +17,7 @@ import { Viewer } from './Viewer';
 const TABS: Array<{ id: SideTab; name: string; icon: IconName }> = [
   { id: 'chat', name: 'Director', icon: 'chat' },
   { id: 'media', name: 'Material', icon: 'image' },
+  { id: 'moves', name: 'Moves', icon: 'film' },
   { id: 'tools', name: 'Tools', icon: 'gem' },
 ];
 
@@ -46,7 +48,7 @@ function Side({ film }: { film: FilmState }) {
           </>
         ) : null}
       </div>
-      {side === 'chat' ? <Director film={film} /> : side === 'media' ? <Media film={film} /> : <ToolShelf />}
+      {side === 'chat' ? <Director film={film} /> : side === 'media' ? <Media film={film} /> : side === 'moves' ? <Moves film={film} /> : <ToolShelf />}
     </aside>
   );
 }

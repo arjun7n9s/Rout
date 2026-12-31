@@ -6,7 +6,7 @@ import type { AgentId } from '@shared/types';
 import { useStore } from '../store';
 import { clock } from './clock';
 
-export type SideTab = 'chat' | 'media' | 'tools';
+export type SideTab = 'chat' | 'media' | 'moves' | 'tools';
 
 export interface Shape {
   id: 'wide' | 'tall' | 'square';

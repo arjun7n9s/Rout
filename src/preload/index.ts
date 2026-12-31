@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, TimelineEdit } from '../shared/motion';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Technique, TimelineEdit } from '../shared/motion';
 import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -120,6 +120,10 @@ const api = {
     stills: (id: string, times: number[]) => motion<Array<string | null>>('stills', id, times),
     export: (id: string, options: { quality: 'draft' | 'standard' | 'high'; resolution?: string; fps?: number }) => motion<string>('export', id, options),
     stopExport: (id: string) => motion<void>('stop-export', id),
+    techniques: () => motion<{ groups: Record<string, string>; list: Technique[] }>('techniques'),
+    fitting: (words: string) => motion<string[]>('fitting', words),
+    unlearn: (id: string) => motion<void>('unlearn', id),
+    placeTechnique: (id: string, technique: string, start: number) => motion<void>('place-technique', id, technique, start),
     stones: () => motion<Stone[]>('stones'),
     getStone: (id: string) => motion<void>('get-stone', id),
     stopStone: (id: string) => motion<void>('stop-stone', id),
