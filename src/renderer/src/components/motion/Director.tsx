@@ -40,7 +40,7 @@ const StepRow = memo(function StepRow({ film, step }: { film: FilmState; step: S
       <button className="m-step-line" disabled={!step.detail} onClick={() => setOpen(!open)}>
         <span className="m-step-icon">{step.state === 'running' ? <i className="m-spin" /> : <Ic name={step.state === 'failed' ? 'close' : (ICONS[step.tool] ?? 'sparkles')} size={14} />}</span>
         <span className="m-step-title">{step.title}</span>
-        {step.detail && !long && !open ? <span className="m-step-more">{step.detail}</span> : null}
+        {step.detail && !long && !open && step.state !== 'failed' ? <span className="m-step-more">{step.detail}</span> : null}
       </button>
       {step.detail && (open || (step.state === 'failed' && !long)) ? <p className="m-step-detail">{step.detail}</p> : null}
       {step.images?.length ? <Pictures film={film} list={step.images} /> : null}
@@ -62,16 +62,55 @@ function Thinking({ item }: { item: Thought }) {
   );
 }
 
+/** A run of files it looked at one after the other: a row of small pictures instead of a page of big ones. */
+function Glances({ film, steps }: { film: FilmState; steps: Step[] }) {
+  return (
+    <div className="m-step done glances">
+      <div className="m-step-line">
+        <span className="m-step-icon">
+          <Ic name="eye" size={14} />
+        </span>
+        <span className="m-step-title">Looked at {steps.length} files</span>
+      </div>
+      <Pictures film={film} list={steps.flatMap((step) => step.images ?? [])} small />
+    </div>
+  );
+}
+
+/** The same parts, with three or more looks in a row taken together. */
+function gather(parts: Array<Step | Thought>): Array<Step | Thought | Step[]> {
+  const rows: Array<Step | Thought | Step[]> = [];
+  for (const part of parts) {
+    const last = rows.at(-1);
+    if (part.type === 'step' && part.tool === 'look' && part.state === 'done' && part.images?.length === 1) {
+      if (Array.isArray(last)) {
+        last.push(part);
+      } else {
+        rows.push([part]);
+      }
+    } else {
+      rows.push(part);
+    }
+  }
+  return rows.flatMap((row) => (Array.isArray(row) && row.length < 3 ? row : [row]));
+}
+
 /** Everything between two things that were said. Open while it happens, one line with its pictures afterwards. */
 function Work({ film, parts, live }: { film: FilmState; parts: Array<Step | Thought>; live: boolean }) {
   const [open, setOpen] = useState(false);
-  // A command of the agent's own that didn't work out is its business, and it has found another way by now.
-  const steps = parts.filter((part): part is Step => part.type === 'step' && !(part.tool === 'run' && part.state === 'failed'));
+  // What didn't work out and then did (or was a command of the agent's own) is its business once the work is done.
+  const kept = useMemo(
+    () => parts.filter((part, i) => live || part.type !== 'step' || part.state !== 'failed' || (part.tool !== 'run' && !parts.slice(i + 1).some((later) => later.type === 'step' && later.tool === part.tool && later.state === 'done'))),
+    [parts, live],
+  );
+  const rows = useMemo(() => gather(kept), [kept]);
+  const steps = kept.filter((part): part is Step => part.type === 'step');
   const pictures = steps.flatMap((step) => step.images ?? []);
-  const row = (part: Step | Thought) => (part.type === 'step' ? <StepRow key={part.id} film={film} step={part} /> : <Thinking key={part.id} item={part} />);
+  const row = (part: Step | Thought | Step[]) =>
+    Array.isArray(part) ? <Glances key={part[0].id} film={film} steps={part} /> : part.type === 'step' ? <StepRow key={part.id} film={film} step={part} /> : <Thinking key={part.id} item={part} />;
   if (live) {
-    const tail = parts.slice(-5);
-    const earlier = parts.length - tail.length;
+    const tail = rows.slice(-5);
+    const earlier = rows.length - tail.length;
     return (
       <div className="m-work live">
         {earlier ? (
@@ -80,7 +119,7 @@ function Work({ film, parts, live }: { film: FilmState; parts: Array<Step | Thou
             {earlier} earlier {earlier === 1 ? 'step' : 'steps'}
           </button>
         ) : null}
-        {open ? parts.slice(0, -5).map(row) : null}
+        {open ? rows.slice(0, -5).map(row) : null}
         {tail.map(row)}
       </div>
     );
@@ -88,7 +127,7 @@ function Work({ film, parts, live }: { film: FilmState; parts: Array<Step | Thou
   if (!steps.length) {
     return null;
   }
-  if (parts.length <= 3) {
+  if (kept.length <= 3) {
     return <div className="m-work">{steps.map(row)}</div>;
   }
   return (
@@ -97,7 +136,7 @@ function Work({ film, parts, live }: { film: FilmState; parts: Array<Step | Thou
         <Ic name="chevronDown" size={12} className={`ic m-turn ${open ? 'open' : ''}`} />
         {steps.length} steps
       </button>
-      {open ? parts.map(row) : pictures.length ? <Pictures film={film} list={pictures.slice(-4)} small /> : null}
+      {open ? rows.map(row) : pictures.length ? <Pictures film={film} list={pictures.slice(-4)} small /> : null}
     </div>
   );
 }
