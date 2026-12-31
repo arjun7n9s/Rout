@@ -159,8 +159,27 @@ export class Film {
     return join(this.root, '.rout', ...parts);
   }
 
+  /** A film has the kit it was made with. If nobody changed it, it gets the current one: the guides speak of that. */
+  private async freshKit(): Promise<void> {
+    const kept = (await this.readOwn<Record<string, string>>('kit.json')) ?? {};
+    const mark = (text: string): string => createHash('sha1').update(text).digest('hex');
+    for (const name of ['kit.js', 'kit.css']) {
+      const own = this.path(`assets/vendor/${name}`);
+      const here = await readFile(own, 'utf8').catch(() => null);
+      const current = await readFile(join(motionResources(), 'starter', 'assets', 'vendor', name), 'utf8');
+      if (here !== null && here !== current && kept[name] === mark(here)) {
+        await writeWhole(own, current);
+        kept[name] = mark(current);
+      } else if (here === current) {
+        kept[name] = mark(current);
+      }
+    }
+    await this.writeOwn('kit.json', kept);
+  }
+
   async load(): Promise<void> {
     await mkdir(this.own(), { recursive: true });
+    await this.freshKit().catch((error) => console.error('Could not look after the kit', error));
     const saved = await this.readOwn<{ name?: string }>('film.json');
     this.name = saved?.name || this.name;
     const log = await this.readOwn<{ moments: Moment[]; now: number }>('history/log.json');
