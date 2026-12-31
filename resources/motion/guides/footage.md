@@ -1,7 +1,16 @@
 # footage: editing real video: talking people, vlogs, trips, interviews, sport, old film
 
 ## Look and listen first
-`look` (file) at every clip, `talk` (file) or `listen` to every clip with speech. Write down for yourself: the best sentences with their numbers, the dead stretches, the best pictures and the seconds they are in. The film is in there; you take the rest away.
+`look` (file) at every clip, `talk` (file) or `listen` to every clip with speech. Write down for yourself: the best sentences with their numbers, the dead stretches, the best pictures and the seconds they are in. The film is in there; you take the rest away. With more than a handful of clips start with `rushes`: it has gone through all of them in seconds and shows you the best moments of each on one sheet.
+
+## A pile of raw clips
+A trip, a match, a wedding, a day. `rushes` with `cut` lays a first cut on the timeline: it opens with the strongest moment, then the best of every clip in the order they were filmed, on the beat, with light and colour set right and the shaky ones steadied. That saves the first hour. What it can't do is yours:
+- **Throw out.** Half the clips say the same. A second shot of the sea is one too many, unless something has changed since the first. Make the cut again with `picks`, only from the moments you keep.
+- **Ask something.** What does one want to know after the first shot, and which shot answers it? Setting out, getting there, what went wrong, the best minute, going home. The order they were filmed in is where you start, not a law.
+- **Change size.** After a wide shot a close one, after a still one something that moves. Three landscapes in a row are a calendar. When there are no close ones, make them: the same clip, 1.6 times as large, on the hand, the bird, the wheel.
+- **Give the best moment its time.** One shot of the film may stay three times as long as the others, or slow down. Everything before it gets shorter on the way there.
+- **Let it sound.** A wave, a laugh, an engine: two or three of them come up through the music just before one sees them (`mix`).
+- **Few words.** A place and a date, once, small. Or a sentence somebody says in it, heard over other pictures.
 
 ## Somebody talks
 1. **The words first.** `talk` shows everything that is said, numbered. Choose: the strongest sentence goes to the front, what is said twice or leads nowhere goes. Call it again with `drop` or `order`; ums, repeats and long pauses go by themselves. You get a tight new file, the new times of all words, and the joins.

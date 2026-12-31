@@ -57,7 +57,12 @@ async function spoken(film: Film, signal?: AbortSignal): Promise<string> {
 }
 
 function read(answer: string, seconds: number, known: Set<string>): View {
-  const data = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) as Partial<View>;
+  let data: Partial<View>;
+  try {
+    data = JSON.parse(answer.slice(answer.indexOf('{'), answer.lastIndexOf('}') + 1)) as Partial<View>;
+  } catch {
+    throw new Error("What came back wasn't about the film.");
+  }
   const remarks = (Array.isArray(data.remarks) ? data.remarks : [])
     .filter((one) => one && one.weak && one.instead)
     .slice(0, 5)
