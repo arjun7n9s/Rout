@@ -1,6 +1,7 @@
 // Reads and edits the timeline inside a film's HTML. A film is an ordinary page that people, agents and this file all
 // change, so an edit touches only the characters it has to: the rest keeps its formatting, comments and quirks.
 import type { ClipKind, FilmClip, FilmTimeline, TimelineEdit } from '../../shared/motion';
+import { JOINS, tidyShot, type CameraMove, type ShotPlan } from '../../shared/shot';
 import { curveOf, readPlan, shifted, tidy, worked, type Span } from './mix';
 
 interface Attr {
@@ -186,6 +187,21 @@ function soundOf(tag: Tag): Partial<FilmClip> {
   return { ...(mix ? { mix } : {}), ...(curve.length ? { curve } : {}), ...(fadeIn > 0 ? { fadeIn } : {}), ...(fadeOut > 0 ? { fadeOut } : {}) };
 }
 
+/** What was set on a clip for its camera, its colours, and how it comes in. */
+function shotOf(tag: Tag): ShotPlan | null {
+  try {
+    const plan = JSON.parse(attr(tag, 'data-shot') ?? 'null') as ShotPlan | null;
+    return plan && typeof plan === 'object' ? tidyShot(plan) : null;
+  } catch {
+    return null;
+  }
+}
+
+const written = (plan: ShotPlan): string | null => {
+  const tidied = tidyShot(plan);
+  return tidied && JSON.stringify(tidied);
+};
+
 /** Seconds of a file the page doesn't give a length for: a scene's own length, a song's. */
 export type LengthOf = (src: string, kind: ClipKind) => number | null;
 
@@ -205,6 +221,7 @@ export function readTimeline(html: string, lengthOf: LengthOf = () => null): Fil
     const whole = src ? lengthOf(src, kind) : null;
     const duration = number(attr(tag, 'data-duration'), whole !== null ? Math.max(0, whole - from) / rate : kind === 'image' ? 3 : 0);
     // A script that names the clip animates it on the film's clock, so its time can't change by itself.
+    const shot = kind === 'audio' ? null : shotOf(tag);
     const animated = kind !== 'scene' && kind !== 'audio' && new RegExp(`#${id.replace(/[^\w-]/g, '\\$&')}(?![\\w-])`).test(scripts);
     const clip: FilmClip = {
       id,
@@ -220,6 +237,7 @@ export function readTimeline(html: string, lengthOf: LengthOf = () => null): Fil
       ...(kind === 'audio' || kind === 'video' ? soundOf(tag) : {}),
       hidden: attr(tag, 'data-hidden') !== null && attr(tag, 'data-hidden') !== 'false',
       movable: attr(tag, 'id') !== null && kind !== 'graphic' && !animated,
+      ...(shot ? { shot } : {}),
     };
     return { clip, start: attr(tag, 'data-start') ?? '0' };
   });
@@ -348,6 +366,101 @@ function addClip(html: string, edit: Extract<TimelineEdit, { op: 'add' }>, lengt
   return `${before}\n  ${markup}\n${html.slice(root.close)}`;
 }
 
+/** Takes an element out of its line and puts it, as it is, in front of or behind another. */
+function carried(html: string, tag: Tag, beside: Tag, side: 'before' | 'after'): string {
+  const lineOf = (one: Tag): number => /\n[ \t]*$/.exec(html.slice(0, one.start))?.index ?? one.start;
+  const from = lineOf(tag);
+  const piece = html.slice(from, tag.end);
+  const to = side === 'after' ? beside.end : lineOf(beside);
+  return to > from ? html.slice(0, from) + html.slice(tag.end, to) + piece + html.slice(to) : html.slice(0, to) + piece + html.slice(to, from) + html.slice(tag.end);
+}
+
+/** On the timeline a higher lane lies on top. In a page, what comes later does. So a clip that got another lane goes to where that is true. */
+function stacked(html: string, id: string): string {
+  const tags = parse(html);
+  const root = rootOf(tags);
+  const pictures = root ? clipTags(tags, root).filter((tag) => clipKind(tag) !== 'audio') : [];
+  const own = pictures.find((tag) => attr(tag, 'id') === id);
+  if (!own) {
+    return html;
+  }
+  const lane = (tag: Tag): number => Math.trunc(number(attr(tag, 'data-track-index'), 0));
+  const under = pictures.findLast((tag) => lane(tag) < lane(own));
+  const over = pictures.find((tag) => lane(tag) > lane(own));
+  if (under && under.start > own.start) {
+    return carried(html, own, under, 'after');
+  }
+  return over && over.start < own.start && (!under || under.start < over.start) ? carried(html, own, over, 'before') : html;
+}
+
+/** Changes what is set on a clip. The kit plays it, and has to be asked to at the end of the page. */
+function withShot(html: string, id: string, change: (plan: ShotPlan) => ShotPlan): string {
+  const tag = find(html, id);
+  const plan = written(change(shotOf(tag) ?? {}));
+  const next = setAttrs(html, tag, { 'data-shot': plan });
+  if (!plan || /\bkit\.shots\(/.test(next)) {
+    return next;
+  }
+  const kit = /\bkit\.js\b/.test(next) ? '' : '<script src="assets/vendor/kit.js"></script>\n';
+  const end = next.search(/<\/body\s*>/i);
+  const at = end < 0 ? next.length : end;
+  return `${next.slice(0, at)}${kit}<script>window.kit.shots();</script>\n${next.slice(at)}`;
+}
+
+/** Shorter than this nobody sees that it's more than a cut. */
+const SHORTEST = 0.12;
+
+/** Has a clip come in over the one before. For that both go on a little beyond the cut. A plain cut puts them back to it. */
+function joined(html: string, edit: Extract<TimelineEdit, { op: 'join' }>, clip: FilmClip, lengthOf: LengthOf): string {
+  const before = (readTimeline(html, lengthOf)?.clips ?? [])
+    .filter((one) => one.id !== clip.id && one.lane === clip.lane && one.kind !== 'audio' && one.start < clip.start - 0.001 && one.start + one.duration > clip.start - 0.05)
+    .sort((a, b) => b.start - a.start)[0];
+  if (!before) {
+    throw new Error(`Nothing ends where "${clip.name}" begins. Two clips have to touch before one can become the other.`);
+  }
+  if (!before.movable) {
+    throw new Error(`"${before.name}" is animated by the film's own script. Ask for this in words.`);
+  }
+  const over = Math.max(0, before.start + before.duration - clip.start);
+  const cut = clip.start + over / 2;
+  let [tail, head] = [0, 0];
+  if (edit.how) {
+    if (!(edit.how in JOINS)) {
+      throw new Error(`There is no "${edit.how as string}". There is ${Object.keys(JOINS).join(', ')}.`);
+    }
+    // What the files have beyond the cut. A still picture has as much as one wants.
+    const whole = before.src ? lengthOf(before.src, before.kind) : null;
+    const left = before.kind === 'image' ? Infinity : whole === null ? 0 : (whole - before.from) / before.rate - (cut - before.start);
+    const right = clip.kind === 'image' ? Infinity : clip.from / clip.rate + cut - clip.start;
+    const wanted = Math.min(edit.seconds ?? (over > SHORTEST ? over : JOINS[edit.how].seconds), (cut - before.start) * 1.6, (clip.start + clip.duration - cut) * 1.6);
+    tail = Math.max(0, Math.min(left, wanted / 2));
+    head = Math.max(0, Math.min(right, wanted - tail));
+    tail = Math.max(0, Math.min(left, wanted - head));
+    if (tail + head < SHORTEST) {
+      throw new Error(`Neither "${before.name}" nor "${clip.name}" has anything left beyond the cut. Pull one of them a bit shorter there, then they can go into each other.`);
+    }
+  }
+  const [end, start, seconds_] = [cut + tail, cut - head, tail + head];
+  const inPoint = clip.kind === 'scene' ? 'data-playback-start' : 'data-media-start';
+  const sounds = (one: FilmClip): boolean => one.kind === 'video' && one.volume > 0;
+  let next = setAttrs(html, find(html, before.id), {
+    'data-duration': seconds(end - before.start),
+    ...planned(before, 0, end - before.start),
+    ...(sounds(before) ? { 'data-fade-out': seconds(Math.max(0.1, seconds_)) } : {}),
+  });
+  next = setAttrs(next, find(next, clip.id), {
+    'data-start': seconds(start),
+    'data-duration': seconds(clip.start + clip.duration - start),
+    ...(clip.kind === 'image' ? {} : { [inPoint]: seconds(clip.from + (start - clip.start) * clip.rate) }),
+    ...planned(clip, start - clip.start, clip.start + clip.duration - start),
+    ...(sounds(clip) ? { 'data-fade-in': seconds(Math.max(0.1, seconds_)) } : {}),
+  });
+  // Whoever comes in has to lie on top.
+  const [a, b] = [find(next, before.id), find(next, clip.id)];
+  next = b.start < a.start ? carried(next, b, a, 'after') : next;
+  return withShot(next, clip.id, ({ join: _join, ...plan }) => ({ ...plan, ...(edit.how ? { join: { how: edit.how, ...(edit.dir ? { dir: edit.dir } : {}) } } : {}) }));
+}
+
 /** What the desk was told to do with a clip, after its beginning moved or its end did. */
 function planned(clip: FilmClip, by: number, length: number): Record<string, string | null> {
   const plan = clip.mix && shifted(clip.mix, by, length);
@@ -402,6 +515,9 @@ ${lines.join('\n')}
 </body></html>`;
 }
 
+/** The same way of the camera, for a clip that begins later in it. */
+const going = (move: CameraMove, long: number, later: number): CameraMove => ({ ...move, at: (move.at ?? 0) - later, for: move.for ?? long - (move.at ?? 0) });
+
 const contentEnd = (film: FilmTimeline | null): number => Math.max(0, ...(film?.clips ?? []).map((clip) => clip.start + clip.duration));
 
 /** One change to the timeline. Throws, in words for a person, when it can't be made. */
@@ -422,12 +538,14 @@ export function applyEdit(html: string, edit: TimelineEdit, lengthOf: LengthOf =
   }
   if (edit.op === 'add') {
     next = addClip(html, edit, lengthOf, sounds);
+    const made = readTimeline(next, lengthOf)?.clips.find((one) => !before?.clips.some((old) => old.id === one.id));
+    next = made && made.kind !== 'audio' ? stacked(next, made.id) : next;
   } else {
     const tag = find(html, edit.id);
     if (!clip) {
       throw new Error(`Nothing on the timeline is called "${edit.id}".`);
     }
-    if (!clip.movable && edit.op !== 'set' && edit.op !== 'remove') {
+    if (!clip.movable && edit.op !== 'set' && edit.op !== 'remove' && !(edit.op === 'shot' && !edit.move)) {
       throw new Error(`"${clip.name}" is animated by the film's own script. Moving it means moving its animation as well: ask for that in words.`);
     }
     const inPoint = clip.kind === 'scene' ? 'data-playback-start' : 'data-media-start';
@@ -436,6 +554,7 @@ export function applyEdit(html: string, edit: TimelineEdit, lengthOf: LengthOf =
         ...(edit.start !== undefined ? { 'data-start': seconds(edit.start) } : {}),
         ...(edit.lane !== undefined ? { 'data-track-index': String(Math.max(0, Math.trunc(edit.lane))) } : {}),
       });
+      next = edit.lane !== undefined && clip.kind !== 'audio' ? stacked(next, edit.id) : next;
     } else if (edit.op === 'trim') {
       const start = Math.max(0, edit.start ?? clip.start);
       const duration = Math.max(0.05, edit.duration ?? clip.start + clip.duration - start);
@@ -460,12 +579,36 @@ export function applyEdit(html: string, edit: TimelineEdit, lengthOf: LengthOf =
         ...(clip.kind === 'image' ? {} : { [inPoint]: seconds(clip.from + first * clip.rate) }),
         ...planned(clip, first, clip.duration - first),
         'data-fade-in': null,
+        // The camera goes on where it was. How the first part came in is that one's own.
+        ...(clip.shot ? { 'data-shot': written({ ...clip.shot, join: undefined, ...(clip.shot.move ? { move: going(clip.shot.move, clip.duration, first) } : {}) }) } : {}),
       });
       const indent = /[^\n]*$/.exec(html.slice(0, tag.start))?.[0].match(/^\s*/)?.[0] ?? '';
-      next = setAttrs(`${html.slice(0, tag.end)}\n${indent}${second}${html.slice(tag.end)}`, tag, { 'data-duration': seconds(first), ...planned(clip, 0, first), 'data-fade-out': null });
+      next = setAttrs(`${html.slice(0, tag.end)}\n${indent}${second}${html.slice(tag.end)}`, tag, { 'data-duration': seconds(first), ...planned(clip, 0, first), 'data-fade-out': null, ...(clip.shot?.move ? { 'data-shot': written({ ...clip.shot, move: going(clip.shot.move, clip.duration, 0) }) } : {}) });
     } else if (edit.op === 'remove') {
       const line = /\n[ \t]*$/.exec(html.slice(0, tag.start));
       next = html.slice(0, line ? line.index : tag.start) + html.slice(tag.end);
+    } else if (edit.op === 'shot') {
+      if (clip.kind === 'audio') {
+        throw new Error(`"${clip.name}" is only heard. There is no picture to set anything on.`);
+      }
+      next = withShot(html, edit.id, (plan) => ({
+        ...plan,
+        ...(edit.move !== undefined ? { move: edit.move ?? undefined } : {}),
+        ...(edit.look !== undefined ? { look: edit.look ?? undefined } : {}),
+      }));
+    } else if (edit.op === 'join') {
+      if (clip.kind === 'audio') {
+        throw new Error('Sounds go into each other with fades.');
+      }
+      next = joined(html, edit, clip, lengthOf);
+    } else if (edit.op === 'swap') {
+      next = setAttrs(html, tag, {
+        src: edit.src,
+        [inPoint]: seconds(edit.from),
+        'data-playback-rate': null,
+        ...(edit.duration ? { 'data-duration': seconds(edit.duration), ...planned(clip, 0, edit.duration) } : {}),
+        ...(tag.name === 'video' && !sounds(edit.src) ? { 'data-has-audio': null, 'data-volume': null, muted: '' } : {}),
+      });
     } else if (edit.op === 'sound') {
       const plan = edit.plan && tidy(edit.plan);
       next = setAttrs(html, tag, { 'data-rout-mix': plan ? JSON.stringify(plan) : null, ...(plan ? {} : { 'data-automation': null, 'data-fx-chain': null }) });

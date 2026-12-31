@@ -1,0 +1,125 @@
+// What can be set on a clip: where its camera goes, its light and colours, how it comes in, and which one lies on top.
+// Usage: node --import ./tests/ts-hooks.mjs tests/motion-shots-test.mjs
+import assert from 'node:assert/strict';
+import { applyEdit, readTimeline } from '../src/main/motion/markup.ts';
+import { between, filterOf, gradeOf, inside, LOOKS, tidyShot } from '../src/shared/shot.ts';
+
+let passed = 0;
+function check(name, run) {
+  run();
+  passed++;
+  console.log(`PASS  ${name}`);
+}
+const near = (one, two, by = 0.01) => assert.ok(Math.abs(one - two) <= by, `${one} isn't ${two}`);
+
+const page = `<!doctype html>
+<html><head><script src="assets/vendor/kit.js"></script></head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="9" data-width="1920" data-height="1080">
+  <video id="sea" class="clip" src="assets/sea.mp4" data-start="0" data-duration="3" data-track-index="0" data-media-start="1" data-has-audio="true" data-volume="1"></video>
+  <video id="town" class="clip" src="assets/town.mp4" data-start="3" data-duration="3" data-track-index="0" data-media-start="1" muted></video>
+  <video id="road" class="clip" src="assets/road.mp4" data-start="6" data-duration="3" data-track-index="0" muted></video>
+  <img id="logo" class="clip" src="assets/logo.png" data-start="0" data-duration="9" data-track-index="1">
+  <audio id="song" src="assets/song.mp3" data-start="0" data-duration="9" data-track-index="9"></audio>
+</div>
+<script>window.__timelines = { main: gsap.timeline({ paused: true }) };</script>
+</body></html>`;
+const lengths = { 'assets/sea.mp4': 5, 'assets/town.mp4': 4, 'assets/road.mp4': 3, 'assets/song.mp3': 60 };
+const lengthOf = (src) => lengths[src] ?? null;
+const edit = (html, change) => applyEdit(html, change, lengthOf);
+const clip = (html, id) => readTimeline(html, lengthOf).clips.find((one) => one.id === id);
+const order = (html) => [...html.matchAll(/<(?:video|img)[^>]* id="([\w-]+)"|<(?:video|img) id="([\w-]+)"/g)].map((found) => found[1] ?? found[2]);
+
+check('a camera move and a look are kept on the clip, and the page plays them once', () => {
+  let next = edit(page, { op: 'shot', id: 'sea', move: { from: [50, 50, 1], to: [40, 60, 1.3] } });
+  next = edit(next, { op: 'shot', id: 'sea', look: { name: 'warm', much: 0.5 } });
+  const { shot } = clip(next, 'sea');
+  assert.deepEqual([shot.move.to, shot.look], [[40, 60, 1.3], { name: 'warm', much: 0.5 }]);
+  assert.equal(shot.grade.r.length, 25);
+  assert.equal(next.split('kit.shots()').length, 2);
+  assert.equal(clip(next, 'sea').movable, true);
+  next = edit(edit(next, { op: 'shot', id: 'sea', look: null }), { op: 'shot', id: 'sea', move: null });
+  assert.equal(clip(next, 'sea').shot, undefined);
+  assert.equal(next.includes('data-shot'), false);
+});
+check('the camera never sees beyond the picture', () => {
+  assert.deepEqual(inside([10, 95, 2]), [25, 75, 2]);
+  assert.deepEqual(inside([0, 0, 0.5]), [50, 50, 1]);
+  for (const k of [0, 0.3, 0.7, 1]) {
+    const [x, y, zoom] = between([50, 50, 1], [80, 20, 2.5], k);
+    assert.ok(x + 50 / zoom <= 100.001 && y - 50 / zoom >= -0.001, `${x} ${y} ${zoom}`);
+  }
+});
+check('it goes straight towards one point while it gets closer', () => {
+  // The point that stays where it is on the screen is the same all the way.
+  const fixed = (k) => {
+    const [[a, , p], [b, , q]] = [between([50, 50, 1], [70, 50, 2], k), between([50, 50, 1], [70, 50, 2], k + 0.05)];
+    return (a * p - b * q) / (p - q);
+  };
+  near(fixed(0.1), fixed(0.8), 0.05);
+});
+check('a cut in the middle of a move is not seen', () => {
+  const next = edit(edit(page, { op: 'shot', id: 'sea', move: { from: [50, 50, 1], to: [50, 50, 1.6], ease: 'none' } }), { op: 'split', id: 'sea', at: 1.2 });
+  const [a, b] = [clip(next, 'sea').shot.move, clip(next, 'sea-2').shot.move];
+  assert.deepEqual([a.at, a.for, b.at, b.for], [0, 3, -1.2, 3]);
+});
+check('one clip goes into the next where the cut was', () => {
+  const next = edit(page, { op: 'join', id: 'town', how: 'dissolve', seconds: 0.8 });
+  const [a, b] = [clip(next, 'sea'), clip(next, 'town')];
+  near(a.start + a.duration - b.start, 0.8);
+  near((a.start + a.duration + b.start) / 2, 3);
+  near(b.start + b.duration, 6);
+  near(b.from, 0.6);
+  assert.equal(b.shot.join.how, 'dissolve');
+  near(a.fadeOut, 0.8);
+  const back = edit(next, { op: 'join', id: 'town', how: null });
+  const [c, d] = [clip(back, 'sea'), clip(back, 'town')];
+  near(c.duration, 3);
+  assert.deepEqual([d.start, d.duration, d.from, d.shot], [3, 3, 1, undefined]);
+});
+check('what one file lacks the other gives', () => {
+  // The road has nothing before its first picture, the town only goes on for as long as it is.
+  const long = page.replace('data-media-start="1" muted', 'data-media-start="0.4" muted');
+  const next = edit(long, { op: 'join', id: 'road', how: 'whip', dir: 'up' });
+  const [a, b] = [clip(next, 'town'), clip(next, 'road')];
+  near(b.start, 6);
+  near(a.start + a.duration, 6.4);
+  assert.deepEqual(b.shot.join, { how: 'whip', dir: 'up' });
+  assert.throws(() => edit(page, { op: 'join', id: 'road', how: 'whip' }), /anything left beyond the cut/);
+  assert.throws(() => edit(page, { op: 'join', id: 'sea', how: 'whip' }), /Nothing ends where/);
+});
+check('a higher lane lies on top in the picture too', () => {
+  assert.deepEqual(order(page), ['sea', 'town', 'road', 'logo']);
+  const up = edit(page, { op: 'move', id: 'sea', lane: 2 });
+  assert.deepEqual(order(up), ['town', 'road', 'logo', 'sea']);
+  assert.deepEqual(order(edit(up, { op: 'move', id: 'sea', lane: 0 })), ['town', 'road', 'sea', 'logo']);
+  const more = edit(page, { op: 'add', src: 'assets/rain.mp4', start: 0, duration: 2, lane: 0 });
+  assert.ok(order(more).indexOf('rain') < order(more).indexOf('logo'), order(more).join(' '));
+});
+check('another file takes the place of a clip', () => {
+  const next = edit(page, { op: 'swap', id: 'town', src: 'assets/cut/town-slow.mp4', from: 0.5, duration: 4 });
+  const { src, from, duration, start } = clip(next, 'town');
+  assert.deepEqual([src, from, duration, start], ['assets/cut/town-slow.mp4', 0.5, 4, 3]);
+});
+check('looks change what they should and leave black black', () => {
+  assert.equal(gradeOf({}), null);
+  assert.equal(gradeOf({ name: 'warm', much: 0 }), null);
+  for (const [name, look] of Object.entries(LOOKS)) {
+    const { r, g, b, mix } = gradeOf({ name });
+    for (const curve of [r, g, b]) {
+      curve.slice(1).forEach((value, i) => assert.ok(value >= curve[i] - 1e-6, `${name} turns round`));
+      assert.ok(curve[0] < 0.12, `${name} has no black`);
+    }
+    // White stays the white of the look: the mix alone adds no light.
+    [0, 1, 2].forEach((row) => near(mix[row * 3] + mix[row * 3 + 1] + mix[row * 3 + 2], 1, 0.001));
+    assert.ok(look.name && look.about);
+  }
+  const warm = gradeOf({ warm: 0.8 });
+  assert.ok(warm.r[12] > 0.5 && warm.b[12] < 0.47);
+  assert.match(filterOf(warm), /feColorMatrix.*feFuncB/);
+});
+check('nothing gets into the page that is not meant to be there', () => {
+  assert.equal(tidyShot({ move: { from: ['x', 1, 2], to: null }, join: { how: 'explode' }, look: { name: '"><script>' } }), null);
+  assert.deepEqual(tidyShot({ move: { from: [50, 50, 99], to: [50, 50, 1], ease: 'steps(3)' } }).move, { from: [50, 50, 8], to: [50, 50, 1] });
+});
+console.log(`${passed} passed`);

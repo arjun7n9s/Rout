@@ -1,4 +1,5 @@
 // Types Motion shares between the main process, the preload bridge and the window.
+import type { CameraMove, JoinKind, Look, ShotPlan, Side } from './shot';
 import type { AgentId } from './types';
 
 export type ClipKind = 'scene' | 'graphic' | 'video' | 'image' | 'audio';
@@ -66,6 +67,8 @@ export interface FilmClip {
   hidden: boolean;
   /** False for graphics the film's own script animates: moving those means moving their animation too. */
   movable: boolean;
+  /** Camera, colours, and how it comes in. */
+  shot?: ShotPlan;
 }
 
 export interface FilmTimeline {
@@ -308,4 +311,10 @@ export type TimelineEdit =
   | { op: 'remove'; id: string }
   | { op: 'split'; id: string; at: number }
   | { op: 'add'; src: string; start: number; duration?: number; lane?: number; id?: string; name?: string; volume?: number; from?: number }
+  /** Where its camera goes, and its light and colours. Null takes one of them away, and what isn't named stays. */
+  | { op: 'shot'; id: string; move?: CameraMove | null; look?: Look | null }
+  /** How it comes in over the one before, or null for a plain cut. */
+  | { op: 'join'; id: string; how: JoinKind | null; dir?: Side; seconds?: number }
+  /** Another file in its place, from this second of it. */
+  | { op: 'swap'; id: string; src: string; from: number; duration?: number }
   | { op: 'film'; duration?: number; width?: number; height?: number };
