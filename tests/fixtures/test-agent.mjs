@@ -41,7 +41,10 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
   } else if (method === 'session/new') {
     folder = params.cwd;
     servers.push(...params.mcpServers.map(connect));
-    say({ id, result: { sessionId: 'test-session' } });
+    // Real agents need a moment for this. What comes in meanwhile has to wait.
+    setTimeout(() => say({ id, result: { sessionId: 'test-session' } }), 700);
+  } else if (method === 'session/prompt' && params.sessionId !== 'test-session') {
+    say({ id, error: { code: -32602, message: 'Invalid params' } });
   } else if (method === 'session/prompt') {
     const asked = params.prompt.at(-1)?.text ?? '';
     let answer = 'no tools';

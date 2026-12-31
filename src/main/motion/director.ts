@@ -187,7 +187,8 @@ export class Director {
   // ---- the agent -----------------------------------------------------------------------------------------------------
 
   private open(): Promise<Link> {
-    if (this.line) {
+    // The line is there a while before its session is: whoever comes in between waits for both.
+    if (this.line && !this.opening) {
       return Promise.resolve(this.line);
     }
     this.opening ??= (async () => {

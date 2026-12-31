@@ -40,7 +40,8 @@ const scene = (id, words, ground) => `<template>
 </template>
 `;
 
-const app = await launchApp({ port: 9391, profile: path.join(path.basename(work), 'profile'), fresh: false });
+const launch = () => launchApp({ port: 9391, profile: path.join(path.basename(work), 'profile'), fresh: false });
+let app = await launch();
 const press = async (key, code, keyCode, modifiers = 0) => {
   await app.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, modifiers, ...(key === 'Enter' ? { text: '\r' } : {}) });
   await app.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, modifiers });
@@ -165,6 +166,14 @@ try {
 
   const errors = app.consoleLines.filter((line) => line.startsWith('[e'));
   check('no errors in the window', errors.length === 0, errors.slice(0, 2).join(' | '));
+
+  // Rout is closed and opened again, and the next message comes before the agent is awake.
+  await sleep(900);
+  await app.close();
+  app = await launch();
+  await app.waitFor("document.getElementById('m-say') !== null", 20000);
+  const early = await say('inspect: are you awake?');
+  check('the film is there after a restart, and an early message waits for the agent', early.includes('are you awake'), early.slice(0, 60));
 } catch (error) {
   check('run', false, String(error?.stack ?? error));
   await app.shot('motion-failed.png').catch(() => undefined);
