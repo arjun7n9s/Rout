@@ -13,6 +13,7 @@ import { balanced } from './desk';
 import { Director } from './director';
 import { engineReady, look, shrink, type Quality } from './engine';
 import { Films, type Film } from './films';
+import { handOff } from './handoff';
 import { writeFilm } from './master';
 import { serveFilms } from './serve';
 import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
@@ -175,7 +176,8 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     return times.map((time) => (existsSync(join(folder, name(time))) ? `rout-film://${id}/.rout/stills/${mark}/${name(time)}` : null));
   });
 
-  handle('export', async (id: string, options: { quality: Quality; resolution?: string; fps?: number }) => {
+  /** One film is written once at a time, and can be stopped. */
+  const writing = async (id: string, what: string, write: (film: Film, progress: (share: number) => void, signal: AbortSignal) => Promise<string>): Promise<string> => {
     const film = films.must(id);
     if (exporting.has(id)) {
       throw new Error('This film is being written already.');
@@ -184,19 +186,32 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     exporting.set(id, stop);
     emit({ type: 'export', film: id, progress: 0 });
     try {
-      const made = await writeFilm(film, options, (share) => emit({ type: 'export', film: id, progress: share }), stop.signal);
-      directors.get(id)?.movie(made);
-      return made.rel;
+      return await write(film, (share) => emit({ type: 'export', film: id, progress: share }), stop.signal);
     } catch (error) {
       if (!stop.signal.aborted) {
-        directors.get(id)?.note(`The video couldn't be written. ${error instanceof Error ? error.message : String(error)}`, 'bad');
+        directors.get(id)?.note(`${what} couldn't be written. ${error instanceof Error ? error.message : String(error)}`, 'bad');
       }
       throw error;
     } finally {
       exporting.delete(id);
       emit({ type: 'export', film: id, progress: null });
     }
-  });
+  };
+  handle('export', (id: string, options: { quality: Quality; resolution?: string; fps?: number }) =>
+    writing(id, 'The video', async (film, progress, signal) => {
+      const made = await writeFilm(film, options, progress, signal);
+      directors.get(id)?.movie(made);
+      return made.rel;
+    }),
+  );
+  handle('hand-off', (id: string, options: { resolution?: string; fps?: number }) =>
+    writing(id, 'The folder for the other program', async (film, progress, signal) => {
+      const made = await handOff(film, options, progress, signal);
+      directors.get(id)?.note(`Ready for DaVinci Resolve and Premiere: ${made.rel}. The picture is cut into its scenes, and the sound lies on its own tracks.`, 'good');
+      film.reveal(made.rel);
+      return made.rel;
+    }),
+  );
   handle('stop-export', (id: string) => exporting.get(id)?.abort());
 
   handle('techniques', async (): Promise<{ groups: Record<string, string>; list: Technique[] }> => ({ groups: GROUPS, list: await techniques() }));

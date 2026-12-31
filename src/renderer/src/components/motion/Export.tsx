@@ -44,10 +44,11 @@ export function ExportButton({ film, disabled }: { film: FilmState; disabled: bo
       ]
     : [{ id: '', name: `${width}×${height}` }];
 
-  const write = () => {
+  const write = (what: 'video' | 'pieces') => {
     setOpen(false);
     useMotion.getState().setSide('chat');
-    window.rout.motion.export(film.id, { quality, ...(size ? { resolution: size } : {}), fps }).catch((error: unknown) => {
+    const how = { ...(size ? { resolution: size } : {}), fps };
+    (what === 'video' ? window.rout.motion.export(film.id, { quality, ...how }) : window.rout.motion.handOff(film.id, how)).catch((error: unknown) => {
       if (!/stopped/i.test(String(error))) {
         complainInMotion(error);
       }
@@ -99,8 +100,12 @@ export function ExportButton({ film, disabled }: { film: FilmState; disabled: bo
               ))}
             </div>
           </div>
-          <button className="btn primary m-write" onClick={write}>
+          <button className="btn primary m-write" onClick={() => write('video')}>
             Write the video
+          </button>
+          <button className="m-handoff" title="A folder with the picture cut into its scenes, the voice, music and effects on tracks of their own, and a timeline that puts them together" onClick={() => write('pieces')}>
+            <span>Go on in another editor</span>
+            <small>Cut into scenes, sound on its own tracks, for DaVinci Resolve and Premiere</small>
           </button>
         </div>
       ) : null}

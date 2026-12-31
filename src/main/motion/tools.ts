@@ -15,6 +15,7 @@ import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from
 import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
 import { assetKind, motionResources, probe, type Film } from './films';
 import { GRADES, liftMoving, treat } from './footage';
+import { handOff } from './handoff';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
 import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile, search, thumbs, type Found, type FindKind } from './library';
 import { wordsIn } from './markup';
@@ -1392,10 +1393,15 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'render',
-      'Writes the finished video into renders/ and shows it to the person. quality: draft (fast, to judge timing), standard, or high for the real thing. Check the film first. Only when they asked for the file or the film is done: they see the film live all the time.',
-      { quality: { type: 'string', enum: ['draft', 'standard', 'high'] }, name: { type: 'string' } },
-      () => 'Writing the video',
+      'Writes the finished video into renders/ and shows it to the person. quality: draft (fast, to judge timing), standard, or high for the real thing. Check the film first. Only when they asked for the file or the film is done: they see the film live all the time. pieces: true hands the film to another editing program (DaVinci Resolve, Premiere): a folder with the picture cut into its scenes, voice, music and effects on tracks of their own, and a timeline that opens there.',
+      { quality: { type: 'string', enum: ['draft', 'standard', 'high'] }, name: { type: 'string' }, pieces: { type: 'boolean' } },
+      (args) => (args.pieces === true ? 'Getting it ready for another editor' : 'Writing the video'),
       async (args, signal) => {
+        if (args.pieces === true) {
+          const { rel, seconds } = await handOff(film, {}, () => undefined, signal);
+          film.reveal(rel);
+          return { text: `${rel} is ready, ${round(seconds)} s: the picture in its scenes, the sound on its own tracks, a timeline for DaVinci Resolve and one for Premiere, and a note how to open them. The folder is open in front of the person.`, say: { title: 'Ready for another editor', detail: rel } };
+        }
         const made = await writeFilm(film, { quality: (text(args.quality) || 'high') as Quality, name: text(args.name) || undefined }, () => undefined, signal);
         stage.movie(made);
         const level = await loudness(made.path).catch(() => null);

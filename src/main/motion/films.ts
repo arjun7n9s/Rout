@@ -640,6 +640,10 @@ export class Film {
 
   /** Something other than files changed what the film looks like in lists (a new poster). */
   reveal(rel = ''): void {
+    // A test has nobody to show it to.
+    if (process.env.ROUT_TEST_AGENT) {
+      return;
+    }
     if (rel) {
       shell.showItemInFolder(this.path(rel));
     } else {

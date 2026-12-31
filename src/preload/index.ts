@@ -120,6 +120,7 @@ const api = {
     playFile: (id: string, rel: string) => motion<string>('play-file', id, rel),
     stills: (id: string, times: number[]) => motion<Array<string | null>>('stills', id, times),
     export: (id: string, options: { quality: 'draft' | 'standard' | 'high'; resolution?: string; fps?: number }) => motion<string>('export', id, options),
+    handOff: (id: string, options: { resolution?: string; fps?: number }) => motion<string>('hand-off', id, options),
     stopExport: (id: string) => motion<void>('stop-export', id),
     techniques: () => motion<{ groups: Record<string, string>; list: Technique[] }>('techniques'),
     fitting: (words: string) => motion<string[]>('fitting', words),
