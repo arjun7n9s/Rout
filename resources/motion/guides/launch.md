@@ -15,7 +15,7 @@ Before and after have nothing in common, and one sees it from across the room. B
 
 ## Moves that do it
 In `craft`. The mess: window-swarm, window-trails, too-much. The turn: slash, into-place, flows-into-one, hard-stop, light-cuts. The product: lifted-out, screen-zoom, exploded-view, search and chat, many-hands, read-by-light, day-to-night. The proof: before-after, share-ring, bars. The end: logo-in-metal, logo-build. Start scenes from them.
-In a studio (guide 3d): device-wakes with their own recording on the screen, panes-in-space for several windows, close-along, taken-apart. Two or three of these in a film, for the moments when the thing should be wanted.
+In a studio (guide 3d): screen-in-layers when the parts of a screen should come out of it, device-wakes with their own recording on the screen, panes-in-space for several windows, close-along, taken-apart. Two or three of these in a film, for the moments when the thing should be wanted.
 
 ## The shape, for 35 seconds
 1. **0 to 8: it hurts.** In the middle of it from frame one, with a hit. The same thing again and again, each time in half the time, the number that says how bad it is as large as the frame. Louder, denser, until nothing fits any more.

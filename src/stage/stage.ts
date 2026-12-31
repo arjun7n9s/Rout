@@ -7,7 +7,7 @@ import {
   AddEquation, AdditiveBlending, AmbientLight, BackSide, Box3, BoxGeometry, BufferAttribute, CircleGeometry, Color, CustomBlending, DataTexture, DirectionalLight, DoubleSide, Euler,
   ExtrudeGeometry, FloatType, FrontSide, GLSL3, Group, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, NearestFilter, NoBlending, NormalBlending, NoToneMapping, type Object3D, OneFactor, OrthographicCamera, PCFShadowMap, PerspectiveCamera, Plane,
-  PlaneGeometry, PMREMGenerator, RawShaderMaterial, Scene, Shape, SpotLight, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3,
+  PlaneGeometry, PMREMGenerator, RawShaderMaterial, Scene, Shape, ShapeGeometry, SpotLight, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -68,6 +68,10 @@ export interface ThingSpec {
   set: [number, number, number];
   /** A card that lies on the ground, its picture up. */
   flat: boolean;
+  /** A card that shows only a part of its picture: x, y, width, height in percent of it. */
+  part?: [number, number, number, number] | null;
+  /** Parts of its picture that can come out of it, by name, in percent of the picture too. */
+  cuts?: Record<string, [number, number, number, number]> | null;
 }
 
 /** Everything the studio needs to know about one moment. */
@@ -429,6 +433,22 @@ function letters(pieces: Piece[]): Piece[][] {
   return made.sort((a, b) => a.from - b.from).map((one) => one.pieces);
 }
 
+/** A rectangle with round corners, its middle at 0. */
+function rounded(width: number, height: number, round: number): Shape {
+  const outline = new Shape();
+  const [w, h] = [width / 2, height / 2];
+  outline.moveTo(-w + round, -h);
+  outline.lineTo(w - round, -h);
+  outline.absarc(w - round, -h + round, round, -Math.PI / 2, 0, false);
+  outline.lineTo(w, h - round);
+  outline.absarc(w - round, h - round, round, 0, Math.PI / 2, false);
+  outline.lineTo(-w + round, h);
+  outline.absarc(-w + round, h - round, round, Math.PI / 2, Math.PI, false);
+  outline.lineTo(-w, -h + round);
+  outline.absarc(-w + round, -h + round, round, Math.PI, Math.PI * 1.5, false);
+  return outline;
+}
+
 async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture): Promise<Thing> {
   const holder = new Group();
   const parts: Thing['parts'] = new Map();
@@ -457,45 +477,63 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
         way.set(spec.axis === 'x' ? way.x : 0, spec.axis === 'y' ? way.y : 0, spec.axis === 'z' ? way.z : 0);
       }
     });
+    if (spec.kind === 'card') {
+      // What comes out of a screen comes towards you, one in front of the other.
+      own.forEach(({ way }, i) => way.set(way.x * 0.35, way.y * 0.35, size.x * (0.2 + 0.14 * i)));
+    }
     const most = Math.max(1e-6, ...own.map(({ way }) => way.length()));
     own.forEach(({ way }) => way.multiplyScalar(Math.max(size.x, size.y, size.z) / 2 / most));
     // The lowest part stays where it is, so nothing goes through the ground.
-    const lowest = Math.min(0, ...own.map(({ way }) => way.y));
+    const lowest = spec.kind === 'card' ? 0 : Math.min(0, ...own.map(({ way }) => way.y));
     own.forEach(({ way, node }) => (way.y -= inside(node.parent) ? 0 : lowest));
     return { holder, parts, faces, size, centre, lift };
   };
   if (spec.kind === 'card') {
     const texture = pictureFor('card', spec.src);
     const image = texture.image as { width: number; height: number };
-    const [width, height] = [spec.size, (spec.size * image.height) / image.width];
-    const round = Math.min(spec.round * spec.size, height / 2, width / 2);
-    const outline = new Shape();
-    const [w, h] = [width / 2, height / 2];
-    outline.moveTo(-w + round, -h);
-    outline.lineTo(w - round, -h);
-    outline.absarc(w - round, -h + round, round, -Math.PI / 2, 0, false);
-    outline.lineTo(w, h - round);
-    outline.absarc(w - round, h - round, round, 0, Math.PI / 2, false);
-    outline.lineTo(-w + round, h);
-    outline.absarc(-w + round, h - round, round, Math.PI / 2, Math.PI, false);
-    outline.lineTo(-w, -h + round);
-    outline.absarc(-w + round, -h + round, round, Math.PI, Math.PI * 1.5, false);
-    const body = new ExtrudeGeometry(outline, { depth: spec.thick, bevelEnabled: false, curveSegments: 24 });
-    // The picture lies on the front, exactly from edge to edge.
-    const [place, uv] = [body.attributes.position, body.attributes.uv];
-    for (let i = 0; i < place.count; i++) {
-      uv.setXY(i, place.getX(i) / width + 0.5, place.getY(i) / height + 0.5);
-    }
-    body.translate(0, 0, -spec.thick);
-    const mesh = new Mesh(body, [screenOf(texture, spec.gloss), lit(new MeshStandardMaterial({ color: '#8d949e', roughness: 0.3, metalness: 0.9 }))]);
-    mesh.castShadow = true;
-    mesh.userData.panel = { middle: new Vector3(), right: new Vector3(width, 0, 0), up: new Vector3(0, height, 0), front: new Vector3(0, 0, 1) } satisfies Panel;
+    const whole = (spec.part ?? [0, 0, 100, 100]).map((value) => value / 100);
+    const width = spec.size;
+    const height = (spec.size * image.height * whole[3]) / (image.width * whole[2]);
+    const edge = (): MeshStandardMaterial => lit(new MeshStandardMaterial({ color: '#8d949e', roughness: 0.3, metalness: 0.9 }));
+    /** A pane with a part of the picture on its front, exactly from edge to edge. Its front is at 0. */
+    const pane = ([across, down, wide, high]: number[], w: number, h: number, thick: number): Mesh => {
+      const round = Math.min(spec.round * spec.size, h / 2, w / 2);
+      const body = new ExtrudeGeometry(rounded(w, h, round), { depth: thick, bevelEnabled: false, curveSegments: 24 });
+      const [place, uv] = [body.attributes.position, body.attributes.uv];
+      for (let i = 0; i < place.count; i++) {
+        uv.setXY(i, across + (place.getX(i) / w + 0.5) * wide, 1 - down - high + (place.getY(i) / h + 0.5) * high);
+      }
+      body.translate(0, 0, -thick);
+      const mesh = new Mesh(body, [screenOf(texture, spec.gloss), edge()]);
+      mesh.castShadow = true;
+      mesh.userData.panel = { middle: new Vector3(), right: new Vector3(w, 0, 0), up: new Vector3(0, h, 0), front: new Vector3(0, 0, 1) } satisfies Panel;
+      return mesh;
+    };
+    const sheet = new Group();
+    const mesh = pane(whole, width, height, spec.thick);
+    sheet.add(mesh);
     if (spec.flat) {
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.y = spec.thick;
+      sheet.rotation.x = -Math.PI / 2;
+      sheet.position.y = spec.thick;
     }
-    holder.add(mesh);
+    holder.add(sheet);
     faces.set('card', mesh);
+    for (const [name, cut] of Object.entries(spec.cuts ?? {})) {
+      const [x, y, w, h] = cut.map((value) => value / 100);
+      const [wide, high] = [(width * w) / whole[2], (height * h) / whole[3]];
+      const [left, up] = [((x + w / 2 - whole[0]) / whole[2] - 0.5) * width, (0.5 - (y + h / 2 - whole[1]) / whole[3]) * height];
+      // Where it was it leaves a dark place behind.
+      const gone = new Mesh(new ShapeGeometry(rounded(wide, high, Math.min(spec.round * spec.size, high / 2, wide / 2))), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.62 }));
+      gone.position.set(left, up, 0.0012);
+      const piece = pane([x, y, w, h], wide, high, Math.max(spec.thick, 0.014));
+      piece.position.set(left, up, 0.0036);
+      // The screen it came out of lights the room for both.
+      piece.userData.cut = true;
+      sheet.add(gone, piece);
+      holder.updateMatrixWorld(true);
+      part(name, piece);
+      faces.set(name, piece);
+    }
     return done(spec.flat ? 0 : height / 2);
   }
   if (spec.kind === 'solid') {
@@ -942,7 +980,7 @@ export async function open(studio: Studio): Promise<Drawn> {
 
   /** Screens as lamps: each picture taken has the light come from another point of them. */
   const shine = (a: number, b: number): void => {
-    const panels = things.flatMap(({ holder, faces }) => [...faces.values()].filter((mesh) => mesh.userData.panel && holder.visible).map((mesh) => ({ mesh })));
+    const panels = things.flatMap(({ holder, faces }) => [...faces.values()].filter((mesh) => mesh.userData.panel && !mesh.userData.cut && holder.visible).map((mesh) => ({ mesh })));
     shining.forEach((lamp, i) => {
       const one = panels[i];
       lamp.intensity = 0;

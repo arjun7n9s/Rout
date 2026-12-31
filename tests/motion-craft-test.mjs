@@ -77,6 +77,7 @@ const ASKED = [
   ['pull that card out of the screenshot so one can read it', ['lifted-out']],
   ['the error window that copies itself like in windows xp', ['window-trails']],
   ['all the windows snap into one tidy app', ['into-place']],
+  ['parts of my app float out of the screen in 3d', ['screen-in-layers', 'taken-apart', 'panes-in-space']],
 ];
 for (const [question, right] of ASKED) {
   const found = (await fitting(question, { count: 3 })).map(({ one }) => one.id);

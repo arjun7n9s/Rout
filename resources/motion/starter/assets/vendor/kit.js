@@ -1011,6 +1011,9 @@
      *   laptop.part(['lid', 'screen'], { hinge: 'bottom front' }).from(0.2, { rx: 104, seconds: 1.2 });
      *   laptop.to(1, { ry: -10, seconds: 3 });  laptop.to(4, { apart: 0.8, seconds: 1 });
      *   const pane = studio.card('assets/pane.webp', { size: 0.8, x: 1.1, y: 0.2, z: 0.3, ry: -20, float: 1 });     flat: true lies down
+     *   studio.card('assets/app.webp', { part: [21, 16, 24, 8], … })                one button or answer out of a whole screen, in percent
+     *   const app = studio.card('assets/app.webp', { size: 2.4, cuts: { ask: [21, 16, 24, 8], code: [49, 32, 34, 13] } });
+     *   app.part('ask').to(0.8, { z: 0.6, scale: 1.4, ry: 12, seconds: 0.9 });     parts that come out of the screen; app.to(1, { apart: 0.8 }) all of them
      *   const name = studio.solid('assets/logo.svg', { size: 3, stuff: 'chrome' });  studio.solid({ words: 'NIGHT', font: '900 Anton' }, …)
      *   name.from(0.3, { y: 2, rx: 90, seconds: 0.9, each: 0.06 });                piece by piece
      *   studio.to(0, { turn: 20, far: 3.4, seconds: 4 });   studio.see(2, pane, { fill: 0.8, turn: 15, seconds: 1.4 });
@@ -1076,9 +1079,9 @@
       };
 
       const sides = { left: [0, -0.5], right: [0, 0.5], bottom: [1, -0.5], top: [1, 0.5], back: [2, -0.5], front: [2, 0.5] };
-      const add = (kind, name, spec, { size = 1, round = 0.025, thick = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, ...pose }) => {
+      const add = (kind, name, spec, { size = 1, round = 0.025, thick = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, ...pose }) => {
         const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0 }, pose);
-        const thing = { index: things.length, own, name, parts: new Map(), screens: [], shown: [], spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick, gloss, deep, bevel, stuff, color, axis, set, flat } };
+        const thing = { index: things.length, own, name, parts: new Map(), screens: [], shown: [], spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts } };
         things.push(thing);
         const pieces = spec.words ? spec.words.replace(/\s/g, '').length : 40;
         /** What can be done with a thing, and with each of its parts. */
