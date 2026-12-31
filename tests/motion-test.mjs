@@ -127,6 +127,13 @@ try {
   await sleep(700);
   check('Ctrl+Z takes it back', (await clip('moon')).start === 3, `moon starts at ${(await clip('moon')).start}`);
 
+  // A plan that runs out in the middle of the work: Rout says until when, and goes on by itself.
+  await say('limit');
+  const later = await app.evaluate("document.querySelector('.m-later')?.textContent ?? ''");
+  const until = (await now()).items.findLast((item) => item.type === 'agent').text;
+  const went = await app.waitFor(`window.rout.motion.open('${id}').then(({ items }) => { const at = items.findLastIndex((item) => item.type === 'note' && /Going on/.test(item.text)); return at > 0 && items.slice(at).find((item) => item.type === 'agent')?.text; })`, 15000);
+  check('a used-up plan is waited for', /used up until/.test(until) && /Goes on by itself at \d/.test(later) && /Noted/.test(went), `${until} ${later.replace(/Don't$/, '')}`);
+
   // A question with choices is answered by clicking one.
   const asked = (await now()).items.length;
   await use('ask', { question: 'Which way?', options: [{ label: 'Deeper' }, { label: 'Higher', detail: 'Up to the moon' }] });
