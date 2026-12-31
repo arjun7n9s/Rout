@@ -1,0 +1,56 @@
+<!--
+Small print that stays
+group: frame
+also: hud text, micro typography, corner text, frame furniture, timecode, film border, constant caption, series look, lower corner label
+feels: made by one hand, a series, serious
+use: fast films out of many sources: what stays in the frame holds together what changes
+not: information anybody needs. And not in a warm, private film
+how: three or four tiny words at fixed places: name of the series on the left, chapter on the right, a clock that runs, a sign in a corner. 1.6 to 2 percent of the frame's height, one weight, set wide, light on everything, with a margin of 4 percent. It's there from the first to the last frame, over every cut, and never moves. Only the clock and the chapter change. It lies on the film's top lane, once for the whole film
+sound: none
+with: chapter-card, match-shots, archive-serif, typewriter
+see: 0.4, 1.0, 1.7, 2.3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .house-shot { position: absolute; inset: 0; }
+  .house-shot img { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.25) brightness(.8); }
+  #house-two img { object-position: 50% 60%; }
+  /* A little shade at the edges, so that it reads on every picture. */
+  #house-type { position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .5), transparent 15%, transparent 85%, rgba(0, 0, 0, .5)); }
+  #house-type span { position: absolute; font: 500 21px/1 "IBM Plex Mono"; letter-spacing: .14em; color: #f8f5ee; }
+  #house-type i { position: absolute; width: 26px; height: 26px; border: 0 solid #f8f5ee; }
+</style>
+<div id="root" data-composition-id="house-type" data-width="1920" data-height="1080" data-duration="2.7">
+  <div class="house-shot" id="house-one"><img src="stock/peak.webp" alt=""></div>
+  <div class="house-shot" id="house-two"><img src="stock/icarus.webp" alt=""></div>
+  <div class="house-shot" id="house-three"><img src="stock/launch.webp" alt=""></div>
+  <!-- In a film this lies on a lane of its own, over everything. -->
+  <div id="house-type">
+    <i style="left:72px;top:56px;border-width:2px 0 0 2px"></i><i style="right:72px;top:56px;border-width:2px 2px 0 0"></i>
+    <i style="left:72px;bottom:56px;border-width:0 0 2px 2px"></i><i style="right:72px;bottom:56px;border-width:0 2px 2px 0"></i>
+    <span style="left:112px;top:72px">HOW IT WAS MADE</span>
+    <span style="right:112px;top:72px" id="house-chapter">I / THE GROUND</span>
+    <span style="left:112px;bottom:72px">ROUT PICTURES</span>
+    <span style="right:112px;bottom:72px" id="house-clock">00:00:00</span>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#house-one img', { scale: 1.02 }, { scale: 1.12, duration: 1, ease: 'none' }, 0);
+  [['#house-two', 0.95, 'II / THE HANDS'], ['#house-three', 1.75, 'III / THE FIRE']].forEach(([shot, at, chapter]) => {
+    tl.fromTo(shot, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, at);
+    tl.fromTo(`${shot} img`, { scale: 1.12 }, { scale: 1.02, duration: 1, ease: 'power2.out' }, at);
+    tl.set('#house-chapter', { textContent: chapter }, at);
+  });
+  // The film's own clock: seconds and pictures.
+  const run = { frame: 0 };
+  const clock = document.querySelector('#house-clock');
+  const two = (value) => String(Math.floor(value)).padStart(2, '0');
+  tl.fromTo(run, { frame: 0 }, { frame: 80, duration: 80 / 30, ease: 'none', onUpdate: () => (clock.textContent = `00:${two(run.frame / 30)}:${two(run.frame % 30)}`) }, 0);
+  window.__timelines['house-type'] = tl;
+})();
+</script>
+</template>
