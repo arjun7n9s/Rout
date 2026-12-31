@@ -530,8 +530,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
         // Nobody marks their own homework: Rout checks the film itself.
         const faults = await this.inspect();
         if (!faults?.errors.length) {
-          // Once, and once more when they would have gone on: people get to see the second cut, not the first.
-          const seen = !judged || (judged === 1 && !held) ? await this.watchItself(before) : { notes: [], stays: true };
+          // Once, and for a new film once more when they would have gone on: people get to see the second cut, not the first.
+          const seen = !judged || (judged === 1 && !held && !before.size) ? await this.watchItself(before) : { notes: [], stays: true };
           held = seen.stays;
           judged++;
           const slow = judged > 1 && held ? [] : seen.notes;
