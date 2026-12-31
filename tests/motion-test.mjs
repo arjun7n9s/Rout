@@ -74,7 +74,7 @@ try {
   const answered = (after) =>
     app.waitFor(`window.rout.motion.open('${id}').then(({ items, director }) => (director.state === 'idle' && items.slice(${after}).findLast((item) => item.type === 'agent')?.text) || null)`, 90000, 100);
   const tools = await answered(0);
-  const wanted = ['film', 'guide', 'craft', 'storyboard', 'scene', 'look', 'check', 'pace', 'listen', 'watch', 'find', 'get', 'imagine', 'cutout', 'depth', 'footage', 'track', 'talk', 'capture', 'speak', 'sound', 'music', 'mix', 'stranger', 'blender', 'timeline', 'render', 'ask', 'remember'];
+  const wanted = ['film', 'guide', 'craft', 'storyboard', 'scene', 'look', 'check', 'pace', 'listen', 'watch', 'find', 'get', 'imagine', 'cutout', 'depth', 'rushes', 'footage', 'track', 'talk', 'capture', 'speak', 'sound', 'music', 'mix', 'stranger', 'blender', 'timeline', 'render', 'ask', 'remember'];
   check('the agent gets the tools to make it with', wanted.every((tool) => tools.split(' ').includes(tool)), tools);
   check('the film is a folder of its own', existsSync(path.join(film.path, 'index.html')) && film.path.startsWith(process.env.ROUT_FILMS), film.path);
 
@@ -126,6 +126,26 @@ try {
   await press('z', 'KeyZ', 90, CTRL);
   await sleep(700);
   check('Ctrl+Z takes it back', (await clip('moon')).start === 3, `moon starts at ${(await clip('moon')).start}`);
+
+  // The panel for one clip.
+  const choose = async (words) => {
+    const at = await boxOf(words);
+    await mouse('mousePressed', at.x + at.width / 2, at.y + at.height / 2);
+    await mouse('mouseReleased', at.x + at.width / 2, at.y + at.height / 2);
+  };
+  await choose('.m-row-body .m-clip.scene + .m-clip.scene');
+  await app.waitFor("document.querySelector('.m-clip-tools .tool-btn[title^=\"Camera\"]') !== null", 4000);
+  await choose('.m-clip-tools .tool-btn[title^="Camera"]');
+  await app.waitFor("document.querySelector('.m-cam img') !== null", 20000);
+  await app.evaluate("[...document.querySelectorAll('.m-ways button')].find((one) => one.textContent === 'Closer').click()");
+  await sleep(900);
+  const closer = (await clip('moon')).shot?.move;
+  check('a clip gets a closer view with a click', closer?.from[2] === 1.5 && closer.to[2] === 1.5, JSON.stringify(closer));
+  await app.evaluate("[...document.querySelectorAll('.m-tabs button')].find((one) => one.title === 'Director').click()");
+  await use('timeline', { edits: [{ op: 'shot', id: 'moon', look: { name: 'noir' } }] });
+  const both = (await clip('moon')).shot;
+  check('the agent sets the same things, and leaves that one alone', both?.look?.name === 'noir' && both.move?.to[2] === 1.5, JSON.stringify(both?.look));
+  await use('timeline', { edits: [{ op: 'shot', id: 'moon', move: null, look: null }] });
 
   // A plan that runs out in the middle of the work: Rout says until when, and goes on by itself.
   await say('limit');
