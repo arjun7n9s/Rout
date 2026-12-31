@@ -9,8 +9,9 @@ import type { AgentId } from '../../shared/types';
 import { LAUNCH } from '../agents';
 import { restBench } from './bench';
 import { Director } from './director';
-import { engineReady, exportFilm, look, shrink, type Quality } from './engine';
+import { engineReady, look, shrink, type Quality } from './engine';
 import { Films, type Film } from './films';
+import { writeFilm } from './master';
 import { serveFilms } from './serve';
 import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
 import { tasteFile } from './tools';
@@ -168,7 +169,7 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     exporting.set(id, stop);
     emit({ type: 'export', film: id, progress: 0 });
     try {
-      const made = await exportFilm(film, options, (share) => emit({ type: 'export', film: id, progress: share }), stop.signal);
+      const made = await writeFilm(film, options, (share) => emit({ type: 'export', film: id, progress: share }), stop.signal);
       directors.get(id)?.movie(made);
       return made.rel;
     } catch (error) {

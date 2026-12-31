@@ -8,12 +8,13 @@ import type { BoardShot, MotionOption, TimelineEdit } from '../../shared/motion'
 import { onBench } from './bench';
 import { capture } from './capture';
 import { EFFECTS, STYLES, type Score } from './compose';
-import { check, exportFilm, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
+import { check, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
 import { assetKind, motionResources, probe, type Film } from './films';
 import { GRADES, liftMoving, treat } from './footage';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
 import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile, search, thumbs, type Found, type FindKind } from './library';
 import { wordsIn } from './markup';
+import { writeFilm } from './master';
 import type { Reply, Tool } from './mcp';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
@@ -1084,7 +1085,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       { quality: { type: 'string', enum: ['draft', 'standard', 'high'] }, name: { type: 'string' } },
       () => 'Writing the video',
       async (args, signal) => {
-        const made = await exportFilm(film, { quality: (text(args.quality) || 'high') as Quality, name: text(args.name) || undefined }, () => undefined, signal);
+        const made = await writeFilm(film, { quality: (text(args.quality) || 'high') as Quality, name: text(args.name) || undefined }, () => undefined, signal);
         stage.movie(made);
         const level = await loudness(made.path).catch(() => null);
         return { text: `${made.rel} is done: ${round(made.seconds)} s, ${(made.bytes / 1e6).toFixed(1)} MB${level?.lufs ? `, ${level.lufs} LUFS` : ''}. The person sees it in the chat.`, say: { title: 'Wrote the video', detail: made.rel } };

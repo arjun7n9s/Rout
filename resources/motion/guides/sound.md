@@ -21,4 +21,4 @@ Not every move has one. About one every 1.5 s in a lively film, and never the sa
 Take the music out for half a second before the most important word or picture. Everything after it is twice as loud.
 
 ## Levels
-Voice around -16 LUFS alone, the whole film -14, no peak over -1 dB. Check with `listen` (no file). If the voice is hard to follow, turn the music down, not the voice up. End with `fadeOut` of 1 to 2 s on the music, or cut it dead on the last hit.
+Voice around -16 LUFS alone, the whole film near -14, no peak over -1 dB. Rout brings the finished file to -14 by itself; the balance between voice, music and effects is yours. Check with `listen` (no file). If the voice is hard to follow, turn the music down, not the voice up. End with `fadeOut` of 1 to 2 s on the music, or cut it dead on the last hit.

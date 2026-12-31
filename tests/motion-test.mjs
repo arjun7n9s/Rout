@@ -148,7 +148,7 @@ try {
     check('the agent sees frames of it, and so does the person', step?.images?.length > 0 && existsSync(path.join(film.path, step.images[0])), seen.slice(0, 90));
     const faults = await use('check');
     check('it can be checked for faults', /no (errors|faults)|nothing|fine|0 /i.test(faults), faults.slice(0, 120));
-    await use('render', { quality: 'draft', name: 'cut' });
+    await use('render', { quality: 'standard', name: 'cut' });
     const movie = (await now()).items.findLast((item) => item.type === 'movie');
     const file = movie && path.join(film.path, movie.file);
     check('the video is written', file && existsSync(file) && statSync(file).size > 20_000 && Math.abs(movie.seconds - 6) < 0.2, movie ? `${movie.file}, ${movie.seconds} s` : 'no video');
