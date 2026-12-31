@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { aboutReading, linesOf, ownWords, placesOf, readPictures, readStills } from '../src/main/motion/reader.ts';
+import { aboutReading, aboutTemplate, linesOf, ownWords, placesOf, readPictures, readStills } from '../src/main/motion/reader.ts';
 
 let passed = 0;
 async function check(name, run) {
@@ -66,6 +66,17 @@ await check("the scene's own type is named when it is too small", () => {
 });
 await check('one word on a button is not the scene speaking', () => {
   assert.equal(aboutReading([still(1, [line('Agents', 200, 100, 14)], [])], ['Code beside your agents.']), '');
+});
+
+const titled = (time, words, x, y, height = 110) => still(time, [line(words, x, y, height)], [line(words, x, y, height)]);
+await check('titles in the same place are a template', () => {
+  const said = aboutTemplate([titled(1, 'Your agents', 90, 80), titled(3, 'Your browser', 92, 84), titled(5, 'Your code', 90, 80), titled(7, 'One window', 900, 500)], 1920, 1080);
+  assert.match(said, /“Your agents”, “Your browser”, “Your code” stand in the same place/);
+  assert.ok(!/One window/.test(said));
+});
+await check('each in its own place is a film, and captions stay where they are', () => {
+  assert.equal(aboutTemplate([titled(1, 'Your agents', 90, 80), titled(3, 'Your browser', 1100, 700), titled(5, 'Your code', 500, 400)], 1920, 1080), '');
+  assert.equal(aboutTemplate([titled(1, 'they walked', 700, 900), titled(3, 'to the edge', 700, 900), titled(5, 'and looked down', 700, 900)], 1920, 1080), '');
 });
 
 const room = mkdtempSync(join(tmpdir(), 'rout-reader-'));

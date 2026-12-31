@@ -198,6 +198,26 @@ export function aboutReading(stills: ReadStill[], own: string[]): string {
   return said.join('\n');
 }
 
+/**
+ * Big words that stand in the same place, shot after shot. That is a template, and by the third one everybody has seen it.
+ * What runs along the bottom are captions, and they belong in one place.
+ */
+export function aboutTemplate(stills: ReadStill[], width: number, height: number): string {
+  const titles = new Map<string, { text: string; x: number; y: number; size: number }>();
+  for (const { lines } of stills) {
+    const [big] = lines.filter(({ size, box }) => size > height * 0.06 && box[1] < height * 0.72).sort((a, b) => b.size - a.size);
+    if (big && !titles.has(plain(big.text))) {
+      titles.set(plain(big.text), { text: big.text, x: big.box[0], y: big.box[1], size: big.size });
+    }
+  }
+  const all = [...titles.values()];
+  const same = all.map((one) => all.filter((other) => Math.abs(one.x - other.x) < width * 0.03 && Math.abs(one.y - other.y) < height * 0.05 && Math.abs(Math.log(one.size / other.size)) < 0.18)).reduce((most, group) => (group.length > most.length ? group : most), []);
+  if (same.length < 3) {
+    return '';
+  }
+  return `${same.slice(0, 5).map(({ text }) => `“${text.slice(0, 30)}”`).join(', ')} stand in the same place in the same size: that is a template, and people see it by the third. Each shot is built round its own thing: one with the words alone, as large as the frame, one with them behind it or right on it, one from the other side, one without any.`;
+}
+
 export interface Written {
   text: string;
   /** Its part of the picture in percent: from left, from top, width, height. What the kit goes by. */
