@@ -2,7 +2,9 @@
 // and nothing is downloaded. Where Motion's tools are on this computer (an installed Rout's, or the folder in
 // ROUT_MOTION_TOOLS) the film is drawn, checked and written too.
 // Usage: node tests/motion-test.mjs [packaged]   packaged takes the build from `npm run dist`
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
 
@@ -176,6 +178,30 @@ try {
     check('it says where words are on a picture', /no reader/.test(read) || (Math.abs(across - 39) < 1.5 && Math.abs(down - 18) < 1.5), read.split('\n').at(-1).slice(0, 120));
     const blade = await use('scene', { name: 'blade', from: 'slash', at: [1.5, 1.7] });
     check('a blade cuts a picture in two', /blade\.html is written/.test(blade) && !/Errors/.test(blade), blade.split('\n').slice(1, 3).join(' ').slice(0, 140));
+
+    // A web app that is used and filmed. The bar on its page is a clock one can see: it has to move on evenly.
+    const server = createServer((request, answer) => {
+      const url = new URL(request.url, 'http://localhost');
+      if (url.pathname === '/make') {
+        setTimeout(() => answer.setHeader('content-type', 'application/json').end(JSON.stringify({ name: url.searchParams.get('name') })), 300);
+      } else {
+        answer.setHeader('content-type', 'text/html; charset=utf-8').end(readFileSync(path.join(appRoot, 'tests', 'fixtures', 'app-page.html')));
+      }
+    });
+    await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+    const used = await use('capture', { url: `http://127.0.0.1:${server.address().port}/`, name: 'used', width: 960, height: 600, steps: [{ do: 'click', on: 'New project' }, { do: 'type', on: 'Name', text: 'Pier' }, { do: 'press', text: 'enter' }] });
+    server.close();
+    check('it uses a web app and films it', /click “New project” \[/.test(used) && /type “Pier”/.test(used) && /shows \[/.test(used) && existsSync(path.join(film.path, 'assets', 'used.mp4')), used.split('\n').slice(1, 6).join(' · ').slice(0, 200));
+    const row = spawnSync('ffmpeg', ['-v', 'error', '-i', path.join(film.path, 'assets', 'used.mp4'), '-vf', 'crop=1920:2:0:682', '-frames:v', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true, maxBuffer: 1e8 }).stdout;
+    const ends = Array.from({ length: Math.floor((row?.length ?? 0) / (1920 * 2 * 3)) }, (_, n) => {
+      const at = n * 1920 * 2 * 3;
+      return Array.from({ length: 1920 }, (_one, x) => row[at + x * 3 + 2] - row[at + x * 3] > 90).filter(Boolean).length;
+    });
+    const moves = ends.slice(1).map((end, i) => end - ends[i]);
+    check('every frame is the same moment later', moves.length > 25 && Math.max(...moves) - Math.min(...moves) <= 3 && Math.min(...moves) > 1, `${Math.min(...moves)} to ${Math.max(...moves)} px from frame to frame`);
+    const steps = /'#take', (\[\[.*\]\])\)/.exec(used)?.[1];
+    const tour = await use('scene', { name: 'tour', html: `<template><style>#root { position: absolute; inset: 0; background: #dfe6f5; } #tour-world { position: absolute; inset: 0; } #tour-take { position: absolute; left: 240px; top: 90px; width: 1440px; height: 900px; }</style><div id="root" data-composition-id="tour" data-width="1920" data-height="1080" data-duration="4"><div id="tour-world"><video id="tour-take" src="assets/used.mp4" muted playsinline data-start="0" data-duration="4" data-track-index="1"></video></div></div><script>(() => { const kit = window.kit(document); const tl = gsap.timeline({ paused: true }); const cam = kit.camera(tl, '#tour-world'); kit.tour(tl, cam, '#tour-take', ${steps}); window.__timelines['tour'] = tl; })();</script></template>`, at: [0.1, 1.4] });
+    check('a camera follows what was done', /tour\.html is written/.test(tour) && !/Errors/.test(tour), tour.split('\n').slice(1, 3).join(' ').slice(0, 140));
 
     // The studio: a model from a script, filmed, with a label on one of its parts.
     const lamp = `foot = cyl(0.5, 0.08, segs=48, z0=0) | bevel(top_rim, 0.02, segs=2) | mat("iron", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.4)

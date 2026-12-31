@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- A small web app to be used and filmed: transitions, a timer, a frame loop, a request that takes a moment. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Harbor</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 240px 1fr; background: #f4f5f7; color: #15181d; font: 16px/1.45 Inter, "Segoe UI", sans-serif; }
+  aside { padding: 26px 18px; background: #fff; border-right: 1px solid #e3e6ea; }
+  aside b { display: block; margin: 0 10px 24px; font-size: 20px; }
+  aside a { display: block; padding: 9px 12px; border-radius: 8px; color: #59616b; }
+  aside a.on { background: #eef1f5; color: #15181d; font-weight: 600; }
+  main { padding: 40px 48px; overflow: auto; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 26px; }
+  h1 { margin: 0; font-size: 34px; letter-spacing: -.03em; }
+  button { padding: 11px 20px; border: 0; border-radius: 10px; background: #2f57ff; color: #fff; font: 600 16px/1.2 inherit; cursor: pointer; transition: background .15s, scale .15s; }
+  button:hover { background: #1c40dc; }
+  button:active { scale: .96; }
+  ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+  li { display: flex; justify-content: space-between; padding: 18px 22px; border-radius: 14px; background: #fff; box-shadow: 0 1px 2px rgba(20, 30, 50, .08); }
+  li small { color: #7b848e; font-size: 14px; }
+  li.new { animation: land .6s cubic-bezier(.2, 1.2, .3, 1) both; }
+  @keyframes land { from { opacity: 0; translate: 0 -28px; scale: .96; } }
+  #sheet { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(20, 25, 35, .42); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+  #sheet.open { opacity: 1; visibility: visible; }
+  #sheet form { width: 460px; padding: 28px; border-radius: 18px; background: #fff; translate: 0 40px; transition: translate .4s cubic-bezier(.2, 1, .3, 1); }
+  #sheet.open form { translate: 0 0; }
+  #sheet h2 { margin: 0 0 16px; font-size: 22px; }
+  input { width: 100%; padding: 13px 15px; margin-bottom: 18px; border: 1.5px solid #cfd5dc; border-radius: 10px; font: inherit; outline: none; }
+  input:focus { border-color: #2f57ff; box-shadow: 0 0 0 4px rgba(47, 87, 255, .16); }
+  #bar { height: 5px; margin-top: 22px; border-radius: 3px; background: linear-gradient(90deg, #2f57ff var(--done, 0%), #dfe4ea 0); }
+  .fill { height: 900px; }
+</style>
+</head>
+<body>
+<aside><b>Harbor</b><a class="on">Projects</a><a>People</a><a>Invoices</a></aside>
+<main>
+  <header><h1>Projects <small id="tick">0</small></h1><button id="add">New project</button></header>
+  <ul id="list"><li>Lighthouse <small>12 files</small></li><li>Old pier <small>4 files</small></li><li>Ferry times <small>31 files</small></li></ul>
+  <div id="bar"></div>
+  <div class="fill"></div>
+  <footer><button id="more">Load more</button></footer>
+</main>
+<div id="sheet"><form><h2>What is it called?</h2><input id="name" placeholder="Name"><button>Create</button></form></div>
+<script>
+  const sheet = document.querySelector('#sheet');
+  const name = document.querySelector('#name');
+  let ticks = 0;
+  setInterval(() => (document.querySelector('#tick').textContent = ++ticks), 100);
+  const started = performance.now();
+  (function run() {
+    document.querySelector('#bar').style.setProperty('--done', `${((performance.now() - started) / 100) % 100}%`);
+    requestAnimationFrame(run);
+  })();
+  document.querySelector('#add').onclick = () => {
+    sheet.classList.add('open');
+    setTimeout(() => name.focus(), 120);
+  };
+  document.querySelector('form').onsubmit = async (event) => {
+    event.preventDefault();
+    sheet.classList.remove('open');
+    const answer = await fetch(`/make?name=${encodeURIComponent(name.value)}`).then((one) => one.json());
+    const item = document.createElement('li');
+    item.className = 'new';
+    item.innerHTML = `<span></span><small>just now</small>`;
+    item.firstChild.textContent = answer.name;
+    document.querySelector('#list').prepend(item);
+  };
+</script>
+</body>
+</html>

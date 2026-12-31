@@ -35,6 +35,7 @@ import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study 
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
 import { aboutMurk } from './values';
+import { walk, walked, type Step } from './walk';
 
 export interface StepEnd {
   title?: string;
@@ -1018,7 +1019,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'capture',
-      'Photographs a web page for the film, or films a smooth scroll through it (scroll: seconds). selector takes one element, full the whole page. width under 700 gives the phone version. Nobody is signed in there. For product films show the real product, never a drawing of it.',
+      'Photographs a web page for the film, or films a smooth scroll through it (scroll: seconds), or uses it and films that (steps): the pointer goes there, clicks, types, and every frame is drawn, so it is as smooth as the app itself, and you hear what happened when and where. That is how a web app is shown in a film. Works with an app that runs on this computer too (http://localhost:…). selector takes one element, full the whole page. width under 700 gives the phone version. Nobody is signed in there. For product films show the real product, never a drawing of it.',
       {
         url: { type: 'string' },
         name: { type: 'string' },
@@ -1029,10 +1030,37 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         dark: { type: 'boolean' },
         wait: { type: 'number', description: 'Extra seconds for the page to settle' },
         scroll: { type: 'number', description: 'Film a scroll that takes this many seconds' },
+        steps: {
+          type: 'array',
+          maxItems: 24,
+          description: 'Use the page and film it. Five to fifteen seconds that show one thing, from the first click to the result',
+          items: {
+            type: 'object',
+            properties: {
+              do: { type: 'string', enum: ['click', 'type', 'press', 'hover', 'scroll', 'wait'] },
+              on: { type: 'string', description: 'What it is done to: the words one reads on it, or a selector' },
+              text: { type: 'string', description: 'What is typed, or for press: enter, tab, escape, down …' },
+              by: { type: 'number', description: 'scroll: how far, in pixels' },
+              seconds: { type: 'number' },
+            },
+            required: ['do'],
+          },
+        },
+        fps: { type: 'integer', description: 'With steps: 60 when you want to slow it down. 30 if not given' },
       },
-      (args) => `${args.scroll ? 'Filming' : 'Photographing'} ${text(args.url).replace(/^https?:\/\//, '').slice(0, 60)}`,
+      (args) => `${Array.isArray(args.steps) && args.steps.length ? 'Using and filming' : args.scroll ? 'Filming' : 'Photographing'} ${text(args.url).replace(/^https?:\/\//, '').slice(0, 60)}`,
       async (args, signal) => {
         const url = text(args.url);
+        if (Array.isArray(args.steps) && args.steps.length) {
+          const steps = args.steps.map((step: Record<string, unknown>): Step => ({ do: text(step.do) as Step['do'], on: text(step.on) || undefined, text: typeof step.text === 'string' ? step.text : undefined, by: num(step.by), seconds: num(step.seconds) }));
+          const made = await walk(film, { url, name: text(args.name) || 'walk', width: num(args.width), height: num(args.height), dark: Boolean(args.dark), wait: num(args.wait), fps: num(args.fps), steps }, signal);
+          const out = shown('page');
+          const moments = made.done.length ? made.done.slice(0, 7).map(({ at }) => Math.min(made.seconds - 0.05, at + 0.35)) : [0.2];
+          const frames = await framesAt(film.path(made.rel), [...moments, made.seconds - 0.1], film.own('cache', 'frames'), 640, signal);
+          await onBench('sheet', { cells: frames.map((src, i) => ({ src, label: made.done[i] && i < moments.length ? `${made.done[i].at} s ${made.done[i].do} ${made.done[i].what}`.slice(0, 44) : 'the end' })), columns: 4, width: 1500, ratio: made.width / made.height, out });
+          await film.credit(made.rel, `${made.title || url}, ${new URL(url).hostname}`, url);
+          return { text: walked(made), images: [out], say: { title: `Used ${made.title || new URL(url).hostname} and filmed it`, detail: `${round(made.seconds, 1)} s, ${plural(made.done.length, 'step')}` } };
+        }
         const made = await capture(film, { url, name: text(args.name) || 'page', width: num(args.width), height: num(args.height), full: Boolean(args.full), selector: text(args.selector) || undefined, dark: Boolean(args.dark), wait: num(args.wait), scroll: num(args.scroll) }, signal);
         const out = shown('page');
         if (args.scroll) {
