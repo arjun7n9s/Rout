@@ -28,6 +28,7 @@ It gets these as MCP tools, whichever agent it is:
 | See | `look` at any moment, strip or scene, as real frames in a second or two. `watch` a video from its link: cuts, pace, moves, words. `pace` measures its own film against the reference |
 | Hear | `listen` for loudness, beats, silences and every word with its time, or for the mix itself |
 | Check | `check` finds text that's cut off, covered or hard to read, missing files, scripts that break, scenes where nothing moves |
+| Scenes | `scene` writes one, puts it on the timeline and shows it, in one call. The kit has cameras, type, transitions, and pins that make a painted figure nod, wave and talk |
 | Pictures | `imagine` has them painted, whole sheets at once, each thing cut out clean and named. `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, `cutout`, `depth` |
 | Footage | `footage`: ramps, freezes, looks, reframing that follows the subject, voice clean-up |
 | Sound | `speak`, `music` and `sound` |
