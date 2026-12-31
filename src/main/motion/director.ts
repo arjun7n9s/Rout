@@ -17,6 +17,7 @@ import { stones } from './stones';
 import { judge, paceOfFilm, paceOfReference } from './study';
 import { hints } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
+import { aboutMurk } from './values';
 
 interface Kept {
   agent: AgentId;
@@ -489,8 +490,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
           if (!slow.length) {
             break;
           }
-          this.note(`Rout watched it with a stopwatch and sent ${slow.length} note${slow.length === 1 ? '' : 's'} back`);
-          blocks = [{ type: 'text', text: `<rout>\nThe film works. Now Rout watched it the way a stranger does, with a stopwatch, and this is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film: more pictures, closer, something new on the next word. Don't stretch or slow what is there to hide it. If the person wanted it calm there, leave it. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
+          this.note(`Rout watched it with a stopwatch and a light meter and sent ${slow.length} note${slow.length === 1 ? '' : 's'} back`);
+          blocks = [{ type: 'text', text: `<rout>\nThe film works. Now Rout watched it the way a stranger does, with a stopwatch and a light meter, and this is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film: more pictures, closer, something new on the next word. Don't stretch or slow what is there to hide it. If the person wanted it calm there, leave it. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
           continue;
         }
         if (round >= ROUNDS) {
@@ -546,7 +547,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
     try {
       const [own, model] = await Promise.all([paceOfFilm(film), paceOfReference(film).catch(() => null)]);
-      return judge(own, model).notes;
+      const { stills } = await look(film, { range: [0, length], count: 16 });
+      return [...judge(own, model).notes, aboutMurk(stills)].filter(Boolean);
     } catch (error) {
       console.error('Could not measure the film', error);
       return [];

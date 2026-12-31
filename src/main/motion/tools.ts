@@ -26,6 +26,7 @@ import { blender, hasStone, studio, type PainterId } from './stones';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
+import { aboutMurk } from './values';
 import { objections } from './board';
 
 export interface StepEnd {
@@ -303,7 +304,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
               images = made.stills.map(() => shown('still'));
               await Promise.all(made.stills.map((still, i) => shrink(still.path, images[i], made.stills.length === 1 ? 1280 : 960)));
             }
-            return { text: `"${name}" by itself, ${seconds} s long, at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}.`, images, say: say(`Looked at ${name} by itself`) };
+            return { text: `"${name}" by itself, ${seconds} s long, at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}. ${aboutMurk(made.stills)}`.trim(), images, say: say(`Looked at ${name} by itself`) };
           });
         }
         if (!film.timeline?.clips.length) {
@@ -324,7 +325,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             }
           }
           stage.seek(at[0]);
-          return { text: `Frames at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}.`, images, say: say(`Looked at ${at.map((time) => `${round(time)} s`).slice(0, 4).join(', ')}${at.length > 4 ? ' …' : ''}`) };
+          return { text: `Frames at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}. ${aboutMurk(made.stills)}`.trim(), images, say: say(`Looked at ${at.map((time) => `${round(time)} s`).slice(0, 4).join(', ')}${at.length > 4 ? ' …' : ''}`) };
         }
         if (args.from !== undefined || args.to !== undefined) {
           const from = Math.max(0, num(args.from) ?? 0);
@@ -345,11 +346,11 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             images.push(out);
           }
           stage.seek(from);
-          return { text: `${made.stills.length} frames from ${round(from)} to ${round(to)} s, left to right. Yellow lines are scene changes${mix ? ', green is the sound' : ''}.`, images, say: say(`Watched ${round(from)}–${round(to)} s`) };
+          return { text: `${made.stills.length} frames from ${round(from)} to ${round(to)} s, left to right. Yellow lines are scene changes${mix ? ', green is the sound' : ''}. ${aboutMurk(made.stills)}`.trim(), images, say: say(`Watched ${round(from)}–${round(to)} s`) };
         }
         const made = await look(film, { review: true }, signal);
         const images = made.sheets;
-        return { text: `First every scene just after its start and in its middle, then the frames around the cuts, then how it reads on a phone.${made.notes.length ? ` ${made.notes.join(' ')}` : ''} Judge it like a strict editor: is every frame worth stopping on?`, images, say: say('Looked through the film') };
+        return { text: `First every scene just after its start and in its middle, then the frames around the cuts, then how it reads on a phone.${made.notes.length ? ` ${made.notes.join(' ')}` : ''} ${aboutMurk(made.stills)} Judge it like a strict editor: is every frame worth stopping on?`.replaceAll('  ', ' '), images, say: say('Looked through the film') };
       },
       { looks: true },
     ),
@@ -427,6 +428,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           }
           const words = [
             `${src} is written${clip ? ` and plays from ${round(clip.start)} to ${round(clip.start + clip.duration)} s of the film` : ', off the timeline'}. By itself at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}:`,
+            aboutMurk(made.stills),
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
             left.length ? `It still shows example pictures: ${left.join(', ')}. Put yours in their place with changes.` : '',
