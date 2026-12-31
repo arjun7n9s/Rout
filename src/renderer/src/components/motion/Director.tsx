@@ -334,7 +334,8 @@ export function Director({ film }: { film: FilmState }) {
   const stuck = useRef(true);
   const [away, setAway] = useState(false);
   const blocks = useMemo(() => blocksOf(items), [items]);
-  const busy = info?.state === 'working' || info?.state === 'starting';
+  // Waking up by itself, because a film was opened, isn't work to be stopped.
+  const busy = info?.state === 'working' || (info?.state === 'starting' && items.at(-1)?.type === 'you');
   const agent: AgentId = info?.agent ?? 'codex';
 
   useLayoutEffect(() => {
