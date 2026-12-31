@@ -1,0 +1,48 @@
+<!--
+Words that are in the picture
+group: type
+also: text in scene, environmental text, 3D text on wall, text on table, text on road, painted text, projected text, text in the sky, perspective text, integrated type, vfx text
+feels: impossible and natural at once, expensive
+use: a word that belongs to the place: on a wall, a table, a road, a screen, in the sky; when a caption would be cheap
+not: on a surface nobody can make out, or with more than three words
+how: find the flat place first and read off its four corners (look, in percent). The word gets the place's own light: it is the wall itself, only lighter (on dark places) or darker (on light ones), never plain white on top; the grain, the shadow and the blur of the place stay. As large as the place allows. What stands in front of the place covers it. The picture is dark enough for it first. The camera moves, so that everybody sees it's really there. In the sky: the sky's colour, two stops brighter, behind heads and trees. kit.onto lays it down
+sound: something of the place: wind, a brush on a wall
+with: type-behind, photo-in-depth, big-and-small, tv-in-the-room
+see: 0.4, 0.8, 1.2, 1.7, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #room-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1310px; }
+  #room-photo { position: absolute; left: 0; top: 0; width: 1920px; height: 1310px; filter: brightness(.55) contrast(1.24) saturate(.62); }
+  #room-front { position: absolute; left: 1052px; top: 284px; width: 392px; filter: brightness(1.02) contrast(1.14) saturate(.9); }
+  #room-sky { position: absolute; width: 1000px; height: 400px; overflow: hidden; }
+  #room-sky span { display: block; font: 700 330px/1.06 Inter; letter-spacing: -.055em; color: #dfe9ff; white-space: nowrap; }
+  #room-road { position: absolute; width: 1400px; height: 300px; overflow: hidden; }
+  #room-road span { display: block; font: 400 372px/.86 "League Gothic"; letter-spacing: .03em; color: #fff; white-space: nowrap; text-align: center; }
+</style>
+<div id="root" data-composition-id="in-the-room" data-width="1920" data-height="1080" data-duration="3.2">
+  <div id="room-world">
+    <img id="room-photo" src="stock/skater.webp" alt="">
+    <div id="room-sky" data-layout-allow-overflow><span data-layout-allow-overflow>higher</span></div>
+    <div id="room-road" data-layout-allow-overflow><span data-layout-allow-overflow>NO EXCUSES</span></div>
+    <img id="room-front" src="stock/skater-cut.webp" alt="">
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#room-world', { x: 975, y: 545, zoom: 1.02 });
+  // The corners of each place in percent of the photo, from the top left one round.
+  kit.onto('#room-sky', '#room-photo', [[2.5, 11], [54.5, 11], [54.5, 41.5], [2.5, 41.5]], 'lighter', { much: 0.6, soft: 1.4 });
+  kit.onto('#room-road', '#room-photo', [[7, 84.8], [53, 84.8], [62, 98.2], [-3, 98.2]], 'lighter', { much: 0.74, soft: 0.8 });
+  tl.fromTo('#room-sky span', { yPercent: 105 }, { yPercent: 0, duration: 0.7, ease: 'expo.out' }, 0.3);
+  // Down to the road, where paint goes on from one side.
+  cam.to(1.1, { x: 945, y: 772, zoom: 1.03, seconds: 0.9, ease: 'power3.inOut' });
+  tl.fromTo('#room-road span', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: 0.55, ease: 'power2.inOut' }, 1.6);
+  kit.grain(tl, '#root', 3.2, { amount: 0.16 });
+  window.__timelines['in-the-room'] = tl;
+})();
+</script>
+</template>
