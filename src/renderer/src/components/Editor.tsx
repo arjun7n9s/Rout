@@ -25,6 +25,12 @@ import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
   },
 };
 
+// A file is checked by itself, without the project around it, and then everything it imports counts as missing. So only
+// what is wrong within the file gets underlined.
+for (const language of [monaco.typescript.typescriptDefaults, monaco.typescript.javascriptDefaults]) {
+  language.setDiagnosticsOptions({ noSemanticValidation: true });
+}
+
 const models = new Map<string, monaco.editor.ITextModel>();
 const viewStates = new Map<string, monaco.editor.ICodeEditorViewState | null>();
 const savedVersions = new Map<string, number>();
@@ -50,6 +56,9 @@ function defineTheme(accent: string): void {
       'editorCursor.foreground': hex,
       'editor.selectionBackground': `${hex}40`,
       'minimap.background': '#00000018',
+      // Left out, it's drawn black beside the minimap.
+      'editorOverviewRuler.background': '#00000000',
+      'editorOverviewRuler.border': '#00000000',
       'scrollbarSlider.background': '#ffffff1c',
       'scrollbarSlider.hoverBackground': '#ffffff30',
       'editorWidget.background': '#0c1614f0',
