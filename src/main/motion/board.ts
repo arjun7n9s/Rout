@@ -24,21 +24,30 @@ export function objections(shots: BoardShot[], pace: number | null): string[] {
   if (long.length) {
     weak.push(`Too long for one picture: ${long.slice(0, 6).map(nth).join(', ')}. ${pace ? `In the reference something new comes every ${pace} s. ` : ''}Split them: a second picture, a closer look, something that joins.`);
   }
-  const flat = shots.filter((shot) => FLAT.test(shot.see.trim()));
+  // Type, shapes, charts and screens carry a shot when there is craft in them. Otherwise they are a slide.
+  const flat = shots.filter((shot) => FLAT.test(shot.see.trim()) && !shot.technique);
   if (flat.length > Math.max(1, shots.length * 0.2)) {
-    weak.push(`${flat.slice(0, 5).map(nth).join(', ')} show${flat.length === 1 ? 's' : ''} type or shapes, not a thing. What does that sentence look like if a child draws it?`);
+    weak.push(`${flat.slice(0, 5).map(nth).join(', ')} show${flat.length === 1 ? 's' : ''} type or shapes and no idea how. Name the technique that makes it worth watching (craft), or show a thing instead: what does that sentence look like if a child draws it?`);
   }
-  if (FLAT.test(shots[0].see.trim())) {
-    weak.push('The first frame is a title. Start with a picture that asks a question.');
+  if (FLAT.test(shots[0].see.trim()) && !shots[0].technique) {
+    weak.push('The first frame is a title. Start with something that asks a question.');
   }
+  // Something new to look at: a picture, or a technique that makes one out of type, data, a screen, a place.
   const pictures = new Set(shots.flatMap((shot) => shot.pictures ?? []).map((name) => name.toLowerCase()));
-  const wanted = Math.max(3, Math.round(end / 2.6));
-  if (pictures.size < wanted) {
-    weak.push(`It needs only ${pictures.size} different picture${pictures.size === 1 ? '' : 's'}; ${clock(end)} seconds carry about ${wanted}. Things drawn with code look like code: paint, find or photograph them. Several poses or objects fit on one sheet.`);
+  const made = new Set(shots.flatMap((shot) => (shot.technique && !shot.pictures?.length ? [shot.technique] : [])));
+  const wanted = Math.max(3, Math.round(end / 2.8));
+  if (pictures.size + made.size < wanted) {
+    weak.push(`There are only ${pictures.size + made.size} different things to look at; ${clock(end)} seconds carry about ${wanted}. Use what is there first: their footage, their screens, real photos, old film, a map, the numbers. Paint what can't be found.`);
   }
-  const bare = shots.filter((shot) => !shot.pictures?.length);
-  if (bare.length > shots.length / 2) {
-    weak.push(`${bare.length} of ${shots.length} shots name no picture at all.`);
+  const bare = shots.filter((shot) => !shot.pictures?.length && !shot.technique);
+  if (bare.length > shots.length / 3) {
+    weak.push(`${bare.length} of ${shots.length} shots name neither a picture nor a technique.`);
+  }
+  const uses = new Map<string, number>();
+  shots.forEach((shot) => shot.technique && uses.set(shot.technique, (uses.get(shot.technique) ?? 0) + 1));
+  const often = [...uses].filter(([name, count]) => count > (/^(slow-push|captions|cutaway|coverage|highlight|screen-zoom|handheld|lower-third)$/.test(name) ? Math.max(3, shots.length / 3) : 2));
+  if (often.length) {
+    weak.push(`${often.map(([name, count]) => `${name} ${count} times`).join(', ')}: a trick is one the first time. Find another way for some of them.`);
   }
   const same = shots.slice(1).filter((shot, i) => shot.arrives && shots[i].arrives && shot.arrives.toLowerCase().slice(0, 14) === (shots[i].arrives ?? '').toLowerCase().slice(0, 14));
   if (same.length) {

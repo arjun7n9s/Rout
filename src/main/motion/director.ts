@@ -15,6 +15,7 @@ import { link, type Link } from './link';
 import { ToolServer } from './mcp';
 import { stones } from './stones';
 import { judge, paceOfFilm, paceOfReference } from './study';
+import { hints } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
 
 interface Kept {
@@ -398,7 +399,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const blocks: ContentBlock[] = [];
     const about: string[] = [];
     if (opening && this.behind) {
-      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand, like figures that move their heads and hands.');
+      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand: techniques with their scenes (craft), painted shots with poses and lights, a shutter for fast moves.');
       this.behind = false;
     }
     if (opening && !this.briefed) {
@@ -417,6 +418,10 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const see = whatTheySee(film);
     if (see) {
       about.push(see);
+    }
+    const known = await hints(message.text).catch(() => '');
+    if (known) {
+      about.push(known);
     }
     const pictures: string[] = [];
     const canSee = Boolean((this.line?.init.agentCapabilities as { promptCapabilities?: { image?: boolean } } | undefined)?.promptCapabilities?.image);
