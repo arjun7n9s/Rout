@@ -1,0 +1,33 @@
+<!--
+Out of one, into the next
+group: joins
+also: focus pull transition, blur transition, defocus cut, soft transition, lens transition, snap into focus, dreamy cut
+feels: waking up, thinking of something, soft
+use: into a memory and back, from a thing to what somebody thinks about it, the first shot of a film that wakes up
+not: with type on it that has to be read in that second
+how: the lens lets go of the first picture in a quarter of a second, and while nothing can be told apart the second one is there. It finds its focus in half a second: quick at first, then long. Both have a light spot near the same place, so that nobody sees where they changed over. The same move without a first picture is an opening. kit.cut with 'focus'
+sound: everything dull for the same moment, then the new place
+with: rack-focus, under-water, photo-in-depth, nostalgia
+see: 0.2, 0.55, 0.72, 0.95, 1.5
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .soft-shot { position: absolute; inset: 0; overflow: hidden; }
+  .soft-shot img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+</style>
+<div id="root" data-composition-id="out-of-focus" data-width="1920" data-height="1080" data-duration="2.3">
+  <div class="soft-shot" id="soft-one"><img src="stock/bar.webp" alt=""></div>
+  <div class="soft-shot" id="soft-two"><img src="stock/surfer.webp" alt=""></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#soft-one img', { scale: 1.04 }, { scale: 1.1, duration: 1.2, ease: 'none' }, 0);
+  kit.cut(tl, '#soft-one', '#soft-two', 0.45, 'focus', { seconds: 0.75 });
+  tl.fromTo('#soft-two img', { scale: 1.12 }, { scale: 1.02, duration: 1.8, ease: 'power2.out' }, 0.6);
+  window.__timelines['out-of-focus'] = tl;
+})();
+</script>
+</template>
