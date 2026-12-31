@@ -867,7 +867,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'footage',
-      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs where it's fast and fills in frames where it's slow. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
+      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs where it's fast and fills in frames where it's slow. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. part: cuts a piece out of a picture or a video, sharp as it is. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
       {
         file: { type: 'string' },
         name: { type: 'string' },
@@ -884,17 +884,34 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         shape: { type: 'string', enum: ['wide', 'tall', 'square'] },
         sound: { type: 'string', enum: ['keep', 'none', 'voice'] },
         still: { type: 'number', description: 'Only take the frame at this second, as a picture' },
+        part: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'Only this part: x, y, width, height in percent, as look with words says it' },
       },
-      (args) => (args.still !== undefined ? `Taking a frame from ${basename(text(args.file))}` : `Working on ${basename(text(args.file))}`),
+      (args) => (args.still !== undefined ? `Taking a frame from ${basename(text(args.file))}` : args.part ? `Cutting a piece out of ${basename(text(args.file))}` : `Working on ${basename(text(args.file))}`),
       async (args, signal) => {
-        const path = asset(args.file);
+        let path = asset(args.file);
         const stem = text(args.name) || `${basename(path, extname(path))}-cut`;
         const out = shown('footage');
+        const part = Array.isArray(args.part) && args.part.length === 4 ? args.part.map((value) => Math.min(100, Math.max(0, Number(value) || 0)) / 100) : null;
+        // Even numbers, because a video can't be cut between two pixels of its colour.
+        const piece = part ? `crop=max(8\\,floor(iw*${part[2]}/2)*2):max(8\\,floor(ih*${part[3]}/2)*2):floor(iw*${part[0]}/2)*2:floor(ih*${part[1]}/2)*2` : '';
+        if (piece && assetKind(path) === 'image') {
+          const rel = film.freeName(`${stem}.png`);
+          await ffmpeg(['-i', path, '-frames:v', '1', '-vf', piece, film.path(rel)], { signal });
+          await shrink(film.path(rel), out, 900);
+          return { text: `${await describeFile(film, rel)} is in the film.`, images: [out], say: { title: `Cut ${basename(rel)} out of ${basename(path)}` } };
+        }
         if (args.still !== undefined) {
           const rel = film.freeName(`${stem}.png`);
-          await ffmpeg(['-ss', String(Math.max(0, num(args.still) ?? 0)), '-i', path, '-frames:v', '1', film.path(rel)], { signal });
+          await ffmpeg(['-ss', String(Math.max(0, num(args.still) ?? 0)), '-i', path, '-frames:v', '1', ...(piece ? ['-vf', piece] : []), film.path(rel)], { signal });
           await shrink(film.path(rel), out, 900);
           return { text: `${await describeFile(film, rel)} is in the film.`, images: [out], say: { title: `Took the frame at ${round(num(args.still) ?? 0)} s` } };
+        }
+        const from = film.assets.find((one) => film.path(one.path) === path)?.credit;
+        if (piece) {
+          const cut = join(cache, `piece-${Date.now().toString(36)}.mp4`);
+          await mkdir(cache, { recursive: true });
+          await ffmpeg(['-i', path, '-vf', piece, '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', cut], { timeout: 180_000, signal });
+          path = cut;
         }
         const kind = assetKind(path);
         const rel = film.freeName(`${stem}${kind === 'audio' ? '.wav' : '.mp4'}`);
@@ -913,7 +930,6 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           shape: text(args.shape) || undefined,
           sound: text(args.sound) || undefined,
         }, signal);
-        const from = film.assets.find((one) => film.path(one.path) === path)?.credit;
         if (from) {
           await film.credit(rel, from, '');
         }
