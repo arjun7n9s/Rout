@@ -453,7 +453,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const { film } = this;
     this.stopped = false;
     const startVersion = film.version;
-    const before = new Map((film.timeline?.clips ?? []).map((clip) => [clip.id, clip.duration]));
+    const before = await this.scenesNow();
     let judged = false;
     try {
       const made = await this.open();
@@ -513,11 +513,22 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     return check(this.film).catch((error: Error) => ({ errors: [`The film engine couldn't open the film: ${error.message}`], warnings: [] }));
   }
 
-  /** After a film was made, not after a word was changed: does it hold up when somebody watches it? */
-  private async watchItself(before: Map<string, number>): Promise<string[]> {
+  /** Every scene of the film, line by line: after a turn that shows how much of it is new. */
+  private async scenesNow(): Promise<Map<string, Set<string>>> {
+    const { film } = this;
+    const scenes = (film.timeline?.clips ?? []).filter((clip) => clip.kind !== 'audio');
+    return new Map(await Promise.all(scenes.map(async (clip): Promise<[string, Set<string>]> => [clip.id, new Set(clip.kind === 'scene' && clip.src ? (await readFile(film.path(clip.src), 'utf8').catch(() => '')).split(/\r?\n/).map((line) => line.trim()) : [])])));
+  }
+
+  /** After a film was made or made over, not after a word was changed: does it hold up when somebody watches it? */
+  private async watchItself(before: Map<string, Set<string>>): Promise<string[]> {
     const { film } = this;
     const length = film.timeline?.duration ?? 0;
-    const fresh = (film.timeline?.clips ?? []).filter((clip) => clip.kind !== 'audio' && !before.has(clip.id));
+    const after = await this.scenesNow();
+    const fresh = (film.timeline?.clips ?? []).filter((clip) => {
+      const [old, now] = [before.get(clip.id), after.get(clip.id)];
+      return now && (!old || [...now].filter((line) => !old.has(line)).length > now.size * 0.3);
+    });
     if (length < 8 || fresh.reduce((sum, clip) => sum + clip.duration, 0) < length / 2) {
       return [];
     }
