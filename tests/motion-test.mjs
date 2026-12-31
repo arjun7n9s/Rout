@@ -1,7 +1,7 @@
 // Motion (src/main/motion): a film made in conversation and by hand. A stand-in plays the agent, so no account is touched,
 // and nothing is downloaded. Where Motion's tools are on this computer (an installed Rout's, or the folder in
 // ROUT_MOTION_TOOLS) the film is drawn, checked and written too.
-// Usage: node tests/motion-test.mjs
+// Usage: node tests/motion-test.mjs [packaged]   packaged takes the build from `npm run dist`
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
@@ -40,7 +40,8 @@ const scene = (id, words, ground) => `<template>
 </template>
 `;
 
-const launch = () => launchApp({ port: 9391, profile: path.join(path.basename(work), 'profile'), fresh: false });
+const executable = process.argv.includes('packaged') ? path.join(appRoot, 'dist', 'win-unpacked', 'Rout.exe') : null;
+const launch = () => launchApp({ port: 9391, profile: path.join(path.basename(work), 'profile'), fresh: false, executable });
 let app = await launch();
 const press = async (key, code, keyCode, modifiers = 0) => {
   await app.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, modifiers, ...(key === 'Enter' ? { text: '\r' } : {}) });
