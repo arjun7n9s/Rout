@@ -2190,6 +2190,31 @@
       return thoughts.at(-1).end;
     },
 
+    /** One word or line, exactly as wide and as high as a box, its letters from edge to edge. Lies at x, y of its parent. */
+    fit(what, { x = 0, y = 0, width = shape()[0] - x * 2, height = shape()[1] - y * 2 } = {}) {
+      all(what).forEach((node) => {
+        const inner = document.createElement('span');
+        inner.append(...node.childNodes);
+        node.append(inner);
+        node.classList.add('kit-fit');
+        node.style.cssText += `;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+        const pen = document.createElement('canvas').getContext('2d');
+        const lay = () => {
+          const { fontStyle, fontWeight, fontFamily, letterSpacing, fontSize, textTransform } = getComputedStyle(node);
+          pen.font = `${fontStyle} ${fontWeight} 200px ${fontFamily}`;
+          pen.letterSpacing = letterSpacing === 'normal' ? '0px' : `${(parseFloat(letterSpacing) / parseFloat(fontSize)) * 200}px`;
+          const words = textTransform === 'uppercase' ? inner.textContent.toUpperCase() : inner.textContent;
+          const { actualBoundingBoxLeft: left, actualBoundingBoxRight: right, actualBoundingBoxAscent: up, actualBoundingBoxDescent: down, fontBoundingBoxAscent: tall, fontBoundingBoxDescent: deep } = pen.measureText(words);
+          const base = 100 + (tall - deep) / 2;
+          const [wide, high] = [width / Math.max(1, left + right), height / Math.max(1, up + down)];
+          inner.style.transform = `scale(${wide.toFixed(5)}, ${high.toFixed(5)}) translate(${px(left)}px, ${px(up - base)}px)`;
+        };
+        lay();
+        document.fonts?.ready.then(lay);
+      });
+      return one(what);
+    },
+
     /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
