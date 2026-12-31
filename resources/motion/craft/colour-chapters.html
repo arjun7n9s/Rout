@@ -1,0 +1,44 @@
+<!--
+Every chapter has its colour
+group: frame
+also: colour block, flat background, bold color sections, pop art, cutout on colour, color coded chapters, solid background
+feels: clear, bold, a poster for each thought
+use: a film with three to five parts; people or things that stand for something; a break between dark footage
+not: next to busy photos in the same frame
+how: the frame is one flat strong colour, a cutout in black and white or in its own colours stands on it, large, cut by the edge of the frame, and there is one number or word. Each part has one colour from the first to its last frame; the change is a hard cut on the beat with a new cutout from the other side. Three colours that shout at each other are right here: a blue, a red, a yellow-green. The cutout moves a little, the ground never
+sound: one instrument for each colour
+with: chapter-card, lifted-out, one-accent, panels
+see: 0.35, 1.0, 1.35, 2.0, 2.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .part { position: absolute; inset: 0; overflow: hidden; }
+  .part h1 { position: absolute; margin: 0; font: 400 760px/.8 "Archivo Black"; letter-spacing: -.07em; }
+  .part p { position: absolute; margin: 0; font: 700 66px/1.02 Inter; letter-spacing: -.035em; }
+  .part img { position: absolute; }
+  #part-one { background: #1f3bff; color: #fff; }
+  #part-two { background: #d9ff2e; color: #0c0d08; }
+  #part-three { background: #f0281e; color: #fff4e8; }
+</style>
+<div id="root" data-composition-id="colour-chapters" data-width="1920" data-height="1080" data-duration="2.9">
+  <div class="part" id="part-one"><h1 style="left:70px;top:220px">1</h1><p style="left:110px;top:900px">He jumps.</p><img src="stock/skater-cut.webp" alt="" style="left:930px;top:-40px;width:880px"></div>
+  <div class="part" id="part-two"><h1 style="right:90px;top:220px">2</h1><p style="right:120px;top:900px">She waits.</p><img src="stock/woman-cut.webp" alt="" style="left:-130px;bottom:0;width:1240px"></div>
+  <div class="part" id="part-three"><h1 style="left:70px;top:220px">3</h1><p style="left:110px;top:900px">It lands.</p><img src="stock/skater-cut.webp" alt="" style="left:900px;top:240px;width:1000px;filter:grayscale(1) contrast(1.4)"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const parts = [['#part-one', 0, 1], ['#part-two', 0.95, -1], ['#part-three', 1.9, 1]];
+  parts.forEach(([part, at, side], i) => {
+    if (i) kit.cut(tl, parts[i - 1][0], part, at, 'dissolve', { seconds: 0.001 });
+    tl.fromTo(`${part} img`, { x: 240 * side, y: 60, rotation: 4 * side }, { x: 0, y: 0, rotation: 0, duration: 0.5, ease: 'expo.out' }, at);
+    tl.to(`${part} img`, { y: -18, duration: 0.9, ease: 'none' }, at + 0.5);
+    kit.enter(tl, `${part} h1`, at + 0.04, 'rise', { by: 'whole', seconds: 0.4 });
+    kit.enter(tl, `${part} p`, at + 0.16, 'type', { each: 0.03 });
+  });
+  window.__timelines['colour-chapters'] = tl;
+})();
+</script>
+</template>
