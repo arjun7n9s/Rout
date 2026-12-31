@@ -1,0 +1,48 @@
+<!--
+One knob does it
+group: showing
+also: slider, control, adjust, turn it up, too much of it, demonstrate, show by doing, before and after live, explainer prop, knob, scale from low to high
+feels: aha, playful, in control
+use: to explain anything that has more and less: contrast, speed, price, noise, risk, a setting in an app
+not: when there are only two states: then show those two
+how: one large plain slider stands in the picture, and the picture follows it live. First down to nothing, then slowly up to right, then far too much, and back to right. The voice says what we see, not the other way round. The knob rests for half a second at each of the four places. Everything else in the frame stands still, so that only one thing changes at a time. One prop for the whole film: it comes back in every chapter with another word on it
+sound: a tick for each line of the scale, higher towards the end; at far too much something hums
+with: before-after, needle, inside-it, all-but-one
+see: 0.5, 1.1, 1.8, 2.4, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #dial-photo { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; object-fit: cover; }
+  #dial-prop { position: absolute; left: 510px; top: 790px; width: 900px; height: 176px; background: #e9d9b8; border-radius: 14px; box-shadow: 0 22px 60px rgba(0, 0, 0, .5); }
+  #dial-prop b { position: absolute; left: 48px; top: 22px; font: 700 30px/1 "Space Mono"; letter-spacing: .32em; color: #221d14; }
+  #dial-prop > i { position: absolute; left: 48px; right: 48px; top: 88px; height: 44px; background: repeating-linear-gradient(90deg, #221d14 0 4px, transparent 4px 40.1px); -webkit-mask-image: linear-gradient(#000 0 46%, transparent 46% 58%, #000 58%); mask-image: linear-gradient(#000 0 46%, transparent 46% 58%, #000 58%); }
+  #dial-knob { position: absolute; left: 48px; top: 70px; width: 34px; height: 82px; margin-left: -17px; border-radius: 6px; background: #d8432b; box-shadow: 0 6px 12px rgba(0, 0, 0, .35); }
+</style>
+<div id="root" data-composition-id="dial" data-width="1920" data-height="1080" data-duration="3.9">
+  <img id="dial-photo" src="stock/surfer.webp" alt="">
+  <div id="dial-prop"><b>CONTRAST</b><i></i><div id="dial-knob"></div></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [photo, knob] = [document.querySelector('#dial-photo'), document.querySelector('#dial-knob')];
+  // 0 is nothing left of it, 0.42 is right, 1 is far too much. The picture follows the knob.
+  const dial = { at: 0.42 };
+  const set = () => {
+    const more = Math.max(0, dial.at - 0.42) / 0.58;
+    const less = Math.max(0, 0.42 - dial.at) / 0.42;
+    photo.style.filter = `contrast(${1 - less * 0.86 + more * 2.4}) saturate(${1 - less * 0.8 + more * 2.2}) brightness(${1 + less * 0.12})`;
+    knob.style.translate = `${dial.at * 804}px 0`;
+  };
+  set();
+  tl.fromTo('#dial-prop', { y: 330 }, { y: 0, duration: 0.45, ease: 'back.out(1.3)' }, 0);
+  tl.fromTo(dial, { at: 0.42 }, { at: 0, duration: 0.45, ease: 'power2.inOut', onUpdate: set }, 0.55);
+  tl.to(dial, { at: 0.42, duration: 0.55, ease: 'power2.inOut', onUpdate: set }, 1.35);
+  tl.to(dial, { at: 1, duration: 0.4, ease: 'power3.in', onUpdate: set }, 2.15);
+  tl.to(dial, { at: 0.42, duration: 0.5, ease: 'power3.inOut', onUpdate: set }, 3.0);
+  window.__timelines['dial'] = tl;
+})();
+</script>
+</template>
