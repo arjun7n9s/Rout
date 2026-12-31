@@ -1,0 +1,81 @@
+// The techniques Motion brings along: every one is whole, and people find them in their own words.
+// Usage: node --import ./tests/ts-hooks.mjs tests/motion-craft-test.mjs
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { fitting, GROUPS, hints, techniques } from '../src/main/motion/craft.ts';
+
+const FOLDER = 'resources/motion/craft';
+const all = await techniques();
+const known = new Set(all.map((one) => one.id));
+let failed = 0;
+function check(name, run) {
+  try {
+    run();
+    console.log(`PASS  ${name}`);
+  } catch (error) {
+    failed++;
+    console.log(`FAIL  ${name}  · ${error.message.split('\n')[0]}`);
+  }
+}
+
+check(`${all.length} techniques, each with a name of its own`, () => assert.equal(known.size, all.length));
+
+check('each says what it feels like, what for and how', () => {
+  const bare = all.filter((one) => !one.title || !(one.group in GROUPS) || !one.feels || !one.how || (!one.use && one.group !== 'feeling'));
+  assert.deepEqual(bare.map((one) => one.id), []);
+});
+
+check('they only name each other', () => {
+  const lost = all.flatMap((one) => one.with.filter((friend) => !known.has(friend)).map((friend) => `${one.id} → ${friend}`));
+  assert.deepEqual(lost, []);
+});
+
+check('scenes are whole: their name, a timeline, moments to see, a poster, their pictures', () => {
+  const wrong = [];
+  for (const one of all.filter(({ moves }) => moves)) {
+    const code = readFileSync(`${FOLDER}/${one.id}.html`, 'utf8');
+    const say = (what) => wrong.push(`${one.id}: ${what}`);
+    if (!code.includes(`data-composition-id="${one.id}"`) || !code.includes(`__timelines['${one.id}']`)) say('goes by another name');
+    if (!one.see.length || one.see.some((time) => time > one.seconds)) say('shows moments it does not have');
+    if (!existsSync(`${FOLDER}/posters/${one.id}.webp`)) say('no poster');
+    // The film engine draws frame by frame: nothing may depend on chance, the clock or the internet.
+    if (/Math\.random|Date\.now|new Date|setTimeout|setInterval|requestAnimationFrame/.test(code)) say('does not follow from the time');
+    if (/(?:src|href)="https?:|url\(['"]?https?:/.test(code)) say('loads from the internet');
+    for (const [, file] of code.matchAll(/stock\/([\w-]+\.\w+)/g)) {
+      if (!existsSync(`${FOLDER}/stock/${file}`)) say(`${file} is missing`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+check('every example picture is used and credited', () => {
+  const code = readdirSync(FOLDER).filter((name) => name.endsWith('.html')).map((name) => readFileSync(`${FOLDER}/${name}`, 'utf8')).join('');
+  const credits = readFileSync('resources/motion/CREDITS.md', 'utf8');
+  const spare = readdirSync(`${FOLDER}/stock`).filter((name) => !code.includes(name) || !credits.includes(name.replace(/(-cut|-depth)?\.\w+$/, '')));
+  assert.deepEqual(spare, []);
+});
+
+const ASKED = [
+  ['show how our revenue grew over the years', ['bars', 'line-chart', 'rolling-number', 'timeline-walk']],
+  ['make this feel like an old memory', ['old-film', 'vhs', 'photo-in-depth', 'warm-memory']],
+  ['put my name behind me', ['type-behind']],
+  ['zoom into the button when I click', ['screen-zoom']],
+  ['show the route from Hyderabad to Tokyo', ['map-route']],
+  ['make a reel with captions', ['captions']],
+  ['compare before and after', ['before-after']],
+  ['slow motion when he jumps then fast again', ['speed-ramp']],
+  ['label that follows the car', ['callout', 'stick-to-it', 'track-it', 'labels-that-follow']],
+];
+for (const [question, right] of ASKED) {
+  const found = (await fitting(question, { count: 3 })).map(({ one }) => one.id);
+  check(`"${question}" → ${found[0]}`, () => assert.ok(found.some((id) => right.includes(id)), `found ${found.join(', ')}`));
+}
+
+const offered = await hints('make it hit harder when the door slams');
+check('a wish brings up what fits, thanks bring up nothing', () => {
+  assert.match(offered, /slam|impact|shake/);
+});
+const quiet = await hints('thanks, looks good');
+check('and nobody is bothered after a thank you', () => assert.equal(quiet, ''));
+
+process.exitCode = failed ? 1 : 0;
