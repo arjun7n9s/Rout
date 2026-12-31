@@ -10,7 +10,7 @@ import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
 import { objections, type Plan, shows } from './board';
 import { capture } from './capture';
-import { answerTo, asScene, drawn, everything, fitting, GROUPS, learn, techniques } from './craft';
+import { answerTo, asScene, drawn, everything, fitting, forget, GROUPS, learn, stylesFolder, techniques } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
 import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from './desk';
 import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
@@ -67,7 +67,6 @@ const pair = (value: unknown): [number, number] | undefined => (Array.isArray(va
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export const tasteFile = (): string => join(app.getPath('userData'), 'motion', 'taste.md');
-export const stylesFolder = (): string => join(app.getPath('userData'), 'motion', 'styles');
 
 const VOICES: Record<string, [string, string]> = {
   narrator: ['am_fenrir+am_michael', 'a man, warm and sure: documentaries'],
@@ -310,7 +309,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await film.rename(text(args.name));
         }
         const see = whatTheySee(film);
-        return { text: [await outline(film), see].filter(Boolean).join('\n\n'), say: { title: 'Read the film' } };
+        const wanted = (await readFile(film.own('style'), 'utf8').catch(() => '')).trim();
+        const style = wanted ? (await techniques()).find((one) => one.id === wanted) : undefined;
+        const manner = style ? `Cut in the style ${style.title} (${style.id}): craft with its name has all of it.` : '';
+        return { text: [await outline(film), manner, see].filter(Boolean).join('\n\n'), say: { title: 'Read the film' } };
       },
       { looks: true },
     ),
@@ -1584,6 +1586,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         idea: { type: 'string' },
         dropped: { type: 'array', items: { type: 'string' }, maxItems: 8 },
         thread: { type: 'string' },
+        style: { type: 'string', description: 'The style the whole film is cut in, by its name in craft (group style). "own" when it has a manner of its own' },
         shots: {
           type: 'array',
           minItems: 2,
@@ -1601,7 +1604,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const families = new Map(all.map((one) => [one.id, one.group]));
         const lost: string[] = [];
         const shots = (args.shots as Array<Record<string, unknown>>).map((shot): BoardShot => {
-          const technique = text(shot.technique).toLowerCase().trim();
+          const named = text(shot.technique).toLowerCase().trim();
+          // A style is for the film, not for one shot.
+          const technique = families.get(named) === 'style' ? '' : named;
           if (technique && !families.has(technique)) {
             lost.push(technique);
           }
@@ -1619,11 +1624,22 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           };
         });
         const [idea, thread] = [text(args.idea).slice(0, 240), text(args.thread).slice(0, 240)];
-        stage.board({ shots, ...(idea ? { idea } : {}), ...(thread ? { thread } : {}) });
+        const wanted = text(args.style).toLowerCase().replace(/^style:/, '').trim();
+        const style = all.find((one) => one.style && (one.id === wanted || one.title.toLowerCase() === wanted));
+        const manner = style?.style ? { ...style.style, title: style.title, techniques: style.with } : undefined;
+        stage.board({ shots, ...(idea ? { idea } : {}), ...(thread ? { thread } : {}), ...(style ? { style: style.title } : {}) });
+        if (style) {
+          await writeFile(film.own('style'), `${style.id}\n`);
+        }
         const model = await paceOfReference(film).catch(() => null);
         const dropped = (Array.isArray(args.dropped) ? args.dropped : []).map(text).filter(Boolean);
         const spoken = Boolean(film.timeline?.clips.some((clip) => clip.kind === 'audio' && clip.mix?.role === 'voice'));
-        const weak = objections({ shots, idea, thread, dropped, spoken }, model?.middle ?? null, families);
+        const weak = objections({ shots, idea, thread, dropped, spoken }, model?.middle ?? null, families, manner);
+        if (!style && wanted !== 'own' && !model && shots.length >= 5) {
+          const near = (await fitting(`${wanted} ${idea} ${thread} ${stage.wish().wish}`, { count: 3, group: 'style' })).map(({ one }) => one);
+          const some = (near.length ? near : all.filter((one) => one.style)).slice(0, 6);
+          weak.push(`${wanted ? `There is no style called ${wanted}. ` : 'In which style is it cut (style)? Without one, every film comes out the same. '}Look at ${some.map((one) => `${one.id} (${one.feels})`).join('; ')}: craft gives you each in numbers.`);
+        }
         if (lost.length) {
           const near = await Promise.all([...new Set(lost)].slice(0, 6).map(async (name) => `${name} (${all.filter((one) => alike(one.id, name)).map((one) => one.id).concat((await fitting(name.replace(/-/g, ' '), { count: 2 })).map(({ one }) => one.id)).slice(0, 2).join(' or ') || 'look with craft'}?)`));
           weak.push(`There is no technique called ${near.join(', ')}.`);
@@ -1653,7 +1669,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const there = better.length ? `\n\nThere already, with a scene to start from:\n${better.slice(0, 6).join('\n')}` : '';
         const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.') + there + more,
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + there + more,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },
@@ -1662,22 +1678,23 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'ask',
-      'Puts a question with choices in front of the person: directions for the film, looks, a cut to pick. Give two to four that really differ, and show them, don\'t describe them: scene plays a scene as a moving sample (write it to compositions/, keep it off the timeline, 3 to 5 seconds), image shows a picture that is in the film. Then end your turn: the answer is their next message. Ask when the answer changes the work, not to be polite. film: true asks them to show you something on their own screen: an app you can\'t open yourself, or what is behind a sign-in. They press a button, use the window as they always do, and you get the recording with everything they clicked and said. Say in the question what to show, in one or two steps.',
+      'Puts a question with choices in front of the person: directions for the film, looks, a cut to pick. Give two to four that really differ, and show them, don\'t describe them: plays shows one of the styles or techniques from craft with its own moving preview (its name in craft): the quickest way to ask in which style a film should be cut. scene plays a scene as a moving sample (write it to compositions/, keep it off the timeline, 3 to 5 seconds), image shows a picture that is in the film. Then end your turn: the answer is their next message. Ask when the answer changes the work, not to be polite. film: true asks them to show you something on their own screen: an app you can\'t open yourself, or what is behind a sign-in. They press a button, use the window as they always do, and you get the recording with everything they clicked and said. Say in the question what to show, in one or two steps.',
       {
         question: { type: 'string' },
         film: { type: 'boolean', description: 'They answer by filming a window. Options aren\'t needed then' },
-        options: { type: 'array', maxItems: 6, items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' }, scene: { type: 'string', description: 'compositions/….html' }, image: { type: 'string' } }, required: ['label'] } },
+        options: { type: 'array', maxItems: 6, items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' }, plays: { type: 'string', description: 'A style or technique, by its name in craft' }, scene: { type: 'string', description: 'compositions/….html' }, image: { type: 'string' } }, required: ['label'] } },
       },
       () => 'Asking you',
       async (args, signal) => {
         const options: MotionOption[] = [];
-        const given = Array.isArray(args.options) ? (args.options as Array<{ label: string; detail?: string; image?: string; scene?: string }>) : [];
+        const given = Array.isArray(args.options) ? (args.options as Array<{ label: string; detail?: string; image?: string; scene?: string; plays?: string }>) : [];
+        const moving = new Set((await techniques()).filter((one) => one.moves).map((one) => one.id));
         if (given.length < 2 && !args.film) {
           throw new Error('Give two to four options, or film: true to be shown something.');
         }
         for (const [i, option] of given.entries()) {
           const path = option.image?.replace(/^\/+/, '');
-          const made: MotionOption = { id: String(i + 1), label: String(option.label).slice(0, 90), ...(option.detail ? { detail: String(option.detail).slice(0, 260) } : {}), ...(path && existsSync(film.path(path)) ? { image: path } : {}) };
+          const made: MotionOption = { id: String(i + 1), label: String(option.label).slice(0, 90), ...(option.detail ? { detail: String(option.detail).slice(0, 260) } : {}), ...(path && existsSync(film.path(path)) ? { image: path } : {}), ...(option.plays && moving.has(option.plays) ? { plays: option.plays } : {}) };
           if (option.scene) {
             made.video = `.rout/chat/sample-${stamp()}.mp4`;
             await film.alone(option.scene, (page) => sample(film, page, film.path(made.video as string), signal));
@@ -1701,6 +1718,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const name = text(args.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'style';
           await mkdir(stylesFolder(), { recursive: true });
           await writeFile(join(stylesFolder(), `${name}.md`), `# ${text(args.name)}\n\n${what}\n`);
+          forget();
           return { text: `Kept as the style "${name}". guide with topic "style:${name}" gives it back, in any film.`, say: { title: `Learned a style: ${text(args.name)}`, detail: what.slice(0, 300) } };
         }
         const path = args.where === 'always' ? tasteFile() : film.own('taste.md');

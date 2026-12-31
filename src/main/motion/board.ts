@@ -1,12 +1,12 @@
 // Reading a storyboard like an editor who has seen too many slide shows. Only numbers and words: the agent draws the
 // conclusions.
-import type { BoardShot } from '../../shared/motion';
+import type { BoardShot, StyleSheet } from '../../shared/motion';
 
 const FLAT = /^(big |large |bold |the |a |an |animated |kinetic )*(title|text|headline|typography|type|words?|caption|logo|icons?|background|gradient|shapes?|card|cards|slide|bullet)/i;
 const DULL = /fade|slides? (in|up)|appears?|comes? in|shows? up/i;
 /** Families of techniques that make something to look at. The others move a camera over a picture, or cut. */
 const MAKES = new Set(['type', 'paper', 'data', 'screens', 'shapes', 'light', 'old', 'energy', 'time']);
-const MADE = new Set(['before-after', 'callout', 'panels', 'type-portal', 'multiplane', 'stick-to-it']);
+const MADE = new Set(['before-after', 'callout', 'panels', 'type-portal', 'multiplane', 'stick-to-it', 'locked-on', 'the-one', 'who-knows-whom', 'dial', 'found-you', 'tv-in-the-room', 'colour-chapters', 'in-its-place']);
 const LOOSE = new Set('the and that with from into over this one its his her their what which through whole film every shot runs until then all along same comes back again always never more less goes down each'.split(' '));
 
 export interface Plan {
@@ -19,6 +19,14 @@ export interface Plan {
   dropped?: string[];
   /** Whether somebody speaks in it. */
   spoken?: boolean;
+  /** The style it's cut in, by its title. */
+  style?: string;
+}
+
+/** What a style asks for: its numbers, and the techniques it is made of. */
+export interface Manner extends StyleSheet {
+  title: string;
+  techniques: string[];
 }
 
 const clock = (value: number): string => String(Math.round(value * 100) / 100);
@@ -50,7 +58,24 @@ function distances(shots: BoardShot[], nth: (shot: BoardShot) => string): string
   return weak;
 }
 
-export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, pace: number | null, families: Map<string, string>): string[] {
+/** Whether a plan is really cut the way its style is. */
+function unlike(shots: BoardShot[], { title, cut, techniques }: Manner): string[] {
+  const weak: string[] = [];
+  const long = shots.map((shot) => shot.to - shot.from).sort((a, b) => a - b);
+  const middle = long[Math.floor(long.length / 2)];
+  if (cut && middle > cut[1] * 1.4) {
+    weak.push(`${title} lives on shots of ${clock(cut[0])} to ${clock(cut[1])} s, and yours are ${clock(middle)} s in the middle. More pictures, each shorter; one or two may stay long because the others don't.`);
+  } else if (cut && middle < cut[0] * 0.55) {
+    weak.push(`${title} takes its time: shots of ${clock(cut[0])} to ${clock(cut[1])} s. Yours are ${clock(middle)} s in the middle. Fewer, and let them stand.`);
+  }
+  const own = new Set(shots.flatMap((shot) => (shot.technique && techniques.includes(shot.technique) ? [shot.technique] : [])));
+  if (own.size < Math.min(2, techniques.length)) {
+    weak.push(`Hardly anything of what makes ${title} is in it. Its techniques: ${techniques.join(', ')}. Two of them at least, where they say something.`);
+  }
+  return weak;
+}
+
+export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, pace: number | null, families: Map<string, string>, manner?: Manner): string[] {
   const weak: string[] = [];
   const end = Math.max(...shots.map((shot) => shot.to));
   const nth = (shot: BoardShot): string => `shot ${shots.indexOf(shot) + 1} (${clock(shot.from)}–${clock(shot.to)} s)`;
@@ -79,7 +104,7 @@ export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, 
     weak.push(peak.length ? 'Not every shot can be the peak. Keep one, two at most.' : 'Which shot will they tell a friend about? Mark it (peak), make it bigger than the rest, and give it half of the work.');
   }
   if (whole) {
-    weak.push(...distances(shots, nth));
+    weak.push(...distances(shots, nth), ...(manner ? unlike(shots, manner) : []));
   }
   // Nobody speaks, and most have the sound off anyway: then the frame has to say it.
   const written = shots.filter((shot) => /[“"‘][^”"’]{2,}[”"’]/.test(shot.see) || families.get(shot.technique ?? '') === 'type');
@@ -95,7 +120,7 @@ export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, 
   if (gap) {
     weak.push(`Nothing is planned just before ${nth(gap)}.`);
   }
-  const most = pace ? Math.max(1.8, pace * 1.9) : 2.8;
+  const most = pace ? Math.max(1.8, pace * 1.9) : manner?.cut ? Math.max(1.8, manner.cut[1] * 2.4) : 2.8;
   const long = shots.filter((shot) => shot.to - shot.from > most && shot.to < end - 0.1 && !shot.peak);
   if (long.length) {
     weak.push(`Too long for one picture: ${long.slice(0, 6).map(nth).join(', ')}. ${pace ? `In the reference something new comes every ${pace} s. ` : ''}Split them: a second picture, a closer look, something that joins.`);

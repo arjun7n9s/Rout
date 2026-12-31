@@ -51,6 +51,19 @@ check('photos with words on them are called a slide show', () => {
 check('a film with an idea, a thread and a peak passes', () => {
   assert.deepEqual(about({ shots: film, idea: 'The computer that landed on the Moon was drowning, and said so', thread: 'The altitude number that falls from 12 000 metres to zero', dropped }), []);
 });
+const archive = (await techniques()).find((one) => one.id === 'archive-serif');
+const manner = { ...archive.style, title: archive.title, techniques: archive.with };
+const plan = { idea: 'x y z', thread: 'the altitude', dropped };
+check('a film has to be cut the way its style is', () => {
+  const said = objections({ shots: film, ...plan }, null, families, manner).join(' ');
+  assert.match(said, /Archive and serif lives on shots of 0.5 to 1 s, and yours are 2.2 s/);
+  assert.match(said, /Its techniques: one-scale/);
+});
+check('and one that is passes', () => {
+  const quick = Array.from({ length: 16 }, (_, i) => shot(i * 0.9, (i + 1) * 0.9, `The altitude on machine ${i}, “somebody ${i}”`, ['one-scale', 'tv-in-the-room', 'negative-beat', 'rolling-number'][i % 4], { size: ['wide', 'close', 'detail', 'medium'][i % 4], ...(i === 11 ? { peak: true } : {}) }));
+  const said = objections({ shots: quick, ...plan }, null, families, manner).join(' ');
+  assert.doesNotMatch(said, /Archive and serif/);
+});
 check('a thread nobody sees is noticed', () => {
   const said = about({ shots: film, idea: 'x y z', thread: 'a candle that burns down' }).join(' ');
   assert.match(said, /candle/);
