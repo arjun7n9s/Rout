@@ -1,0 +1,38 @@
+<!--
+A column goes across
+group: joins
+also: column wipe, bar wipe, invert wipe, scanner transition, sliding panel, split column, light bar
+feels: exact, calm power, architecture
+use: from one chapter to the next in a film that hardly has effects; from drawing to photo, plan to building, before to after
+not: more than twice, or together with other wipes
+how: a column as wide as a quarter of the frame slides across in 0.6 s, slow, quick, slow. In it everything is a negative of itself: type that stands there turns over while it passes. Behind it is the next picture. kit.cut with 'column'
+sound: a soft sweep from one side to the other, a click where it stops
+with: before-after, panels, read-by-light, in-blocks
+see: 0.3, 0.75, 0.9, 1.05, 1.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .rod-shot { position: absolute; inset: 0; }
+  .rod-shot img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  .rod-shot h1 { position: absolute; left: 110px; top: 400px; margin: 0; font: 700 210px/.92 Inter; letter-spacing: -.055em; white-space: nowrap; }
+  #rod-one { background: #ece8df; }
+  #rod-one h1 { color: #111; }
+  #rod-two img { object-position: 50% 62%; filter: grayscale(1) contrast(1.15) brightness(.72); }
+  #rod-two h1 { color: #fff; }
+</style>
+<div id="root" data-composition-id="column" data-width="1920" data-height="1080" data-duration="2.4">
+  <div class="rod-shot" id="rod-one"><h1>on paper</h1></div>
+  <div class="rod-shot" id="rod-two"><img src="stock/icarus.webp" alt=""><h1>in the air</h1></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#rod-one h1', { x: 26 }, { x: -14, duration: 1.3, ease: 'none' }, 0);
+  kit.cut(tl, '#rod-one', '#rod-two', 0.6, 'column', { dir: 'right', seconds: 0.7 });
+  tl.fromTo('#rod-two img', { scale: 1.1 }, { scale: 1.02, duration: 1.8, ease: 'power2.out' }, 0.6);
+  window.__timelines['column'] = tl;
+})();
+</script>
+</template>
