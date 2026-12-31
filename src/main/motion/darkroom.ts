@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { FROM_JPEG } from './colour';
 
 export const DARKROOM_SCHEME = {
   scheme: 'rout-take',
@@ -177,7 +178,7 @@ function writer(order: Order, path: string, clear: boolean): Writer {
   const input = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(order.fps), '-c:v', clear ? 'webp' : 'mjpeg', '-i', 'pipe:0'];
   const output = clear
     ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '12', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-auto-alt-ref', '0', '-g', '15']
-    : ['-vf', 'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '9', '-pix_fmt', 'yuv420p', '-g', '15', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
+    : ['-vf', FROM_JPEG, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '9', '-pix_fmt', 'yuv420p', '-g', '15', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
   const child = spawn(order.ffmpeg, [...input, ...output, path], { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
   let said = '';
   let broken: Error | null = null;

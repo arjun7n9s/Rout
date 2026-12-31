@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { hideChildConsole } from '../console';
+import { FROM_JPEG } from './colour';
 import type { Film } from './films';
 import { locate } from './programs';
 
@@ -199,7 +200,7 @@ export function strip(out: string, fps: number, raw?: { width: number; height: n
       throw new Error('FFmpeg is missing.');
     }
     await mkdir(dirname(out), { recursive: true });
-    const child = spawn(program, ['-v', 'error', '-y', ...input, '-r', String(fps), '-i', '-', '-vf', `pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=in_range=pc:out_range=tv${raw ? '' : ':in_color_matrix=bt601'}:out_color_matrix=bt709`, '-c:v', 'libx264', '-crf', '17', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', out], {
+    const child = spawn(program, ['-v', 'error', '-y', ...input, '-r', String(fps), '-i', '-', '-vf', `pad=ceil(iw/2)*2:ceil(ih/2)*2,${raw ? 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709' : FROM_JPEG}`, '-c:v', 'libx264', '-crf', '17', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', out], {
       windowsHide: hideChildConsole(),
       stdio: ['pipe', 'ignore', 'pipe'],
     });
