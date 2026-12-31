@@ -9,6 +9,9 @@ Start with a person and a question they'd really ask, not with the diagram. One 
 - **It changes, it isn't replaced.** The bar becomes the road, the dot becomes the crowd: the viewer keeps the thread.
 - **Compare with something from the kitchen.** "As heavy as four buses" and then four buses.
 
+## Moves that do it
+In `craft`: line-chart (the camera rides on the line), bars, people-dots (one in ten), share-ring, rolling-number, map-route, timeline-walk, callout, highlight, exploded-view. Start scenes from them, with your numbers.
+
 ## Numbers
 - One at a time, the biggest thing in the frame, earned by the picture before it. Count it up in 0.8 to 1.4 s, then let it stand.
 - A chart is made of the thing itself: helmets, coins, people, bottles. Size is the number (for pictures the area, so width goes with the square root). One of them has colour, the others step back.

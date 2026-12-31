@@ -7,8 +7,9 @@ Measured on films people shared, not guessed. A reference the person gave wins o
 - **The first tenth decides.** After 0.1 s an arriving thing has done most of its way. If you see it crawl in, it's too slow.
 - **Overlap.** The next thing starts when the last one is a third done. Letters 25 to 40 ms apart, words 50 to 120, objects 60 to 120.
 - **Weight.** Heavy things drop fast, stop hard and shake the camera a little (`cam.shake`). Light things overshoot (`back.out(1.6)`) and swing out. Position, size and turn may bounce; opacity and colour never do.
-- **Blur** belongs to speed: 10 to 26 px at the fastest frame of a whip, gone when it lands.
-- **Then stillness.** What is read stands still. Life goes to the picture, the camera, a figure's head and hands (`kit.puppet`).
+- **Blur** belongs to speed. The film's shutter makes it: don't add blur to a move by hand.
+- **Then stillness.** What is read stands still, and what has landed stays where it is: no breathing, no wobbling, no floating for the sake of it. Life comes from the camera (1.5 to 2.5% closer a second), light, air, and the next thing that happens.
+- **Solid things.** Turn, shift and scale a figure as a whole, with its feet or its string as the point it turns round, or cut to another pose. Never bend a picture.
 
 ## One shot
 - One hero move. Everything else travels half as far and starts 0.1 to 0.2 s later, or holds still.
@@ -20,7 +21,7 @@ Measured on films people shared, not guessed. A reference the person gave wins o
 - Every change has a cause: the camera follows something, a thing covers the frame, a hit lands, a word starts. Cut in the fastest frame of a move and go on in the same direction with the same speed.
 - Rather than cut, travel: build three or four moments into one big world and move the camera between them (`kit.camera`). It's the difference between a film and slides.
 - Pull back: what filled the frame turns out to be a photo on a wall, a screen, a page in a book. Push in: a detail becomes the next world. Match: a round thing becomes another round thing in the same place.
-- A hard cut lands on a word's first sound or on a beat. Use `kit.cut` whip, zoom, iris, push or flash two or three times in a film, not at every change.
+- Most changes are hard cuts: seven to nine of ten. They land on a word's first sound or on a beat. A made one (`kit.cut`, or a technique from joins) two or three times in a film, each for a reason, never the same twice.
 - A breath: half a second of nearly nothing before the thing that matters.
 
 ## Rhythm

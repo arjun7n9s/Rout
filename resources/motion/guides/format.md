@@ -36,6 +36,9 @@ Hand it to `scene`: name deep, html, start 0, duration 4. It comes back with pic
 - Addresses are written from the film's folder: `assets/plane.webp`, in scenes too.
 - Footage in a scene: `<video id="deep-sea" src="assets/sea.mp4" muted playsinline data-start="0" data-duration="4" data-media-start="2.5" data-track-index="1">` with its times in the scene's seconds. `data-playback-rate="1.5"` for a constant speed; for ramps make a new file with `footage`. Never tween a timed video: wrap it, move the wrapper.
 - Sound belongs on the film's timeline (`timeline`, `sound` with `at`), not in scenes.
+- Fast moves get a shutter's blur by themselves (`data-motion-blur` on the film's root): move things with the timeline (x, y, rotation, scale), not from a callback. `data-motion-blur="off"` on an element keeps it sharp.
+- What is covered, overlaps or runs out of the frame on purpose says so, or `check` complains: `data-layout-allow-occlusion`, `data-layout-allow-overlap`, `data-layout-allow-overflow` on it.
+- A technique from `craft` is such a scene already: `scene` with from, and changes. Its own pictures are examples (assets/example-…), put yours in.
 - Colours and fonts that repeat are variables in index.html's `:root`.
 
 ## Fonts
@@ -58,17 +61,19 @@ Hand
 
 Things
 - `kit.put(tl, what, at, { from, tilt, each })` lands like something put down by hand: above, below, left, right, front.
-- `const man = kit.puppet('#deep-man', { head: [52, 14, 16, 52, 25], hand: [88, 31, 12, 80, 48] })` a painted figure that really moves, from one still picture. Each pin: the middle of a part in percent of the picture (x, y), how far it reaches (percent of the height), and the joint it turns round (a neck, an elbow, a shoulder). Read the numbers off the picture with `look` (file). Then `man.live(tl, 0, 6)` it breathes; `man.to(tl, 'head', 1.2, { turn: -9, y: 1.5, seconds: 0.25 })` a nod, a turn, a flinch; `man.wave(tl, 'hand', 2, { turn: 18, times: 3 })`; `man.shake(tl, 'hand', 3, 0.8)` trembling; `man.talk(tl, 'jaw', [word starts])` with a small pin on the chin. Turns up to 30 degrees look real. The `<img>` needs an id; move the whole thing as before.
-- `kit.sway(tl, what, at, seconds)` a cutout that hangs in the air, stiff. `kit.bump(tl, what, [times])` a nudge on beats.
+- `kit.shot(tl, '#box', { … })` plays a painted shot or a photo: camera, poses, lights, focus, air. Guide shots has all of it.
+- `const hand = kit.frames(tl, 12)` a timeline that plays 12 pictures a second: put the moves of paper and cutouts on it, camera and type on tl. `kit.boil(tl, what, { rough, rate })` edges cut by hand that change a little six times a second.
+- `kit.follow(tl, '#label', 'car', { on: '#clip', x, y, near })` sticks to something in a video, once `track` has found its path. `kit.bump(tl, what, [times])` a nudge on beats. `kit.sway` only for things that really hang or float.
 - `kit.burst(host, kind, { x, y, size, color })` a splash, star or rays behind something. `kit.ring(host, 'words', { x, y, radius })` words running round in a circle; turn what it returns.
 - `kit.board(what, kind)` cork, chalk, desk, concrete, blueprint. `kit.pin(what)` a pin on a photo. Class `kit-photo` a print with a white edge, `kit-sticker` a cutout's shadow, `kit-print` a printed black and white.
 - `kit.window(what, { url, dark })` a browser window around a screenshot. `kit.cursor(tl, host, { x, y })` with `.to(at, x, y)` and `.click(at, what)`.
 
 Space
 - `const cam = kit.camera(tl, '#world', { x, y, zoom, turn })`, then `cam.to(at, { x, y, zoom, turn, seconds, ease })`, `cam.at('#thing', at, { zoom })`, `cam.drift(at, seconds)`, `cam.shake(at, power)`. The world can be as big as you like. `cam.behind(kit.stars('#root'))` puts dust behind it that moves by its distance; anything with `data-depth` can go there.
-- `kit.parallax(tl, '.layer', at, seconds, { x })` layers by `data-depth`. `kit.depth(tl, canvas, photo, map, at, seconds)` a camera through a still photo (`depth` makes the map). `kit.floor(host, 'checker' | 'grid')`.
+- `kit.parallax(tl, '.layer', at, seconds, { x })` layers by `data-depth`. For a camera through a still photo: `depth`, then `kit.shot`. `kit.floor(host, 'checker' | 'grid')`.
 - `kit.punch(tl, what, at, { zoom, x, y, how })` a step closer on footage.
-- `kit.cut(tl, '#one', '#two', at, how, { dir, x, y })` whip, zoom, iris, push, flash: between two layers of one scene.
+- `kit.cut(tl, '#one', '#two', at, how, { dir, x, y, color, seconds })` whip, zoom, iris, push, flash, blot (ink), burn (light eats the film), panels, glitch: between two layers of one scene. `kit.glitch(tl, what, at)` for a hit in between.
+- `kit.place(node, '#root')` where something lies: x, y, width, height.
 - `kit.grain(tl, '#root', seconds)` last, over everything. Class `kit-vignette`.
 
 ## What the engine draws

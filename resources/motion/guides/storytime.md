@@ -3,25 +3,25 @@
 The way young YouTubers open a video. Simple tricks, dead on the words. Measured on an 80-second opening: 33 things shown, half of them for less than 1.3 s; 29 of 32 changes were moves of the camera or of things and only 3 hard cuts, each move 0.3 to 0.7 s; pictures land about 0.1 s after the word they belong to starts; 180 spoken words a minute; music at 118 bpm far below the voice.
 
 ## What it's made of
-- **One dark world.** Black with a little dust (`kit.stars`), things floating in it, bright thin edges round them. Everything hangs in the same space and one camera falls, swings and dives from thing to thing. Sometimes the dark breaks: a pin board, a school in grey, a screen full of white.
-- **The storyteller as a figure**: a drawn character that comes back in every mood (sitting on a throne, hacking in a hoodie, head in hands, crawling). Make it with `imagine`: a sheet of three or four poses keeps them large and sharp, outline white if stickers suit the film. More poses later with `like` one of the first and the same words for the drawing style. Give the figure pins (`kit.puppet`): a head that snaps to the thing that just appeared, hands that tremble over the keys, a jaw on the words. A stiff sticker is a prop, a moving one is somebody.
+- **One dark world.** Real black with a little dust (`kit.stars`), and one thing at a time in the light, large, with a thin bright edge. One camera falls, swings and dives from thing to thing. Black stays black: no haze over all of it, no pale pictures laid over each other. Sometimes the dark breaks: a pin board, a school in grey, a screen full of white.
+- **The storyteller in pictures.** Either painted shots (guide shots): the same figure in three or four small places, with poses, lights and a close-up, between which you cut. Or one figure per station, alone on black, painted large in one light (`imagine` with cutout). It doesn't move its limbs: it lands, stands, and the next word cuts to its next pose. Not a pasted sticker on top of another painting.
 - **Metal words**: only the word that hits, huge, slanted, landing on its sound, gone after a second. Never the whole sentence.
-- **Stickers**: logos, objects, maps, emoji-like things, a white edge round them, popping in with a small overshoot and a turn. Real ones (`find` icon, photo with cutout) or made ones.
-- **Frames in frames**: what you just saw turns out to be a photo pinned on cork, a picture on an old TV, a page in a book. The camera pulls back out of it.
-- **Screens**: a search being typed, the answer, a marker over the one line that matters.
-- **Lists as places**: school years on a ruler over the top of the frame; the camera travels along, and under each year the thing it taught.
+- **Things**: logos, objects, maps, a real photo, popping in with a small overshoot and a turn. Real ones (`find` icon, photo with cutout) before made ones, all with the same edge and the same light.
+- **Frames in frames**: what you just saw turns out to be a photo pinned on cork, a picture on an old TV, a page in a book. The camera pulls back out of it (technique pull-back).
+- **Screens**: a search being typed, the answer, a marker over the one line that matters (search, highlight, chat, window-swarm).
+- **Lists as places**: years on a line, the camera travels along, and under each year the thing it taught (timeline-walk, evidence-board).
 - **Feelings as rooms**: thoughts in handwriting turning round a head; a red splash behind the heavy book; a white grid behind the reveal; nearly nothing but one small thing in the dark when it gets quiet.
 - **A joke every ten seconds**: something wrong, small and silly, gone before you're sure you saw it.
 
 ## How to build one
 1. Script first, spoken like to a friend, with a "but" every ten seconds. `speak` it (or let the person record it), or `listen` with words to the voice they gave you.
 2. Go through the words and underline every noun, name, number and feeling: that's a picture for each 1 to 2.5 s. Write the list with its times.
-3. Order the pictures all at once: for 25 seconds two sheets with three poses of the character each, one or two with the cast and the objects of the story (four to seven each), and a wide picture or two for the places. That's four or five pictures and twenty things to throw in.
+3. For each of them: what is there already, what can be found, what can type, a screen, a map or a chart say, and only then what has to be painted. Look the moves up (`craft`). Order everything at once: 25 seconds need about ten different things to look at, half of them real.
 4. Four to six scenes, each a big world with three to six stations, 6 to 12 s long. The camera moves on the first sound of the next picture's word, minus half its length.
 5. Sounds: a swish or whoosh for every camera move, a hit for metal words, pops for stickers. Music low.
 
 ## A scene that does it
-Three stations, metal, ring, splash, pinned photo, spinning thoughts, a dive into the next scene. Use its parts, not its content:
+Three stations in one dark world: metal, ring, splash, pinned photo, spinning thoughts, a dive into the next scene. Use its parts, not its content:
 
 ```html
 <template>
@@ -57,7 +57,6 @@ Three stations, metal, ring, splash, pinned photo, spinning thoughts, a dive int
   ring.style.setProperty('--neon', '#3b8cff');
   world.prepend(ring);
   tl.fromTo(ring, { rotation: 20 }, { rotation: -75, duration: 9, ease: 'none' }, 0);
-  kit.sway(tl, '#dive-man', 0, 9);
   cam.to(at.man, { zoom: 1, y: 540, seconds: 0.75 });
 
   // 2. The name hits: metal, a splash behind, the camera shakes.

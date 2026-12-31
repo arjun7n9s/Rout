@@ -1,32 +1,38 @@
-# footage: editing real video: talking people, vlogs, trips, interviews, old film
+# footage: editing real video: talking people, vlogs, trips, interviews, sport, old film
 
 ## Look and listen first
-`look` (file) at every clip, `listen` (file, words: true) to every clip with speech. Write down for yourself: the best sentences with their times, the dead stretches, the best pictures. The film is in there; you take the rest away.
+`look` (file) at every clip, `talk` (file) or `listen` to every clip with speech. Write down for yourself: the best sentences with their numbers, the dead stretches, the best pictures and the seconds they are in. The film is in there; you take the rest away.
 
-## The cut (on the timeline, so the person can move it by hand)
-Each piece is its own clip: `timeline` add with `src`, `start`, `from` (where in the source) and `duration`. Same source as often as you like.
-- **Speech**: cut 0.05 s before the first sound of a sentence and 0.1 s after its last. Take out "um", false starts and every silence over 0.35 s; leave one or two real pauses before what matters.
-- **Jump cuts** need a reason for the eye: go closer at every second or third cut (scale 1.12 to 1.3 on the face, never the same twice running), or lay another picture over it.
-- **B-roll** over speech: starts on the noun it shows, 1.2 to 3 s, muted, on a lane above. The voice goes on under it.
-- **Sound leads**: let the next voice or place be heard 0.2 to 0.5 s before it's seen, or run on after it. For that the sound is a separate clip: add the file a second time, hide or mute the picture.
-- **Music video**: cuts on the bars, the fast ones on beats, one held shot where the song breathes.
+## Somebody talks
+1. **The words first.** `talk` shows everything that is said, numbered. Choose: the strongest sentence goes to the front, what is said twice or leads nowhere goes. Call it again with `drop` or `order`; ums, repeats and long pauses go by themselves. You get a tight new file, the new times of all words, and the joins.
+2. **The joins.** At each one the picture jumps. Hide them in this order: another picture over it (1.5 to 3 s, starting on the word it shows), a step closer on the cut (`kit.punch` with how: 'cut', 15 to 25%, never the same twice running, eyes on the same line), or leave them, all of them, as a style.
+3. **What is meant.** On the two or three words that carry it: a number, a name, a small picture, a step closer (punch-in). Between them let the person be. A face at rest is not dead air.
+4. **Captions** in one scene over the whole stretch: `kit.captions(tl, '#root', words, { max: 3, upper: true })`, transparent root, top lane, never over a mouth.
+5. **Sound leads**: the next voice or place is heard 0.2 to 0.5 s before it's seen, or runs on after it (j-cut, l-cut). For that the sound is a clip of its own: add the file a second time and mute the picture.
 
-## Going closer, moving
-For movement on footage put it into a scene (`<video>` inside a wrapper, move the wrapper): `kit.punch(tl, '#wrap', at, { zoom: 1.25, x: 48, y: 36, how: 'snap' })` on a word; `how: 'push'` over a whole sentence. x and y are where the face is, in percent.
+## Shots that belong together
+Clips from different days and cameras look like different films. First `footage` with `balance` for the best one, then `match` for all others with that one as the model, then the same `look` over all. `steady` for shaky hands, `sound: 'voice'` for every voice.
+
+## A montage
+Beats first (`listen` to the song). Sort the clips: which move to the right, which are wide, which close. Then beat-montage: bars, beats, halves, and a held shot. Keep the direction from cut to cut, cut in the middle of moves (cut-on-action), let two or three real sounds through the music. One ramp, on the best moment.
 
 ## Speed
-A ramp makes a move feel like a choice: normal, fast through the boring part, slow exactly at the best moment. `footage` with `speed: [[0,1],[1.8,1],[2.3,6],[3.4,6],[3.7,0.3],[4.6,0.3],[5,1]]`. The slow part sits on the hit in the music. Slow motion below 0.4 needs movement that isn't too wild.
+A ramp makes a move feel like a choice: normal, fast through the boring part, slow exactly at the best moment. `footage` with `speed: [[0,1],[1.8,1],[2.3,6],[3.4,6],[3.7,0.3],[4.6,0.3],[5,1]]`. The slow part starts just before the peak and sits on the hit in the music. Slow motion below 0.4 needs movement that isn't too wild.
+
+## Things that stick
+`track` follows a face, a wheel, a ball, a plate; `kit.follow(tl, '#label', 'ball', { on: '#clip', x: 160, y: -120 })` puts a name, an arrow or a number beside it. For a blur over a face or a plate: an element with `backdrop-filter: blur(26px)`, round, `{ near: 1 }`. It looks like much work, and once in a film is enough.
 
 ## Words behind a person
 `cutout` with the video and 2 to 6 seconds. Three layers with the same start: the clip, the words, the lifted person. The words are huge, a third of them covered. In a scene:
 ```html
 <div class="fill"><video id="walk-src" src="assets/walk.mp4" muted playsinline data-start="0" data-duration="3" data-media-start="4" data-track-index="1" style="width:100%;height:100%;object-fit:cover"></video></div>
-<h1 id="walk-word">HOME</h1>
+<h1 id="walk-word" data-layout-allow-occlusion>HOME</h1>
 <div class="fill"><video id="walk-cut" src="assets/walk-cut.webm" muted playsinline data-start="0" data-duration="3" data-track-index="2" style="width:100%;height:100%;object-fit:cover"></video></div>
 ```
+The same lift with a still (`footage` still, `cutout`) makes freeze-name and echo.
 
-## Captions
-`listen` with words, then in one scene over the whole stretch: `kit.captions(tl, '#root', [['So', 0.2], …], { max: 3, upper: true })`. One face, thick outline or none, the spoken word marked, never over a mouth. That scene has a transparent root (`background: none`) and lies on the top lane.
+## Going closer, moving
+For movement on footage put it into a scene (`<video>` inside a wrapper, move the wrapper): `kit.punch(tl, '#wrap', at, { zoom: 1.25, x: 48, y: 36, how: 'snap' })` on a word; `how: 'push'` over a whole sentence. x and y are where the face is, in percent.
 
-## Making it one film
-The same look on all clips (`footage` look), the same loudness (`sound: 'voice'` for every voice), `steady` for shaky hands, `shape: 'tall'` follows the person when a wide clip has to become a short. Old film: `find` video, then look archive, a handwritten date, projector noise (`sound` static at 0.15).
+## On the timeline
+Pieces the person should be able to move by hand are clips of their own: `timeline` add with `src`, `start`, `from` (where in the source) and `duration`. `shape: 'tall'` follows the person when a wide clip has to become a short. Old film: `find` video, then look archive, a handwritten date, projector noise (`sound` static at 0.15).

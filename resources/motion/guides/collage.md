@@ -5,14 +5,14 @@ For history, portraits, money, politics, "how did this happen". It looks made by
 ## The material
 - **Ground**: one painted or paper colour with fibre (`kit.noise`), never white, never a gradient. It can change with each chapter.
 - **Paper**: `kit.paper` with torn sides for headlines and photos. Off-white, a few degrees off straight, all shadows falling the same way.
-- **Cutouts**: people and things with `imagine` or `find` plus `cutout`, class `kit-sticker`. Black and white with one colour printed under them looks better than full colour: `filter: grayscale(1) contrast(1.4)`, a layer of the accent colour with `mix-blend-mode: multiply`, class `kit-dots` over it.
+- **Cutouts**: people and things with `imagine` or `find` plus `cutout`, class `kit-sticker`. Black and white with one colour printed under them looks better than full colour, and makes pictures from anywhere belong together: `filter: grayscale(1) contrast(1.4)`, a layer of the accent colour with `mix-blend-mode: multiply`, class `kit-dots` over it.
 - **Ink**: circles, arrows, underlines drawn over what matters (`kit.ink` with `kit.draw`), a highlighter on one word (`kit.marker`). Red or black.
 - **Tape** for years, names, places (`kit.tape`). A handwritten font for the narrator's asides.
 - Three colours in all: ground, paper, accent. Plus black.
 
 ## How it moves
 - Things are **put down**, they don't fade: from the side the hand would come from, a little too far, a tiny turn, a soft thud (`kit.put`, sound thud or paper). Two or three on top of each other within half a second.
-- Movement on twos (12 pictures a second) looks handmade: give an element's tween `ease: 'steps(5)'` for small jitters, not for big moves.
+- Paper moves at 12 pictures a second: `const hand = kit.frames(tl, 12)`, and put `kit.put(hand, …)` on it. The camera and type stay on tl, or it stutters. `kit.boil` lets edges and ink live.
 - The camera travels over one big desk from thing to thing, following an arrow. That's the change of scene.
 - Chapter change: a big sheet slides over everything, or the page is torn (`tear`).
 

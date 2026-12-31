@@ -8,6 +8,9 @@ Not a list of features. One person's one problem, one move of the product, one r
 - Crop hard. The viewer sees one thing at a time: the field, the button, the result, 2 to 3 times its size. Whole pages only to say where we are.
 - Rebuild only what has to move (a field that is typed into, a list that fills), with its real words, colours and corners, exactly over the screenshot.
 
+## Moves that do it
+In `craft`: screen-zoom (into the click), tilted-screen (the screen as an object), exploded-view (what it's made of), window-swarm (the mess before), search and chat, before-after, share-ring and bars, logo-build for the end. Start scenes from them.
+
 ## The shape
 Hook (the pain or the result, 0 to 3 s), the name (as big type, not a logo on a plain ground), three to five moves of the product, each with its own picture and at most four words, the "oh", the way to get it (address or command, held 2 s).
 

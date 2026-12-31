@@ -13,20 +13,32 @@ Write these as variables into index.html's `:root` and keep to them:
 ## Worlds that work
 - **Paper on a desk**: photos cut out, torn paper, tape, ink arrows, two printed colours (guide collage).
 - **Black space**: things float in the dark with bright edges, metal type, one travelling camera (guide storytime).
-- **Real photo, moving**: one great photo with `depth`, big type partly behind the subject.
+- **Real photo, moving**: one great photo with `depth` and `kit.shot`, big type partly behind the subject.
 - **Poster**: two flat colours, type so big it's cut off by the frame, one black and white cutout breaking out of it.
 - **Screen**: the real product, huge, cropped to the one thing that matters (guide launch).
 - **Old film**: archive footage (`find` video, `footage` look archive), handwritten dates, hard cuts.
-- **A made world**: every picture from `imagine` in one stated style (the same words for style, light and lens in every prompt, and `like` with the first picture).
+- **A made world**: painted shots in one look, with poses, lights and angles (guide shots).
+- **Their footage**, tight, with one or two things drawn on it that stick to what moves (guide footage).
+- **Print**: photos from anywhere in two inks (technique print-dots).
 - **3D**: one object, well lit, turning into place (guide 3d).
 
 ## In every frame
+- **Light and dark first.** Look at it small and without colour (`look` tells you the numbers): one light shape on dark or one dark on light, and the subject is where the contrast is strongest. Less than a fifth of the frame in murky greys. The ground is calmer than the subject: less contrast, less detail, less colour.
 - One thing is biggest. Put it off the middle, or so big that it's cut off.
-- Three depths: something near and soft, the subject, something far. It costs one more layer and looks ten times richer.
-- Nothing sits on nothing: objects throw a shadow on the ground or have an edge of light.
+- Three depths: something near, dark and soft, the subject, something far, pale and calm.
+- One accent colour, on what matters in this second.
 - Type over a picture needs a quiet place in it, a dark side, or its own strip of paper. No grey box behind text.
-- A little grain (`kit.grain` 0.15 to 0.3) and a vignette hold different pictures together. Grade them alike: the same `footage` look, `filter: contrast() saturate() sepia()`.
 - Empty space is fine when it's meant: then it's most of the frame and the subject is strong.
+
+## Putting things together so nobody sees it
+Pictures from different places in one frame look glued unless these agree. In this order:
+1. **Blacks and whites.** The darkest point of the thing is the darkest point of the ground it stands on, the same for the lightest. In mist and distance blacks are lighter.
+2. **Light.** From the same side, as hard, as warm. If a cutout is lit from the wrong side, mirror it or take another.
+3. **Contact.** Where it stands it throws a shadow: dark and sharp right under it, soft and pale further out. Two shadows, never one even glow all round.
+4. **Sharpness.** The same everywhere at the same distance; what is far or very near is softer.
+5. **Colour of the place.** A little of the ground's colour on the thing's edges and shadows; saturation as in the rest.
+6. **One film over all**: grade, grain and vignette last, on everything together.
+If two of these can't be had, choose another way: the whole frame as one painting (guide shots), one photo with a camera in it, or make the difference the style: paper on a ground (guide collage), all of it in print.
 
 ## With their brand
 Take colours, fonts and logo from their site (`capture`) or files. Never draw a logo from memory; ask for the file or leave the name as type.
