@@ -7,7 +7,7 @@ import {
   AddEquation, AdditiveBlending, AmbientLight, BackSide, Box3, BoxGeometry, BufferAttribute, CircleGeometry, Color, CustomBlending, DataTexture, DirectionalLight, DoubleSide, Euler,
   ExtrudeGeometry, FloatType, FrontSide, GLSL3, Group, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
   MeshStandardMaterial, NearestFilter, NoBlending, NormalBlending, NoToneMapping, type Object3D, OneFactor, OrthographicCamera, PCFShadowMap, PerspectiveCamera, Plane,
-  PlaneGeometry, PMREMGenerator, RawShaderMaterial, Scene, Shape, SpotLight, SRGBColorSpace, type Texture, TextureLoader, Vector2, Vector3,
+  PlaneGeometry, PMREMGenerator, RawShaderMaterial, Scene, Shape, SpotLight, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3,
   WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -29,8 +29,10 @@ export interface Pose {
 export interface ThingNow {
   pose: Pose;
   parts: Array<{ name: string; pose: Pose }>;
-  /** The picture on a part: its file. */
-  screens: Array<{ part: string; src: string }>;
+  /** The picture on a part: its file, and where in it we are when it's a film. */
+  screens: Array<{ part: string; src: string; time: number }>;
+  /** How far its parts are pulled from each other: at 1 the outermost have gone half the size of the thing. */
+  apart: number;
   hidden: boolean;
 }
 
@@ -53,6 +55,8 @@ export interface ThingSpec {
   /** What it's made of, and its colour. Without one a logo keeps its own. */
   stuff: string;
   color: string;
+  /** Along which line its parts come apart: x, y or z, or nothing for every direction. */
+  axis: string;
 }
 
 /** Everything the studio needs to know about one moment. */
@@ -64,8 +68,8 @@ export interface Moment {
 
 export interface Studio {
   things: ThingSpec[];
-  /** Every picture that is on a part at some time. */
-  pictures: string[];
+  /** Every picture that is on a part at some time, by the thing. */
+  pictures: Array<{ thing: number; part: string; src: string }>;
   look: string;
   /** 'matte', 'gloss' or 'none'. */
   floor: string;
@@ -139,6 +143,7 @@ const RIGS: Record<string, Rig> = {
   },
 };
 
+const STILL: Pose = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1, glow: 1 };
 const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 /** Numbers that fill a square evenly however many are taken, always the same ones. */
 const spread = (index: number, base: number): number => {
@@ -190,6 +195,48 @@ function pictureOf(src: string): Promise<Texture> {
     textures.set(src, made);
   }
   return made;
+}
+
+const MOVING = /\.(mp4|webm|mov|m4v)(\?|$)/i;
+/** A film on a screen. It shows the moment it was asked for as soon as it has found it. */
+interface Reel {
+  video: HTMLVideoElement;
+  pen: CanvasRenderingContext2D;
+  texture: Texture;
+  at: number;
+}
+
+async function reelOf(src: string): Promise<Reel> {
+  const video = document.createElement('video');
+  Object.assign(video, { crossOrigin: 'anonymous', muted: true, playsInline: true, preload: 'auto', src: url(src) });
+  await new Promise<void>((done, fail) => {
+    video.addEventListener('loadeddata', () => done(), { once: true });
+    video.addEventListener('error', () => fail(new Error(`${src} can't be played.`)), { once: true });
+  });
+  const canvas = document.createElement('canvas');
+  Object.assign(canvas, { width: video.videoWidth, height: video.videoHeight });
+  const pen = canvas.getContext('2d') as CanvasRenderingContext2D;
+  pen.drawImage(video, 0, 0);
+  const texture = new Texture(canvas);
+  Object.assign(texture, { colorSpace: SRGBColorSpace, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 16, needsUpdate: true });
+  return { video, pen, texture, at: -1 };
+}
+
+function wind(reel: Reel, time: number): Promise<boolean> {
+  const wanted = Math.min(Math.max(0, time), Math.max(0, reel.video.duration - 0.03));
+  if (Math.abs(reel.at - wanted) < 0.004) {
+    return Promise.resolve(false);
+  }
+  reel.at = wanted;
+  return new Promise((done) => {
+    reel.video.addEventListener('seeked', () => {
+      reel.pen.drawImage(reel.video, 0, 0);
+      reel.texture.needsUpdate = true;
+      tints.delete(reel.texture);
+      done(true);
+    }, { once: true });
+    reel.video.currentTime = wanted + 0.004;
+  });
 }
 
 /** A lamp behind cloth: bright in the middle, soft at its edges. */
@@ -276,11 +323,26 @@ interface Panel {
   tint?: Color;
 }
 
+interface Part {
+  node: Object3D;
+  matrix: Matrix4;
+  /** Its middle: among its neighbours, and on itself. */
+  pivot: Vector3;
+  middle: Vector3;
+  /** Where it goes when the thing comes apart. */
+  way: Vector3;
+}
+
 interface Thing {
   holder: Group;
   /** Parts by name, with how they stand when nobody moves them. */
-  parts: Map<string, { node: Object3D; matrix: Matrix4; pivot: Vector3 }>;
+  parts: Map<string, Part>;
   faces: Map<string, Mesh>;
+  /** How big it is and where its middle is, from its foot, when nobody moves it. */
+  size: Vector3;
+  centre: Vector3;
+  /** What stands on the ground turns round its foot, a card round its middle. This is how high that is. */
+  lift: number;
 }
 
 const loaded = async (src: string): Promise<HTMLImageElement> => {
@@ -352,18 +414,41 @@ function letters(pieces: Piece[]): Piece[][] {
   return made.sort((a, b) => a.from - b.from).map((one) => one.pieces);
 }
 
-async function build(spec: ThingSpec): Promise<Thing> {
+async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture): Promise<Thing> {
   const holder = new Group();
   const parts: Thing['parts'] = new Map();
   const faces: Thing['faces'] = new Map();
   const part = (name: string, node: Object3D, root: Object3D): void => {
     const middle = new Box3().setFromObject(node).getCenter(new Vector3());
     node.updateMatrix();
-    parts.set(name, { node, matrix: node.matrix.clone(), pivot: (node.parent ?? root).worldToLocal(middle) });
+    parts.set(name, { node, matrix: node.matrix.clone(), pivot: (node.parent ?? root).worldToLocal(middle.clone()), middle: node.worldToLocal(middle.clone()), way: middle });
     node.matrixAutoUpdate = false;
   };
+  const done = (lift = 0): Thing => {
+    holder.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(holder);
+    const [size, centre] = [box.getSize(new Vector3()), box.getCenter(new Vector3())];
+    // A part of a part goes along with it and has no way of its own.
+    const [own, others] = [[...parts.values()], new Set([...parts.values()].map(({ node }) => node))];
+    const inside = (node: Object3D | null): boolean => Boolean(node && (others.has(node) || inside(node.parent)));
+    own.forEach(({ way, node }) => {
+      way.sub(centre);
+      if (inside(node.parent)) {
+        way.setScalar(0);
+      }
+      if (spec.axis) {
+        way.set(spec.axis === 'x' ? way.x : 0, spec.axis === 'y' ? way.y : 0, spec.axis === 'z' ? way.z : 0);
+      }
+    });
+    const most = Math.max(1e-6, ...own.map(({ way }) => way.length()));
+    own.forEach(({ way }) => way.multiplyScalar(Math.max(size.x, size.y, size.z) / 2 / most));
+    // The lowest part stays where it is, so nothing goes through the ground.
+    const lowest = Math.min(0, ...own.map(({ way }) => way.y));
+    own.forEach(({ way, node }) => (way.y -= inside(node.parent) ? 0 : lowest));
+    return { holder, parts, faces, size, centre, lift };
+  };
   if (spec.kind === 'card') {
-    const texture = await pictureOf(spec.src);
+    const texture = pictureFor('card', spec.src);
     const image = texture.image as { width: number; height: number };
     const [width, height] = [spec.size, (spec.size * image.height) / image.width];
     const round = Math.min(spec.round * spec.size, height / 2, width / 2);
@@ -390,7 +475,7 @@ async function build(spec: ThingSpec): Promise<Thing> {
     mesh.userData.panel = { middle: new Vector3(), right: new Vector3(width, 0, 0), up: new Vector3(0, height, 0), front: new Vector3(0, 0, 1) } satisfies Panel;
     holder.add(mesh);
     faces.set('card', mesh);
-    return { holder, parts, faces };
+    return done(height / 2);
   }
   if (spec.kind === 'solid') {
     const { ink, width, height } = await inkOf(spec);
@@ -434,7 +519,7 @@ async function build(spec: ThingSpec): Promise<Thing> {
       const panel: Panel = { middle: new Vector3((left + right) / 2, (low + high) / 2, 0), right: new Vector3(right - left, 0, 0), up: new Vector3(0, (high - low) / 2, 0), front: new Vector3(0, 0, 1), tint: new Color(spec.color || '#ffffff') };
       ([...faces.values()][0] as Mesh).userData.panel = panel;
     }
-    return { holder, parts, faces };
+    return done();
   }
   const { scene } = await new GLTFLoader().loadAsync(url(spec.src));
   // It stands on the ground, in the middle, as big as it was asked for.
@@ -461,7 +546,7 @@ async function build(spec: ThingSpec): Promise<Thing> {
       }
     }
   });
-  return { holder, parts, faces };
+  return done();
 }
 
 /** A picture that shines by itself like a screen, with a little of the room in its glass. */
@@ -605,8 +690,15 @@ const FINISH = `precision highp float; in vec2 v; out vec4 result;
 export interface Drawn {
   /** Draws the studio as it is at a moment, with so many pictures, into a canvas of the page. shutter is how long it is open. */
   draw(canvas: HTMLCanvasElement, time: number, width: number, height: number, pictures: number, shutter: number): void;
+  /** Winds the films on screens to a moment, and says whether there was anything to wind. Everything else is there already. */
+  ready(time: number): Promise<boolean>;
+  /** Where a point of a thing, or of a part of it, is in the picture: 0 to 1 from left and top, and how far from the camera. */
+  where(time: number, shape: number, thing: number, part: string, point: [number, number, number]): { x: number; y: number; far: number; seen: boolean };
   /** The parts of each thing by name. */
   parts: string[][];
+  /** How big a thing or a part is and where its middle is, from the thing's foot, and where that is with the thing in a pose. */
+  box(thing: number, part: string): { size: number[]; middle: number[] };
+  spot(thing: number, part: string, pose: Pose): number[];
 }
 
 /** Builds a studio. It can be drawn once everything in it is here. */
@@ -614,9 +706,24 @@ export async function open(studio: Studio): Promise<Drawn> {
   const gl = machine();
   const look = studio.look in RIGS ? studio.look : 'soft';
   const rig = RIGS[look];
-  const things = await Promise.all(studio.things.map(build));
-  // Pictures for screens have to be here before the first frame that shows them.
-  const pictures = new Map(await Promise.all([...new Set(studio.pictures)].map(async (src): Promise<[string, Texture]> => [src, await pictureOf(src)])));
+  // Pictures for screens have to be here before the first frame that shows them. A film is wound for each screen it is on.
+  const reels = new Map<string, Reel>();
+  const pictures = new Map<string, Texture>();
+  await Promise.all(studio.pictures.map(async ({ thing, part, src }) => {
+    const name = `${thing} ${part} ${src}`;
+    if (MOVING.test(src)) {
+      const reel = await reelOf(src);
+      reels.set(name, reel);
+      pictures.set(name, reel.texture);
+    } else {
+      pictures.set(name, await pictureOf(src));
+    }
+  }));
+  const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture).catch((error: Error) => {
+    throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
+  })));
+
+  const resting = new Map(things.flatMap(({ parts }) => [...parts.values()]).map((part): [Part, Box3] => [part, new Box3().setFromObject(part.node)]));
 
   const scene = new Scene();
   scene.environment = roomOf(look);
@@ -727,26 +834,32 @@ export async function open(studio: Studio): Promise<Drawn> {
   const [eye, aim, side, up, away, spot, turned, step, place] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Matrix4(), new Matrix4(), new Matrix4()];
 
   const put = ({ things: now }: Moment): void => {
-    now.forEach(({ pose, parts, screens, hidden }, i) => {
-      const { holder, parts: known, faces } = things[i];
+    now.forEach(({ pose, parts, screens, apart, hidden }, i) => {
+      const { holder, parts: known, faces, lift } = things[i];
       holder.visible = !hidden;
-      holder.position.set(pose.x, pose.y, pose.z);
+      holder.position.set(pose.x, pose.y + lift, pose.z);
       holder.rotation.set(radians(pose.rx), radians(pose.ry), radians(pose.rz), 'YXZ');
       holder.scale.setScalar(Math.max(1e-4, pose.scale));
-      for (const { name, pose: own } of parts) {
-        const part = known.get(name);
-        if (part) {
-          // Round its own middle or hinge, then along. A part is as big as its thing, so its way is in metres too.
-          const unit = 1 / (part.node.parent ?? holder).getWorldScale(spot).x * holder.scale.x;
-          step.makeRotationFromEuler(new Euler(radians(own.rx), radians(own.ry), radians(own.rz), 'YXZ')).scale(spot.setScalar(Math.max(1e-4, own.scale)));
-          turned.makeTranslation(part.pivot.x + own.x * unit, part.pivot.y + own.y * unit, part.pivot.z + own.z * unit).multiply(step).multiply(place.makeTranslation(-part.pivot.x, -part.pivot.y, -part.pivot.z));
-          part.node.matrix.copy(turned.multiply(part.matrix));
-          part.node.matrixWorldNeedsUpdate = true;
+      const moved = new Map(parts.map((one) => [one.name, one.pose]));
+      for (const [name, part] of known) {
+        const own = moved.get(name);
+        if (!own && !apart && !part.node.userData.moved) {
+          continue;
         }
+        part.node.userData.moved = Boolean(own ?? apart);
+        // Round its own middle, then along. A part is as big as its thing, so its way is in metres too.
+        const unit = (1 / (part.node.parent ?? holder).getWorldScale(spot).x) * holder.scale.x;
+        const { x, y, z, rx, ry, rz, scale } = own ?? STILL;
+        step.makeRotationFromEuler(new Euler(radians(rx), radians(ry), radians(rz), 'YXZ')).scale(spot.setScalar(Math.max(1e-4, scale)));
+        turned.makeTranslation(part.pivot.x + (x + part.way.x * apart) * unit, part.pivot.y + (y + part.way.y * apart) * unit, part.pivot.z + (z + part.way.z * apart) * unit).multiply(step).multiply(place.makeTranslation(-part.pivot.x, -part.pivot.y, -part.pivot.z));
+        part.node.matrix.copy(turned.multiply(part.matrix));
+        part.node.matrixWorldNeedsUpdate = true;
       }
       for (const { part, src } of screens) {
-        const [mesh, texture] = [faces.get(part), pictures.get(src)];
-        if (mesh && texture) {
+        const [mesh, texture] = [faces.get(part), pictures.get(`${i} ${part} ${src}`)];
+        if (mesh && texture && studio.things[i].kind === 'card') {
+          ([mesh.material].flat()[0] as MeshPhysicalMaterial).emissiveMap = texture;
+        } else if (mesh && texture) {
           dress(mesh, texture, studio.things[i].gloss);
         }
       }
@@ -758,6 +871,26 @@ export async function open(studio: Studio): Promise<Drawn> {
         }
       }
     });
+  };
+
+  /** Puts the camera where it is now. The light goes through another point of its lens each time: that is what blurs. */
+  const frame = (lens: Moment['camera'], shape: number, [lx, ly]: [number, number] = [0, 0]): void => {
+    eye.set(lens.x, lens.y, lens.z);
+    aim.set(lens.tx, lens.ty, lens.tz);
+    away.copy(aim).sub(eye);
+    const sharp = lens.focus > 0 ? lens.focus : away.length();
+    away.normalize();
+    side.copy(away).cross(up.set(0, 1, 0)).normalize();
+    up.copy(side).cross(away);
+    camera.position.copy(eye).addScaledVector(side, (lx * lens.blur) / 1000).addScaledVector(up, (ly * lens.blur) / 1000);
+    camera.up.copy(up).applyAxisAngle(away, radians(lens.roll));
+    camera.lookAt(spot.copy(eye).addScaledVector(away, sharp));
+    // Lenses are named the way photographers do it: 24 is wide, 50 is what the eye sees, 100 is close and flat.
+    camera.fov = (2 * Math.atan(12 / Math.max(8, lens.lens)) * 180) / Math.PI;
+    camera.aspect = shape;
+    camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
   };
 
   /** Screens as lamps: each picture taken has the light come from another point of them. */
@@ -780,8 +913,40 @@ export async function open(studio: Studio): Promise<Drawn> {
     });
   };
 
+  const boxOf = (thing: number, name: string): { size: number[]; middle: number[] } => {
+    const { size, centre, lift, parts } = things[thing];
+    const box = resting.get(parts.get(name) as Part);
+    return { size: (box ? box.getSize(new Vector3()) : size).toArray(), middle: (box ? box.getCenter(new Vector3()) : centre.clone().setY(centre.y + lift)).toArray() };
+  };
+
   return {
     parts: things.map(({ parts }) => [...parts.keys()]),
+    box: boxOf,
+    spot(thing, name, pose) {
+      const { lift } = things[thing];
+      const [x, y, z] = boxOf(thing, name).middle;
+      return new Vector3(x, y - lift, z).multiplyScalar(pose.scale).applyEuler(new Euler(radians(pose.rx), radians(pose.ry), radians(pose.rz), 'YXZ')).add(new Vector3(pose.x, pose.y + lift, pose.z)).toArray();
+    },
+    async ready(time) {
+      const wound = await Promise.all(studio.at(time).things.flatMap(({ screens }, i) => screens.map(({ part, src, time: at }) => {
+        const reel = reels.get(`${i} ${part} ${src}`);
+        return reel ? wind(reel, at) : false;
+      })));
+      return wound.some(Boolean);
+    },
+    where(time, shape, thing, part, point) {
+      const now = studio.at(time);
+      put(now);
+      frame(now.camera, shape);
+      const { holder, parts, lift } = things[thing];
+      holder.updateWorldMatrix(true, true);
+      const own = parts.get(part);
+      // Beside a part, or on the thing itself, whose middle is where it stands.
+      const at = own ? own.node.localToWorld(own.middle.clone()).add(holder.localToWorld(new Vector3(...point)).sub(holder.localToWorld(new Vector3()))) : holder.localToWorld(new Vector3(point[0], point[1] - lift, point[2]));
+      const far = at.clone().applyMatrix4(camera.matrixWorldInverse).z;
+      at.project(camera);
+      return { x: at.x / 2 + 0.5, y: 0.5 - at.y / 2, far: -far, seen: far < 0 && holder.visible };
+    },
     draw(canvas, time, width, height, count, shutter) {
       if (one.width !== width || one.height !== height) {
         one.setSize(width, height);
@@ -804,25 +969,9 @@ export async function open(studio: Studio): Promise<Drawn> {
         now = studio.at(Math.max(0, time + (chance(2) - 0.5) * shutter));
         put(now);
         const { camera: lens, light } = now;
-        eye.set(lens.x, lens.y, lens.z);
-        aim.set(lens.tx, lens.ty, lens.tz);
-        away.copy(aim).sub(eye);
-        const sharp = lens.focus > 0 ? lens.focus : away.length();
-        away.normalize();
-        side.copy(away).cross(up.set(0, 1, 0)).normalize();
-        up.copy(side).cross(away);
-        const [lx, ly] = disk(chance(3), chance(5));
-        const wide = (lens.blur / 1000) * (count === 1 ? 0 : 1);
-        camera.position.copy(eye).addScaledVector(side, lx * wide).addScaledVector(up, ly * wide);
-        camera.up.copy(up).applyAxisAngle(away, radians(lens.roll));
-        spot.copy(eye).addScaledVector(away, sharp);
-        camera.lookAt(spot);
-        // Lenses are named the way photographers do it: 24 is wide, 50 is what the eye sees, 100 is close and flat.
-        camera.fov = (2 * Math.atan(12 / Math.max(8, lens.lens)) * 180) / Math.PI;
-        camera.aspect = width / height;
+        frame(lens, width / height, count === 1 ? [0, 0] : disk(chance(3), chance(5)));
         camera.setViewOffset(width, height, chance(7) - 0.5, chance(11) - 0.5, width, height);
         camera.updateProjectionMatrix();
-        camera.updateMatrixWorld(true);
 
         const spin = radians(light.turn);
         const lampAt = (at: [number, number, number], soft: number, a: number, b: number): Vector3 => {

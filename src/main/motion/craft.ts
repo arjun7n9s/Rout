@@ -8,7 +8,7 @@ import { basename, extname, join } from 'node:path';
 import type { Technique } from '../../shared/motion';
 import { onBench } from './bench';
 import { look } from './engine';
-import { Film, gsap, motionResources } from './films';
+import { bringStudio, Film, gsap, motionResources } from './films';
 import { attr, parse } from './markup';
 
 /** The host the previews live at: rout-film://craft/ */
@@ -187,6 +187,7 @@ export function room(): Promise<Film> {
     await mkdir(join(folder, 'compositions'), { recursive: true });
     await cp(join(motionResources(), 'starter'), folder, { recursive: true });
     await cp(await gsap(), join(folder, 'assets', 'vendor', 'gsap.min.js'));
+    await bringStudio(folder);
     await cp(join(shipped(), 'stock'), join(folder, 'stock'), { recursive: true });
     await cp(join(ownFolder(), 'stock'), join(folder, 'stock'), { recursive: true }).catch(() => undefined);
     const all = await techniques();

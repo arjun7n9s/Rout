@@ -920,6 +920,253 @@
     },
 
     /**
+     * A studio in three dimensions: models, panes with a picture on them, solid logos and words, with real light, shadows,
+     * mirror images, focus and blur. Metres, seconds, degrees. In the page: <div id="studio" class="kit-shot kit-stage"></div>
+     *   const studio = kit.stage(tl, '#studio', { look: 'dark', floor: 'gloss', turn: -25, tilt: 8, far: 5, y: 0.6 });
+     *   const laptop = studio.model('assets/laptop.glb', { size: 2, ry: 10 });     as big as its longest side
+     *   laptop.screen('screen', 'assets/app.webp');  laptop.screen(2, 'screen', 'assets/app.mp4', { from: 1.5 });
+     *   laptop.part('lid').from(0.2, { rx: 95, seconds: 1.1 });  laptop.to(1, { ry: -10, seconds: 3 });  laptop.to(4, { apart: 0.8 })
+     *   const pane = studio.card('assets/pane.webp', { size: 0.8, x: 1.1, y: 0.2, z: 0.3, ry: -20, float: 1 });
+     *   const name = studio.solid('assets/logo.svg', { size: 3, stuff: 'chrome' });  studio.solid({ words: 'NIGHT', font: '900 Anton' }, …)
+     *   name.from(0.3, { y: 2, rx: 90, seconds: 0.9, each: 0.06 });                piece by piece
+     *   studio.to(0, { turn: 20, far: 3.4, seconds: 4 });   studio.see(2, pane, { fill: 0.8, turn: 15, seconds: 1.4 });
+     *   studio.focus(2, pane, { seconds: 0.7 });            studio.pin('#label', laptop.part('screen'), { y: 0.4 });
+     * look: 'soft' 'dark' 'lamp' 'sun' 'neon'. floor: 'matte' 'gloss' 'none'. back: a colour, or null for see-through.
+     * The camera goes round x, y, z: turn, tilt, far, lens, roll, blur, hand. The light: key, rim, fill, warm, lamp (goes round),
+     * exposure, contrast, bloom, grain, edge. A thing: x, y, z, rx, ry, rz, scale, glow, apart, float.
+     */
+    stage(tl, what, { look = 'soft', floor = 'matte', back, step = 'still', ...given } = {}) {
+      const box = one(what);
+      const seconds = Number(box.closest('[data-composition-id]')?.dataset.duration ?? 10);
+      const grounds = { soft: '#eceff3', dark: '#0b0c10', lamp: '#0d0a08', sun: '#e9b872', neon: '#08070d' };
+      if (!grounds[look]) throw new Error(`There is no look called ${look}. It is ${Object.keys(grounds).join(', ')}.`);
+      const day = look === 'soft' || look === 'sun';
+      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: 1, rim: 1, fill: 1, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.25, edge: day ? 0.1 : 0.35 }, given);
+      const [things, focuses, pins] = [[], [], []];
+      const radians = (degrees) => (degrees * Math.PI) / 180;
+      const placing = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1 };
+      let made = null;
+
+      const poseOf = ({ own, index }, t) => {
+        const { x, y, z, rx, ry, rz, scale, glow, float } = Object.fromEntries(own.names.map((name) => [name, own.value(name, t)]));
+        const wave = (long, late) => Math.sin((t / long) * 2 * Math.PI + index * 1.9 + late) * float;
+        return { x, y: y + wave(4.1, 0) * 0.025, z, rx: rx + wave(5.3, 1) * 0.8, ry: ry + wave(6.7, 2) * 1.6, rz: rz + wave(4.7, 3) * 0.6, scale, glow };
+      };
+      /** Where the middle of a thing or a part is, wherever it has gone. */
+      const middle = ({ thing, name }, t) => made.spot(thing.index, name, poseOf(thing, t));
+      const at = (t) => {
+        const now = Object.fromEntries(camera.names.map((name) => [name, camera.value(name, t)]));
+        const [turn, tilt] = [radians(now.turn), radians(now.tilt)];
+        const aim = [now.x, now.y, now.z];
+        const eye = [now.x + now.far * Math.sin(turn) * Math.cos(tilt), Math.max(0.03, now.y + now.far * Math.sin(tilt)), now.z + now.far * Math.cos(turn) * Math.cos(tilt)];
+        if (now.hand) {
+          // A hand turns the camera, and what it looks at slides away by how far off it is. It also moves it, a little.
+          const [aside, up, over, dx, dy] = held(step, t, 3).map((much) => (much * now.hand) / 1000);
+          const lens = 50 / now.lens;
+          const [side, back] = [[Math.cos(turn), Math.sin(turn)], [-Math.sin(turn) * Math.sin(tilt), Math.cos(turn) * Math.sin(tilt)]];
+          aim[0] += side[0] * aside * lens * now.far + back[0] * up * lens * now.far;
+          aim[1] += up * lens * now.far * Math.cos(tilt);
+          aim[2] += -side[1] * aside * lens * now.far - back[1] * up * lens * now.far;
+          [eye[0], eye[1], eye[2]] = [eye[0] + side[0] * dx, eye[1] + dy, eye[2] - side[1] * dx];
+          now.roll += (over * 180) / Math.PI;
+        }
+        let sharp = aim;
+        for (const { at: from, long, ease, on } of focuses) {
+          if (t + 0.0001 < from) continue;
+          const [goal, done] = [middle(on, t), long ? ease(Math.min(1, (t - from) / long)) : 1];
+          sharp = sharp.map((value, i) => value + (goal[i] - value) * done);
+        }
+        const far = Math.hypot(...aim.map((value, i) => value - eye[i])) || 1;
+        const focus = aim.reduce((sum, value, i) => sum + ((value - eye[i]) / far) * (sharp[i] - eye[i]), 0);
+        return {
+          camera: { x: eye[0], y: eye[1], z: eye[2], tx: aim[0], ty: aim[1], tz: aim[2], lens: now.lens, roll: now.roll, blur: now.blur, focus: Math.max(0.05, focus) },
+          light: { key: now.key, rim: now.rim, fill: now.fill, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge },
+          things: things.map((thing) => ({
+            pose: poseOf(thing, t),
+            apart: thing.own.value('apart', t),
+            parts: [...thing.parts].map(([name, own]) => ({ name, pose: { ...Object.fromEntries(own.names.map((one) => [one, own.value(one, t)])), glow: 1 } })),
+            screens: [...new Set(thing.screens.map(({ part }) => part))].map((part) => thing.screens.filter((one) => one.part === part)).map((shown) => shown.findLast((one) => t + 0.0001 >= one.at) ?? shown[0]).map(({ part, src, at: from, start, speed }) => ({ part, src, time: start + Math.max(0, t - from) * speed })),
+            hidden: thing.shown.length > 0 && !(thing.shown.findLast((one) => t + 0.0001 >= one.at) ?? { on: !thing.shown[0].on }).on,
+          })),
+        };
+      };
+
+      const add = (kind, name, spec, { size = 1, round = 0.025, thick = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', ...pose }) => {
+        const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0 }, pose);
+        const thing = { index: things.length, own, name, parts: new Map(), screens: [], shown: [], spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick, gloss, deep, bevel, stuff, color, axis } };
+        things.push(thing);
+        const pieces = spec.words ? spec.words.replace(/\s/g, '').length : 40;
+        /** What can be done with a thing, and with each of its parts. */
+        const moves = (track, part) => ({
+          on: { thing, name: part },
+          to(when, { seconds: long = 0, ease = 'power2.inOut', ...where }) {
+            Object.entries(where).forEach(([one, to]) => track.move(track.known(one), when, to, { seconds: long, ease }));
+            return when + long;
+          },
+          from(when, { seconds: long = 0.9, ease = 'expo.out', each = 0, ...where }) {
+            if (each && !part) return Math.max(...Array.from({ length: pieces }, (_, i) => handle.part(String(i + 1)).from(when + i * each, { seconds: long, ease, ...where })));
+            Object.entries(where).forEach(([one, from]) => track.arrive(track.known(one), when, from, { seconds: long, ease }));
+            return when + long;
+          },
+        });
+        const handle = {
+          ...moves(own, ''),
+          /** One of its parts, by name. It turns round its own middle. The letters of words and the pieces of a logo are '1', '2', … */
+          part(part) {
+            if (!thing.parts.has(part)) thing.parts.set(part, numbers(`${name}, ${part}`, placing));
+            return moves(thing.parts.get(part), part);
+          },
+          /** A picture or a film on one of its parts. from: where the film starts, speed: how fast it runs. */
+          screen(...how) {
+            const when = typeof how[0] === 'number' ? how.shift() : 0;
+            const part = kind === 'card' ? 'card' : how.shift();
+            const [src, { from = 0, speed = 1 } = {}] = how;
+            thing.screens.push({ part, src, at: when, start: from, speed });
+            thing.screens.sort((a, b) => a.at - b.at);
+            return handle;
+          },
+          show: (when, on = true) => (thing.shown.push({ at: when, on }), thing.shown.sort((a, b) => a.at - b.at), when),
+          hide: (when) => handle.show(when, false),
+        };
+        return handle;
+      };
+      const called = (src) => src.split('/').pop();
+
+      const studio = {
+        model: (src, how = {}) => add('model', called(src), { src }, how),
+        card: (src, { from = 0, speed = 1, ...how } = {}) => add('card', called(src), { src }, how).screen(src, { from, speed }),
+        solid: (from, how = {}) => (typeof from === 'string' ? add('solid', called(from), { src: from }, how) : add('solid', `"${from.words}"`, { words: from.words, font: from.font ?? '800 Inter' }, how)),
+        /** The camera and the light, from what they are to what you give. Without seconds it's a cut. */
+        to(when, { seconds: long = 0, ease = 'power2.inOut', ...where }) {
+          Object.entries(where).forEach(([name, to]) => camera.move(camera.known(name), when, to, { seconds: long, ease }));
+          return when + long;
+        },
+        /** Looks at a thing or a part so that it fills that share of the frame, from wherever you say. */
+        see(when, { on }, { fill = 0.7, seconds: long = 0, ease = 'power2.inOut', ...where } = {}) {
+          const end = when + long;
+          const [wide, high] = [box.offsetWidth || 1920, box.offsetHeight || 1080];
+          ['x', 'y', 'z'].forEach((name, i) => camera.move(name, when, () => middle(on, end)[i], { seconds: long, ease }));
+          camera.move('far', when, () => {
+            const { size } = made.box(on.thing.index, on.name);
+            const scale = on.thing.own.value('scale', end);
+            const lens = camera.value('lens', end) / 24;
+            return Math.max((Math.max(size[0], size[2] * 0.8) * lens * high) / wide, size[1] * lens) * (scale / fill) + (size[2] / 2) * scale;
+          }, { seconds: long, ease });
+          return studio.to(when, { seconds: long, ease, ...where });
+        },
+        /** From here on this is sharp. It stays so when it moves. */
+        focus(when, { on }, { seconds: long = 0, ease = 'power2.inOut' } = {}) {
+          focuses.push({ at: when, long, ease: gsap.parseEase(ease), on });
+          focuses.sort((a, b) => a.at - b.at);
+          return when + long;
+        },
+        /** An element of the page sticks to a thing or a part. x, y, z in metres from there, dx and dy in pixels. near: 1 grows with it. */
+        pin(label, { on }, { x = 0, y = 0, z = 0, dx = 0, dy = 0, near = 0 } = {}) {
+          const nodes = all(label);
+          nodes.forEach((node) => Object.assign(node.style, { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0' }));
+          pins.push({ nodes, on, point: [x, y, z], dx, dy, near });
+          return nodes;
+        },
+      };
+
+      const clock = { t: 0 };
+      // Developed already: then this is a take, and where labels stick was written down with it.
+      const [taken, written] = [box.querySelector(':scope > .kit-take'), box.querySelector(':scope > .kit-pins')];
+      const paths = written ? { fps: Number(written.dataset.fps), spots: JSON.parse(written.dataset.spots) } : null;
+      const stick = (spots) => pins.forEach(({ nodes, dx, dy, near }, i) => {
+        const [x, y, far, seen] = spots[i];
+        for (const node of nodes) {
+          node.style.translate = seen ? `calc(${px(x * box.offsetWidth + dx)}px - 50%) calc(${px(y * box.offsetHeight + dy)}px - 50%)` : '-9999px 0';
+          if (near) node.style.scale = String(Math.round((far || 1) ** -near * 1000) / 1000);
+        }
+      });
+      if (taken) {
+        const follow = () => {
+          if (!paths || !pins.length) return;
+          const n = Math.min(paths.spots.length - 1, Math.max(0, clock.t * paths.fps));
+          const [a, b] = [paths.spots[Math.floor(n)], paths.spots[Math.ceil(n)]];
+          stick(a.map((spot, i) => spot.map((value, k) => (k === 3 ? value : value + (b[i][k] - value) * (n % 1)))));
+        };
+        tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: follow }, 0);
+        queueMicrotask(follow);
+        return studio;
+      }
+
+      const picture = document.createElement('canvas');
+      if (back === null) picture.dataset.clear = '';
+      box.append(picture);
+      const starts = new Map();
+      const spots = () => pins.map(({ on, point }) => {
+        const { x, y, far, seen } = made.where(clock.t, box.offsetWidth / box.offsetHeight, on.thing.index, on.name, point);
+        // How much further away it is than at first.
+        if (!starts.has(on)) starts.set(on, far);
+        return [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5, Math.round((far / starts.get(on)) * 1e4) / 1e4, seen ? 1 : 0];
+      });
+      const paint = (pictures) => {
+        const size = Math.max(1, Math.min(2, Math.round(devicePixelRatio)));
+        const [width, height] = [Math.round(box.offsetWidth * size), Math.round(box.offsetHeight * size)];
+        if (!width || !height) return;
+        made.draw(picture, clock.t, width, height, pictures, 1 / 48);
+        stick(spots());
+      };
+      // While it plays there is time for a few pictures. When it stands still, for all of them.
+      let [few, waiting, resting, winding] = [6, false, 0, false];
+      const soon = () => {
+        if (!made || window.__kitPictures) return;
+        clearTimeout(resting);
+        if (!waiting) {
+          waiting = true;
+          queueMicrotask(() => {
+            waiting = false;
+            paint(few);
+          });
+        }
+        if (!winding) {
+          winding = true;
+          made.ready(clock.t).then((moved) => {
+            winding = false;
+            if (moved) soon();
+          });
+        }
+        resting = setTimeout(() => {
+          paint(14);
+          resting = setTimeout(() => paint(48), 60);
+        }, 140);
+      };
+      const ready = (async () => {
+        // Whatever the scene still has to say about the studio, it has said once its script is through.
+        await null;
+        const { open } = await import(new URL('assets/vendor/stage.js', document.baseURI).href);
+        const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src }) => ({ thing, part, src })));
+        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, at });
+        things.forEach(({ name, parts, screens, spec }, i) => {
+          for (const part of [...parts.keys(), ...(spec.kind === 'model' ? screens.map((one) => one.part) : [])]) {
+            if (!opened.parts[i].includes(part) && !/^\d+$/.test(part)) throw new Error(`${name} has no part called ${part}. It has ${opened.parts[i].join(', ')}.`);
+          }
+        });
+        made = opened;
+        if (window.__kitPictures) return;
+        // How many pictures fit between two frames on this computer.
+        paint(4);
+        const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+        const drawn = () => (dot.drawImage(picture, 0, 0, 1, 1), dot.getImageData(0, 0, 1, 1), performance.now());
+        const began = drawn();
+        paint(8);
+        few = Math.max(1, Math.min(12, Math.floor((9 * 8) / Math.max(1, drawn() - began))));
+        soon();
+      })();
+      // Rout's darkroom waits for these, and has each frame drawn in full.
+      (window.__kitStages ??= []).push({ box, ready, settle: async () => {
+        await made.ready(clock.t);
+        paint(window.__kitPictures);
+        return spots();
+      } });
+      ready.catch((error) => console.error(error.message));
+      tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: soon }, 0);
+      return studio;
+    },
+
+    /**
      * Dust in empty space, at three distances. Put it behind the world and give it to the camera:
      * cam.behind(kit.stars('#scene')). There is enough of it for a long way in every direction.
      */

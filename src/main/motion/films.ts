@@ -117,6 +117,15 @@ export interface KnownSound {
   bytes?: number;
 }
 
+/** The studio for things in three dimensions (src/stage) is built along with Rout. A film carries it with it, like its kit. */
+export async function bringStudio(folder: string): Promise<void> {
+  const [built, own] = [join(app.getAppPath(), 'out', 'stage', 'stage.js'), join(folder, 'assets', 'vendor', 'stage.js')];
+  const [current, here] = await Promise.all([built, own].map((path) => readFile(path, 'utf8').catch(() => null)));
+  if (current !== null && current !== here && existsSync(dirname(own))) {
+    await writeWhole(own, current);
+  }
+}
+
 export class Film {
   readonly id: string;
   readonly root: string;
@@ -185,6 +194,7 @@ export class Film {
       }
     }
     await this.writeOwn('kit.json', kept);
+    await bringStudio(this.root);
   }
 
   async load(): Promise<void> {
@@ -740,6 +750,7 @@ export class Films {
     const library = await gsap();
     await cp(join(motionResources(), 'starter'), folder, { recursive: true });
     await cp(library, join(folder, 'assets', 'vendor', 'gsap.min.js'));
+    await bringStudio(folder);
     await mkdir(join(folder, 'compositions'), { recursive: true });
     const index = join(folder, 'index.html');
     await writeFile(index, applyEdit(await readFile(index, 'utf8'), { op: 'film', width: options.width, height: options.height }));

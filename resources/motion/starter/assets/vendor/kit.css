@@ -10,6 +10,7 @@
 
 /* A painted shot. kit.shot() plays it: the canvas shows it, the pictures only have to be there. */
 .kit-shot { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.kit-stage { background: none; }
 .kit-shot > img, .kit-shot > canvas, .kit-shot > .kit-take { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kit-shot > img { object-fit: cover; }
 .kit-shot > img ~ img, .kit-shot > .kit-take ~ img { visibility: hidden; }
