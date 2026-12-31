@@ -32,6 +32,7 @@ The installer isn't code-signed yet, so Windows SmartScreen may say it doesn't r
 - **Picks up where you left off.** Close Rout, come back tomorrow: folders, panes and chats are restored, and agents that support it resume their own session.
 - **IDE mode.** Your agents docked on the left, a Monaco editor on the right. Files an agent changes reload in the editor. Markdown, images, PDFs, video, audio, CSV, fonts and 3D / CAD models (STL, OBJ, glTF, 3MF, STEP, IGES) open in a viewer, with a Preview / Code switch where both make sense. Anything else shows as hex.
 - **Browser mode.** Real tabs with Google as the search engine, an ad/tracker blocker and bookmark import from Chrome and Brave. Each tab can switch between Rout's own engine and a real Chrome, Brave or Edge window docked right there, with your own profile, extensions and DRM, so streaming sites work too. The page comes along when you switch.
+- **Motion** (in source builds). Make a video by talking about it. Say what you want, drop in footage, or paste a link to a video whose style you like. The agent you pick watches it, writes the script, paints or finds the pictures, cuts them out, gets a voice and a score, and edits. The film plays in the preview while it's being made. Point at something and say "slower", or take over: drag, trim and split clips yourself and it works on from there. More in [docs/motion.md](docs/motion.md).
 - **Chat drawer.** A chat that works with any model on your AIML API key, plus the ChatGPT and Gemini web apps signed in with your own accounts.
 - **Desktop apps, docked.** Click an app in the tray (ChatGPT, Claude, Cursor...) and its actual window opens inside Rout's side panel (the button next to the tray, or Ctrl+Shift+B, shows and hides it). Any other open window can be docked the same way. Agent panes have a Terminal / Desktop switch too: the chat with the agent's CLI, or the agent's own desktop app docked in the pane (Kiro, Cursor, Antigravity and Bob open the pane's folder).
 - **Looks.** Glass over marble wallpapers (Katana, Ronin, Lapis, Kintsugi, Sakura, Obsidian, Amethyst) and a few gradients. Your own wallpaper, accent colour and blur work too.
@@ -89,6 +90,7 @@ node tests/dock-visual.mjs  # same, but puts Rout on screen for ~2 s and saves a
 node tests/packaged.mjs     # starts the build from `npm run dist` and checks it
 node tests/console-test.mjs # agents' tools must never open a console window
 node tests/quit-test.mjs    # docked apps kept or closed when Rout quits, per Settings
+node tests/motion-test.mjs  # a film from the first message to the video, with a stand-in for the agent
 ```
 
 The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) if you want to tweak or add one.
@@ -97,6 +99,7 @@ The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) i
 
 - `%APPDATA%\Rout`: window and UI state, the chat API key (encrypted with Electron's safeStorage, i.e. your Windows account) and a custom wallpaper if you set one.
 - `<folder>\.rout\`: that folder's chats and notes. Safe to delete.
+- `Videos\Rout`: your films, one folder each. The tools Motion fetches are in `%APPDATA%\Rout\motion`.
 
 Nothing is sent anywhere except to the agents, sites and APIs you use.
 
@@ -104,9 +107,11 @@ Nothing is sent anywhere except to the agents, sites and APIs you use.
 
 ```
 src/main       Electron main process: window, folders, agent host, browser session
+src/main/motion  films: the agent's tools, the film engine, models, sound
 src/preload    the small API the UI gets (the renderer has no Node access)
 src/renderer   React UI
 src/shared     types used on both sides
+resources/motion  what films start with, and the guides agents read
 tests          smoke tests
 ```
 
