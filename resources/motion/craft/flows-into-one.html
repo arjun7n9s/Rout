@@ -1,0 +1,80 @@
+<!--
+Many flow into one
+group: showing
+also: integrations, merge sources, all your tools in one, converge, unify, consolidation, pipeline
+feels: order, relief, it all comes together
+use: when the voice says "everything in one place". People see it happen instead of being told
+not: with more than five sources: their lines tangle
+how: first the lines are drawn, one after the other: they are connected. Then small lights run along them: something flows. Then the things themselves go along their lines, slowly at first, and lose their size only on the last quarter of the way: that is what looks like being swallowed. The one place answers with one beat. At last the lines are taken back from where they began, and only the one is left
+sound: a pluck for each line, a stream under it, one round swallow, silence
+see: 0.7, 1.5, 2.2, 2.7, 3.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #0f1116; color: #f2f3f6; font-family: var(--text); }
+  #fo-lines { position: absolute; left: 0; top: 0; overflow: visible; }
+  .fo-thing { position: absolute; left: 0; top: 0; }
+  .fo-thing b { display: block; width: 148px; height: 148px; margin: -74px 0 0 -74px; border-radius: 38px; text-align: center; font: 700 62px/144px var(--text); color: #fff; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); }
+  #fo-one { position: absolute; left: 1330px; top: 390px; width: 300px; height: 300px; border-radius: 78px; background: #f2f3f6; color: #0f1116; display: grid; place-items: center; font: 800 150px/1 var(--text); letter-spacing: -8px; }
+  #fo-say { position: absolute; left: 0; width: 1920px; top: 790px; text-align: center; font: 600 50px/1 var(--text); letter-spacing: -1.6px; }
+</style>
+<div id="root" data-composition-id="flows-into-one" data-width="1920" data-height="1080" data-duration="4.6">
+  <svg id="fo-lines" width="1920" height="1080"></svg>
+  <div class="fo-thing" data-layout-allow-overlap data-layout-allow-occlusion><b data-layout-allow-overlap data-layout-allow-occlusion style="background:#3f6bff">@</b></div>
+  <div class="fo-thing" data-layout-allow-overlap data-layout-allow-occlusion><b data-layout-allow-overlap data-layout-allow-occlusion style="background:#0b8059">#</b></div>
+  <div class="fo-thing" data-layout-allow-overlap data-layout-allow-occlusion><b data-layout-allow-overlap data-layout-allow-occlusion style="background:#e2481c">?</b></div>
+  <div class="fo-thing" data-layout-allow-overlap data-layout-allow-occlusion><b data-layout-allow-overlap data-layout-allow-occlusion style="background:#a35bff">+</b></div>
+  <div id="fo-one" data-layout-allow-overlap>R</div>
+  <div id="fo-say">One place.</div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const lines = document.querySelector('#fo-lines');
+  const node = (name, attributes) => {
+    const made = document.createElementNS('http://www.w3.org/2000/svg', name);
+    Object.entries(attributes).forEach(([key, value]) => made.setAttribute(key, value));
+    lines.append(made);
+    return made;
+  };
+  const goal = { x: 1480, y: 540 };
+  document.querySelectorAll('.fo-thing').forEach((thing, i) => {
+    const y = 180 + i * 240;
+    const d = `M330 ${y} H520 C980 ${y} 1010 ${goal.y} ${goal.x} ${goal.y}`;
+    const path = node('path', { d, fill: 'none', stroke: '#454b5c', 'stroke-width': 4 });
+    const long = path.getTotalLength();
+    path.setAttribute('stroke-dasharray', `${long} ${long}`);
+    tl.fromTo(thing.firstChild, { scale: 0 }, { scale: 1, duration: 0.4, ease: 'back.out(1.7)' }, 0.1 + i * 0.07);
+    tl.fromTo(path, { strokeDashoffset: long }, { strokeDashoffset: 0, duration: 0.6, ease: 'power2.out' }, 0.35 + i * 0.14);
+    // Taken back from where it began.
+    tl.to(path, { strokeDashoffset: -long, duration: 0.45, ease: 'power2.inOut' }, 2.72 + i * 0.04);
+    const sparks = [0, 0.5].map(() => node('circle', { r: 8, fill: '#ffd166' }));
+    const state = { flow: 0, along: 0 };
+    const draw = () => {
+      const at = path.getPointAtLength(state.along * long);
+      thing.style.translate = `${at.x}px ${at.y}px`;
+      // It keeps its size for three quarters of the way.
+      thing.style.scale = String(Math.max(0, state.along < 0.75 ? 1 - state.along * 0.4 : 0.7 * (1 - (state.along - 0.75) / 0.25)));
+      sparks.forEach((spark, n) => {
+        const along = (state.flow * 2 + n * 0.5 + i * 0.13) % 1;
+        const place = path.getPointAtLength(along * long);
+        spark.setAttribute('cx', place.x);
+        spark.setAttribute('cy', place.y);
+        spark.setAttribute('opacity', state.flow > 0 && state.flow < 1 ? Math.min(1, Math.sin(along * Math.PI) * 1.6) : 0);
+      });
+    };
+    draw();
+    tl.fromTo(state, { flow: 0 }, { flow: 1, duration: 1.5, ease: 'none', onUpdate: draw }, 1);
+    tl.fromTo(state, { along: 0 }, { along: 1, duration: 1.05, ease: 'power2.inOut', onUpdate: draw }, 1.5 + i * 0.07);
+  });
+  tl.fromTo('#fo-one', { scale: 0 }, { scale: 1, duration: 0.5, ease: 'back.out(1.5)' }, 0.5);
+  tl.to('#fo-one', { scale: 1.16, duration: 0.14, ease: 'power2.out' }, 2.62);
+  tl.to('#fo-one', { scale: 1, duration: 0.4, ease: 'power2.inOut' }, 2.76);
+  tl.to('#fo-one', { x: 960 - 1480, duration: 0.8, ease: 'power3.inOut' }, 3.05);
+  kit.enter(tl, '#fo-say', 3.45, 'rise', { by: 'words' });
+  window.__timelines['flows-into-one'] = tl;
+})();
+</script>
+</template>

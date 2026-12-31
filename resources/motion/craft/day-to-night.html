@@ -1,0 +1,77 @@
+<!--
+Day becomes night
+group: screens
+also: dark mode, light and dark theme, theme switch, toggle, appearance setting, skin change
+feels: a small wonder, quiet
+use: when there are two looks of the same thing, and one click between them
+not: twice in a film, and not with a dark picture made by turning the colours round. Take two real screens
+how: start close on the switch. The knob goes over, and six frames later night begins right there: a slanted edge that runs away from the switch over everything, warm light on the side of the day, blue on the side of the night. What it passes stays exactly where it is, to the pixel, only in the other look. The camera draws back while it runs, so that at the best moment day and night are both in the frame. At the end the few things that glow in the dark come on
+sound: a click, a long soft breath that goes with the edge, crickets if you dare
+see: 0.4, 0.8, 1.15, 1.5, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #cfd6e2; }
+  .dn { position: absolute; left: 210px; top: 110px; width: 1500px; height: 860px; border-radius: 26px; overflow: hidden; font-family: var(--text); background: var(--ground); color: var(--ink); }
+  .dn.day { --ground: #ffffff; --ink: #171a21; --soft: #eef1f6; --quiet: #7d8697; --deep: #3557ff; box-shadow: 0 50px 110px rgba(40, 55, 90, .3); }
+  .dn.night { --ground: #12151d; --ink: #f0f3fa; --soft: #1d222e; --quiet: #8c96ab; --deep: #8ea2ff; }
+  .dn h3 { position: absolute; left: 60px; top: 54px; margin: 0; font: 750 46px/1 var(--text); letter-spacing: -1.8px; }
+  .dn .track { position: absolute; right: 60px; top: 46px; width: 124px; height: 66px; border-radius: 33px; background: var(--soft); }
+  .dn .track i { position: absolute; left: 7px; top: 7px; width: 52px; height: 52px; border-radius: 26px; background: var(--deep); }
+  .dn .big { position: absolute; left: 60px; top: 170px; width: 900px; height: 630px; border-radius: 22px; background: var(--soft); }
+  .dn .big svg { position: absolute; inset: 0; }
+  .dn .row { position: absolute; left: 1010px; width: 430px; height: 138px; border-radius: 22px; background: var(--soft); }
+  .dn .row b { position: absolute; left: 34px; top: 34px; font: 650 32px/1 var(--text); letter-spacing: -.8px; }
+  .dn .row small { position: absolute; left: 34px; top: 82px; font: 500 26px/1 var(--text); color: var(--quiet); }
+  .dn .row u { position: absolute; right: 34px; top: 52px; width: 34px; height: 34px; border-radius: 17px; background: var(--deep); }
+  #dn-edge { position: absolute; left: -400px; top: 0; }
+</style>
+<div id="root" data-composition-id="day-to-night" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="dn-world">
+    <div class="dn day"><h3>This evening</h3><div class="track"><i></i></div><div class="big"></div><div class="row" style="top:170px"><b>Window</b><small>closed</small><u></u></div><div class="row" style="top:334px"><b>Lamp</b><small>by the bed</small><u></u></div><div class="row" style="top:498px"><b>Heating</b><small>19 degrees</small><u></u></div><div class="row" style="top:662px"><b>Alarm</b><small>7:10</small><u></u></div></div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const world = document.querySelector('#dn-world');
+  const day = world.querySelector('.day');
+  const curve = 'M0 470C120 430 170 250 300 270S470 470 600 380S800 150 900 190';
+  day.querySelector('.big').innerHTML = `<svg viewBox="0 0 900 630"><path d="${curve}V630H0Z" fill="var(--deep)" opacity=".14"/><path d="${curve}" fill="none" stroke="var(--deep)" stroke-width="9"/></svg>`;
+  // The same page in its other look, pixel on pixel.
+  const night = day.cloneNode(true);
+  night.className = 'dn night';
+  world.append(night);
+  // Two looks of one page lie on each other here, and that is what is wanted.
+  world.querySelectorAll('.dn, .dn *').forEach((one) => one.setAttribute('data-layout-ignore', ''));
+  const edge = document.createElement('div');
+  edge.style.cssText = 'position:absolute;left:210px;top:110px;width:1500px;height:860px;overflow:hidden;border-radius:26px;pointer-events:none';
+  edge.innerHTML = '<i style="position:absolute;top:-200px;width:260px;height:1300px;transform:skewX(-15deg);background:linear-gradient(90deg,rgba(120,150,255,0),rgba(120,150,255,.55) 46%,#fff 50%,rgba(255,180,90,.75) 54%,rgba(255,160,80,0));mix-blend-mode:screen"></i>';
+  world.append(edge);
+  const [glow, lean] = [edge.firstChild, 860 * Math.tan((15 * Math.PI) / 180)];
+  const state = { x: 1900 };
+  const draw = () => {
+    // Everything to the right of the edge is night.
+    night.style.clipPath = `polygon(${state.x + lean}px 0, 2600px 0, 2600px 860px, ${state.x}px 860px)`;
+    glow.style.left = `${state.x + lean / 2 - 130}px`;
+  };
+  draw();
+  const click = 0.6;
+  // Close on the switch first.
+  const cam = kit.camera(tl, '#dn-world', { x: 1588, y: 189, zoom: 2.7 });
+  const mouse = kit.cursor(tl, '#dn-world', { x: 1780, y: 420, size: 40, color: '#111' });
+  mouse.to(0.05, 1582, 190);
+  mouse.click(click);
+  tl.to([day.querySelector('.track i'), night.querySelector('.track i')], { x: 58, duration: 0.24, ease: 'back.out(1.6)' }, click + 0.03);
+  tl.fromTo(state, { x: 1470 }, { x: -420, duration: 1.5, ease: 'power2.inOut', onUpdate: draw, immediateRender: false }, click + 0.08);
+  cam.to(click + 0.06, { x: 960, y: 540, zoom: 1, seconds: 0.95, ease: 'power3.inOut' });
+  tl.to('#root', { backgroundColor: '#07090e', duration: 1.1, ease: 'power1.inOut' }, click + 0.5);
+  // What glows in the dark comes on.
+  tl.to(night.querySelectorAll('.row u'), { boxShadow: '0 0 34px 6px rgba(142,162,255,.85)', duration: 0.18, ease: 'none', stagger: 0.09 }, click + 1.55);
+  tl.to(night, { boxShadow: '0 0 120px rgba(110,130,255,.28)', duration: 0.5, ease: 'none' }, click + 1.5);
+  window.__timelines['day-to-night'] = tl;
+})();
+</script>
+</template>

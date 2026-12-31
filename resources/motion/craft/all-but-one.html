@@ -1,0 +1,59 @@
+<!--
+All but one goes
+group: screens
+also: ui strips away, publish, launch button, end of a product film, interface disappears, minimal ending
+feels: that was all, how easy
+use: the end of a product film, on the one click that finishes something: publish, send, ship, done
+not: on a click that means nothing, like save or next. The show has to be earned
+how: the click, and then the interface goes in order, from the outside to the middle, a layer every eighth of a second, each a whole thing (a sidebar, a panel, a card), each a little towards its own edge and faster and faster. Everything at once would be a power cut. Only the button stays. While the rest goes it glides to the middle and grows by half, and then it gives way to the name
+sound: a click, then a row of soft falling notes, one for each layer, and silence for the name
+see: 0.6, 1.05, 1.4, 1.9, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #0e0f13; font-family: var(--text); color: #e9ebf0; }
+  #ab-ground { position: absolute; inset: 0; background: #e9ebef; }
+  .ab { position: absolute; }
+  .ab-side { left: 0; top: 0; width: 280px; height: 1080px; background: #fff; padding: 150px 34px; }
+  .ab-side i { display: block; height: 20px; margin-bottom: 30px; border-radius: 10px; background: #d9dde5; } .ab-side i:nth-child(2) { background: #3557ff; width: 82%; }
+  .ab-right { right: 0; top: 100px; width: 330px; height: 980px; background: #fff; padding: 44px 34px; }
+  .ab-right i { display: block; height: 76px; margin-bottom: 22px; border-radius: 14px; background: #eef0f4; }
+  .ab-bar { left: 0; top: 0; width: 1920px; height: 100px; background: #fff; box-shadow: 0 1px 0 #dfe2e9; }
+  .ab-bar b { position: absolute; left: 36px; top: 34px; font: 750 32px/1 var(--text); color: #14161c; letter-spacing: -1px; }
+  .ab-card { width: 560px; height: 390px; border-radius: 20px; background: #fff center/cover; box-shadow: 0 20px 46px rgba(30, 40, 70, .14); }
+  #ab-go { left: 1648px; top: 20px; width: 236px; height: 60px; border-radius: 30px; background: #3557ff; color: #fff; display: grid; place-items: center; font: 650 28px/1 var(--text); letter-spacing: -.4px; }
+  #ab-name { left: 0; width: 1920px; top: 462px; text-align: center; font: 800 150px/1 var(--text); letter-spacing: -8px; color: #fff; }
+</style>
+<div id="root" data-composition-id="all-but-one" data-width="1920" data-height="1080" data-duration="4">
+  <div id="ab-ground"></div>
+  <div class="ab ab-card" style="left:340px;top:160px;background-image:url(stock/peak.webp)"></div>
+  <div class="ab ab-card" style="left:950px;top:160px;background-image:url(stock/hiker.webp)"></div>
+  <div class="ab ab-card" style="left:340px;top:600px;background-image:url(stock/surfer.webp)"></div>
+  <div class="ab ab-card" style="left:950px;top:600px;background-image:url(stock/park.webp)"></div>
+  <div class="ab ab-bar"><b>Summer issue</b></div>
+  <div class="ab ab-side"><i></i><i></i><i style="width:70%"></i><i></i><i style="width:56%"></i></div>
+  <div class="ab ab-right"><i></i><i></i><i></i><i></i></div>
+  <div class="ab" id="ab-go">Publish</div>
+  <div class="ab" id="ab-name">It's out.</div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const mouse = kit.cursor(tl, '#root', { x: 1180, y: 900, size: 58, color: '#111' });
+  mouse.to(0.1, 1766, 58);
+  const click = 0.75;
+  mouse.click(click);
+  // From the outside to the middle, each towards its own edge.
+  const goes = [['.ab-side', -150, 0], ['.ab-right', 150, 0], ['.ab-bar', 0, -70], ['.ab-card:nth-of-type(3)', 80, -30], ['.ab-card:nth-of-type(4)', -80, 40], ['.ab-card:nth-of-type(2)', -70, -40], ['.ab-card:nth-of-type(5)', 70, 40]];
+  goes.forEach(([what, x, y], i) => tl.to(what, { x, y, opacity: 0, filter: 'blur(8px)', duration: 0.42, ease: 'power2.in' }, click + 0.12 + i * 0.1));
+  tl.to('#ab-ground', { opacity: 0, duration: 0.6, ease: 'power2.inOut' }, click + 0.5);
+  tl.fromTo('#ab-go', { scale: 1 }, { keyframes: { scale: [1, 0.92, 1] }, duration: 0.22, ease: 'power1.inOut' }, click);
+  tl.to('#ab-go', { x: 960 - 1766, y: 540 - 50, scale: 1.7, boxShadow: '0 0 90px rgba(53,87,255,.75)', duration: 0.85, ease: 'power3.inOut' }, click + 0.24);
+  tl.to('#ab-go', { opacity: 0, scale: 1.5, duration: 0.26, ease: 'power2.in' }, click + 1.42);
+  kit.enter(tl, '#ab-name', click + 1.62, 'rise', { by: 'words' });
+  window.__timelines['all-but-one'] = tl;
+})();
+</script>
+</template>

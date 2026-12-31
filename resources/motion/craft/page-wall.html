@@ -1,0 +1,51 @@
+<!--
+A wall of pages
+group: screens
+also: marquee wall, scrolling columns, gallery wall, templates, so much content, tilted grid, showcase wall
+feels: there is no end to it
+use: to say "a lot" without a number: templates, customers' work, photos, a whole archive
+not: when somebody should read one of them. This is weather, not information
+how: four columns on a wall that leans back 20 degrees. The columns run against each other at different speeds (at least a quarter apart), because if they run together it's only one big picture that scrolls. The camera pushes in slowly all the while. The edges of the frame go dark, so nothing pops in. Every picture is there once in the frame, and columns never share one
+sound: a low wind that goes on, the music carries it
+see: 0.2, 1.2, 2.2, 3.2, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #0c0d11; perspective: 1300px; }
+  #pw-wall { position: absolute; left: -110px; top: -260px; width: 2140px; height: 1600px; display: flex; gap: 34px; transform-origin: 50% 46%; }
+  .pw-column { flex: 1; display: flex; flex-direction: column; gap: 34px; will-change: transform; }
+  .pw-column i { flex: none; height: 520px; border-radius: 22px; background: #1b1d25 center/cover; box-shadow: 0 30px 60px rgba(0, 0, 0, .45); }
+  .pw-dark { position: absolute; inset: 0; background: linear-gradient(#0c0d11 0%, rgba(12, 13, 17, 0) 30%, rgba(12, 13, 17, 0) 66%, #0c0d11 100%); }
+</style>
+<div id="root" data-composition-id="page-wall" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="pw-wall"></div>
+  <div class="pw-dark" data-layout-ignore></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Your pages, a list for each column. No picture twice.
+  const columns = [
+    ['stock/pane-chat.webp', 'stock/hiker.webp', 'stock/app-phone.webp'],
+    ['stock/peak.webp', 'stock/pane-code.webp', 'stock/pour.webp'],
+    ['stock/app-wide.webp', 'stock/surfer.webp', 'stock/park.webp'],
+    ['stock/skater.webp', 'stock/pane-plan.webp', 'stock/bar.webp'],
+  ];
+  const wall = document.querySelector('#pw-wall');
+  const [high, rounds] = [554, [0.55, -0.9, 0.7, -0.5]];
+  columns.forEach((names, n) => {
+    const column = document.createElement('div');
+    column.className = 'pw-column';
+    // Three times over, so there is always one more coming.
+    column.innerHTML = [...names, ...names, ...names].map((name) => `<i style="background-image:url(${name})"></i>`).join('');
+    wall.append(column);
+    const [loop, way] = [names.length * high, rounds[n] * high * names.length * 0.42];
+    tl.fromTo(column, { y: -loop + (n % 2) * 190 }, { y: -loop + (n % 2) * 190 + way, duration: 4.6, ease: 'none' }, 0);
+  });
+  tl.fromTo(wall, { rotationX: 24, rotationZ: -5, scale: 1.02 }, { rotationX: 19, rotationZ: -3.5, scale: 1.16, duration: 4.6, ease: 'none' }, 0);
+  window.__timelines['page-wall'] = tl;
+})();
+</script>
+</template>

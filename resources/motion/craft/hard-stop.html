@@ -1,0 +1,88 @@
+<!--
+The hard stop
+group: screens
+also: changelog scroll, fast scroll, scroll and stop, long list, release notes, picks one of many
+feels: so much, and then this one
+use: to single something out from a mass: today's release out of a year of them, one name from a list
+not: when the others matter too
+how: the list flies past so fast that it's only bands of grey, for two thirds of a second, and brakes with a long tail (cubic-bezier .45 0 .06 1). It overshoots by 30 px and springs back: that is the stop you feel. On the very same frame four corners bite on the line it stopped at, it grows by 3%, and all others fall back to a third. The line stands exactly in the middle. Real words in it, in the others only shapes
+sound: a rumble that rises with the speed, one impact on the stop with a dry click on top
+see: 0.25, 0.6, 0.95, 1.3, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #f6f5f2; font-family: var(--text); color: #17161a; }
+  #hs-list { position: absolute; left: 410px; top: 0; width: 1100px; }
+  .hs-line { position: absolute; left: 0; width: 1100px; height: 108px; display: flex; align-items: center; gap: 34px; }
+  .hs-line i { flex: none; width: 120px; height: 24px; border-radius: 12px; background: #d8d5cd; } .hs-line b { height: 26px; border-radius: 13px; background: #bdb9af; }
+  #hs-one { position: absolute; left: 410px; top: 466px; width: 1100px; height: 148px; border-radius: 26px; background: #17161a; color: #fff; }
+  #hs-one b { position: absolute; left: 52px; top: 36px; font: 750 60px/1.2 var(--text); letter-spacing: -2.6px; white-space: nowrap; } #hs-one span { position: absolute; right: 52px; top: 54px; font: 550 34px/1.2 var(--text); color: #a9a6b0; }
+  #hs-corners path { fill: none; stroke: #ff4d2e; stroke-width: 9; stroke-linecap: round; }
+</style>
+<div id="root" data-composition-id="hard-stop" data-width="1920" data-height="1080" data-duration="3">
+  <div id="hs-list"></div>
+  <div id="hs-one"><b>Works without a network</b><span>today</span></div>
+  <svg id="hs-corners" width="1920" height="1080" style="position:absolute;left:0;top:0"></svg>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const list = document.querySelector('#hs-list');
+  const chance = kit.dice(18);
+  const [count, high, stop] = [46, 124, 1.05];
+  // The chosen one is a gap in the list, and the list comes to rest with that gap in the middle.
+  const chosen = 40;
+  for (let i = 0; i < count; i++) {
+    if (i === chosen) continue;
+    const line = document.createElement('div');
+    line.className = 'hs-line';
+    line.style.top = `${i * high}px`;
+    line.innerHTML = `<i></i><b style="width:${Math.round(260 + chance() * 560)}px"></b>`;
+    list.append(line);
+  }
+  const rest = 540 - 54 - chosen * high;
+  const state = { y: rest + 4300 };
+  const one = document.querySelector('#hs-one');
+  const was = { y: null };
+  const run = gsap.parseEase('power4.out');
+  const place = (t) => {
+    const k = Math.min(1, Math.max(0, (t - 0.12) / (stop - 0.12)));
+    const gone = k < 0.3 ? (k / 0.3) ** 1.6 * 0.42 : 0.42 + 0.58 * run((k - 0.3) / 0.7);
+    // Thirty pixels too far, and back.
+    const after = Math.max(0, t - stop);
+    return rest + 4300 * (1 - gone) - 30 * (k >= 1 ? Math.exp(-after * 11) * Math.cos(after * 17) : gone ** 6);
+  };
+  const clock = { t: 0 };
+  const draw = () => {
+    const y = place(clock.t);
+    const speed = Math.abs(place(clock.t + 0.008) - place(clock.t - 0.008)) / 0.016 / 60;
+    list.style.transform = `translateY(${y}px)`;
+    list.style.filter = speed > 1.5 ? `url(#hs-blur)` : 'none';
+    blur.setAttribute('stdDeviation', `0 ${Math.min(34, speed * 0.3).toFixed(1)}`);
+    one.style.transform = `translateY(${y - rest}px)`;
+    one.style.filter = list.style.filter;
+  };
+  const holder = document.createElement('div');
+  holder.innerHTML = '<svg width="0" height="0" style="position:absolute"><filter id="hs-blur" x="-5%" y="-30%" width="110%" height="160%"><feGaussianBlur stdDeviation="0 0"/></filter></svg>';
+  document.querySelector('#root').append(holder);
+  const blur = holder.querySelector('feGaussianBlur');
+  draw();
+  tl.fromTo(clock, { t: 0 }, { t: 3, duration: 3, ease: 'none', onUpdate: draw }, 0);
+  const [x, y, w, h, arm] = [380, 436, 1160, 208, 58];
+  [`M${x} ${y + arm}V${y}H${x + arm}`, `M${x + w - arm} ${y}H${x + w}V${y + arm}`, `M${x + w} ${y + h - arm}V${y + h}H${x + w - arm}`, `M${x + arm} ${y + h}H${x}V${y + h - arm}`].forEach((d, i) => {
+    const corner = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    corner.setAttribute('d', d);
+    document.querySelector('#hs-corners').append(corner);
+    const [fx, fy] = [[-460, -260], [460, -260], [460, 260], [-460, 260]][i];
+    // On the frame it stops they begin to bite.
+    tl.fromTo(corner, { opacity: 0, x: fx, y: fy }, { opacity: 1, x: 0, y: 0, duration: 0.24, ease: 'back.out(1.6)' }, stop - 0.03);
+  });
+  tl.to('.hs-line', { opacity: 0.32, duration: 0.2, ease: 'power2.out' }, stop);
+  tl.fromTo('#hs-one > *', { opacity: 0.92 }, { opacity: 1, duration: 0.2 }, stop);
+  tl.fromTo('#root', { scale: 1 }, { scale: 1.035, duration: 0.5, ease: 'expo.out' }, stop);
+  window.__timelines['hard-stop'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,91 @@
+<!--
+Read by a light
+group: screens
+also: scanner, scanning document, ai reads, analysing, ocr, inspection, processing a file
+feels: thorough, a machine that looks closely
+use: when something is checked, read, searched: a contract, a scan, a page of code. Then what it found
+not: while the page itself moves. Then nobody knows whether it is read or loading
+how: the page stands absolutely still. Four corners close in on it, one just after the other: this is what we look at. A thin line of light goes over it, slow at both ends, twice down and up, its tail always behind it and longer when it is faster. What it passes becomes a little brighter. On the last way it stops at one line, and that line is marked
+sound: a soft hum that rises and falls with the light, a click for the corners, one clear tone for the find
+see: 0.5, 1.1, 1.7, 2.6, 3.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #dfe3ea; }
+  #rl-page { position: absolute; left: 610px; top: 90px; box-sizing: border-box; width: 700px; height: 900px; padding: 66px 60px; border-radius: 14px; background: #fff; box-shadow: 0 40px 90px rgba(40, 52, 80, .22); overflow: hidden; color: #1b1f29; }
+  #rl-page h3 { margin: 0 0 34px; font: 700 42px/1.1 "EB Garamond", serif; letter-spacing: -.6px; }
+  .rl-row { position: relative; display: block; margin: 0 -14px 10px; padding: 5px 14px; font: 400 26px/1.36 "EB Garamond", serif; border-radius: 6px; }
+  .rl-row::before { content: ""; position: absolute; inset: 0; border-radius: 6px; background: #3d5afe; opacity: var(--lit, 0); mix-blend-mode: multiply; }
+  #rl-light { position: absolute; left: 0; width: 700px; height: 3px; top: 0; background: #3d5afe; box-shadow: 0 0 22px 5px rgba(61, 90, 254, .5); }
+  #rl-tail { position: absolute; left: 0; width: 700px; mix-blend-mode: multiply; }
+  #rl-found { position: absolute; left: 1360px; top: 0; color: #1b1f29; font: 700 46px/1.15 var(--text); letter-spacing: -1.6px; width: 430px; }
+  #rl-found small { display: block; margin-top: 12px; font: 500 28px/1.3 var(--text); letter-spacing: -.3px; color: #5d6679; }
+  #rl-corners path { fill: none; stroke: #1b1f29; stroke-width: 6; stroke-linecap: round; }
+</style>
+<div id="root" data-composition-id="read-by-light" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="rl-page"><h3>Agreement on the use of rooms</h3></div>
+  <svg id="rl-corners" width="1920" height="1080" style="position:absolute;left:0;top:0"></svg>
+  <div id="rl-found">Ends by itself<small>on 30 June, three months before you thought</small></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const text = ['The rooms on the second floor are let for work,', 'not for living in. The tenant looks after them', 'as if they were their own.', 'The rent is due on the third of every month.', 'Water and heating are part of it, light is not.', 'Whoever paints a wall paints it white again.', 'This agreement ends without notice on 30 June', 'unless both sides say otherwise in writing.', 'Bicycles stand in the yard. Pianos are played', 'until eight in the evening, and played well.', 'Everything else is settled over a coffee,', 'as it was before.'];
+  const wanted = 6;
+  const page = document.querySelector('#rl-page');
+  const rows = text.map((words) => {
+    const row = document.createElement('span');
+    row.className = 'rl-row';
+    row.textContent = words;
+    page.append(row);
+    return row;
+  });
+  page.insertAdjacentHTML('beforeend', '<div id="rl-tail"></div><div id="rl-light"></div>');
+  const [light, tail] = ['#rl-light', '#rl-tail'].map((one) => document.querySelector(one));
+  const places = rows.map((row) => row.offsetTop + row.offsetHeight / 2);
+  const stop = places[wanted];
+  const state = { y: 0, hit: 0 };
+  // From the top down, up again, and down to the line it was looking for.
+  const ways = [[0.75, 1.0, 0, 900], [1.85, 0.85, 900, 40], [2.75, 0.62, 40, stop]];
+  const at = (t) => {
+    const way = ways.findLast(([from]) => t >= from);
+    if (!way) return 0;
+    const share = Math.min(1, (t - way[0]) / way[1]);
+    return way[2] + (way[3] - way[2]) * (0.5 - Math.cos(share * Math.PI) / 2);
+  };
+  const clock = { t: 0 };
+  const draw = () => {
+    const y = at(clock.t);
+    // The tail is as long as the light is fast, and behind it.
+    const speed = (at(clock.t + 0.02) - at(clock.t - 0.02)) / 0.04;
+    const long = Math.min(170, Math.abs(speed) * 0.13);
+    const on = clock.t > 0.7 ? Math.min(1, (clock.t - 0.7) / 0.1) : 0;
+    light.style.top = `${y}px`;
+    light.style.opacity = on * (1 - state.hit);
+    Object.assign(tail.style, { top: `${speed > 0 ? y - long : y}px`, height: `${long}px`, opacity: on, background: `linear-gradient(${speed > 0 ? 'to top' : 'to bottom'}, rgba(61,90,254,.26), rgba(61,90,254,0))` });
+    rows.forEach((row, i) => row.style.setProperty('--lit', String(Math.max(on * 0.13 * Math.exp(-(((places[i] - y) / 60) ** 2)) * (1 - state.hit), i === wanted ? state.hit * 0.24 : 0))));
+  };
+  draw();
+  tl.fromTo(page, { scale: 0.88, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: 'power3.out' }, 0);
+  tl.fromTo(clock, { t: 0 }, { t: 4.6, duration: 4.6, ease: 'none', onUpdate: draw }, 0);
+  tl.fromTo(state, { hit: 0 }, { hit: 1, duration: 0.24, ease: 'power2.out', onUpdate: draw }, 3.38);
+  // Corners come in one after the other. On the find they close on that line.
+  const around = (x, y, w, h, arm) => [`M${x} ${y + arm}V${y}H${x + arm}`, `M${x + w - arm} ${y}H${x + w}V${y + arm}`, `M${x + w} ${y + h - arm}V${y + h}H${x + w - arm}`, `M${x + arm} ${y + h}H${x}V${y + h - arm}`];
+  const [whole, line] = [around(588, 68, 744, 944, 70), around(660, 90 + stop - 34, 600, 68, 24)];
+  whole.forEach((d, i) => {
+    const corner = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    corner.setAttribute('d', d);
+    document.querySelector('#rl-corners').append(corner);
+    const from = [[-26, -26], [26, -26], [26, 26], [-26, 26]][i];
+    tl.fromTo(corner, { opacity: 0, x: from[0], y: from[1] }, { opacity: 1, x: 0, y: 0, duration: 0.24, ease: 'back.out(2)' }, 0.35 + i * 0.06);
+    tl.to(corner, { attr: { d: line[i] }, duration: 0.34, ease: 'expo.out' }, 3.36);
+  });
+  const found = document.querySelector('#rl-found');
+  found.style.top = `${90 + stop - 40}px`;
+  tl.fromTo(found, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: 'expo.out' }, 3.52);
+  window.__timelines['read-by-light'] = tl;
+})();
+</script>
+</template>

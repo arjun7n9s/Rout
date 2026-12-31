@@ -1,0 +1,83 @@
+<!--
+Many hands on one page
+group: screens
+also: collaboration, multiplayer cursors, team working together, live cursors, shared board, coworkers
+feels: company, things get done
+use: to show that people work on it at the same time. The cheapest and best picture of a team
+not: when one person's click matters. Then one pointer, and only that one
+how: four or five pointers with names come in one after the other from different sides, each slowing down before its name appears: somebody arrives and says who they are. Then they never stand still: a slow drift made of two waves of different length, no two alike. One of them types, and its hand is calm while it does. At the end they all gather round what was made, and drift a little less. Never over the words people are reading. A colour is a person, for the whole film
+sound: a very soft pop for each arrival, keys while it types, nothing else
+see: 0.5, 1.2, 2.0, 3.0, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #f3f2ee radial-gradient(#d3d0c7 2.4px, transparent 2.6px) 0 0 / 48px 48px; font-family: var(--text); color: #1b1a17; }
+  .mh-note { position: absolute; width: 270px; height: 250px; padding: 30px 28px; box-sizing: border-box; border-radius: 6px; font: 600 31px/1.25 var(--text); letter-spacing: -.8px; box-shadow: 0 16px 34px rgba(40, 36, 20, .14); }
+  #mh-title { position: absolute; left: 440px; top: 404px; width: 1040px; height: 270px; box-sizing: border-box; padding: 62px 60px; border-radius: 24px; background: #fff; box-shadow: 0 30px 70px rgba(40, 36, 20, .16); font: 800 82px/1.05 var(--text); letter-spacing: -4px; }
+  #mh-title i { display: inline-block; width: 5px; height: 78px; margin-left: 5px; vertical-align: -12px; background: #ff5a36; }
+  .mh-hand { position: absolute; left: 0; top: 0; }
+  .mh-hand svg { width: 52px; height: 52px; filter: drop-shadow(0 6px 8px rgba(30, 26, 10, .25)); }
+  .mh-hand b { position: absolute; left: 40px; top: 46px; padding: 8px 18px 10px; border-radius: 10px 22px 22px 22px; color: #fff; font: 650 27px/1 var(--text); letter-spacing: -.4px; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="many-hands" data-width="1920" data-height="1080" data-duration="4.6">
+  <div class="mh-note" style="left:210px;top:150px;background:#ffe59a;transform:rotate(-3deg)">Who comes?</div>
+  <div class="mh-note" style="left:1460px;top:130px;background:#bfe6cf;transform:rotate(2.4deg)">Bread, olives, one cake</div>
+  <div class="mh-note" style="left:240px;top:720px;background:#c9d7ff;transform:rotate(2deg)">Music: Jon</div>
+  <div class="mh-note" style="left:1430px;top:730px;background:#ffd0c2;transform:rotate(-2.6deg)">Rain plan!</div>
+  <div id="mh-title"><span></span><i></i></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const words = 'Saturday, in the garden';
+  // Who, their colour, where they come from, where they are busy, where they stand at the end.
+  const people = [
+    { name: 'Ada', tone: '#3f6bff', from: [-160, 300], busy: [470, 300], end: [520, 318], at: 0.1 },
+    { name: 'Jon', tone: '#12a573', from: [500, 1200], busy: [450, 930], end: [700, 740], at: 0.35 },
+    { name: 'Mira', tone: '#a35bff', from: [2050, 240], busy: [1660, 360], end: [1330, 330], at: 0.62 },
+    { name: 'Teo', tone: '#ff5a36', from: [1500, 1240], busy: [1040, 560], end: [1300, 730], at: 0.9 },
+  ];
+  const [title, caret] = ['#mh-title span', '#mh-title i'].map((one) => document.querySelector(one));
+  const [writes, speed] = [1.65, 15];
+  const smooth = (value) => {
+    const k = Math.min(1, Math.max(0, value));
+    return k * k * (3 - 2 * k);
+  };
+  const clock = { t: 0 };
+  const hands = people.map((one, i) => {
+    const hand = document.createElement('div');
+    hand.className = 'mh-hand';
+    hand.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 2l15 11-7 1.4L8.4 21z" fill="${one.tone}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><b style="background:${one.tone}">${one.name}</b>`;
+    document.querySelector('#root').append(hand);
+    tl.fromTo(hand.querySelector('b'), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out' }, one.at + 0.48);
+    return { ...one, hand, late: i * 1.7 };
+  });
+  const draw = () => {
+    const { t } = clock;
+    const count = Math.max(0, Math.min(words.length, Math.floor((t - writes) * speed)));
+    title.textContent = words.slice(0, count);
+    const typing = t > writes && t < writes + words.length / speed;
+    caret.style.opacity = t < writes ? 0 : typing || Math.floor(t * 2.6) % 2 ? 1 : 0;
+    hands.forEach(({ hand, from, busy, end, at, late, name }) => {
+      const [here, there] = [1 - (1 - Math.min(1, Math.max(0, (t - at) / 0.85))) ** 4, smooth((t - 3.35) / 0.8)];
+      const place = [0, 1].map((k) => (from[k] + (busy[k] - from[k]) * here) * (1 - there) + end[k] * there);
+      // A hand never quite rests. The one that writes is calm.
+      const calm = (name === 'Teo' && t > writes - 0.3 && t < 3.4 ? 0 : 1 - there * 0.7) * here;
+      place[0] += calm * (26 * Math.sin(t * 1.65 + late) + 13 * Math.sin(t * 0.63 + late * 2));
+      place[1] += calm * (17 * Math.sin(t * 1.3 + late * 1.4) + 10 * Math.sin(t * 0.8 + late));
+      if (name === 'Teo' && t > writes - 0.1 && t < 3.35) {
+        place[0] = 440 + caret.offsetLeft + 16;
+        place[1] = 404 + caret.offsetTop + 74;
+      }
+      hand.style.transform = `translate(${place[0]}px, ${place[1]}px)`;
+    });
+  };
+  draw();
+  tl.fromTo(clock, { t: 0 }, { t: 4.6, duration: 4.6, ease: 'none', onUpdate: draw }, 0);
+  tl.fromTo('#mh-title', { scale: 0.9, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.45, ease: 'back.out(1.4)' }, 1.05);
+  window.__timelines['many-hands'] = tl;
+})();
+</script>
+</template>

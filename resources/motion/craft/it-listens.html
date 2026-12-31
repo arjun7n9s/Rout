@@ -1,0 +1,89 @@
+<!--
+It listens
+group: screens
+also: somebody talks to it, it writes down what is said, voice input, dictation, speech to text, voice assistant, waveform, recording, voice note, microphone
+feels: it hears me
+use: anything that is spoken to. The wave is the proof that it listens
+not: as decoration to music. It follows a voice, with the voice's pauses
+how: about sixty thin bars. The newest is on the right, everything said wanders off to the left, high in the middle and low at the ends. While somebody speaks it stands up, syllable by syllable, and in a pause it falls down to a row of dots: without the pause nobody believes the speaking. Each word appears as it is said, bright first, then quiet like the others. At the end the wave folds up in a fifth of a second and the words fly off as a message
+sound: the voice itself. In the film use its real loudness, listen gives it to you
+see: 0.7, 1.5, 2.1, 3.1, 4.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: linear-gradient(160deg, #fff3e4, #ffd9c2); font-family: var(--text); color: #2a1712; }
+  #il-words { position: absolute; left: 260px; top: 250px; width: 1400px; font: 750 104px/1.16 var(--text); letter-spacing: -4.6px; transform-origin: 100% 0; }
+  #il-words span { display: inline-block; margin-right: .24em; }
+  #il-back { position: absolute; left: 200px; top: 210px; width: 1520px; height: 330px; border-radius: 60px; background: #ff5a36; }
+  #il-pill { position: absolute; left: 340px; top: 740px; width: 1240px; height: 170px; border-radius: 85px; background: #fff; box-shadow: 0 34px 80px rgba(160, 70, 30, .22); }
+  #il-pill canvas { position: absolute; left: 190px; top: 15px; }
+  #il-mic, #il-send { position: absolute; top: 33px; width: 104px; height: 104px; border-radius: 52px; display: grid; place-items: center; }
+  #il-mic { left: 34px; background: #ffe6dc; } #il-send { right: 34px; background: #2a1712; }
+  #il-mic svg, #il-send svg { width: 50px; height: 50px; }
+</style>
+<div id="root" data-composition-id="it-listens" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="il-back"></div>
+  <div id="il-words"></div>
+  <div id="il-pill">
+    <div id="il-mic"><svg viewBox="0 0 24 24" fill="none" stroke="#ff5a36" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="#ff5a36"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+    <canvas width="860" height="140"></canvas>
+    <div id="il-send"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Every word with the time it is said, from the tool that listens. A gap is a pause.
+  const said = [['Tell', 0.35], ['Mum', 0.55], ["we'll", 0.85], ['be', 1.05], ['late,', 1.2], ['and', 2.15], ['bring', 2.4], ['the', 2.65], ['cake.', 2.8]];
+  const line = document.querySelector('#il-words');
+  const words = said.map(([word, at]) => {
+    const span = document.createElement('span');
+    span.textContent = word;
+    line.append(span);
+    tl.fromTo(span, { opacity: 0, y: 26, color: '#ff5a36' }, { opacity: 1, y: 0, duration: 0.2, ease: 'power2.out' }, at);
+    tl.to(span, { color: '#2a1712', duration: 0.35, ease: 'none' }, at + 0.3);
+    return span;
+  });
+  const chance = kit.dice(31);
+  const rough = Array.from({ length: 400 }, () => chance());
+  const noise = (at) => {
+    const i = Math.floor(at);
+    const k = at - i;
+    const [a, b] = [rough[((i % 400) + 400) % 400], rough[(((i + 1) % 400) + 400) % 400]];
+    return a + (b - a) * k * k * (3 - 2 * k);
+  };
+  /** How loud it is at a moment: up at a word, down after it. */
+  const loud = (t) => said.reduce((most, [word, at]) => Math.max(most, t < at - 0.05 ? 0 : t < at + 0.05 ? (t - at + 0.05) / 0.1 : Math.max(0, 1 - (t - at - 0.05) / (0.1 + word.length * 0.055))), 0);
+  const pen = document.querySelector('#il-pill canvas').getContext('2d');
+  const [bars, sends] = [66, 3.4];
+  const clock = { t: 0 };
+  const draw = () => {
+    const { t } = clock;
+    pen.clearRect(0, 0, 860, 140);
+    const folded = Math.min(1, Math.max(0, (t - sends) / 0.2)) ** 2;
+    for (let i = 0; i < bars; i++) {
+      const heard = t - (bars - 1 - i) * 0.032;
+      const middle = Math.sin((Math.PI * (i + 0.5)) / bars) ** 0.8;
+      const power = loud(heard) * (0.45 + 0.55 * noise(heard * 9)) * (0.4 + 0.6 * noise(i * 7.3 + 90)) * middle;
+      const high = Math.max(7, power * 128) * (1 - folded * 0.94);
+      pen.fillStyle = power > 0.06 ? '#ff5a36' : '#e8c5b6';
+      pen.beginPath();
+      pen.roundRect(i * 13 + 4, 70 - high / 2, 7, high, 3.5);
+      pen.fill();
+    }
+  };
+  draw();
+  tl.fromTo(clock, { t: 0 }, { t: 4.8, duration: 4.8, ease: 'none', onUpdate: draw }, 0);
+  tl.fromTo('#il-pill', { y: 240, scale: 0.9 }, { y: 0, scale: 1, duration: 0.5, ease: 'back.out(1.3)' }, 0);
+  tl.fromTo('#il-send', { scale: 1 }, { keyframes: { scale: [1, 0.82, 1] }, duration: 0.22, ease: 'power1.inOut' }, sends - 0.04);
+  // The words become the message.
+  tl.fromTo('#il-back', { opacity: 0, scale: 0.94 }, { opacity: 1, scale: 1, duration: 0.24, ease: 'power2.out' }, sends + 0.12);
+  tl.to(words, { color: '#ffffff', duration: 0.18, ease: 'none' }, sends + 0.14);
+  tl.to(['#il-back', '#il-words'], { y: -40, scale: 0.94, duration: 0.6, ease: 'expo.out' }, sends + 0.36);
+  tl.to('#il-pill', { y: 260, opacity: 0, duration: 0.4, ease: 'power2.in' }, sends + 0.3);
+  window.__timelines['it-listens'] = tl;
+})();
+</script>
+</template>
