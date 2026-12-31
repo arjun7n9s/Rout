@@ -1,0 +1,74 @@
+<!--
+A picture for every phrase
+group: style
+also: b-roll explainer, fast explainer, stock footage edit, finance explainer, dark explainer reel, motivational b-roll, one word captions
+feels: quick, dense, everything is proven at once
+use: explaining something abstract in under a minute: money, technology, history, health
+not: when the pictures would only be decoration: each has to be the word
+how: whatever the voice names, we see, at once and for a moment only. All pictures go through one dark, cool grade, so that thirty sources look like one. The words are tiny and always in the exact middle: the eye stays there and the pictures change around it
+cut: 0.5, 1.2
+pace: 0.5 to 1.2 s, a new picture with every phrase, about ninety in a minute. Every eighth picture stays twice as long
+type: one to three words, 38 px, white, dead centre, on the voice. Only the numbers that matter are large, with a soft light behind them
+colours: a stop darker than normal, little colour, blacks clean, highlights a bit warm. One colour (green or orange) for data and markers
+pictures: concrete b-roll, macro shots, archive, screens; an article with a marker on the sentence, everything around it blurred; data as things that live in a landscape: a line on a mountain, lights in a city, leaves
+order: nine tiles at once as the question; the pictures of it; the word it's about, large; an article as proof; the number; what follows for you
+sound: a dry voice without pauses, a soft click on every third cut, air under the long shots, a low swell into the number
+with: in-blocks, cutaway, line-in-the-land, highlight, match-shots, faces-count, people-dots, rolling-number
+see: 0.25, 0.8, 1.5, 2.2, 3.0, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .pp { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .pp > img { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: brightness(.52) contrast(1.22) saturate(.55); }
+  #pp-nine i { position: absolute; width: 640px; height: 360px; overflow: hidden; }
+  #pp-nine img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.55) contrast(1.22) saturate(.5); }
+  #pp-words { position: absolute; inset: 0; font: 600 40px/1 Inter; color: #fff; }
+  #pp-number { position: absolute; left: 0; right: 0; top: 420px; margin: 0; text-align: center; font: 700 210px/1 Inter; letter-spacing: -.06em; color: #fff; text-shadow: 0 0 80px rgba(140, 255, 190, .75), 0 0 24px rgba(140, 255, 190, .5); }
+</style>
+<div id="root" data-composition-id="picture-a-phrase" data-width="1920" data-height="1080" data-duration="5.1">
+  <div class="pp" id="pp-nine">
+    <i><img src="stock/peak.webp" alt=""></i><i><img src="stock/bar.webp" alt=""></i><i><img src="stock/launch.webp" alt=""></i>
+    <i><img src="stock/cup.webp" alt=""></i><i><img src="stock/eye.webp" alt=""></i><i><img src="stock/surfer.webp" alt=""></i>
+    <i><img src="stock/worker.webp" alt=""></i><i><img src="stock/tv.webp" alt=""></i><i><img src="stock/park.webp" alt=""></i>
+  </div>
+  <div class="pp" id="pp-1"><img src="stock/pour.webp" alt=""></div>
+  <div class="pp" id="pp-2"><img src="stock/bar.webp" alt=""></div>
+  <div class="pp" id="pp-3"><img src="stock/cup.webp" alt=""></div>
+  <div class="pp" id="pp-4"><img src="stock/icarus.webp" alt=""></div>
+  <div class="pp" id="pp-5"><h1 id="pp-number"><span id="pp-n">0</span></h1></div>
+  <div id="pp-words"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  document.querySelectorAll('#pp-nine i').forEach((tile, i) => {
+    tile.style.left = `${(i % 3) * 640}px`;
+    tile.style.top = `${Math.floor(i / 3) * 360}px`;
+    tl.fromTo(tile, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, [0.05, 0.3, 0.15, 0.25, 0, 0.1, 0.35, 0.2, 0.4][i]);
+  });
+  show('#pp-nine', 0);
+  tl.fromTo('#pp-nine', { scale: 1.06 }, { scale: 1, duration: 0.9, ease: 'power2.out' }, 0);
+  [['#pp-1', 0.95, 1.12, 1.03], ['#pp-2', 1.5, 1.02, 1.09], ['#pp-3', 2.05, 1.14, 1.04]].forEach(([id, at, from, to]) => {
+    show(id, at);
+    tl.fromTo(`${id} > img`, { scale: from }, { scale: to, duration: 0.7, ease: 'none' }, at);
+  });
+  kit.cut(tl, '#pp-3', '#pp-4', 2.6, 'blocks', { seconds: 0.3 });
+  last = '#pp-4';
+  tl.fromTo('#pp-4 > img', { scale: 1.1 }, { scale: 1.02, duration: 1.2, ease: 'power2.out' }, 2.6);
+  show('#pp-5', 3.7);
+  kit.count(tl, '#pp-n', 3.72, { from: 0, to: 2250000000, seconds: 0.8 });
+  tl.fromTo('#pp-number', { scale: 0.86 }, { scale: 1.04, duration: 1.4, ease: 'power2.out' }, 3.7);
+  kit.speak(tl, '#pp-words', [[['every', 0.5], ['morning', 0.66]], [['somebody', 0.95], ['pours', 1.2]], [['somebody', 1.5], ['sells', 1.75]], [['somebody', 2.05], ['drinks', 2.3]], [['and', 2.7], ['somebody', 2.85], ['pays', 3.15]], [['cups', 4.3], ['a', 4.45], ['day', 4.55]]], { size: 40, rise: 0, until: 5.1, y: 50 });
+  tl.set('#pp-words', { y: 190 }, 3.7);
+  window.__timelines['picture-a-phrase'] = tl;
+})();
+</script>
+</template>
