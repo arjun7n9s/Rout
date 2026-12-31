@@ -1,0 +1,52 @@
+<!--
+The sentence stands around it
+group: type
+also: object in sentence, words left and right, inline picture, image between words, text around object, picture replaces word
+feels: clever, quiet, exact
+use: a sentence with one word that is better seen than said
+not: with more than ten words, or a thing nobody recognises at a hand's size
+how: black. The thing is small, in the exact middle, cut out. The words come one by one on the voice, first on its left, right up to it, then on its right: the thing is the missing word. While they come it changes three or four times into another one of its kind, on the beat, each in the same size. Words at 4 to 5 percent of the frame's height, level with its middle
+sound: a small click for each change
+with: big-and-small, locked-on, word-slot, small-in-big
+see: 0.4, 0.8, 1.3, 1.8, 2.5
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  #ring { position: absolute; left: 790px; top: 370px; width: 340px; height: 340px; border-radius: 50%; overflow: hidden; }
+  #ring img { position: absolute; }
+  #ring-left, #ring-right { position: absolute; top: 0; height: 1080px; font: 700 46px/1 Inter; color: #fff; }
+  #ring-left { left: 0; width: 760px; }
+  #ring-right { left: 1160px; width: 760px; }
+</style>
+<div id="root" data-composition-id="round-the-thing" data-width="1920" data-height="1080" data-duration="2.9">
+  <!-- Its middle and its radius, in pixels of the picture. -->
+  <div id="ring">
+    <img src="stock/moon.webp" alt="" data-round="320 320 268">
+    <img src="stock/cup.webp" alt="" data-round="470 320 208">
+    <img src="stock/worker.webp" alt="" data-round="418 595 282" data-tone="gold">
+    <img src="stock/eye.webp" alt="" data-round="552 277 160">
+  </div>
+  <div id="ring-left"></div>
+  <div id="ring-right"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const changes = [0.15, 0.75, 1.2, 1.65];
+  document.querySelectorAll('#ring img').forEach((image, i) => {
+    const [x, y, r] = image.dataset.round.split(' ').map(Number);
+    const scale = 170 / r;
+    image.style.cssText = `left:${170 - x}px;top:${170 - y}px;transform-origin:${x}px ${y}px`;
+    if (image.dataset.tone) kit.tone(image, image.dataset.tone, { contrast: 0.7 });
+    tl.fromTo(image, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, changes[i]);
+    tl.fromTo(image, { scale: scale * 1.1 }, { scale, duration: 0.4, ease: 'power3.out' }, changes[i]);
+  });
+  tl.fromTo('#ring', { scale: 0.7 }, { scale: 1, duration: 0.5, ease: 'expo.out' }, 0.15);
+  kit.speak(tl, '#ring-left', [[['whatever', 0.2], ['you', 0.45], ['look', 0.6], ['at', 0.75]]], { x: 100, align: 'right', rise: 0, until: 2.9 });
+  kit.speak(tl, '#ring-right', [[['it', 1.3], ['looks', 1.45], ['back', 1.65]]], { x: 0, align: 'left', rise: 0, until: 2.9 });
+  window.__timelines['round-the-thing'] = tl;
+})();
+</script>
+</template>
