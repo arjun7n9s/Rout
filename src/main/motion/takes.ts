@@ -34,7 +34,8 @@ export interface Take {
   looks?: Look[];
   /** Two colours that set it off, for the wall behind it. */
   wall?: [string, string];
-  /** What the person said while they showed it. */
+  /** What the person said while they showed it: the sound of it, as long as the picture, and the words. */
+  voice?: string;
   said?: Array<{ at: number; text: string }>;
 }
 
@@ -344,12 +345,12 @@ const listed = (rows: Array<Array<number | string | number[]>>): string => `[${r
 export const stepsOf = (done: Done[]): string => listed(done.map(({ at, do: deed, part }) => [at, deed, part]));
 
 /** What happened in it, for whoever builds a scene around it. */
-export function aboutTake({ rel, of, width, height, seconds, done, hand, said }: Take): string {
+export function aboutTake({ rel, of, width, height, seconds, done, hand, voice, said }: Take): string {
   const steps = done.map(({ at, do: deed, what, part }) => `${at} s ${deed}${what ? ` “${what.slice(0, 40)}”` : ''} [${part.join(', ')}]`);
   return [
     `${rel} (${width}×${height}, ${seconds} s) shows ${of} while it's used${hand.length ? ', filmed from the person\'s own screen. The pointer isn\'t in it, so that it can be drawn over it, large and smooth' : ', the pointer is in it'}.${done.length ? ' What happened when, and where on the picture in percent:' : ''}`,
     ...steps,
-    said?.length ? `What they said while they showed it:\n${said.map(({ at, text }) => `${at} s “${text}”`).join('\n')}` : '',
+    voice ? `They talked along: ${voice} starts with the picture and is as long.${said?.length ? ` Part of it may be meant for you, about what to show and what to leave out:\n${said.map(({ at, text }) => `${at} s “${text}”`).join('\n')}` : ' What they said can\'t be written down here yet (Ears, in Tools).'}` : '',
     hand.length
       ? `A scene that follows it is made in one go: scene with from: "${rel}". It has the camera (kit.tour), the pointer (mouse.trace) and a wall behind it in fitting colours. Change it from there.`
       : `In a scene: <video id="take" src="${rel}" muted playsinline data-start="0" data-duration="${seconds}" data-track-index="1"> inside the world of a camera, and kit.tour(tl, cam, '#take', ${stepsOf(done)}) goes in where something happens and back out again. Or start from one that has it all: scene with from: "${rel}".`,

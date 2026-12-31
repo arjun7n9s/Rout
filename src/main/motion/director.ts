@@ -245,7 +245,7 @@ export class Director {
     const { agent } = this.kept;
     const tools = filmTools(this.film, {
       step: (tool, title) => this.startStep(tool, title),
-      choice: (question, options) => this.offer(question, options),
+      choice: (question, options, film) => this.offer(question, options, film),
       board: (plan) => this.showBoard(plan),
       movie: (movie) => this.showMovie(movie),
       wish: () => this.wish(),
@@ -945,10 +945,10 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
   }
 
-  private offer(question: string, options: MotionOption[]): void {
+  private offer(question: string, options: MotionOption[], film = false): void {
     void (async () => {
       const shown = await Promise.all(options.map(async (option) => (option.image ? { ...option, image: (await this.keepPictures([this.film.path(option.image)]))[0] ?? option.image } : option)));
-      this.add<'choice'>({ type: 'choice', question, options: shown });
+      this.add<'choice'>({ type: 'choice', question, options: shown, ...(film ? { film } : {}) });
     })();
   }
 
@@ -972,8 +972,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   /** A window was filmed for this film. */
-  took({ rel, of, seconds, done }: Take): void {
-    this.add<'take'>({ type: 'take', file: rel, of, seconds, clicks: done.filter((one) => one.do === 'click').length });
+  took({ rel, of, seconds, done, voice, said }: Take): void {
+    this.add<'take'>({ type: 'take', file: rel, of, seconds, clicks: done.filter((one) => one.do === 'click').length, ...(voice ? { said: said?.length ?? 0 } : {}) });
   }
 
   /** A recording has its scene now. */

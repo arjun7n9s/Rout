@@ -219,12 +219,12 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
   /** One window is filmed at a time. */
   let filming: Filming | null = null;
   handle('subjects', (): Promise<Subject[]> => subjects());
-  handle('film-window', async (id: string, subject: Subject): Promise<string | null> => {
+  handle('film-window', async (id: string, subject: Subject, talk?: boolean): Promise<string | null> => {
     const film = films.must(id);
     if (filming) {
       throw new Error('Rout is filming already.');
     }
-    filming = new Filming(film, (state) => emit({ type: 'filming', film: id, ...state }));
+    filming = new Filming(film, (state) => emit({ type: 'filming', film: id, ...state }), talk);
     try {
       const take = await filming.take(subject);
       if (take) {
@@ -243,6 +243,7 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
       }
     }
   });
+  handle('heard', (at: number, data: Uint8Array) => filming?.heard(at, data));
   handle('stop-filming', (giveUp?: boolean) => (giveUp ? filming?.giveUp() : filming?.end()));
   /** A scene that goes after what was done in a recording, put into the film. */
   handle('follow', async (id: string, rel: string, start?: number) => {
@@ -259,7 +260,9 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     const src = `compositions/${name}.html`;
     await mkdir(film.path('compositions'), { recursive: true });
     await writeFile(film.path(src), followed(take, name, film.timeline ?? { width: 1920, height: 1080 }));
-    await film.edit([{ op: 'add', src, start: start ?? film.timeline?.duration ?? 0, duration: take.seconds }], 'you', `put ${name} in the film, a scene that follows ${rel}`);
+    const at = start ?? film.timeline?.duration ?? 0;
+    const voice = take.voice && existsSync(film.path(take.voice)) ? [{ op: 'add' as const, src: take.voice, start: at, duration: take.seconds }] : [];
+    await film.edit([{ op: 'add', src, start: at, duration: take.seconds }, ...voice], 'you', `put ${name} in the film, a scene that follows ${rel}`);
     directors.get(id)?.follows(rel);
   });
 

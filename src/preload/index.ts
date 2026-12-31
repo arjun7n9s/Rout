@@ -128,7 +128,9 @@ const api = {
     placeTechnique: (id: string, technique: string, start: number) => motion<void>('place-technique', id, technique, start),
     subjects: () => motion<Subject[]>('subjects'),
     /** Films a window until it's stopped. The file it became, or nothing when it was given up. */
-    filmWindow: (id: string, subject: Subject) => motion<string | null>('film-window', id, subject),
+    filmWindow: (id: string, subject: Subject, talk = false) => motion<string | null>('film-window', id, subject, talk),
+    /** What was said meanwhile. at: when it began, in milliseconds since 1970. */
+    heard: (at: number, data: Uint8Array) => motion<void>('heard', at, data),
     stopFilming: (giveUp = false) => motion<void>('stop-filming', giveUp),
     /** Puts a scene into the film that follows what was done in a recording. */
     follow: (id: string, rel: string, start?: number) => motion<void>('follow', id, rel, start),

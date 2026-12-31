@@ -4,12 +4,13 @@
 import { BrowserWindow, desktopCapturer, nativeImage, screen, type NativeImage } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type { FilmingState, Subject } from '../../shared/motion';
 import { hideChildConsole } from '../console';
 import * as w32 from '../win32';
 import { motionResources, type Film } from './films';
+import { earsFor, samples, sensible, transcribe, type Word } from './hear';
 import { bytes, ffmpeg, locate, run } from './programs';
 import { placesOf, readPictures, type Written } from './reader';
 import { changedIn, doneIn, GRID, handOf, idleIn, keepTake, looksOf, wallOf, without, type Look, type Seen, type Take } from './takes';
@@ -21,7 +22,7 @@ const LONGEST = 10 * 60;
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** A test films a window of its own, and has no hand to move the pointer with. */
-const script = (): { hand: Array<[number, number, number, boolean]>; keys: number[]; looks?: Look[]; only: string } | null => (process.env.ROUT_TEST_FILMING ? JSON.parse(readFileSync(process.env.ROUT_TEST_FILMING, 'utf8')) : null);
+const script = (): { hand: Array<[number, number, number, boolean]>; keys: number[]; looks?: Look[]; only: string; subjects?: Subject[] } | null => (process.env.ROUT_TEST_FILMING ? JSON.parse(readFileSync(process.env.ROUT_TEST_FILMING, 'utf8')) : null);
 
 const called = (exe: string): string => {
   const name = basename(exe, '.exe');
@@ -32,6 +33,9 @@ const handleOf = (id: string): number => Number(id.split(':')[1]) || 0;
 /** Everything that can be filmed: the open windows, Rout's own too, and the screens. */
 export async function subjects(): Promise<Subject[]> {
   const test = script();
+  if (test?.subjects) {
+    return test.subjects;
+  }
   const size = test ? { width: 0, height: 0 } : { width: 480, height: 300 };
   const sources = await desktopCapturer.getSources({ types: test ? ['window'] : ['window', 'screen'], thumbnailSize: size, fetchWindowIcons: !test });
   return sources
@@ -150,6 +154,26 @@ class Pill {
   }
 }
 
+interface Voice {
+  /** When it began, on this program's clock. */
+  at: number;
+  data: Uint8Array;
+}
+
+/** What was said, a line for each sentence or breath, with the time it began. */
+export function sentences(words: Word[]): Array<{ at: number; text: string }> {
+  const lines: Array<{ at: number; text: string }> = [];
+  words.forEach(({ text, start }, i) => {
+    const before = words[i - 1];
+    if (!before || start - before.end > 0.7 || /[.!?…]$/.test(before.text)) {
+      lines.push({ at: Math.round(start * 100) / 100, text });
+    } else {
+      (lines.at(-1) as { text: string }).text += ` ${text}`;
+    }
+  });
+  return lines;
+}
+
 /** One recording, from the choice of a window to the finished file. */
 export class Filming {
   private child: ChildProcess | null = null;
@@ -169,11 +193,22 @@ export class Filming {
     this.stop = resolve;
   });
   private given = false;
+  private hear: (voice: Voice | null) => void = () => undefined;
+  private readonly voice = new Promise<Voice | null>((resolve) => {
+    this.hear = resolve;
+  });
 
+  /** talk: whoever shows it talks along, and what they say comes with heard(). */
   constructor(
     private readonly film: Film,
     private readonly tell: (state: FilmingState) => void,
+    private readonly talk = false,
   ) {}
+
+  /** What was said meanwhile, as the window recorded it. at: when it began, in milliseconds since 1970. */
+  heard(at: number, data: Uint8Array): void {
+    this.hear(data.length ? { at: at - performance.timeOrigin, data } : null);
+  }
 
   end(): void {
     this.stop();
@@ -259,8 +294,9 @@ export class Filming {
       if (this.given) {
         return null;
       }
+      const voice = this.talk ? await Promise.race([this.voice, pause(6000).then(() => null)]) : null;
       const seconds = (at: number): number => Math.max(0, (at - this.zero) / 1000);
-      return await this.develop(raw, name, seconds(from), seconds(to));
+      return await this.develop(raw, name, seconds(from), seconds(to), voice && { file: voice.data, late: (voice.at - from) / 1000 });
     } finally {
       this.rest();
       this.child?.kill();
@@ -383,7 +419,7 @@ export class Filming {
   }
 
   /** Makes the finished recording: from the first moment to the last, without the stretches in which nothing happens. */
-  private async develop(raw: string, name: string, from: number, to: number): Promise<Take> {
+  private async develop(raw: string, name: string, from: number, to: number, voice: { file: Uint8Array; late: number } | null): Promise<Take> {
     const long = Math.max(0.5, to - from);
     // A window that stands still sends no pictures. The last one holds until there is another, and until the end.
     const whole = `fps=${FPS}:start_time=0,tpad=stop_mode=clone:stop_duration=${Math.ceil(long + 2)},trim=${from.toFixed(3)}:${to.toFixed(3)},setpts=PTS-STARTPTS`;
@@ -409,6 +445,8 @@ export class Filming {
       busy[Math.min(busy.length - 1, Math.floor(at * LOOKS))] ||= down || Math.hypot(x - before[1], y - before[2]) > 0.3;
     });
     keys.forEach((at) => (busy[Math.min(busy.length - 1, Math.floor(at * LOOKS))] = true));
+    const spoken = voice && (await this.spoken(voice, long));
+    spoken?.loud.forEach((loud, i) => (busy[Math.min(busy.length - 1, i)] ||= loud));
     const cuts = idleIn(busy, 1 / LOOKS);
     const after = without(cuts);
     const done = doneIn(seen, keys, looks, 1 / LOOKS);
@@ -416,9 +454,20 @@ export class Filming {
 
     const rel = this.film.freeName(`${name}.mp4`);
     await mkdir(dirname(this.film.path(rel)), { recursive: true });
-    const left = cuts.length ? `,select='not(${cuts.map(([a, b]) => `gte(t\\,${a})*lt(t\\,${b})`).join('+')})'` : '';
+    const gone = cuts.map(([a, b]) => `gte(t\\,${a})*lt(t\\,${b})`).join('+');
+    const left = gone ? `,select='not(${gone})'` : '';
     await ffmpeg(['-i', raw, '-vf', `${whole}${left},setpts=N/${FPS}/TB`, '-r', String(FPS), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-g', '15', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', '-an', this.film.path(rel)], { timeout: 600_000 });
     const round = (value: number): number => Math.round(value * 100) / 100;
+    let talk: Pick<Take, 'voice' | 'said'> = {};
+    if (spoken?.loud.some(Boolean)) {
+      const file = rel.replace(/\.mp4$/, '-voice.wav');
+      await ffmpeg(['-i', spoken.path, '-af', `${gone ? `aselect='not(${gone})',` : ''}asetpts=N/SR/TB`, '-c:a', 'pcm_s16le', this.film.path(file)], { timeout: 120_000 });
+      const words = earsFor('auto') ? sensible(await transcribe(this.film.path(file), this.film.own('cache')).catch(() => [])).words : [];
+      talk = { voice: file, ...(words.length ? { said: sentences(words) } : {}) };
+    }
+    if (spoken) {
+      await rm(spoken.path, { force: true });
+    }
     const take: Take = {
       rel,
       of: name,
@@ -429,9 +478,28 @@ export class Filming {
       hand: handOf(seen, height / width).map((point) => [round(after(point[0])), ...point.slice(1)] as Take['hand'][number]),
       looks: looksOf(this.looks.map(([at, look]): Look => [Math.max(0, at - from), look])).map(([at, look]): Look => [round(after(at)), look]),
       wall: wallOf(looks[Math.floor(looks.length / 2)]),
+      ...talk,
     };
     await keepTake(this.film, take);
     return take;
+  }
+
+  /** The voice, as long as the picture and beginning with it, and in which tenths of a second somebody speaks. */
+  private async spoken({ file, late }: { file: Uint8Array; late: number }, long: number): Promise<{ path: string; loud: boolean[] }> {
+    const stem = this.film.own('cache', `voice-${Date.now().toString(36)}`);
+    await writeFile(`${stem}.webm`, file);
+    const place = late > 0 ? `adelay=${Math.round(late * 1000)}:all=1` : `atrim=start=${(-late).toFixed(3)},asetpts=PTS-STARTPTS`;
+    await ffmpeg(['-i', `${stem}.webm`, '-af', `highpass=f=70,${place},apad,atrim=end=${long.toFixed(3)}`, '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', `${stem}.wav`], { timeout: 120_000 });
+    await rm(`${stem}.webm`, { force: true });
+    const [wave, step] = [await samples(`${stem}.wav`, 8000), 8000 / LOOKS];
+    const levels = Array.from({ length: Math.ceil(wave.length / step) }, (_, i) => {
+      const part = wave.subarray(i * step, (i + 1) * step);
+      return Math.sqrt(part.reduce((sum, value) => sum + value * value, 0) / part.length);
+    });
+    const quiet = levels.toSorted((a, b) => a - b)[Math.floor(levels.length * 0.15)] ?? 0;
+    const speech = levels.map((level) => level > Math.max(0.006, quiet * 3.2));
+    // A breath between two words belongs to them.
+    return { path: `${stem}.wav`, loud: speech.map((_, i) => speech.slice(Math.max(0, i - 3), i + 4).some(Boolean)) };
   }
 
   /** Reads what is written where it was clicked: "New project" says more than two numbers. */

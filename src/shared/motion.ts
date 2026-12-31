@@ -171,12 +171,12 @@ export type MotionItem =
     }
   | { id: string; at: number; type: 'plan'; entries: Array<{ text: string; state: string }> }
   | { id: string; at: number; type: 'board'; shots: BoardShot[]; idea?: string; thread?: string }
-  | { id: string; at: number; type: 'choice'; question: string; options: MotionOption[]; picked?: string }
+  | { id: string; at: number; type: 'choice'; question: string; options: MotionOption[]; picked?: string; /** It can be answered by filming a window. */ film?: boolean }
   | { id: string; at: number; type: 'permission'; title: string; detail?: string; options: Array<{ id: string; name: string; kind: string }>; picked?: string }
   | { id: string; at: number; type: 'note'; text: string; tone: 'info' | 'good' | 'bad' }
   | { id: string; at: number; type: 'movie'; file: string; path: string; seconds: number; bytes: number }
   /** A window was filmed. followed: a scene goes after what was done in it. */
-  | { id: string; at: number; type: 'take'; file: string; of: string; seconds: number; clicks: number; followed?: boolean };
+  | { id: string; at: number; type: 'take'; file: string; of: string; seconds: number; clicks: number; said?: number; followed?: boolean };
 
 /** One shot of the plan the agent makes before it builds. */
 export interface BoardShot {
