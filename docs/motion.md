@@ -22,7 +22,7 @@ Every message has a "Go back to before this". Rout remembers what you like when 
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 60 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a newspaper with the line that matters, windows that swarm, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 53 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 60 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a newspaper with the line that matters, windows that swarm, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 72 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 The agent looks things up by what one should feel, the storyboard names a technique for each shot, and Rout suggests what fits when a shot has none. `scene` can start from any of them and only change words, pictures and times.
 
@@ -43,11 +43,12 @@ It gets these as MCP tools, whichever agent it is:
 | Scenes | `scene` writes one, or starts from a technique, puts it on the timeline and shows it, in one call. The kit has cameras, type, cuts, a shutter for fast moves, and a player for painted shots and photos: acting in poses, lamps that go on, focus, haze |
 | Pictures | `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, `cutout`, `depth`. `imagine` has things painted: a shot with its poses, its lights and other camera angles, or a sheet of things, each cut out |
 | Footage | `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it |
-| Sound | `speak`, `music` and `sound` |
+| Sound | `speak`, `music`, `sound`, and `mix`, the desk: levels, music that steps back while somebody speaks (and does it again when you move the voice), a tape that stops, a voice over the phone or in a church |
 | 3D | `blender`, when you have it, and three.js |
-| You | `storyboard`, `ask` with moving samples, `remember` |
+| You | `storyboard` with the idea and what runs through the film, `ask` with moving samples, `remember` |
+| Others | `stranger`: somebody who has never seen the film watches it |
 
-When it's done, Rout checks the film itself, with a stopwatch and a light meter, and sends faults back before you have to find them.
+When it's done, Rout checks the film itself, with a stopwatch and a light meter. Then a second agent that knows nothing about the plan watches it as a stranger would and says where it would have gone on, and what it wanted to see there instead. Both go back to the first one before you have to say it. You see the remarks in the chat.
 
 ## What it runs on
 
@@ -91,7 +92,7 @@ It's the [HyperFrames](https://github.com/heygen-com/hyperframes) format: HTML w
 
 ```
 node tests/motion-test.mjs                                        # a whole film, with a stand-in for the agent
-node --import ./tests/ts-hooks.mjs tests/motion-markup-test.mjs   # also: rhythm, sound, footage
+node --import ./tests/ts-hooks.mjs tests/motion-markup-test.mjs   # also: craft, board, mix, rhythm, sound, footage
 ```
 
 Set `ROUT_MOTION_TOOLS` to a folder with the tools in it, and the first one draws, checks and writes the film too.
