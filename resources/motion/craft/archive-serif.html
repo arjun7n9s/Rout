@@ -1,0 +1,98 @@
+<!--
+Archive and serif
+group: style
+also: archive film, public domain footage, vintage footage brand film, duotone archive, brand manifesto, y combinator style, startup launch film, serif type on old footage
+feels: large, serious, a little ironic
+use: brand films, launches, manifestos, essays: an idea that is bigger than its product, made without shooting anything
+not: for showing how a product works
+how: old film and photos that belong to everybody are the actors, and each stands for a sentence it was never made for. What holds them together is four tones and one typeface
+cut: 0.5, 1
+pace: 0.5 to 1 s a shot, three or four quick ones and then one of 2 to 3 s. Every shot has its own small movement; the text changes on the cut
+type: one narrow serif, bold, set so tight that the letters nearly touch, all small letters, two to four words, 12 to 15 percent of the frame's height, near an edge or a corner, cream on dark and black on light. Never a box, never a shadow
+colours: each shot has one of four tones: hard black and white, orange (gold), red, blue. Neighbours differ. Cream (#ffe9c4) is the only colour type has
+pictures: NASA, Library of Congress, old newsreels and industrial films, machines, crowds, hands, the sun, launches. The odd one under the sentence, not the obvious one. find knows the places
+order: one large picture with the first claim; three proofs in half a second each; the turn (black, or an old screen that goes on); a wall of many screens; one round quiet picture; the last claim over the loudest shot; the name, small, on black
+sound: one voice, close and dry. A low pulse, a drum on the cuts, the scene's own noise for a moment (an engine, a crowd). Everything stops before the turn
+with: one-scale, tv-in-the-room, in-blocks, page-wall, negative-beat, house-type, music-shape
+see: 0.5, 1.3, 2.1, 2.75, 3.4, 4.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .as-shot { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .as-shot > img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  .as-shot p, #as-wall p { position: absolute; margin: 0; font: 700 158px/.84 "Playfair Display"; letter-spacing: -.06em; color: #ffe9c4; white-space: nowrap; }
+  #as-wall { position: absolute; inset: 0; background: #000; overflow: hidden; }
+  #as-tiles { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+  #as-tiles img { position: absolute; width: 372px; height: 206px; object-fit: cover; }
+</style>
+<div id="root" data-composition-id="archive-serif" data-width="1920" data-height="1080" data-duration="5.4">
+  <div class="as-shot" id="as-1"><img src="stock/icarus.webp" alt="" style="object-position:50% 30%"><p style="left:92px;bottom:80px;color:#1c0b02">somebody climbed</p></div>
+  <div class="as-shot" id="as-2"><img src="stock/worker.webp" alt="" style="object-position:50% 52%"><p style="left:92px;top:72px">turned the wheel</p></div>
+  <div class="as-shot" id="as-3"><img src="stock/liftoff.webp" alt="" style="object-position:50% 78%"><p style="right:92px;top:72px">lit it</p></div>
+  <div id="as-wall"><div id="as-tiles">
+    <img src="stock/icarus.webp" alt="">
+    <img src="stock/moon.webp" alt="">
+    <img src="stock/worker.webp" alt="">
+    <img src="stock/peak.webp" alt="">
+    <img src="stock/eye.webp" alt="">
+    <img src="stock/park.webp" alt="">
+    <img src="stock/hiker.webp" alt="">
+    <img src="stock/liftoff.webp" alt="">
+    <img src="stock/cup.webp" alt="">
+    <img src="stock/tv.webp" alt="">
+    <img src="stock/surfer.webp" alt="">
+    <img src="stock/bar.webp" alt="">
+    <img src="stock/launch.webp" alt="">
+    <img src="stock/worker.webp" alt="">
+    <img src="stock/skater.webp" alt="">
+    <img src="stock/eye.webp" alt="">
+    <img src="stock/pour.webp" alt="">
+    <img src="stock/peak.webp" alt="">
+    <img src="stock/icarus.webp" alt="">
+    <img src="stock/moon.webp" alt="">
+    <img src="stock/liftoff.webp" alt="">
+    <img src="stock/tv.webp" alt="">
+    <img src="stock/surfer.webp" alt="">
+    <img src="stock/park.webp" alt="">
+    <img src="stock/cup.webp" alt="">
+  </div><p style="left:0;right:0;top:470px;text-align:center">nobody asked them to</p></div>
+  <div class="as-shot" id="as-4"><img src="stock/moon.webp" alt="" style="object-fit:contain"><p style="left:92px;bottom:80px">your turn</p></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const look = { contrast: 0.7 };
+  kit.tone('#as-1 > img', 'gold', look);
+  kit.tone('#as-2 > img', 'red', look);
+  kit.tone('#as-3 > img', 'mono', look);
+  kit.tone('#as-4 > img', 'mono', look);
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  const words = (id, at) => tl.fromTo(`${id} p`, { autoAlpha: 0, y: 26 }, { autoAlpha: 1, y: 0, duration: 0.22, ease: 'power3.out' }, at);
+  [['#as-1', 0, 1.0, 1.12, 1.03], ['#as-2', 1.0, 0.75, 1.02, 1.1], ['#as-3', 1.75, 0.75, 1.14, 1.04]].forEach(([id, at, long, from, to]) => {
+    show(id, at);
+    tl.fromTo(`${id} > img`, { scale: from }, { scale: to, duration: long, ease: 'none' }, at);
+    words(id, at + 0.1);
+  });
+  // The wall: one picture, then what it was all the time, one of many.
+  document.querySelectorAll('#as-tiles img').forEach((image, i) => {
+    image.style.left = `${(i % 5) * 384 + 6}px`;
+    image.style.top = `${Math.floor(i / 5) * 218 - 2}px`;
+    kit.tone(image, i === 12 ? 'gold' : 'mono', { contrast: 0.8, light: i === 12 ? 0 : -0.7 });
+  });
+  show('#as-wall', 2.5);
+  tl.fromTo('#as-tiles', { scale: 5.2 }, { scale: 1.12, duration: 0.9, ease: 'expo.inOut' }, 2.55);
+  words('#as-wall', 3.0);
+  show('#as-4', 4.0);
+  tl.fromTo('#as-4 > img', { scale: 0.84 }, { scale: 0.92, duration: 1.4, ease: 'none' }, 4.0);
+  words('#as-4', 4.1);
+  kit.grain(tl, '#root', 5.4, { amount: 0.26 });
+  window.__timelines['archive-serif'] = tl;
+})();
+</script>
+</template>
