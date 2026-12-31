@@ -2050,6 +2050,147 @@
     },
 
     /**
+     * Small words and a big one, on the voice. The small ones line up as they're spoken, the one that counts comes up under
+     * them, more than four times their size, and what follows tucks in below. Give it thoughts, each a list of words with
+     * their times: kit.speak(tl, '#talk', [[['you', 0.1], ['already', 0.3], ['know', 0.5, 'big'], ['that', 0.8]], [['so', 1.4]]]);
+     * one flat list is cut into thoughts at pauses and full stops. 'big' stands with the small ones, 'alone' wipes them out
+     * first. x, y: where, in percent of the host. align: 'centre', 'left', 'right'. mode 'light': the whole line is there and
+     * lights up word by word. Font and colour are the host's.
+     */
+    speak(tl, host, said, { x = 50, y = 50, align = 'centre', size = 46, big = 4.4, width = 88, gap = 0.7, until, rise = 22, mode = 'build', dim = 0.38 } = {}) {
+      const box = one(host);
+      const seconds = Number(page.querySelector('[data-composition-id]')?.dataset.duration ?? 10);
+      const given = Array.isArray(said[0]?.[0]) ? said : said.reduce((list, word) => {
+        const now = list.at(-1);
+        const key = now ? now.findIndex((other) => other[2]) : -1;
+        const full = key >= 0 && (word[2] || now.length - key > 3);
+        if (!now || word[1] - now.at(-1)[1] > gap || /[.!?,;:]$/.test(now.at(-1)[0]) || full) list.push([word]);
+        else now.push(word);
+        return list;
+      }, []);
+      const land = gsap.parseEase('power3.out');
+      const come = gsap.parseEase('expo.out');
+      const thoughts = given.map((words, i) => {
+        const group = sheet();
+        group.classList.add('kit-said');
+        const parts = words.map(([text, at, mark]) => {
+          const node = document.createElement('span');
+          const inner = document.createElement('b');
+          inner.textContent = text;
+          node.className = mark ? 'big' : '';
+          node.append(inner);
+          group.append(node);
+          return { node, inner, at, mark };
+        });
+        box.append(group);
+        return { group, parts, start: parts[0].at, end: given[i + 1]?.[0][1] ?? until ?? seconds };
+      });
+      // Where every word stands once n of them are there.
+      const measure = () => thoughts.forEach((thought) => {
+        const room = (box.offsetWidth * width) / 100;
+        for (const part of thought.parts) {
+          part.size = part.mark ? size * big : size;
+          part.node.style.fontSize = `${part.size}px`;
+          part.wide = part.inner.offsetWidth;
+          if (part.wide > room) {
+            part.size *= room / part.wide;
+            part.node.style.fontSize = `${part.size}px`;
+            part.wide = part.inner.offsetWidth;
+          }
+        }
+        const places = (n) => {
+          const shown = thought.parts.slice(0, n);
+          const key = shown.findIndex((part) => part.mark);
+          const lines = (list) => {
+            const rows = [];
+            for (const part of list) {
+              const row = rows.at(-1);
+              const step = part.size * 0.26;
+              if (!row || row.wide + step + part.wide > room) rows.push({ parts: [part], wide: part.wide, step });
+              else {
+                row.parts.push(part);
+                row.wide += step + part.wide;
+              }
+            }
+            return rows;
+          };
+          const spots = new Map();
+          const put = (row, middle) => {
+            let left = align === 'left' ? 0 : align === 'right' ? -row.wide : -row.wide / 2;
+            for (const part of row.parts) {
+              spots.set(part, [left, middle - part.size / 2]);
+              left += part.wide + row.step;
+            }
+          };
+          const line = size * 1.12;
+          if (key < 0) {
+            const rows = lines(shown);
+            rows.forEach((row, i) => put(row, (i - (rows.length - 1) / 2) * line));
+          } else {
+            const [before, after] = [lines(shown.slice(0, key)), lines(shown.slice(key + 1))];
+            const half = shown[key].size * 0.4;
+            put({ parts: [shown[key]], wide: shown[key].wide, step: 0 }, 0);
+            before.forEach((row, i) => put(row, -half - size * 0.42 - (before.length - 1 - i) * line));
+            after.forEach((row, i) => put(row, half + size * 0.62 + i * line));
+          }
+          return spots;
+        };
+        thought.places = thought.parts.map((_, i) => places(i + 1));
+      });
+      let measured = false;
+      const run = { t: 0 };
+      const paint = () => {
+        const { t } = run;
+        if (!measured) {
+          measure();
+          measured = document.fonts?.status !== 'loading';
+        }
+        const [left, top] = [(box.offsetWidth * x) / 100, (box.offsetHeight * y) / 100];
+        for (const { group, parts, places, start, end } of thoughts) {
+          const on = t >= start - 0.001 && t < end - 0.001;
+          group.style.visibility = on ? 'visible' : 'hidden';
+          if (!on) continue;
+          const share = Math.min(1, (t - start) / Math.max(0.3, end - start));
+          group.style.transform = `translate(${px(left)}px, ${px(top + rise * (0.5 - share))}px)`;
+          const key = parts.find((part) => part.mark === 'alone');
+          parts.forEach((part, i) => {
+            const light = mode === 'light';
+            const there = light || t >= part.at - 0.001;
+            const wiped = key && part !== key && part.at < key.at && t >= key.at - 0.1;
+            let [a, b] = places[light ? parts.length - 1 : i].get(part);
+            // Whoever comes later pushes the others along, and keeps its distance while they make room.
+            if (!light) {
+              const last = parts[i - 1];
+              if (last && !part.mark && !last.mark) {
+                const [from, to] = [places[i - 1].get(last), places[i].get(last)];
+                if (from[1] === to[1]) a += (from[0] - to[0]) * 1.5 * (1 - land(Math.min(1, Math.max(0, (t - part.at) / 0.24))));
+              }
+              for (let n = i + 1; n < parts.length && t > parts[n].at; n++) {
+                const [from, to] = [places[n - 1].get(part), places[n].get(part)];
+                const done = land(Math.min(1, (t - parts[n].at) / 0.24));
+                a += (to[0] - from[0]) * done;
+                b += (to[1] - from[1]) * done;
+              }
+            }
+            part.node.style.transform = `translate(${px(a)}px, ${px(b)}px)`;
+            const next = parts[i + 1]?.at ?? end;
+            part.node.style.opacity = !there || (wiped && t >= key.at - 0.001) ? 0 : light && !(t >= part.at - 0.001 && t < next) ? dim : 1;
+            part.node.classList.toggle('bar', Boolean(wiped));
+            const age = t - part.at;
+            part.inner.style.transform = light ? '' : part.mark ? `translateY(${px(112 * (1 - come(Math.min(1, Math.max(0, age / 0.42)))))}%)` : `translateY(${px(38 * (1 - land(Math.min(1, Math.max(0, age / 0.16)))))}%)`;
+          });
+        }
+      };
+      tl.fromTo(run, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: paint }, 0);
+      paint();
+      document.fonts?.ready.then(() => {
+        measured = false;
+        paint();
+      });
+      return thoughts.at(-1).end;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).

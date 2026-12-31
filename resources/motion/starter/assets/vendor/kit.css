@@ -80,6 +80,12 @@
 /* Sheets that lie over a whole parent: copies, pieces, tiles. */
 .kit-sheet { position: absolute; inset: 0; pointer-events: none; }
 
+/* Small words and a big one, on the voice (kit.speak), and one word that fills a box (kit.fit). */
+.kit-said { visibility: hidden; }
+.kit-said > span { position: absolute; left: 0; top: 0; display: block; line-height: 1; white-space: nowrap; letter-spacing: -.022em; }
+.kit-said > span > b { display: inline-block; font-weight: inherit; }
+.kit-said > .big { letter-spacing: -.05em; clip-path: inset(-.4em -.3em -.06em -.3em); }
+.kit-said > .bar > b { background: currentColor; -webkit-text-fill-color: transparent; line-height: .86; }
 
 .kit-grain { position: absolute; inset: -12%; pointer-events: none; mix-blend-mode: overlay; }
 .kit-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 48%, rgba(0, 0, 0, .55) 118%); }
