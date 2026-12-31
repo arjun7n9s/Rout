@@ -4,7 +4,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
 import { onBench } from './bench';
-import type { Film } from './films';
+import { stamp, type Film } from './films';
 import { paint } from './paint';
 import { hasStone, type PainterId } from './stones';
 
@@ -95,7 +95,7 @@ export async function paintShot(
       const painting: Painting = { kind, name, rel: null, note: '' };
       let painter = '';
       try {
-        const raw = await paint({ prompt, shape: order.shape ?? 'wide', like, by }, film.own('sheets', `${name.replace(/[^\w-]+/g, '-')}-${Date.now().toString(36)}`), signal);
+        const raw = await paint({ prompt, shape: order.shape ?? 'wide', like, by }, film.own('sheets', `${name.replace(/[^\w-]+/g, '-')}-${stamp()}`), signal);
         painter = raw.by;
         Object.assign(painting, await finish(raw.path));
         await rm(raw.path, { force: true });

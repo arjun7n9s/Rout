@@ -9,7 +9,7 @@ import { basename, dirname, join } from 'node:path';
 import type { FilmingState, Subject } from '../../shared/motion';
 import { hideChildConsole } from '../console';
 import * as w32 from '../win32';
-import { motionResources, type Film } from './films';
+import { motionResources, type Film, stamp } from './films';
 import { earsFor, samples, sensible, transcribe, type Word } from './hear';
 import { bytes, ffmpeg, locate, run } from './programs';
 import { placesOf, readPictures, type Written } from './reader';
@@ -230,7 +230,7 @@ export class Filming {
     if (!program || !(await canFilm(program))) {
       throw new Error(program ? 'Filming a window needs FFmpeg 8.1 or newer. "winget upgrade Gyan.FFmpeg" gets it.' : 'FFmpeg is missing. Tools says how to get it.');
     }
-    const raw = this.film.own('cache', `filming-${Date.now().toString(36)}.flv`);
+    const raw = this.film.own('cache', `filming-${stamp()}.flv`);
     await mkdir(dirname(raw), { recursive: true });
     const name = subject.app || (subject.whole ? 'Screen' : subject.name);
     try {
@@ -486,7 +486,7 @@ export class Filming {
 
   /** The voice, as long as the picture and beginning with it, and in which tenths of a second somebody speaks. */
   private async spoken({ file, late }: { file: Uint8Array; late: number }, long: number): Promise<{ path: string; loud: boolean[] }> {
-    const stem = this.film.own('cache', `voice-${Date.now().toString(36)}`);
+    const stem = this.film.own('cache', `voice-${stamp()}`);
     await writeFile(`${stem}.webm`, file);
     const place = late > 0 ? `adelay=${Math.round(late * 1000)}:all=1` : `atrim=start=${(-late).toFixed(3)},asetpts=PTS-STARTPTS`;
     await ffmpeg(['-i', `${stem}.webm`, '-af', `highpass=f=70,${place},apad,atrim=end=${long.toFixed(3)}`, '-ac', '1', '-ar', '48000', '-c:a', 'pcm_s16le', `${stem}.wav`], { timeout: 120_000 });
@@ -508,7 +508,7 @@ export class Filming {
     if (!clicks.length) {
       return;
     }
-    const room = this.film.own('cache', `clicks-${Date.now().toString(36)}`);
+    const room = this.film.own('cache', `clicks-${stamp()}`);
     await mkdir(room, { recursive: true });
     // What is around it is enough, and read twice as large.
     const [wide, high] = [36, 24];

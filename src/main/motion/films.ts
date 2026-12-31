@@ -54,6 +54,10 @@ async function usable(folder: string, depth = 0): Promise<string[]> {
   return found.slice(0, 80);
 }
 
+let stamps = 0;
+/** A name nobody else gets, not even in the same millisecond. */
+export const stamp = (): string => `${Date.now().toString(36)}-${(stamps++).toString(36)}`;
+
 export interface MediaInfo {
   duration: number;
   width: number;
@@ -506,7 +510,7 @@ export class Film {
 
   /** The film's page with nothing but its sound, or with the part of it that `heard` picks. */
   async soundPage<T>(heard: (clip: FilmClip) => boolean, work: (page: string) => Promise<T>): Promise<T> {
-    const page = `.alone-sound-${Date.now().toString(36)}.html`;
+    const page = `.alone-sound-${stamp()}.html`;
     await writeFile(this.path(page), onlySound(await readFile(join(this.root, 'index.html'), 'utf8'), heard));
     try {
       return await work(page);

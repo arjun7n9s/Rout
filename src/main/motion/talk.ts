@@ -1,7 +1,7 @@
 // Cutting somebody who talks by their words: what is left out is chosen in the text, and the joins fall where it's quiet.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { probe, type Film } from './films';
+import { probe, type Film, stamp } from './films';
 import { peaks, PEAKS_PER_SECOND, transcribe, type Word } from './hear';
 import { ffmpeg } from './programs';
 
@@ -153,7 +153,7 @@ export async function talk(
     graph.push(`[0:a]atrim=start=${start.toFixed(4)}:end=${end.toFixed(4)},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${Math.max(0, long - 0.014).toFixed(4)}:d=0.014[a${i}]`);
   });
   graph.push(`${merged.map((_, i) => `${picture ? `[v${i}]` : ''}[a${i}]`).join('')}concat=n=${merged.length}:v=${picture ? 1 : 0}:a=1${picture ? '[v]' : ''}[a]`);
-  const script = film.own('cache', `talk-${Date.now().toString(36)}.txt`);
+  const script = film.own('cache', `talk-${stamp()}.txt`);
   await mkdir(dirname(script), { recursive: true });
   await writeFile(script, graph.join(';\n'));
   await ffmpeg(

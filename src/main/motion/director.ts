@@ -12,7 +12,7 @@ import { onBench } from './bench';
 import type { Plan } from './board';
 import { clarity, HEARD, seats } from './desk';
 import { check, engineReady, look, shrink, type Checked, type Exported } from './engine';
-import { assetKind, motionResources, type Film } from './films';
+import { assetKind, motionResources, type Film, stamp } from './films';
 import { link, type Link } from './link';
 import { ToolServer } from './mcp';
 import { stones } from './stones';
@@ -475,7 +475,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const pictures: string[] = [];
     const canSee = Boolean((this.line?.init.agentCapabilities as { promptCapabilities?: { image?: boolean } } | undefined)?.promptCapabilities?.image);
     if (target && canSee && engineReady()) {
-      const out = film.own('looks', 'shown', `picked-${Date.now().toString(36)}.jpg`);
+      const out = film.own('looks', 'shown', `picked-${stamp()}.jpg`);
       try {
         const made = await look(film, { at: [Math.min(film.view.time, Math.max(0, (film.timeline?.duration ?? 0) - 0.02))] });
         await onBench('mark', { src: made.stills[0].path, box: target.box, label: 'this', out });
@@ -487,7 +487,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     for (const rel of message.files) {
       about.push(`They gave you ${rel}. It's in the film's folder now.`);
       if (canSee && assetKind(rel) === 'image' && !/\.svg$/i.test(rel) && pictures.length < 6) {
-        const out = film.own('looks', 'shown', `given-${Date.now().toString(36)}${pictures.length}.jpg`);
+        const out = film.own('looks', 'shown', `given-${stamp()}.jpg`);
         await shrink(film.path(rel), out, 1280).then(() => pictures.push(out)).catch(() => undefined);
       }
     }
@@ -853,7 +853,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
     const block = (call.content ?? []).map((one) => one.content ?? one).find((one) => one.type === 'image' && one.data);
     if (block?.data) {
-      const path = this.film.own('looks', 'shown', `own-${Date.now().toString(36)}.png`);
+      const path = this.film.own('looks', 'shown', `own-${stamp()}.png`);
       void mkdir(dirname(path), { recursive: true })
         .then(() => writeFile(path, Buffer.from(block.data as string, 'base64')))
         .then(() => this.keepPictures([path]))

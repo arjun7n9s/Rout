@@ -2,7 +2,7 @@
 // Shown a frame as small as it is on a phone, it also says which words nobody will ever read there.
 import { mkdir, rm } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
-import { motionResources } from './films';
+import { motionResources, stamp } from './films';
 import { wordsIn } from './markup';
 import { ffmpeg, run } from './programs';
 
@@ -228,7 +228,7 @@ export interface Written {
 export async function written(path: string, wanted: string, room: string, signal?: AbortSignal): Promise<Written[] | null> {
   // The reader opens png and jpg on every Windows. Anything else becomes one first.
   const plainFile = /^\.(png|jpe?g|bmp)$/i.test(extname(path));
-  const file = plainFile ? path : join(room, `read-${Date.now().toString(36)}.png`);
+  const file = plainFile ? path : join(room, `read-${stamp()}.png`);
   if (!plainFile) {
     await mkdir(room, { recursive: true });
     await ffmpeg(['-i', path, '-frames:v', '1', file], { timeout: 30_000, signal });
