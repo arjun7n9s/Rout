@@ -1,0 +1,51 @@
+<!--
+Faces while it counts
+group: data
+also: percentage of people, how many people, statistic with faces, flicker portraits, number and portraits, everybody
+feels: it's about people, restless, then it means you
+use: a share of people: 99 percent, one in four, eight million users
+not: with stock smiles. Real faces, looking at us or past us
+how: one small portrait with soft edges in the middle of black, 0.1 to 0.18 s each, all cut to the same size with the eyes at the same height. Over it the number, small, that gets more exact with every few faces: 99, 99.9, 99.9% of people. Then the flicker stops on one face that is different (it moves, it's in colour, it's the viewer's side), and that's where the sentence turns
+sound: a shutter for each face, and nothing for the last one
+with: people-dots, the-one, rolling-number, all-but-one
+see: 0.15, 0.5, 0.95, 1.4, 1.9, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  #count-face { position: absolute; left: 700px; top: 230px; width: 520px; height: 610px; -webkit-mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); mask-image: radial-gradient(closest-side, #000 62%, transparent 100%); }
+  #count-face i { position: absolute; inset: 0; background: url("stock/faces.webp") 0 0 / 600% 100%; filter: contrast(1.3) brightness(.95); }
+  #count-text { position: absolute; left: 0; right: 0; top: 0; bottom: 0; font: 700 54px/1 Inter; color: #fff; }
+  #count-you { position: absolute; inset: 0; background: #ff4a1c; }
+  #count-you img { position: absolute; right: -40px; bottom: 0; height: 1080px; }
+  #count-you h1 { position: absolute; left: 110px; top: 420px; margin: 0; font: 400 256px/.9 "Archivo Black"; letter-spacing: -.055em; color: #150502; }
+</style>
+<div id="root" data-composition-id="faces-count" data-width="1920" data-height="1080" data-duration="3.2">
+  <div id="count-face"></div>
+  <div id="count-text"></div>
+  <div id="count-you"><h1>not you</h1><img src="stock/woman-cut.webp" alt=""></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Which face when: quicker and quicker.
+  const host = document.querySelector('#count-face');
+  let at = 0;
+  for (let i = 0; at < 2; i++) {
+    const long = Math.max(0.067, 0.18 - i * 0.009);
+    const face = document.createElement('i');
+    face.style.backgroundPosition = `${((i * 5 + 2) % 6) * 20}% 0`;
+    host.append(face);
+    tl.fromTo(face, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, at);
+    tl.to(face, { autoAlpha: 0, duration: 0.001 }, Math.min(2, at + long));
+    at += long;
+  }
+  kit.speak(tl, '#count-text', [[['99', 0.1]], [['99.9', 0.6]], [['99.9%', 1.05], ['of', 1.25], ['people', 1.4]]], { size: 54, rise: 0, until: 2 });
+  tl.fromTo('#count-you', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, 2);
+  tl.fromTo('#count-you img', { x: 60 }, { x: 0, duration: 1.2, ease: 'power3.out' }, 2);
+  kit.enter(tl, '#count-you h1', 2.08, 'rise', { by: 'whole' });
+  window.__timelines['faces-count'] = tl;
+})();
+</script>
+</template>
