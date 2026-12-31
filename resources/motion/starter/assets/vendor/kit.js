@@ -2216,6 +2216,39 @@
     },
 
     /**
+     * Lays something flat onto a surface in a picture: words on a wall or a table, a film on a screen, a poster on a door. The
+     * corners of the surface are in percent of the picture, from the top left one clockwise. how: 'plain', 'lighter' and
+     * 'darker' (the surface itself, painted: its texture and its light stay), 'shines' (a sign, a projector).
+     * kit.onto('#words', '#room', [[8, 62], [58, 60], [74, 96], [2, 98]], 'lighter', { much: 0.7, soft: 1.5 })
+     * What it returns can be moved on the surface. What stands in front of the surface comes later in the scene, as a cutout.
+     */
+    onto(what, picture, corners, how = 'plain', { much = { lighter: 0.62, darker: 0.85, shines: 1 }[how] ?? 1, soft = 0, glow } = {}) {
+      const [node, base] = [one(what), one(picture)];
+      const [wide, high] = [node.offsetWidth, node.offsetHeight];
+      const plane = sheet(`inset:auto;left:0;top:0;width:${wide}px;height:${high}px;transform-origin:0 0`);
+      const layer = sheet({ lighter: 'mix-blend-mode:color-dodge', darker: 'mix-blend-mode:multiply', shines: 'mix-blend-mode:screen' }[how] ?? '');
+      layer.style.filter = [how === 'lighter' ? `brightness(${much})` : '', soft ? `blur(${soft}px)` : '', how === 'shines' ? `drop-shadow(0 0 ${glow ?? 6}px currentColor) drop-shadow(0 0 ${(glow ?? 6) * 5}px currentColor)` : ''].filter(Boolean).join(' ');
+      layer.style.color = getComputedStyle(node).color;
+      if (how !== 'lighter') layer.style.opacity = much;
+      const lay = () => {
+        const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = corners.map(([x, y]) => placeOf(base, [x, y, 0, 0], base.offsetParent)).map(({ x, y }) => [x, y]);
+        // The one way to look at a flat thing from the side in which all four corners land where they should.
+        const [ax, bx, cx, ay, by, cy] = [x1 - x2, x3 - x2, x0 - x1 + x2 - x3, y1 - y2, y3 - y2, y0 - y1 + y2 - y3];
+        const all = ax * by - bx * ay || 1e-6;
+        const [g, h] = [(cx * by - bx * cy) / all, (ax * cy - cx * ay) / all];
+        const rows = [(x1 - x0 + g * x1) / wide, (y1 - y0 + g * y1) / wide, 0, g / wide, (x3 - x0 + h * x3) / high, (y3 - y0 + h * y3) / high, 0, h / high, 0, 0, 1, 0, x0, y0, 0, 1];
+        plane.style.transform = `matrix3d(${rows.map((value) => Number(value.toFixed(9))).join(',')})`;
+      };
+      base.after(layer);
+      layer.append(plane);
+      plane.append(node);
+      node.style.cssText += ';position:absolute;left:0;top:0;margin:0';
+      lay();
+      if (base.tagName === 'IMG' && !base.complete) base.addEventListener('load', lay, { once: true });
+      return node;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
