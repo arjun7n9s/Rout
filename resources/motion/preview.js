@@ -125,6 +125,10 @@
 
   addEventListener('message', (event) => {
     const ask = event.data;
+    if (event.source === parent && ask?.rout === 'try') {
+      window.kit?.shots?.try?.(ask.id, ask.plan);
+      return;
+    }
     if (event.source !== parent || ask?.rout !== 'at') {
       return;
     }

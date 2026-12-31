@@ -292,6 +292,8 @@
    * things get that from the film's own shutter (data-motion-blur on its root), which leaves out layers as big as the frame.
    */
   let smears = 0;
+  /** A clip's own colours (kit.shots) stay while something else is done to it. */
+  const tinted = (node, more) => [node.dataset.kitGrade, more].filter(Boolean).join(' ') || 'none';
   const smear = (tl, node, at, seconds, ease, dx, dy) => {
     const eased = gsap.parseEase(ease);
     const speed = (k) => Math.max(0, eased(Math.min(1, k + 0.012)) - eased(Math.max(0, k - 0.012))) / 0.024;
@@ -307,10 +309,10 @@
     filter.append(blur);
     holder.append(filter);
     node.parentNode.append(holder);
-    tl.set(node, { filter: `url(#${id})` }, at);
+    tl.set(node, { filter: tinted(node, `url(#${id})`) }, at);
     // It grows and goes with the speed, so at both ends there is none.
     tl.fromTo(blur, { attr: { stdDeviation: '0.01 0.01' } }, { attr: { stdDeviation: `${px(Math.abs(dx) * soft) + 0.01} ${px(Math.abs(dy) * soft) + 0.01}` }, duration: seconds, ease: (k) => speed(k) / fastest, immediateRender: false }, at);
-    tl.set(node, { filter: 'none' }, at + seconds);
+    tl.set(node, { filter: tinted(node) }, at + seconds);
   };
 
   /**
@@ -1603,7 +1605,7 @@
       holder.append(filter);
       const nodes = all(what);
       nodes[0].parentNode.append(holder);
-      tl.set(nodes, { filter: `url(#${id})` }, at);
+      nodes.forEach((node) => tl.set(node, { filter: tinted(node, `url(#${id})`) }, at));
       const steps = Math.max(3, Math.round(seconds * 15));
       for (let i = 0; i < steps; i++) {
         const force = power * (i === 0 ? 1 : 0.35 + chance() * 0.75) * (1 - (i / steps) * 0.5);
@@ -1613,7 +1615,7 @@
         tl.set(left, { attr: { dx: Math.round(-16 * force) } }, time);
         tl.set(right, { attr: { dx: Math.round(14 * force) } }, time);
       }
-      tl.set(nodes, { filter: 'none' }, at + seconds);
+      nodes.forEach((node) => tl.set(node, { filter: tinted(node) }, at + seconds));
       return at + seconds;
     },
 
@@ -1864,14 +1866,16 @@
     /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
-     * angle turn, and the picture falls apart in two halves).
+     * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
+     * far: how far each of the two has to go to be out of the picture, when that isn't its width (kit.shots knows).
      */
-    cut(tl, out, into, at, how = 'whip', { dir = 'left', width = shape()[0], height = shape()[1], x = width / 2, y = height / 2, color = '#fff', seconds, turn = -24 } = {}) {
+    cut(tl, out, into, at, how = 'whip', { dir = 'left', width = shape()[0], height = shape()[1], x = width / 2, y = height / 2, color = '#fff', seconds, turn = -24, far } = {}) {
       const [a, b] = [one(out), one(into)];
       const side = dir === 'left' || dir === 'right';
       const sign = dir === 'left' || dir === 'up' ? -1 : 1;
       const axis = side ? 'x' : 'y';
       const reach = (side ? width : height) * sign;
+      const gone = far ?? [Math.abs(reach), Math.abs(reach)];
       const show = (when) => {
         tl.fromTo(b, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001, ease: 'none' }, when);
         return when;
@@ -1879,18 +1883,18 @@
       if (how === 'whip') {
         // Both worlds hang side by side and the camera swings past the seam, fastest in the middle.
         const time = seconds ?? 0.36;
-        tl.to(a, { [axis]: reach, duration: time, ease: 'power4.inOut' }, at);
-        tl.fromTo(b, { [axis]: -reach }, { [axis]: 0, duration: time, ease: 'power4.inOut' }, show(at));
-        for (const layer of [a, b]) smear(tl, layer, at, time, 'power4.inOut', side ? reach : 0, side ? 0 : reach);
+        tl.to(a, { [axis]: sign * gone[0], duration: time, ease: 'power4.inOut' }, at);
+        tl.fromTo(b, { [axis]: -sign * gone[1] }, { [axis]: 0, duration: time, ease: 'power4.inOut' }, show(at));
+        [a, b].forEach((layer, i) => smear(tl, layer, at, time, 'power4.inOut', side ? gone[i] : 0, side ? 0 : gone[i]));
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
         return at + time;
       }
       if (how === 'zoom') {
         const time = seconds ?? 0.5;
-        tl.fromTo(a, { transformOrigin: `${x}px ${y}px` }, { scale: 3.4, filter: 'blur(14px)', duration: time / 2, ease: 'power3.in' }, at);
+        tl.fromTo(a, { transformOrigin: `${x}px ${y}px`, filter: tinted(a, 'blur(0px)') }, { scale: 3.4, filter: tinted(a, 'blur(14px)'), duration: time / 2, ease: 'power3.in', immediateRender: false }, at);
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time / 2);
         // The next world is a little too close when it appears, and settles. Coming in small would show its edges.
-        tl.fromTo(b, { scale: 1.32, filter: 'blur(14px)' }, { scale: 1, filter: 'blur(0px)', duration: time * 0.9, ease: 'expo.out' }, show(at + time / 2));
+        tl.fromTo(b, { scale: 1.32, filter: tinted(b, 'blur(14px)') }, { scale: 1, filter: tinted(b, 'blur(0px)'), duration: time * 0.9, ease: 'expo.out' }, show(at + time / 2));
         return at + time;
       }
       if (how === 'iris') {
@@ -1902,9 +1906,9 @@
       }
       if (how === 'push') {
         const time = seconds ?? 0.55;
-        tl.to(a, { [axis]: reach, duration: time, ease: 'expo.inOut' }, at);
-        tl.fromTo(b, { [axis]: -reach }, { [axis]: 0, duration: time, ease: 'expo.inOut' }, show(at));
-        for (const layer of [a, b]) smear(tl, layer, at, time, 'expo.inOut', side ? reach : 0, side ? 0 : reach);
+        tl.to(a, { [axis]: sign * gone[0], duration: time, ease: 'expo.inOut' }, at);
+        tl.fromTo(b, { [axis]: -sign * gone[1] }, { [axis]: 0, duration: time, ease: 'expo.inOut' }, show(at));
+        [a, b].forEach((layer, i) => smear(tl, layer, at, time, 'expo.inOut', side ? gone[i] : 0, side ? 0 : gone[i]));
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
         return at + time;
       }
@@ -2054,10 +2058,30 @@
         tl.fromTo(blade, { opacity: 0 }, { opacity: 1, duration: 0.001 }, at);
         return at + time;
       }
+      if (how === 'dissolve') {
+        const time = seconds ?? 0.7;
+        tl.fromTo(b, { autoAlpha: 0 }, { autoAlpha: 1, duration: time, ease: 'sine.inOut' }, at);
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'dip') {
+        const time = seconds ?? 0.9;
+        const night = document.createElement('div');
+        night.style.cssText = `position:absolute;inset:0;background:${color === '#fff' ? '#000' : color};pointer-events:none`;
+        b.after(night);
+        tl.fromTo(night, { opacity: 0 }, { opacity: 1, duration: time * 0.45, ease: 'sine.in' }, at);
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, show(at + time / 2));
+        tl.to(night, { opacity: 0, duration: time * 0.45, ease: 'sine.out' }, at + time * 0.55);
+        return at + time;
+      }
       if (how === 'glitch') {
         const time = seconds ?? 0.32;
+        // A little larger meanwhile: what slips sideways has nothing beyond the edge.
+        tl.set(a, { scale: 1.09 }, at);
         kit.glitch(tl, a, at, { seconds: time / 2, power: 1.2 });
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, show(at + time / 2));
+        tl.fromTo(b, { scale: 1.09 }, { scale: 1.07, duration: time / 2, ease: 'none' }, at + time / 2);
+        tl.to(b, { scale: 1, duration: 0.3, ease: 'power3.out' }, at + time);
         kit.glitch(tl, b, at + time / 2, { seconds: time / 2, seed: 15 });
         return at + time;
       }
@@ -2073,7 +2097,124 @@
   };
   return kit;
   };
-  window.kit = Object.assign(make, make(document));
+  /**
+   * What was set on the clips of the timeline themselves: where the camera goes while they run, their light and colours, and
+   * how one becomes the next while both are there. It's written in their data-shot, by hand or by Rout's tools, and one call at
+   * the end of the film's page plays all of it: <script>kit.shots()</script>. Scenes don't need it.
+   */
+  const shots = () => {
+    const root = document.querySelector('[data-composition-id]');
+    const tl = root && window.__timelines?.[root.dataset.compositionId];
+    if (!tl) return;
+    const [wide, high] = [Number(root.dataset.width ?? 1920), Number(root.dataset.height ?? 1080)];
+    const read = (node) => {
+      try {
+        return JSON.parse(node.dataset.shot ?? '{}') ?? {};
+      } catch {
+        return {};
+      }
+    };
+    const clips = [...root.children]
+      .filter((node) => node.dataset.start !== undefined && node.tagName !== 'AUDIO')
+      .map((node) => ({ node, start: Number(node.dataset.start), long: Number(node.dataset.duration ?? root.dataset.duration), lane: node.dataset.trackIndex ?? '0', plan: read(node) }));
+
+    // The camera. The picture gets closer evenly and towards one point, and its edges never show.
+    const inside = ([x, y, zoom]) => {
+      const edge = 50 / zoom;
+      return [Math.min(100 - edge, Math.max(edge, x)), Math.min(100 - edge, Math.max(edge, y)), zoom];
+    };
+    const seen = ({ plan, long }, t) => {
+      const { from, to, ease = 'sine.inOut', at = 0, for: takes = long - at } = plan.move ?? {};
+      if (!from) return [50, 50, 1];
+      const k = gsap.parseEase(ease)(Math.min(1, Math.max(0, (t - at) / Math.max(0.02, takes))));
+      const [a, b] = [inside(from), inside(to)];
+      const size = (1 / a[2]) * (a[2] / b[2]) ** k;
+      const way = Math.abs(a[2] - b[2]) < 0.001 ? k : (1 / a[2] - size) / (1 / a[2] - 1 / b[2]);
+      return [a[0] + (b[0] - a[0]) * way, a[1] + (b[1] - a[1]) * way, 1 / size];
+    };
+    const frame = (clip) => {
+      const { node, plan, t = 0 } = clip;
+      if (!plan.move && !clip.moved) return;
+      clip.moved = true;
+      const [x, y, zoom] = seen(clip, t);
+      const [w, h] = [node.offsetWidth || wide, node.offsetHeight || high];
+      node.style.scale = String(Math.round(zoom * 1e5) / 1e5);
+      node.style.translate = `${Math.round((50 - x) * w * zoom) / 100}px ${Math.round((50 - y) * h * zoom) / 100}px`;
+      // A picture in the picture keeps its size: only what is in it gets closer.
+      if (w < wide - 2 || h < high - 2) {
+        const edge = 50 / zoom;
+        node.style.clipPath = `inset(${px(y - edge)}% ${px(100 - x - edge)}% ${px(100 - y - edge)}% ${px(x - edge)}%)`;
+      }
+    };
+
+    // Light and colours, as curves on the graphics card.
+    const holder = svg('svg', { width: 0, height: 0, style: 'position:absolute' });
+    const colour = (clip) => {
+      const { node, plan } = clip;
+      const id = `kit-grade-${node.id || clips.indexOf(clip)}`;
+      holder.querySelector(`#${CSS.escape(id)}`)?.remove();
+      if (!plan.grade) {
+        delete node.dataset.kitGrade;
+      } else {
+        const { r, g, b, mix } = plan.grade;
+        const filter = svg('filter', { id, x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' });
+        const curves = svg('feComponentTransfer');
+        [['R', r], ['G', g], ['B', b]].forEach(([name, values]) => curves.append(svg(`feFunc${name}`, { type: 'table', tableValues: values.join(' ') })));
+        filter.append(svg('feColorMatrix', { type: 'matrix', values: `${[0, 1, 2].map((row) => `${mix.slice(row * 3, row * 3 + 3).join(' ')} 0 0`).join(' ')} 0 0 0 1 0` }), curves);
+        holder.append(filter);
+        node.dataset.kitGrade = `url(#${id})`;
+      }
+    };
+
+    for (const clip of clips) {
+      const { node, start, long, plan } = clip;
+      if (plan.grade) {
+        if (!holder.isConnected) root.append(holder);
+        colour(clip);
+        node.style.filter = node.dataset.kitGrade;
+      }
+      if (plan.move) {
+        apart(node);
+        const time = { t: 0 };
+        tl.fromTo(time, { t: 0 }, { t: long, duration: long, ease: 'none', onUpdate: () => {
+          clip.t = time.t;
+          frame(clip);
+        } }, start);
+        frame(clip);
+      }
+    }
+    for (const clip of clips) {
+      const { how, dir } = clip.plan.join ?? {};
+      if (!how) continue;
+      const before = clips.filter((one) => one !== clip && one.lane === clip.lane && one.start < clip.start && one.start + one.long > clip.start + 0.04).sort((a, b) => b.start - a.start)[0];
+      if (!before) continue;
+      const seconds = Math.min(before.start + before.long - clip.start, clip.long);
+      [before, clip].forEach(({ node }) => apart(node));
+      // Where the edges of both are just then: closer up they are further out, and have further to go.
+      const [side, back] = [dir !== 'up' && dir !== 'down', dir === 'right' || dir === 'down'];
+      const far = [[before, clip.start - before.start], [clip, 0]].map(([one, t], i) => {
+        const [x, y, zoom] = seen(one, t);
+        const size = side ? wide : high;
+        const first = size * (0.5 - ((side ? x : y) / 100) * zoom);
+        return (back === Boolean(i) ? first + size * zoom : size - first) / zoom;
+      });
+      window.kit.cut(tl, before.node, clip.node, clip.start, how, { width: wide, height: high, seconds, ...(dir ? { dir } : {}), far });
+    }
+
+    /** Shows what a clip would look like, now and only here. */
+    shots.try = (id, plan) => {
+      const clip = clips.find(({ node }) => node.id === id);
+      if (!clip) return;
+      clip.plan = { ...clip.plan, ...plan };
+      clip.t = Math.min(clip.long, Math.max(0, tl.time() - clip.start));
+      if (!holder.isConnected) root.append(holder);
+      colour(clip);
+      clip.node.style.filter = clip.node.dataset.kitGrade ?? 'none';
+      if (plan.move !== undefined) apart(clip.node);
+      frame(clip);
+    };
+  };
+  window.kit = Object.assign(make, make(document), { shots });
 
   // Recorded from real cameras by Ian Hubert and Nathan Vegdahl for Camera Shakify, and given to everybody (CC0): how many
   // pictures, the furthest turn and way in thousandths, and all of it as letters.
