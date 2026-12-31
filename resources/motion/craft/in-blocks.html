@@ -1,0 +1,47 @@
+<!--
+It arrives in blocks
+group: joins
+also: tile reveal, block transition, mosaic, grid reveal, pixel blocks, squares, puzzle, screens switch
+feels: quick, made by a machine, exact
+use: from picture to picture in fast films about work, money, technology; a photo that comes onto black
+not: for something tender, or more than three times in a minute
+how: 5 by 3 blocks, some of them two or four in one, all there within 0.35 to 0.5 s. Each is a negative of itself for 2 or 3 pictures before it is right: that's what makes it click. For paper and collage give first a list of three flat colours, and the tiles turn over. kit.tiles for one thing, kit.cut with 'blocks' for two layers
+sound: small dry clicks that run into each other, one low knock when the last block sits
+with: negative-beat, one-scale, match-cut
+see: 0.32, 0.45, 0.7, 1.35, 1.5, 2.45
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .block-shot { position: absolute; inset: 0; }
+  .block-shot img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  #block-one { inset: 90px 520px; }
+  #block-two img { object-position: 50% 38%; }
+  #block-tint { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0, 0, 0, .62), transparent 46%); }
+  #block-word { position: absolute; left: 130px; bottom: 120px; margin: 0; font: 700 150px/.9 "Playfair Display"; letter-spacing: -.045em; color: #ffe9c4; }
+</style>
+<div id="root" data-composition-id="in-blocks" data-width="1920" data-height="1080" data-duration="3.6">
+  <div class="block-shot" id="block-one"><img src="stock/launch.webp" alt=""></div>
+  <div class="block-shot" id="block-two"><img src="stock/icarus.webp" alt=""></div>
+  <div class="block-shot" id="block-three"><img src="stock/worker.webp" alt=""><div id="block-tint"></div></div>
+  <h1 id="block-word">by hand</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Alone on black first, then from layer to layer.
+  kit.tone('#block-one', 'ember', { contrast: 0.5 });
+  kit.tiles(tl, '#block-one', 0.2, { columns: 4, rows: 4, seconds: 0.45 });
+  tl.fromTo('#block-one img', { scale: 1.12 }, { scale: 1, duration: 1.4, ease: 'power2.out' }, 0.2);
+  kit.cut(tl, '#block-one', '#block-two', 1.2, 'blocks', { seconds: 0.45 });
+  tl.fromTo('#block-two img', { scale: 1.1 }, { scale: 1.02, duration: 1.2, ease: 'power2.out' }, 1.2);
+  // Flat colours that turn over: the same move on paper.
+  tl.fromTo('#block-three', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, 2.15);
+  kit.tiles(tl, '#block-three', 2.15, { columns: 8, rows: 5, seconds: 0.6, hold: 0.16, from: 'left', first: ['#ffd21f', '#d81f2a', '#0d0d0f', '#f4efe4'] });
+  tl.fromTo('#block-three img', { scale: 1.08 }, { scale: 1, duration: 1.4, ease: 'power2.out' }, 2.15);
+  kit.enter(tl, '#block-word', 2.7, 'rise');
+  window.__timelines['in-blocks'] = tl;
+})();
+</script>
+</template>
