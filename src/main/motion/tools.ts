@@ -13,7 +13,7 @@ import { answerTo, asScene, drawn, everything, fitting, GROUPS, learn, technique
 import { EFFECTS, STYLES, type Score } from './compose';
 import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from './desk';
 import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
-import { assetKind, motionResources, probe, type Film } from './films';
+import { assetKind, motionResources, probe, type Film, stamp } from './films';
 import { GRADES, liftMoving, treat } from './footage';
 import { handOff } from './handoff';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
@@ -34,6 +34,8 @@ import { remarksInWords, strangersView, understood } from './stranger';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
+import { goThrough, rawIn, roughCut } from './rushes';
+import { bestIn, RATE, type Pace } from './sift';
 import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { aboutDim, aboutMurk } from './values';
 import { walk, type Step } from './walk';
@@ -204,9 +206,7 @@ function onFlat(prompt: string, sheet: string[]): string {
 export function filmTools(film: Film, stage: Stage): Tool[] {
   const finds = new Map<string, Found>();
   let nextFind = 1;
-  // Two pictures of one look are asked for in the same millisecond.
-  let nextShown = 0;
-  const shown = (name: string): string => film.own('looks', 'shown', `${Date.now().toString(36)}-${(nextShown++).toString(36)}-${name}.jpg`);
+  const shown = (name: string): string => film.own('looks', 'shown', `${stamp()}-${name}.jpg`);
   const cache = film.own('cache');
 
   /** A tool whose call is a step in the chat. */
@@ -774,7 +774,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             const finish = stage.step('imagine', `Painting ${name.replace(/-/g, ' ')}${sheet.length > 1 ? ` (${sheet.length} in one go)` : ''}`);
             try {
               const style = look && `The style of the things (what it says about a background or a floor doesn't apply here): ${look}`;
-              const raw = film.own('sheets', `${name}-${Date.now().toString(36)}`);
+              const raw = film.own('sheets', `${name}-${stamp()}`);
               const made = await paint({ prompt: onFlat([text(one.prompt), style].filter(Boolean).join('\n\n'), sheet), shape: (text(one.shape) || (sheet.length > 1 ? 'wide' : 'square')) as 'square' | 'wide' | 'tall', like: names(one.like).map(asset), by }, raw, signal);
               const lifted = await cut(made.path, name, { names: sheet, outline: one.outline }, `Made for this film with ${made.by}`);
               await finish({ title: `Painted ${name.replace(/-/g, ' ')}`, detail: `${sheet.length > 1 ? `${sheet.length} things, ` : ''}by ${made.by}`, images: lifted.images });
@@ -876,6 +876,75 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
     ),
 
     tool(
+      'rushes',
+      'Goes through raw footage like an assistant does before the editor sits down: every clip from beginning to end, in seconds, however many there are. You hear where each is sharp and steady and where something happens in it (a flock takes off, a car goes past), and see the best moments on one sheet. With cut it also lays a first cut on the timeline: the best moment of every clip before the second of any, in the order they were filmed, each cut on a beat, sooner where the music is loud, light and colour set right, shaky ones steadied, shaped to the film, their own sound far behind the music. That is where an edit of a trip, a match, a party or a day begins, not where it ends: look at it, throw out what says nothing, open with the best, tell something with the order. picks makes the cut out of the moments you chose, in your order.',
+      {
+        files: { type: 'array', items: { type: 'string' }, description: 'Clips in assets. All videos of the film if not given' },
+        cut: { type: 'boolean' },
+        seconds: { type: 'number', description: 'How long the cut should be. 30 if not given' },
+        pace: { type: 'string', enum: ['calm', 'even', 'fast'], description: 'Shots of 3 to 5 seconds, 2 to 3, or 1 to 2' },
+        music: { type: 'string', description: 'A song in the film\'s assets to cut to' },
+        style: { type: 'string', enum: Object.keys(STYLES), description: 'Or a style Rout writes the music in' },
+        picks: { type: 'array', maxItems: 120, items: { type: 'object', properties: { file: { type: 'string' }, at: { type: 'number', description: 'The second of the clip that has to be in the shot' } }, required: ['file', 'at'] } },
+      },
+      (args) => (args.cut || args.picks ? 'Laying a first cut' : 'Going through the footage'),
+      async (args, signal) => {
+        const given = Array.isArray(args.files) ? args.files.map((file) => film.rel(asset(file))) : undefined;
+        const name = (rel: string): string => basename(rel, extname(rel));
+        if (args.cut || args.picks) {
+          const picks = Array.isArray(args.picks) ? (args.picks as Array<{ file: string; at: number }>).map(({ file, at }) => ({ rel: film.rel(asset(file)), at: Number(at) || 0 })) : undefined;
+          const made = await roughCut(film, { seconds: num(args.seconds) ?? 30, pace: (text(args.pace) || 'even') as Pace, music: args.music ? film.rel(asset(args.music)) : undefined, style: text(args.style) || undefined, files: given, picks }, 'agent', undefined, signal);
+          stage.seek(made.start);
+          const out = shown('cut');
+          const frames = await Promise.all(made.shots.map(async (shot) => (await framesAt(film.path(shot.rel), [Math.max(0, shot.from + shot.duration / 2)], film.own('cache', 'frames'), 400, signal))[0]));
+          await onBench('sheet', { cells: frames.map((src, i) => ({ src, label: `${(made.start + made.shots[i].start).toFixed(1)} s · ${name(made.shots[i].rel)}`.slice(0, 34) })), columns: made.shots.length > 12 ? 6 : 4, width: 1560, out });
+          const last = made.shots.at(-1);
+          return {
+            text: [
+              `${plural(made.shots.length, 'shot')} on the timeline from ${round(made.start)} to ${round(made.start + made.seconds)} s${made.music ? `, cut to ${made.music}${made.bpm ? ` (${round(made.bpm)} bpm)` : ''}` : ', without music'}.`,
+              ...made.shots.map((shot) => `${(made.start + shot.start).toFixed(2)} s, ${shot.duration.toFixed(2)} s long: ${shot.rel} from ${shot.from.toFixed(1)} s, as ${shot.piece}`),
+              `Every piece has a second more on both sides, so its edges can be pulled. To swap one, call this with picks, or put another stretch in with footage and timeline. Now make it a film: does the first shot make somebody stay, does something change between beginning and end, is ${last ? name(last.rel) : 'the last one'} an ending? Then titles, one ramp at most, and two or three real sounds that come up through the music (mix).`,
+            ].join('\n'),
+            images: [out],
+            say: { title: `Laid a first cut of ${plural(made.shots.length, 'shot')}`, detail: `${round(made.seconds, 1)} s${made.bpm ? ` · ${round(made.bpm)} bpm` : ''}` },
+          };
+        }
+        const files = given ?? rawIn(film);
+        if (!files.length) {
+          throw new Error('There is no footage in the film yet. The person drops it into the chat, or get brings it in.');
+        }
+        const gone = await goThrough(film, files, undefined, signal);
+        const close = gone.length === 1;
+        const cells = await Promise.all(
+          gone.flatMap(({ rel, survey, moments }) =>
+            (close ? bestIn(survey, 1.6, { most: 12, apart: 0.6 }).sort((a, b) => a.from - b.from) : moments.slice(0, gone.length > 24 ? 1 : 2)).map(async (moment) => ({
+              src: (await framesAt(film.path(rel), [(moment.from + moment.to) / 2], film.own('cache', 'frames'), 400, signal))[0],
+              label: `${name(rel).slice(0, 20)} · ${moment.from.toFixed(1)}–${moment.to.toFixed(1)}`,
+            })),
+          ),
+        );
+        const sheets: string[] = [];
+        for (let from = 0; from < cells.length; from += 36) {
+          const out = shown('rushes');
+          await onBench('sheet', { cells: cells.slice(from, from + 36), columns: cells.length > 12 ? 6 : 4, width: 1560, out });
+          sheets.push(out);
+        }
+        const hands = (shaky: number): string => (shaky < 0.35 ? 'on a stand' : shaky < 1.1 ? 'a calm hand' : shaky < 2.2 ? 'shaky, gets steadied' : 'very shaky');
+        return {
+          text: `${plural(gone.length, 'clip')}, ${Math.round(gone.reduce((sum, { seconds }) => sum + seconds, 0))} s of footage, in the order it was filmed. Moments as from–to, and how good they are (over 0.9 is good, under 0.5 hardly usable):\n${gone
+            .map(({ rel, seconds, survey, moments, sound }) => {
+              const loud = survey.event.map((value, i) => ({ value, at: i / RATE })).sort((a, b) => b.value - a.value)[0];
+              return `${rel}  ${seconds.toFixed(1)} s, ${hands(survey.shaky)}${sound ? '' : ', silent'}${survey.cuts.length ? `, has cuts at ${survey.cuts.map((cut) => cut.toFixed(1)).join(', ')}` : ''}: ${moments.map(({ from, to, score }) => `${from.toFixed(1)}–${to.toFixed(1)} (${score.toFixed(2)})`).join(', ')}${loud && loud.value > 1.2 ? `; most happens at ${loud.at.toFixed(1)} s` : ''}`;
+            })
+            .join('\n')}\nThese are measurements, not taste. Look at the sheet, and closer at a clip you like (this tool with only that file), then choose with picks, or have it cut with cut: true.`,
+          images: sheets,
+          say: { title: `Went through ${plural(gone.length, 'clip')}`, detail: `${Math.round(gone.reduce((sum, { seconds }) => sum + seconds, 0))} s of footage` },
+        };
+      },
+      { looks: true },
+    ),
+
+    tool(
       'footage',
       `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs where it's fast and fills in frames where it's slow. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. part: cuts a piece out of a picture or a video, sharp as it is. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
       {
@@ -918,7 +987,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const from = film.assets.find((one) => film.path(one.path) === path)?.credit;
         if (piece) {
-          const cut = join(cache, `piece-${Date.now().toString(36)}.mp4`);
+          const cut = join(cache, `piece-${stamp()}.mp4`);
           await mkdir(cache, { recursive: true });
           await ffmpeg(['-i', path, '-vf', piece, '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', cut], { timeout: 180_000, signal });
           path = cut;
@@ -1132,7 +1201,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             throw new Error('That is too long for one take. Make it in parts of about a minute, cut between sentences.');
           }
           const rel = film.freeName(`${text(args.name) || 'voice'}.wav`);
-          const raw = film.own('cache', `take-${Date.now().toString(36)}.wav`);
+          const raw = film.own('cache', `take-${stamp()}.wav`);
           await inStudio({ kind: 'voice', brief: text(args.brief), words, seconds, newVoice: Boolean(args.new_voice) }, raw, signal);
           await mkdir(dirname(film.path(rel)), { recursive: true });
           const level = 'loudnorm=I=-16:TP=-1.5:LRA=9';
@@ -1156,7 +1225,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const voice = VOICES[text(args.voice) || 'narrator'] ?? VOICES.narrator;
         const rel = film.freeName(`${text(args.name) || 'voice'}.wav`);
-        const raw = film.own('cache', `voice-${Date.now().toString(36)}.wav`);
+        const raw = film.own('cache', `voice-${stamp()}.wav`);
         const made = await onBench<{ seconds: number; unknown: string[]; lines: Array<{ text: string; start: number; end: number }> }>('speak', { text: text(args.text), name: voice[0], speed: Math.min(1.5, Math.max(0.6, num(args.speed) ?? 1)), out: raw });
         await mkdir(dirname(film.path(rel)), { recursive: true });
         // A little like a studio: no rumble, some presence, even level.
@@ -1398,7 +1467,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         if (!program) {
           throw new Error('Blender isn\'t installed on this computer.');
         }
-        const folder = film.own('cache', `blender-${Date.now().toString(36)}`);
+        const folder = film.own('cache', `blender-${stamp()}`);
         await mkdir(folder, { recursive: true });
         const frames = Math.min(300, Math.max(1, num(args.frames) ?? 1));
         const [width, height] = [num(args.width) ?? film.timeline?.width ?? 1920, num(args.height) ?? film.timeline?.height ?? 1080];
@@ -1592,7 +1661,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const path = option.image?.replace(/^\/+/, '');
           const made: MotionOption = { id: String(i + 1), label: String(option.label).slice(0, 90), ...(option.detail ? { detail: String(option.detail).slice(0, 260) } : {}), ...(path && existsSync(film.path(path)) ? { image: path } : {}) };
           if (option.scene) {
-            made.video = `.rout/chat/sample-${Date.now().toString(36)}${i}.mp4`;
+            made.video = `.rout/chat/sample-${stamp()}.mp4`;
             await film.alone(option.scene, (page) => sample(film, page, film.path(made.video as string), signal));
           }
           options.push(made);
