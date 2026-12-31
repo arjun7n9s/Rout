@@ -125,7 +125,8 @@ try {
   await click('.m-options button:nth-child(2)');
   const picked = await app.waitFor(`window.rout.motion.open('${id}').then(({ items }) => items.slice(${asked}).find((item) => item.type === 'choice')?.picked || null)`, 8000);
   check('a choice is picked with a click', picked === '2');
-  await answered(asked + 3).catch(() => undefined);
+  // The pick is a message too. Its turn has to be over before the next one.
+  await app.waitFor(`window.rout.motion.open('${id}').then(({ items, director }) => director.state === 'idle' && items.slice(${asked}).filter((item) => item.type === 'agent').length > 1)`, 20000);
 
   const before = page();
   await use('timeline', { edits: [{ op: 'remove', id: 'sea' }] });
