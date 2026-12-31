@@ -155,7 +155,7 @@ export function clipKind(tag: Tag): ClipKind {
   return tag.name === 'video' || tag.name === 'audio' ? tag.name : tag.name === 'img' ? 'image' : 'graphic';
 }
 
-const pretty = (text: string): string => {
+export const pretty = (text: string): string => {
   const words = text.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim();
   return words ? words[0].toUpperCase() + words.slice(1) : 'Clip';
 };
@@ -333,7 +333,7 @@ function addClip(html: string, edit: Extract<TimelineEdit, { op: 'add' }>, lengt
   const lanes = film.clips.filter((clip) => (kind === 'audio') === (clip.kind === 'audio')).map((clip) => clip.lane);
   const lowest = lanes.length ? Math.min(...lanes) : kind === 'audio' ? Math.max(9, ...film.clips.map((clip) => clip.lane + 1)) : 0;
   const lane = edit.lane ?? freeLane(film.clips, lowest, edit.start, edit.start + duration);
-  const times = `data-start="${seconds(edit.start)}" data-duration="${seconds(duration)}" data-track-index="${lane}"`;
+  const times = `${edit.name ? `data-label="${encode(edit.name)}" ` : ''}data-start="${seconds(edit.start)}" data-duration="${seconds(duration)}" data-track-index="${lane}"`;
   const start = from ? ` data-media-start="${seconds(from)}"` : '';
   const fill = `position:absolute;left:0;top:0;width:${film.width}px;height:${film.height}px;object-fit:cover`;
   const src = encode(edit.src);
