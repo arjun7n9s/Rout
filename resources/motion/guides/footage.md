@@ -25,8 +25,11 @@ Clips from different days and cameras look like different films. First `footage`
 ## A montage
 Beats first (`listen` to the song). Sort the clips: which move to the right, which are wide, which close. Then beat-montage: bars, beats, halves, and a held shot. Keep the direction from cut to cut, cut in the middle of moves (cut-on-action), let two or three real sounds through the music. One ramp, on the best moment.
 
+## From clip to clip
+A plain cut is right nine times out of ten. `timeline` with `{"op":"join","id":"the later one","how":"whip"}` is for the tenth, and needs a reason: a dissolve when time passes, through black when a chapter ends, a whip or a push when both pictures already move that way, zoom through when the next place lies inside this one, a flash or a glitch on a hit. One kind for the whole film, twice or three times, or it's a catalogue. It stays on the beat the cut was on.
+
 ## Speed
-A ramp makes a move feel like a choice: normal, fast through the boring part, slow exactly at the best moment. `footage` with `speed: [[0,1],[1.8,1],[2.3,6],[3.4,6],[3.7,0.3],[4.6,0.3],[5,1]]`. The slow part starts just before the peak and sits on the hit in the music. Slow motion below 0.4 needs movement that isn't too wild.
+A ramp makes a move feel like a choice: normal, fast through the boring part, slow exactly at the best moment. On a clip that lies on the timeline: `{"op":"speed","id":"surf","points":[[0,1],[0.25,1],[0.4,5],[0.55,5],[0.62,0.25],[1,0.25]],"keep":true}`, in shares of its time, and no cut moves. Or `footage` with `speed: [[0,1],[1.8,1],[2.3,6],[3.4,6],[3.7,0.3],[4.6,0.3],[5,1]]` in seconds of the source for a new file. The slow part starts just before the peak and sits on the hit in the music. What lies between two frames is drawn by a model, so 0.2 still flows; wild water and wings below that turn soft.
 
 ## Things that stick
 `track` follows a face, a wheel, a ball, a plate; `kit.follow(tl, '#label', 'ball', { on: '#clip', x: 160, y: -120 })` puts a name, an arrow or a number beside it. For a blur over a face or a plate: an element with `backdrop-filter: blur(26px)`, round, `{ near: 1 }`. It looks like much work, and once in a film is enough.
@@ -41,7 +44,8 @@ A ramp makes a move feel like a choice: normal, fast through the boring part, sl
 The same lift with a still (`footage` still, `cutout`) makes freeze-name and echo.
 
 ## Going closer, moving
-For movement on footage put it into a scene (`<video>` inside a wrapper, move the wrapper): `kit.punch(tl, '#wrap', at, { zoom: 1.25, x: 48, y: 36, how: 'snap' })` on a word; `how: 'push'` over a whole sentence. x and y are where the face is, in percent.
+Where the clip lies, with `timeline`: `{"op":"shot","id":"talk","move":{"from":[50,50,1],"to":[48,36,1.15]}}` pushes in over the whole clip, `"at":3.2,"for":0.16,"ease":"power3.out"` with zoom 1.3 is a punch-in on a word, the same from and to a tighter crop. x and y are where the face is, in percent. Split a clip and give every other piece a tighter crop, and one camera looks like two. `"look"` in the same op gives it light and colours; what fits one shot goes on all of them.
+A scene (`<video>` inside a wrapper, `kit.punch` and the camera on the wrapper) is only needed when words, cutouts or other layers move along with it.
 
 ## On the timeline
 Pieces the person should be able to move by hand are clips of their own: `timeline` add with `src`, `start`, `from` (where in the source) and `duration`. `shape: 'tall'` follows the person when a wide clip has to become a short. Old film: `find` video, then look archive, a handwritten date, projector noise (`sound` static at 0.15).

@@ -36,6 +36,7 @@ Hand it to `scene`: name deep, html, start 0, duration 4. It comes back with pic
 - Addresses are written from the film's folder: `assets/plane.webp`, in scenes too.
 - Footage in a scene: `<video id="deep-sea" src="assets/sea.mp4" muted playsinline data-start="0" data-duration="4" data-media-start="2.5" data-track-index="1">` with its times in the scene's seconds. `data-playback-rate="1.5"` for a constant speed; for ramps make a new file with `footage`. Never tween a timed video: wrap it, move the wrapper.
 - Sound belongs on the film's timeline (`timeline`, `sound` with `at`), not in scenes.
+- Clips on the film's own timeline can have a camera, a look and a way to come in, set with `timeline` (shot, join), by you or by the person. It's in their `data-shot`, and `kit.shots()` at the end of index.html plays it: leave both alone when you write into that page. Scenes can be joined the same way.
 - Fast moves get a shutter's blur by themselves (`data-motion-blur` on the film's root): move things with the timeline (x, y, rotation, scale), not from a callback. `data-motion-blur="off"` on an element keeps it sharp.
 - What is covered, overlaps or runs out of the frame on purpose says so, or `check` complains: `data-layout-allow-occlusion`, `data-layout-allow-overlap`, `data-layout-allow-overflow` on it.
 - A technique from `craft` is such a scene already: `scene` with from, and changes. Its own pictures are examples (assets/example-…), put yours in.
