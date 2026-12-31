@@ -4,7 +4,8 @@ import { app } from 'electron';
 import { existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import type { BoardShot, MotionOption, SoundMove, SoundPlan, TimelineEdit } from '../../shared/motion';
+import type { BoardShot, MotionOption, SoundMove, SoundPlan, Speeds, TimelineEdit } from '../../shared/motion';
+import { JOINS, LOOKS } from '../../shared/shot';
 import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
 import { objections, type Plan, shows } from './board';
@@ -16,6 +17,7 @@ import { check, engineReady, look, sample, shrink, soundClips, type Exported, ty
 import { assetKind, motionResources, probe, type Film, stamp } from './films';
 import { GRADES, liftMoving, treat } from './footage';
 import { handOff } from './handoff';
+import { remember, respeed } from './hands';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
 import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile, search, thumbs, type Found, type FindKind } from './library';
 import { wordsIn } from './markup';
@@ -997,7 +999,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const kind = assetKind(path);
         const rel = film.freeName(`${stem}${kind === 'audio' ? '.wav' : '.mp4'}`);
         const hold = args.hold as { at: number; seconds: number } | undefined;
-        const made = await treat(film, path, film.path(rel), {
+        const how = {
           from: num(args.from),
           to: num(args.to),
           speed: Array.isArray(args.speed) ? (args.speed as Array<[number, number]>) : num(args.speed),
@@ -1012,7 +1014,11 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           closer: num(args.closer),
           ...(Array.isArray(args.on) && args.on.length === 2 ? { on: [Number(args.on[0]) / 100, Number(args.on[1]) / 100] as [number, number] } : {}),
           sound: text(args.sound) || undefined,
-        }, signal);
+        };
+        const made = await treat(film, path, film.path(rel), how, signal);
+        if (kind === 'video' && !piece) {
+          await remember(film, rel, path, how);
+        }
         if (from) {
           await film.credit(rel, from, '');
         }
@@ -1534,13 +1540,21 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'timeline',
-      'Changes what is on the film\'s timeline without touching the rest of index.html. edits is a list: {"op":"add","src":"compositions/map.html","start":4,"duration":3.5} (scenes, footage, pictures, sound: it picks a free lane; volume and from for media), {"op":"move","id":"map","start":5}, {"op":"trim","id":"map","start":5,"duration":2}, {"op":"set","id":"music","volume":0.2,"fadeOut":1.5,"rate":1,"hidden":false,"name":"Music"}, {"op":"remove","id":"map"}, {"op":"split","id":"clip","at":3.2}, {"op":"film","duration":20,"width":1080,"height":1920}. The film is as long as what is on it. All or nothing.',
+      'Changes what is on the film\'s timeline without touching the rest of index.html. edits is a list: {"op":"add","src":"compositions/map.html","start":4,"duration":3.5} (scenes, footage, pictures, sound: it picks a free lane; volume and from for media), {"op":"move","id":"map","start":5}, {"op":"trim","id":"map","start":5,"duration":2}, {"op":"set","id":"music","volume":0.2,"fadeOut":1.5,"rate":1,"hidden":false,"name":"Music"}, {"op":"remove","id":"map"}, {"op":"split","id":"clip","at":3.2}, {"op":"film","duration":20,"width":1080,"height":1920}. For footage and photos that lie on the timeline themselves, no scene needed: {"op":"shot","id":"clip","move":{"from":[50,50,1],"to":[62,40,1.4],"ease":"sine.inOut"}} is a camera move: the middle of what is seen in percent and how many times closer (at and for in seconds of the clip make it a punch-in on a word; the same from and to is a tighter crop); "look":{"name":"' + Object.keys(LOOKS).join('|') + '","much":0.7,"light":0,"contrast":0.1,"colour":0,"warm":0} its light and colours (-1 to 1); null takes one off. {"op":"join","id":"the later clip","how":"' + Object.keys(JOINS).join('|') + '","seconds":0.5,"dir":"left"} lets it come in over the clip it touches on the same lane, on the same beat as the cut was; how null makes it a cut again. {"op":"speed","id":"clip","points":[[0,1],[0.4,1],[0.55,0.25],[1,0.25]],"keep":true} is a ramp by hand: the speed at shares of its time; with keep it stays as long as it is, so cuts stay on their beats. A plain cut is right nine times out of ten; these are for the tenth. The person has the same controls next to the picture, and what they set stays. The film is as long as what is on it. All or nothing.',
       { edits: { type: 'array', items: { type: 'object' }, minItems: 1, maxItems: 60 } },
       (args) => `Changing the timeline (${plural(Array.isArray(args.edits) ? args.edits.length : 0, 'edit')})`,
-      async (args) => {
-        const edits = (Array.isArray(args.edits) ? args.edits : []) as TimelineEdit[];
-        await film.edit(edits, 'agent', 'Changed the timeline');
-        return { text: await outline(film), say: { title: `Changed the timeline`, detail: edits.slice(0, 6).map((edit) => `${edit.op} ${'id' in edit && edit.id ? edit.id : 'src' in edit ? edit.src.split('/').pop() : ''}`).join(', ') } };
+      async (args, signal) => {
+        const all = (Array.isArray(args.edits) ? args.edits : []) as Array<TimelineEdit | ({ op: 'speed'; id: string } & Speeds)>;
+        const edits = all.filter((edit): edit is TimelineEdit => edit.op !== 'speed');
+        if (edits.length) {
+          await film.edit(edits, 'agent', 'Changed the timeline');
+        }
+        for (const edit of all) {
+          if (edit.op === 'speed') {
+            await respeed(film, edit.id, { points: edit.points, keep: edit.keep !== false }, signal, 'agent');
+          }
+        }
+        return { text: await outline(film), say: { title: `Changed the timeline`, detail: all.slice(0, 6).map((edit) => `${edit.op} ${'id' in edit && edit.id ? edit.id : 'src' in edit ? edit.src.split('/').pop() : ''}`).join(', ') } };
       },
       { needs: ['edits'] },
     ),
