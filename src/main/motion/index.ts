@@ -1,0 +1,202 @@
+// Motion: films made in conversation. This is the part the window talks to; the work is in the files next to it.
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, TimelineEdit } from '../../shared/motion';
+import type { AgentId } from '../../shared/types';
+import { LAUNCH } from '../agents';
+import { restBench } from './bench';
+import { Director } from './director';
+import { engineReady, exportFilm, look, shrink, type Quality } from './engine';
+import { Films, type Film } from './films';
+import { serveFilms } from './serve';
+import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
+import { tasteFile } from './tools';
+
+interface Opened {
+  film: FilmState;
+  items: MotionItem[];
+  director: DirectorInfo;
+}
+
+export function registerMotion(getWindow: () => BrowserWindow | null): { close: () => Promise<void> } {
+  const emit = (event: MotionEvent): void => {
+    const window = getWindow();
+    if (window && !window.isDestroyed()) {
+      window.webContents.send('motion:event', event);
+    }
+  };
+  const films = new Films(emit);
+  const directors = new Map<string, Director>();
+  const exporting = new Map<string, AbortController>();
+  const settingsFile = (): string => join(app.getPath('userData'), 'motion', 'settings.json');
+
+  /** The agent of the last film, or one that's signed in. */
+  const preferred = (): AgentId => {
+    try {
+      const last = (JSON.parse(readFileSync(settingsFile(), 'utf8')) as { agent?: AgentId }).agent;
+      if (last && last in LAUNCH) {
+        return last;
+      }
+    } catch {
+      // Nothing chosen yet.
+    }
+    const home = homedir();
+    return existsSync(join(home, '.codex', 'auth.json')) || !existsSync(join(home, '.claude', '.credentials.json')) ? 'codex' : 'claude-code';
+  };
+
+  serveFilms(films);
+  onStones((list) => emit({ type: 'stones', stones: list }));
+
+  const handle = <A extends unknown[], R>(name: string, work: (...args: A) => R | Promise<R>): void => {
+    ipcMain.handle(`motion:${name}`, async (_event, ...args) => {
+      try {
+        return { ok: await work(...(args as A)) };
+      } catch (error) {
+        return { error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  };
+
+  const opened = async (film: Film): Promise<Opened> => {
+    let director = directors.get(film.id);
+    if (!director) {
+      director = new Director(film, emit, preferred);
+      directors.set(film.id, director);
+      await director.load();
+    }
+    film.opened = Date.now();
+    film.tell();
+    director.tell();
+    return { film: film.state(), items: director.items, director: director.now };
+  };
+  const directorOf = (id: string): Director => {
+    const director = directors.get(id);
+    if (!director) {
+      throw new Error('That film is not open.');
+    }
+    return director;
+  };
+
+  handle('films', (): FilmSummary[] => films.list());
+  handle('preferred', (): AgentId => preferred());
+  handle('create', async (options: { name: string; width: number; height: number }) => opened(await films.create(options)));
+  handle('open', async (id: string) => {
+    const root = films.rootOf(id);
+    if (!root) {
+      throw new Error('That film is gone.');
+    }
+    return opened(await films.openAt(root));
+  });
+  handle('open-folder', async () => {
+    const window = getWindow();
+    const picked = window && (await dialog.showOpenDialog(window, { title: 'Open a film folder', properties: ['openDirectory'] }));
+    return picked?.filePaths[0] ? opened(await films.openAt(picked.filePaths[0])) : null;
+  });
+  handle('open-path', async (path: string) => opened(await films.openAt(path)));
+  handle('forget', async (id: string) => {
+    await directors.get(id)?.close();
+    directors.delete(id);
+    await films.forget(id);
+  });
+  handle('rename', (id: string, name: string) => films.must(id).rename(name));
+
+  handle('send', (id: string, text: string, files: string[], now: boolean) => directorOf(id).send(text, files, now));
+  handle('stop', (id: string) => directorOf(id).stop());
+  handle('warm', (id: string) => directorOf(id).warm());
+  handle('pick', (id: string, item: string, option: string) => directorOf(id).pick(item, option));
+  handle('restore', (id: string, item: string) => directorOf(id).restore(item));
+  handle('clear', (id: string) => directorOf(id).clear());
+  handle('choose', (id: string, option: string, value: string) => directorOf(id).choose(option, value));
+  handle('agent', async (id: string, agent: AgentId) => {
+    if (!(agent in LAUNCH)) {
+      throw new Error('Rout doesn\'t know that agent.');
+    }
+    await directorOf(id).setAgent(agent);
+    await mkdir(dirname(settingsFile()), { recursive: true });
+    await writeFile(settingsFile(), JSON.stringify({ agent }));
+  });
+
+  ipcMain.on('motion:view', (_event, id: string, view: FilmView) => {
+    const film = films.get(id);
+    if (film && view && Number.isFinite(view.time)) {
+      film.view = view;
+    }
+  });
+  handle('edit', (id: string, edits: TimelineEdit[], label: string) => films.must(id).edit(edits, 'you', label));
+  handle('edit-text', (id: string, file: string, element: string, text: string) => films.must(id).editText(file, element, text));
+  handle('step', (id: string, direction: -1 | 1) => films.must(id).step(direction));
+  handle('bring', (id: string, paths: string[]) => films.must(id).bringIn(paths));
+  handle('save-file', async (id: string, name: string, data: Uint8Array) => {
+    const film = films.must(id);
+    const rel = film.freeName(name);
+    await mkdir(dirname(film.path(rel)), { recursive: true });
+    await writeFile(film.path(rel), data);
+    return rel;
+  });
+  handle('reveal', (id: string, rel: string) => films.must(id).reveal(rel));
+  handle('play-file', (id: string, rel: string) => shell.openPath(films.must(id).path(rel)));
+
+  /** Small pictures of the film for its timeline. Drawn once for every version of the film. */
+  handle('stills', async (id: string, times: number[]) => {
+    const film = films.must(id);
+    if (!engineReady() || !film.timeline?.clips.length) {
+      return [];
+    }
+    const mark = await film.fingerprint();
+    const folder = film.own('stills', mark);
+    const name = (time: number): string => `${Math.round(time * 1000)}.jpg`;
+    const missing = times.filter((time) => !existsSync(join(folder, name(time))));
+    if (missing.length) {
+      const made = await look(film, { at: missing.slice(0, 48) });
+      await Promise.all(made.stills.map((still, i) => shrink(still.path, join(folder, name(missing[i])), 288)));
+      // Pictures of versions long gone.
+      const old = (await readdir(film.own('stills'))).filter((one) => one !== mark);
+      await Promise.all(old.slice(0, Math.max(0, old.length - 3)).map((one) => rm(film.own('stills', one), { recursive: true, force: true })));
+    }
+    return times.map((time) => (existsSync(join(folder, name(time))) ? `rout-film://${id}/.rout/stills/${mark}/${name(time)}` : null));
+  });
+
+  handle('export', async (id: string, options: { quality: Quality; resolution?: string; fps?: number }) => {
+    const film = films.must(id);
+    if (exporting.has(id)) {
+      throw new Error('This film is being written already.');
+    }
+    const stop = new AbortController();
+    exporting.set(id, stop);
+    emit({ type: 'export', film: id, progress: 0 });
+    try {
+      const made = await exportFilm(film, options, (share) => emit({ type: 'export', film: id, progress: share }), stop.signal);
+      directors.get(id)?.movie(made);
+      return made.rel;
+    } finally {
+      exporting.delete(id);
+      emit({ type: 'export', film: id, progress: null });
+    }
+  });
+  handle('stop-export', (id: string) => exporting.get(id)?.abort());
+
+  handle('stones', (): Promise<Stone[]> => stones());
+  handle('get-stone', (id: string) => getStone(id));
+  handle('stop-stone', (id: string) => stopStone(id));
+  handle('look-again', () => lookAgain());
+  handle('tools-size', () => toolsSize());
+  handle('taste', async (words?: string) => {
+    if (typeof words === 'string') {
+      await mkdir(dirname(tasteFile()), { recursive: true });
+      await writeFile(tasteFile(), words);
+    }
+    return readFile(tasteFile(), 'utf8').catch(() => '');
+  });
+
+  return {
+    close: async () => {
+      exporting.forEach((stop) => stop.abort());
+      await Promise.all([...directors.values()].map((director) => director.close()));
+      films.closeAll();
+      restBench();
+    },
+  };
+}

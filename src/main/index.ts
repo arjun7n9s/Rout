@@ -17,6 +17,11 @@ import { registerFileIpc, registerFileScheme } from './files';
 import { registerUsageIpc } from './usage';
 import { registerShelfIpc } from './shelf';
 import { registerWatcherIpc } from './watcher';
+import { registerMotion } from './motion';
+import { BENCH_FLAG, startBench } from './motion/bench-main';
+
+// Motion's workbench is this same program, started a second time to run models on the graphics card.
+const bench = process.argv.includes(BENCH_FLAG);
 
 if (process.env.ROUT_USER_DATA) {
   app.setPath('userData', process.env.ROUT_USER_DATA);
@@ -31,17 +36,22 @@ if (process.platform === 'win32' && process.env.ROUT_DIRECT_COMPOSITION !== '1')
   app.commandLine.appendSwitch('disable-direct-composition');
 }
 // Before anything is spawned: a windowless console for agents to share, so their tools never pop up terminals.
-prepareConsole();
+if (!bench) {
+  prepareConsole();
+}
 // Automated checks run the window off-screen and unfocused, so they never get in the user's way.
 const testMode = process.env.ROUT_TEST === '1';
 if (testMode) {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 }
 
-registerFileScheme();
+if (!bench) {
+  registerFileScheme();
+}
 
 let mainWindow: BrowserWindow | null = null;
 const host = new AcpHost(() => mainWindow);
+let motion: ReturnType<typeof registerMotion> | null = null;
 
 // Packaged builds take the icon from the executable; running from source, use the one in build/.
 function windowIcon(): string | undefined {
@@ -153,8 +163,9 @@ function createWindow(): void {
   }
 }
 
-const singleInstance = app.requestSingleInstanceLock();
-if (!singleInstance) {
+if (bench) {
+  startBench();
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
@@ -186,6 +197,7 @@ if (!singleInstance) {
     registerFileIpc();
     registerUsageIpc();
     registerShelfIpc();
+    motion = registerMotion(() => mainWindow);
 
     ipcMain.on('win:minimize', () => mainWindow?.minimize());
     ipcMain.on('win:toggle-maximize', () => {
@@ -235,5 +247,6 @@ if (!singleInstance) {
   app.on('before-quit', () => {
     releaseAllDocks();
     host.disposeAll();
+    void motion?.close();
   });
 }

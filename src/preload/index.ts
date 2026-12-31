@@ -1,11 +1,27 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, TimelineEdit } from '../shared/motion';
 import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: IpcRendererEvent, payload: T) => callback(payload);
   ipcRenderer.on(channel, listener);
   return () => ipcRenderer.removeListener(channel, listener);
+}
+
+/** Motion's answers come wrapped, so an error keeps its own words on the way here. */
+async function motion<T>(name: string, ...args: unknown[]): Promise<T> {
+  const answer = (await ipcRenderer.invoke(`motion:${name}`, ...args)) as { ok?: T; error?: string };
+  if (answer.error !== undefined) {
+    throw new Error(answer.error);
+  }
+  return answer.ok as T;
+}
+
+interface OpenedFilm {
+  film: FilmState;
+  items: MotionItem[];
+  director: DirectorInfo;
 }
 
 const api = {
@@ -75,6 +91,42 @@ const api = {
     onOpenUrl: (callback: (url: string) => void) => subscribe<string>('browser:open-url', callback),
     onBlocked: (callback: (event: { webContentsId: number; count: number }) => void) =>
       subscribe<{ webContentsId: number; count: number }>('browser:blocked', callback),
+  },
+  motion: {
+    films: () => motion<FilmSummary[]>('films'),
+    preferred: () => motion<AgentId>('preferred'),
+    create: (options: { name: string; width: number; height: number }) => motion<OpenedFilm>('create', options),
+    open: (id: string) => motion<OpenedFilm>('open', id),
+    openFolder: () => motion<OpenedFilm | null>('open-folder'),
+    openPath: (path: string) => motion<OpenedFilm>('open-path', path),
+    forget: (id: string) => motion<void>('forget', id),
+    rename: (id: string, name: string) => motion<void>('rename', id, name),
+    send: (id: string, text: string, files: string[], now = false) => motion<void>('send', id, text, files, now),
+    stop: (id: string) => motion<void>('stop', id),
+    warm: (id: string) => motion<void>('warm', id),
+    pick: (id: string, item: string, option: string) => motion<void>('pick', id, item, option),
+    restore: (id: string, item: string) => motion<boolean>('restore', id, item),
+    clear: (id: string) => motion<void>('clear', id),
+    choose: (id: string, option: string, value: string) => motion<void>('choose', id, option, value),
+    agent: (id: string, agent: AgentId) => motion<void>('agent', id, agent),
+    view: (id: string, view: FilmView) => ipcRenderer.send('motion:view', id, view),
+    edit: (id: string, edits: TimelineEdit[], label: string) => motion<void>('edit', id, edits, label),
+    editText: (id: string, file: string, element: string, text: string) => motion<boolean>('edit-text', id, file, element, text),
+    step: (id: string, direction: -1 | 1) => motion<string | null>('step', id, direction),
+    bring: (id: string, paths: string[]) => motion<string[]>('bring', id, paths),
+    saveFile: (id: string, name: string, data: Uint8Array) => motion<string>('save-file', id, name, data),
+    reveal: (id: string, rel = '') => motion<void>('reveal', id, rel),
+    playFile: (id: string, rel: string) => motion<string>('play-file', id, rel),
+    stills: (id: string, times: number[]) => motion<Array<string | null>>('stills', id, times),
+    export: (id: string, options: { quality: 'draft' | 'standard' | 'high'; resolution?: string; fps?: number }) => motion<string>('export', id, options),
+    stopExport: (id: string) => motion<void>('stop-export', id),
+    stones: () => motion<Stone[]>('stones'),
+    getStone: (id: string) => motion<void>('get-stone', id),
+    stopStone: (id: string) => motion<void>('stop-stone', id),
+    lookAgain: () => motion<Stone[]>('look-again'),
+    toolsSize: () => motion<number>('tools-size'),
+    taste: (words?: string) => motion<string>('taste', words),
+    onEvent: (callback: (event: MotionEvent) => void) => subscribe<MotionEvent>('motion:event', callback),
   },
   usage: {
     report: (force?: boolean) => ipcRenderer.invoke('usage:report', force) as Promise<UsageReport>,
