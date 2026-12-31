@@ -134,7 +134,7 @@ export interface ReadStill {
 
 /** Frames of a film, read as they are and as a phone shows them. */
 export async function readStills(stills: Array<{ path: string; time: number }>, signal?: AbortSignal): Promise<ReadStill[]> {
-  const some = stills.slice(0, 12);
+  const some = stills.slice(0, 16);
   const pages = await readPictures(some.map(({ path }) => ({ path, wide: [0, PHONE] })), signal);
   return pages.flatMap((page, i) => (page ? [{ time: some[i].time, lines: linesOf(page) }] : []));
 }

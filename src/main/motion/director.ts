@@ -16,11 +16,12 @@ import { assetKind, motionResources, type Film } from './films';
 import { link, type Link } from './link';
 import { ToolServer } from './mcp';
 import { stones } from './stones';
-import { remarksInWords, strangersView } from './stranger';
+import { aboutReading, ownWords, readStills } from './reader';
+import { remarksInWords, strangersView, understood } from './stranger';
 import { judge, paceOfFilm, paceOfReference } from './study';
 import { hints } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
-import { aboutMurk } from './values';
+import { aboutMood, aboutMurk } from './values';
 
 interface Kept {
   agent: AgentId;
@@ -473,7 +474,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     this.stopped = false;
     const startVersion = film.version;
     const before = await this.scenesNow();
-    let judged = false;
+    let [judged, held] = [0, false];
     try {
       const made = await this.open();
       film.agentWorking = true;
@@ -491,13 +492,16 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
         // Nobody marks their own homework: Rout checks the film itself.
         const faults = await this.inspect();
         if (!faults?.errors.length) {
-          const slow = judged ? [] : await this.watchItself(before);
-          judged = true;
+          // Once, and once more when they would have gone on: people get to see the second cut, not the first.
+          const seen = !judged || (judged === 1 && !held) ? await this.watchItself(before) : { notes: [], stays: true };
+          held = seen.stays;
+          judged++;
+          const slow = judged > 1 && held ? [] : seen.notes;
           if (!slow.length) {
             break;
           }
           this.note(`Rout sent ${slow.length} note${slow.length === 1 ? '' : 's'} back to make it better`);
-          blocks = [{ type: 'text', text: `<rout>\nThe film works. Then it was measured, with a stopwatch and a light meter, and watched by somebody who had never seen it and doesn't know your plan. This is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film. Where a remark says that something is only named, the idea of the shot is the problem, not its timing: throw the shot away and show it happening, with a technique that does it (craft). Don't add words, don't stretch or slow what is there to hide it. You know the wish better than the stranger: what misses the point, or what the person wanted that way, you leave. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
+          blocks = [{ type: 'text', text: `<rout>\n${judged > 1 ? 'It was measured again, and somebody else watched the new cut for the first time.' : "The film works. Then it was measured, with a stopwatch and a light meter, and watched by somebody who had never seen it and doesn't know your plan."} This is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film. Where a remark says that something is only named, the idea of the shot is the problem, not its timing: throw the shot away and show it happening, with a technique that does it (craft). Don't explain a weak picture with more words, and don't stretch or slow what is there to hide it. But whoever has the sound off still has to know what this is: the few big words that say it stay. You know the wish better than the stranger: what misses the point, or what the person wanted that way, you leave. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
           continue;
         }
         if (round >= ROUNDS) {
@@ -540,7 +544,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   /** After a film was made or made over, not after a word was changed: does it hold up when somebody watches it? */
-  private async watchItself(before: Map<string, Set<string>>): Promise<string[]> {
+  private async watchItself(before: Map<string, Set<string>>): Promise<{ notes: string[]; stays: boolean }> {
     const { film } = this;
     const length = film.timeline?.duration ?? 0;
     const after = await this.scenesNow();
@@ -549,23 +553,27 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       return now && (!old || [...now].filter((line) => !old.has(line)).length > now.size * 0.3);
     });
     if (length < 8 || fresh.reduce((sum, clip) => sum + clip.duration, 0) < length / 2) {
-      return [];
+      return { notes: [], stays: true };
     }
     const notes: string[] = [];
     try {
       const [own, model] = await Promise.all([paceOfFilm(film), paceOfReference(film).catch(() => null)]);
       const { stills } = await look(film, { range: [0, length], count: 16 });
-      notes.push(...judge(own, model).notes, aboutMurk(stills, true));
+      const said = await Promise.all((film.timeline?.clips ?? []).map((clip) => (clip.kind === 'scene' && clip.src ? readFile(film.path(clip.src), 'utf8').then(ownWords, () => []) : [])));
+      notes.push(...judge(own, model).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(await readStills(stills), said.flat()));
       const everybody = await seats(film);
       const hidden = (await clarity(film, everybody)).filter(({ over }) => over < HEARD);
       notes.push(hidden.length ? `The voice is hard to follow at ${hidden.slice(0, 5).map(({ start, end }) => `${start}–${end} s`).join(', ')}: something else is about as loud. mix sets that right.` : '');
     } catch (error) {
       console.error('Could not measure the film', error);
     }
+    let stays = true;
     if (length >= 12 && !this.stopped) {
-      notes.push(...(await this.showStranger().catch(() => [])));
+      const view = await this.showStranger().catch(() => null);
+      stays = view?.stays ?? true;
+      notes.push(...(view?.notes ?? []));
     }
-    return notes.filter(Boolean);
+    return { notes: notes.filter(Boolean), stays };
   }
 
   /** What the person asked for lately, in their words, and who works on it. */
@@ -574,15 +582,15 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   /** Has the film watched by somebody who never saw it, and shows the person what they said. Costs a little of the plan. */
-  private async showStranger(): Promise<string[]> {
+  private async showStranger(): Promise<{ notes: string[]; stays: boolean }> {
     const { film } = this;
     this.watching = new AbortController();
     const done = this.startStep('stranger', 'Somebody who has never seen it watches the film');
     try {
       const view = await strangersView(film, { ...this.wish(), folder: film.own('cache') }, this.watching.signal);
-      const words = remarksInWords(view);
+      const words = [understood(view), ...remarksInWords(view)].filter(Boolean);
       await done({ title: view.stays ? 'A stranger watched it to the end' : 'A stranger would have gone on', detail: [view.why, ...words].filter(Boolean).join('\n'), images: view.sheets });
-      return [view.stays ? '' : `They would not have stayed: ${view.why}`, ...words].filter(Boolean);
+      return { notes: [view.stays ? '' : `They would not have stayed: ${view.why}`, ...words].filter(Boolean), stays: view.stays };
     } catch (error) {
       await done({ failed: true, title: 'Nobody else could watch it', detail: this.stopped ? 'Stopped' : error instanceof Error ? error.message.slice(0, 300) : undefined });
       throw error;

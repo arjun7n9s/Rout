@@ -79,3 +79,38 @@ export function aboutMurk(stills: Still[], film = false): string {
   const worst = found.reduce((a, b) => (b.murk > a.murk ? b : a));
   return `Murky at ${found.map(({ time }) => `${Math.round(time * 100) / 100} s`).join(', ')}: ${worst.murk}% of the frame is faint detail in the dark, only ${worst.deep}% is really black, ${worst.calm}% is calm. The eye has nowhere to rest and nothing stands out. Give the ground real black or real light, blur or empty it, and keep the contrast for the one thing that counts (craft: value-first).`;
 }
+
+/** The light and colour of a whole frame in three numbers: how light, green to red, blue to yellow, as the eye measures them. */
+function moodOf(path: string): number[] | null {
+  const whole = nativeImage.createFromPath(path);
+  if (whole.isEmpty()) {
+    return null;
+  }
+  const pixels = whole.resize({ width: 64, quality: 'best' }).toBitmap();
+  const curve = (value: number): number => (value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16 / 116);
+  const sum = [0, 0, 0];
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [b, g, r] = [LINEAR[pixels[i]], LINEAR[pixels[i + 1]], LINEAR[pixels[i + 2]]];
+    const [x, y, z] = [curve((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), curve(0.2126 * r + 0.7152 * g + 0.0722 * b), curve((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)];
+    sum[0] += 116 * y - 16;
+    sum[1] += 500 * (x - y);
+    sum[2] += 200 * (y - z);
+  }
+  return sum.map((value) => (value * 4) / pixels.length);
+}
+
+/** How far apart the frames of a film are in light and colour: what nine of ten pairs stay under. */
+export function apartIn(moods: number[][]): number {
+  const far = moods.flatMap((one, i) => moods.slice(i + 1).map((other) => Math.hypot(...one.map((value, k) => value - other[k])))).sort((a, b) => a - b);
+  return far.length ? far[Math.floor((far.length - 1) * 0.9)] : 0;
+}
+
+/** Whether one could see from across the room that something changes in this film. A good one stays above thirty. */
+export function aboutMood(stills: Still[]): string {
+  const moods = stills.map(({ path }) => moodOf(path)).filter((mood) => mood !== null);
+  if (moods.length < 8 || apartIn(moods) >= 18) {
+    return '';
+  }
+  const light = moods.map(([value]) => value).sort((a, b) => a - b)[Math.floor(moods.length / 2)];
+  return `The film has one light and one colour from its first second to its last: every frame is about as ${light < 32 ? 'dark' : light > 68 ? 'bright' : 'grey'} as the others. One should see its turn from across the room. What comes before it needs another light than what comes after: cold against warm, bright against dark, crowded against empty. One hard change of the whole frame does more than ten effects.`;
+}

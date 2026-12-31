@@ -30,7 +30,7 @@ import { build, languageOf, scriptFor, shapedInWords, show } from './shapes';
 import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
-import { remarksInWords, strangersView } from './stranger';
+import { remarksInWords, strangersView, understood } from './stranger';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
@@ -542,7 +542,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           throw new Error('There is nothing to watch yet.');
         }
         const view = await strangersView(film, { ...stage.wish(), folder: cache }, signal);
-        const words = remarksInWords(view);
+        const words = [understood(view), ...remarksInWords(view)].filter(Boolean);
         return { text: `They would ${view.stays ? 'stay to the end' : 'not have stayed'}: ${view.why}\n${words.map((line) => `- ${line}`).join('\n')}`, say: { title: view.stays ? 'A stranger watched it to the end' : 'A stranger would have gone on', detail: [view.why, ...words].filter(Boolean).join('\n'), images: view.sheets } };
       },
       { looks: true },
@@ -1433,9 +1433,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'storyboard',
-      'Puts your plan for the film in front of the person, shot by shot, before you build anything, and tells you what is weak about it. idea: one sentence that makes somebody say "wait, what?", not the topic. thread: what runs through the whole film and changes, on screen or in the ear. Each shot: see is what is in the frame, as something one could photograph, draw or build, not "text" or "icon"; where the voice says something nobody can photograph, it is what one sees instead (craft, group showing). words is what is spoken over it. arrives is how it comes in (slams down, camera dives into it, torn open…), different every time. pictures are the names of the pictures it needs, the same names you give to imagine, get or capture: each shows up on the board when it is there. peak marks the one shot the film is made for. A new film of more than ten seconds starts with this, after the voice or music is made, because the times come from there. Improve it until it says it is good, then order all the pictures at once.',
+      'Puts your plan for the film in front of the person, shot by shot, before you build anything, and tells you what is weak about it. idea: one sentence that makes somebody say "wait, what?", not the topic. dropped: the ideas you had and did not take. thread: what runs through the whole film and changes, on screen or in the ear. Each shot: see is what is in the frame, as something one could photograph, draw or build, not "text" or "icon"; where the voice says something nobody can photograph, it is what one sees instead (craft, group showing). Words that stand in the frame go into see, in quotes. size is how near it is. words is what is spoken over it. arrives is how it comes in (slams down, camera dives into it, torn open…), different every time. pictures are the names of the pictures it needs, the same names you give to imagine, get or capture: each shows up on the board when it is there. peak marks the one shot the film is made for. A new film of more than ten seconds starts with this, after the voice or music is made, because the times come from there. Improve it until it says it is good, then order all the pictures at once.',
       {
         idea: { type: 'string' },
+        dropped: { type: 'array', items: { type: 'string' }, maxItems: 8 },
         thread: { type: 'string' },
         shots: {
           type: 'array',
@@ -1443,7 +1444,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           maxItems: 60,
           items: {
             type: 'object',
-            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } }, peak: { type: 'boolean' } },
+            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, size: { type: 'string', enum: ['wide', 'medium', 'close', 'detail'] }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } }, peak: { type: 'boolean' } },
             required: ['from', 'to', 'see'],
           },
         },
@@ -1462,6 +1463,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             from: round(Number(shot.from) || 0),
             to: round(Number(shot.to) || 0),
             see: text(shot.see).slice(0, 300),
+            ...(/^(wide|medium|close|detail)$/.test(text(shot.size)) ? { size: text(shot.size) as BoardShot['size'] } : {}),
             ...(text(shot.words) ? { words: text(shot.words).slice(0, 300) } : {}),
             ...(text(shot.arrives) ? { arrives: text(shot.arrives).slice(0, 120) } : {}),
             ...(families.has(technique) ? { technique } : {}),
@@ -1473,7 +1475,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const [idea, thread] = [text(args.idea).slice(0, 240), text(args.thread).slice(0, 240)];
         stage.board({ shots, ...(idea ? { idea } : {}), ...(thread ? { thread } : {}) });
         const model = await paceOfReference(film).catch(() => null);
-        const weak = objections({ shots, idea, thread }, model?.middle ?? null, families);
+        const dropped = (Array.isArray(args.dropped) ? args.dropped : []).map(text).filter(Boolean);
+        const spoken = Boolean(film.timeline?.clips.some((clip) => clip.kind === 'audio' && clip.mix?.role === 'voice'));
+        const weak = objections({ shots, idea, thread, dropped, spoken }, model?.middle ?? null, families);
         if (lost.length) {
           const near = await Promise.all([...new Set(lost)].slice(0, 6).map(async (name) => `${name} (${all.filter((one) => alike(one.id, name)).map((one) => one.id).concat((await fitting(name.replace(/-/g, ' '), { count: 2 })).map(({ one }) => one.id)).slice(0, 2).join(' or ') || 'look with craft'}?)`));
           weak.push(`There is no technique called ${near.join(', ')}.`);

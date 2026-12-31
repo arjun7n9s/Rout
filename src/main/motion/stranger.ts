@@ -18,6 +18,8 @@ export interface Remark {
 }
 
 export interface View {
+  /** What they take it to be about, from the pictures alone. */
+  about: string;
   stays: boolean;
   why: string;
   remarks: Remark[];
@@ -66,7 +68,7 @@ function read(answer: string, seconds: number, known: Set<string>): View {
       instead: String(one.instead).slice(0, 500),
       ...(one.technique && known.has(String(one.technique)) ? { technique: String(one.technique) } : {}),
     }));
-  return { stays: data.stays !== false, why: String(data.why ?? '').slice(0, 300), remarks };
+  return { about: String(data.about ?? '').slice(0, 300), stays: data.stays !== false, why: String(data.why ?? '').slice(0, 300), remarks };
 }
 
 export async function strangersView(film: Film, { agent, wish, folder }: { agent: AgentId; wish: string; folder: string }, signal?: AbortSignal): Promise<View & { sheets: string[] }> {
@@ -79,22 +81,26 @@ The pictures are its frames in reading order, ${perSecond} for every second, eac
 ${words ? `What is spoken, and when:\n${words}\n` : 'Nobody speaks in it.\n'}
 It was ordered with these words: “${wish.slice(0, 1200)}”
 
-Watch it the way people do: on a phone, with the thumb ready to go on. Then say what you would tell a colleague you respect: not whether it's good, but what to change so that people watch to the end and show it to somebody. Look for, in this order:
+Watch it the way people do: on a phone, with the sound off and the thumb ready to go on. First write down what you take it to be about: what it is, for whom, and what one should do now, only from what can be seen and read in the pictures. Don't guess from the order. If it can't be told, that is your first remark. Then say what you would tell a colleague you respect: not whether it's good, but what to change so that people watch to the end and show it to somebody. Look for, in this order:
 1. Something the voice talks about and the picture only names. A word on a photo is a label, not an idea. What would one see if it really happened in front of us?
 2. The first two seconds: a question, or an announcement?
 3. The same shot again: the same composition, the same kind of picture with the same kind of word, the same way to arrive.
 4. No peak. Is there a shot one would describe to a friend?
 5. Pictures that are wrong for the words, or hard to read: the subject small, cut off, covered, dark on dark, two things fighting.
 6. A stretch in which nothing changes.
-Leave small things alone while there are big ones. Don't praise. Don't ask for more words on the screen, and for nothing the person ruled out.
+7. One mood from start to end: nothing in light, colour or size tells that something has changed.
+Leave small things alone while there are big ones. Don't praise. Don't ask for words that repeat what one sees anyway, and for nothing the person ruled out.
 
-Answer with JSON and nothing else: {"stays":true,"why":"one sentence: where the thumb moves, or what holds it","remarks":[{"from":7.5,"to":9.5,"weak":"what is weak, concretely","instead":"what one would see there instead, so that somebody could build it, in one or two sentences","technique":"an id from the list, if one of them does it"}]}. Three to five remarks, the one that changes most first. Use no tools and look at nothing else.
+Answer with JSON and nothing else: {"about":"what you take it to be, in one or two sentences","stays":true,"why":"one sentence: where the thumb moves, or what holds it","remarks":[{"from":7.5,"to":9.5,"weak":"what is weak, concretely","instead":"what one would see there instead, so that somebody could build it, in one or two sentences","technique":"an id from the list, if one of them does it"}]}. Three to five remarks, the one that changes most first. Use no tools and look at nothing else.
 
 Techniques there are: ${list}`;
   return errand({ agent, ask: [ask], show: files, effort: 'medium', signal }, async (_room, answer) => ({ ...read(answer, film.timeline?.duration ?? 0, new Set(all.map((one) => one.id))), sheets: files }));
 }
 
 const time = (value: number): string => String(Math.round(value * 10) / 10);
+
+/** What reached somebody who had the sound off. Only the one who made it knows whether that is what it says. */
+export const understood = (view: View): string => (view.about ? `With the sound off they took it to be: “${view.about}” If that isn't what the film is there to say, say it, early and large.` : '');
 
 /** The remarks as lines for the one who made the film. */
 export const remarksInWords = (view: View): string[] =>
