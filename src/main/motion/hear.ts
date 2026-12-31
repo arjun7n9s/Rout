@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
-import { soundClips } from './engine';
+import { engineReady, soundClips, writeSound } from './engine';
 import type { Film } from './films';
 import { probe } from './films';
 import { bytes, ffmpeg, locate, must, run, toolsHome } from './programs';
@@ -64,7 +64,8 @@ export function beatsOf(path: string, folder: string): Promise<Rhythm> {
 }
 
 export interface Loudness {
-  /** Loudness of the whole (LUFS), the loudest peak (dBTP), and the range between quiet and loud (LU). */
+  /** Loudness of the whole (LUFS), the loudest peak (dBTP), and the range between quiet and loud (LU). One channel counts
+   * as two, because that's how a film plays it. */
   lufs: number | null;
   peak: number | null;
   range: number | null;
@@ -76,7 +77,7 @@ export async function loudness(path: string): Promise<Loudness> {
   if (!program) {
     throw new Error('FFmpeg is missing.');
   }
-  const ran = await run(program, ['-hide_banner', '-nostdin', '-i', path, '-vn', '-af', 'silencedetect=noise=-42dB:d=0.35,ebur128=peak=true', '-f', 'null', '-'], { timeout: 180_000 });
+  const ran = await run(program, ['-hide_banner', '-nostdin', '-i', path, '-vn', '-af', 'aformat=channel_layouts=stereo,silencedetect=noise=-42dB:d=0.35,ebur128=peak=true', '-f', 'null', '-'], { timeout: 180_000 });
   const summary = ran.stderr.slice(ran.stderr.lastIndexOf('Summary:'));
   const value = (pattern: RegExp): number | null => {
     const found = Number(pattern.exec(summary)?.[1]);
@@ -256,8 +257,22 @@ export function asLines(words: Word[]): string {
   return lines.map((line) => `${line[0].start.toFixed(2)}–${(line.at(-1) as Word).end.toFixed(2)}  ${line.map((word) => word.text).join(' ')}`).join('\n');
 }
 
+/** What each mix on disk was made from. */
+const mixes = new Map<string, string>();
+
 /** Everything the film plays, mixed the way it will be, to measure it. Null when it's silent. */
 export async function mixdown(film: Film, out: string, signal?: AbortSignal): Promise<string | null> {
+  const heard = soundClips(film);
+  // Curves and effects are the film engine's; without any, putting the files together is quicker and the same.
+  if (engineReady() && heard.some((clip) => clip.mix || clip.curve || clip.fadeIn || clip.fadeOut)) {
+    const mark = createHash('sha1').update(JSON.stringify(heard)).digest('hex').slice(0, 16);
+    if (mixes.get(out) !== mark || !existsSync(out)) {
+      await writeSound(film, out, undefined, signal);
+      mixes.set(out, mark);
+    }
+    return out;
+  }
+  mixes.delete(out);
   const clips = [];
   for (const clip of soundClips(film)) {
     const path = film.path(decodeURIComponent(clip.src as string));

@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path';
 import type { FilmClip } from '../../shared/motion';
 import { developed } from './develop';
 import type { Film } from './films';
-import { run, toolsHome, type Ran, type RunOptions } from './programs';
+import { ffmpeg, run, toolsHome, type Ran, type RunOptions } from './programs';
 
 export const BLOODMOTION = {
   version: '0.5.0',
@@ -359,6 +359,24 @@ export async function exportFilm(
   } finally {
     await rm(making, { force: true }).catch(() => undefined);
   }
+}
+
+/** The sound of a film without its picture, exactly as the finished video has it: curves, effects and all. */
+export function writeSound(film: Film, out: string, heard: (clip: FilmClip) => boolean = () => true, signal?: AbortSignal): Promise<string> {
+  return inTurn(async () => {
+    await mkdir(dirname(out), { recursive: true });
+    const video = `${out}.mp4`;
+    try {
+      const ran = await film.soundPage(heard, (page) => engine(film, ['render', page, '-o', video, '--quality', 'draft', '--fps', '10', '--no-cache'], { timeout: 300_000, signal }));
+      if (ran.code !== 0 || !existsSync(video)) {
+        throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || "The film's sound couldn't be written.");
+      }
+      await ffmpeg(['-i', video, '-vn', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', out], { signal });
+      return out;
+    } finally {
+      await rm(video, { force: true });
+    }
+  });
 }
 
 /** Clips that make sound, in the order they start. */
