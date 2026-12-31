@@ -1,6 +1,7 @@
 // What can be set on a clip: where its camera goes, its light and colours, how it comes in, and which one lies on top.
 // Usage: node --import ./tests/ts-hooks.mjs tests/motion-shots-test.mjs
 import assert from 'node:assert/strict';
+import { paced } from '../src/main/motion/hands.ts';
 import { applyEdit, readTimeline } from '../src/main/motion/markup.ts';
 import { between, filterOf, gradeOf, inside, LOOKS, tidyShot } from '../src/shared/shot.ts';
 
@@ -121,5 +122,26 @@ check('looks change what they should and leave black black', () => {
 check('nothing gets into the page that is not meant to be there', () => {
   assert.equal(tidyShot({ move: { from: ['x', 1, 2], to: null }, join: { how: 'explode' }, look: { name: '"><script>' } }), null);
   assert.deepEqual(tidyShot({ move: { from: [50, 50, 99], to: [50, 50, 1], ease: 'steps(3)' } }).move, { from: [50, 50, 8], to: [50, 50, 1] });
+});
+const seen = { from: 4, to: 6, seconds: 2, whole: 20 };
+check('at another speed a clip stays as long as it is, and shows more or less', () => {
+  const slow = paced({ points: [[0, 0.5], [1, 0.5]], keep: true }, seen);
+  assert.deepEqual([slow.from, slow.to, slow.seconds], [4, 5, 2]);
+  const ramp = paced({ points: [[0, 1], [0.3, 1], [0.5, 4], [1, 4]], keep: true }, seen);
+  near(ramp.seconds, 2);
+  assert.ok(ramp.to - ramp.from > 4 && ramp.to - ramp.from < 6, `${ramp.to - ramp.from}`);
+  near(ramp.speed[0][1], 1);
+  near(ramp.speed.at(-1)[1], 4);
+  ramp.speed.slice(1).forEach(([at], i) => assert.ok(at > ramp.speed[i][0]));
+});
+check('or it shows the same in more or less time', () => {
+  const half = paced({ points: [[0, 0.5], [1, 0.5]], keep: false }, seen);
+  assert.deepEqual([half.from, half.to, half.seconds], [4, 6, 4]);
+});
+check('it takes what was filmed before when there is not enough after, and gets shorter when there is not enough at all', () => {
+  const late = paced({ points: [[0, 4], [1, 4]], keep: true }, { ...seen, from: 15, to: 17 });
+  assert.deepEqual([late.from, late.to, late.seconds], [12, 20, 2]);
+  const short = paced({ points: [[0, 4], [1, 4]], keep: true }, { ...seen, whole: 6 });
+  assert.deepEqual([short.from, short.to, short.seconds], [0, 6, 1.5]);
 });
 console.log(`${passed} passed`);

@@ -267,6 +267,22 @@ export interface FilmingState {
   clicks?: number;
 }
 
+/** How fast a clip runs: the speed at shares of its time, 0 to 1. */
+export interface Speeds {
+  points: Array<[number, number]>;
+  /** It stays as long as it is, and shows more or less of what was filmed. */
+  keep: boolean;
+}
+
+/** How a clip runs now, and what it's cut out of. */
+export interface Paced extends Speeds {
+  /** What was filmed, the second of it the clip begins with, how much is seen, and how long all of it is. */
+  src: string;
+  from: number;
+  used: number;
+  whole: number;
+}
+
 /** What a first cut out of raw footage should be like. */
 export interface FirstCut {
   seconds: number;

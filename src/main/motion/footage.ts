@@ -2,6 +2,7 @@
 // another shape that follows the subject, a clean voice, and people lifted out of moving pictures.
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
+import type { Righted } from '../../shared/shot';
 import { onBench } from './bench';
 import { FROM_JPEG, toJpeg } from './colour';
 import { probe, type Film, stamp } from './films';
@@ -88,7 +89,7 @@ export interface Levels {
 }
 
 /** What scopes would show, from a few small frames. */
-async function levels(path: string, from: number, seconds: number, signal?: AbortSignal): Promise<Levels> {
+export async function levels(path: string, from: number, seconds: number, signal?: AbortSignal): Promise<Levels> {
   const program = await locate('ffmpeg');
   if (!program) {
     throw new Error('FFmpeg is missing.');
@@ -141,7 +142,7 @@ function toLevels(is: Levels, wanted: Levels, strength = 0.9): string {
  * middle when that is dark. One curve for all colours, so that the sea stays blue. A cast is only taken out as far as it shows
  * in what should be grey.
  */
-export function setRight({ low, mid, high, colour, grey }: Levels): string {
+export function righted({ low, mid, high, colour, grey }: Levels): Righted {
   const [x0, x2] = [between(Math.min(...low), 0, 0.16), between(Math.max(...high), 0.4, 1)];
   const y0 = x0 > 0.02 ? x0 * 0.55 + 0.006 : x0;
   // Fog may stay fog: it gets a third more contrast at most.
@@ -152,17 +153,19 @@ export function setRight({ low, mid, high, colour, grey }: Levels): string {
   const straight = Math.max(y0 + (middle - x0) * ((y2 - y0) / (x2 - x0)), Math.min(middle, 0.42));
   const y1 = between(straight + between((0.42 - straight) * 0.4, -0.035, 0.065), y0 + 0.02, y2 - 0.02);
   const points = [[0, 0], ...(x0 > 0.02 ? [[x0, y0]] : []), [middle, y1], [Math.max(middle + 0.04, x2), y2], [1, 1]].filter(([x], i, all) => !i || x > all[i - 1][0] + 0.008);
-  const curve = points.map(([x, y]) => `${round(x)}/${round(between(y, 0, 1))}`).join(' ');
-  const steps = [`curves=interp=pchip:all='${curve}'`];
-  if (grey) {
-    const even = grey.reduce((sum, value) => sum + value, 0) / 3;
-    const gains = grey.map((value) => 1 + between(even / Math.max(0.05, value) - 1, -0.09, 0.09) * 0.55);
-    if (gains.some((value) => Math.abs(value - 1) > 0.008)) {
-      steps.unshift(`colorchannelmixer=rr=${round(gains[0])}:gg=${round(gains[1])}:bb=${round(gains[2])}`);
-    }
-  }
-  const more = colour < 0.12 ? 1.12 : colour > 0.42 ? 0.93 : 1.03;
-  return `${steps.join(',')},eq=saturation=${more}`;
+  const even = grey ? grey.reduce((sum, value) => sum + value, 0) / 3 : 0;
+  return {
+    curve: points.map(([x, y]) => [round(x), round(between(y, 0, 1))]),
+    gains: (grey ?? [1, 1, 1]).map((value) => (grey ? round(1 + between(even / Math.max(0.05, value) - 1, -0.09, 0.09) * 0.55) : 1)),
+    colour: colour < 0.12 ? 1.12 : colour > 0.42 ? 0.93 : 1.03,
+  };
+}
+
+/** The same, for ffmpeg. */
+export function setRight(is: Levels): string {
+  const { curve, gains, colour } = righted(is);
+  const mixer = gains.some((value) => Math.abs(value - 1) > 0.008) ? [`colorchannelmixer=rr=${gains[0]}:gg=${gains[1]}:bb=${gains[2]}`] : [];
+  return [...mixer, `curves=interp=pchip:all='${curve.map(([x, y]) => `${x}/${y}`).join(' ')}'`, `eq=saturation=${colour}`].join(',');
 }
 
 /** Where the subject is over time, as shares of the width and height. */

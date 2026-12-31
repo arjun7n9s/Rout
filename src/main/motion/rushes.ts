@@ -196,7 +196,9 @@ export async function roughCut(film: Film, wish: Wish, by: 'you' | 'agent', tell
     const piece = `assets/cut/${stamp}-${String(i + 1).padStart(2, '0')}-${called(shot.rel).replace(/[^\w-]+/g, '-').toLowerCase().slice(0, 40)}.mp4`;
     await mkdir(dirname(film.path(piece)), { recursive: true });
     const other = info?.width ? Math.abs(info.width / info.height - frame.width / frame.height) > 0.03 : false;
-    await treat(film, film.path(shot.rel), film.path(piece), { from, to, quick: true, balance: levelsOf(rush, from, to), steady: shaky(shot.rel), ...(other || (info?.width ?? 0) > 2200 ? { shape } : {}) }, signal);
+    const how = { balance: levelsOf(rush, from, to), steady: shaky(shot.rel), ...(other || (info?.width ?? 0) > 2200 ? { shape } : {}) };
+    await treat(film, film.path(shot.rel), film.path(piece), { ...how, from, to, quick: true }, signal);
+    await film.keepRecipe(piece, { src: shot.rel, from, to, how });
     tell(0.55 + (0.4 * ++ready) / shots.length, 'Getting the shots ready');
     return { ...shot, piece, lead: shot.from - from };
   });

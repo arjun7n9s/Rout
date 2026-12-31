@@ -7,6 +7,7 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
 import type { AssetKind, FilmAsset, FilmClip, FilmState, FilmSummary, FilmTimeline, FilmView, MotionEvent, SoundPlan, TimelineEdit } from '../../shared/motion';
 import { applyEdit, attr, kindOfFile, onlyScene, onlySound, parse, readTimeline, remix, rootOf, setText } from './markup';
+import type { Treatment } from './footage';
 import type { Span } from './mix';
 import { download, locate, run, toolsHome } from './programs';
 import { rateOf } from './retime';
@@ -138,6 +139,16 @@ function posterOf(root: string, id: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** How a piece of footage came to be, so that it can be made again a little differently, from what was filmed. */
+export interface Recipe {
+  src: string;
+  from: number;
+  to: number;
+  how: Partial<Treatment>;
+  /** When it runs at other speeds: as they were asked for, and when each second of the source (after from) is shown. */
+  speeds?: { points: Array<[number, number]>; keep: boolean; curve: Array<[number, number]> };
 }
 
 /** What Rout knows about a sound of the film: the part it plays, and when somebody speaks in it. */
@@ -526,6 +537,19 @@ export class Film {
     } catch {
       return {};
     }
+  }
+
+  async recipe(rel: string): Promise<Recipe | null> {
+    return (await this.readOwn<Record<string, Recipe>>('recipes.json'))?.[rel] ?? null;
+  }
+
+  async keepRecipe(rel: string, recipe: Recipe): Promise<void> {
+    await this.queue(async () => {
+      const all = (await this.readOwn<Record<string, Recipe>>('recipes.json')) ?? {};
+      // Pieces that are gone don't need one.
+      const kept = Object.fromEntries(Object.entries(all).filter(([one]) => existsSync(this.path(one))));
+      await this.writeOwn('recipes.json', { ...kept, [rel]: recipe });
+    });
   }
 
   async learnSound(src: string, more: KnownSound): Promise<void> {

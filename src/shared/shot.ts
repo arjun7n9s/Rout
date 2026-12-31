@@ -182,6 +182,18 @@ export function between(from: Framing, to: Framing, k: number): Framing {
   return [a[0] + (b[0] - a[0]) * way, a[1] + (b[1] - a[1]) * way, 1 / size];
 }
 
+/** The speed at a share of the clip's time, gliding from point to point. */
+export function speedAt(points: Array<[number, number]>, share: number): number {
+  const next = points.findIndex(([at]) => at > share);
+  if (next <= 0) {
+    return (next < 0 ? points.at(-1) : points[0])?.[1] ?? 1;
+  }
+  const [[a, from], [b, to]] = [points[next - 1], points[next]];
+  const t = (share - a) / Math.max(1e-6, b - a);
+  // Twice as fast is as far from normal as half as fast.
+  return from * (to / from) ** (t * t * (3 - 2 * t));
+}
+
 const number = (value: unknown, low: number, high: number): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? clamp(value, low, high) : undefined);
 const framing = (value: unknown): Framing | null => (Array.isArray(value) && value.length === 3 && value.every((one) => typeof one === 'number' && Number.isFinite(one)) ? inside(value as Framing) : null);
 const kept = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined)) as T;
