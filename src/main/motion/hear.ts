@@ -17,7 +17,7 @@ export interface Word {
 }
 
 /** Something worked out about a file, kept until the file changes. */
-async function kept<T>(path: string, folder: string, what: string, make: () => Promise<T>): Promise<T> {
+export async function kept<T>(path: string, folder: string, what: string, make: () => Promise<T>): Promise<T> {
   const info = await stat(path);
   const key = createHash('sha1').update(`${what}|${path.toLowerCase()}|${info.size}|${info.mtimeMs}`).digest('hex').slice(0, 20);
   const file = join(folder, `${what.split(' ')[0]}-${key}.json`);

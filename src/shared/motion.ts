@@ -262,6 +262,27 @@ export interface FilmingState {
   clicks?: number;
 }
 
+/** What a first cut out of raw footage should be like. */
+export interface FirstCut {
+  seconds: number;
+  pace: 'calm' | 'even' | 'fast';
+  /** A song that is in the film, or a style Rout writes the music in. */
+  music?: string;
+  style?: string;
+}
+
+/** The styles of music Rout can write, and what they're called in the window. */
+export const MUSIC_STYLES = {
+  upbeat: 'Upbeat',
+  cinematic: 'Cinematic',
+  lofi: 'Lo-fi',
+  house: 'House',
+  phonk: 'Phonk',
+  documentary: 'Documentary',
+  minimal: 'Minimal',
+  tension: 'Tension',
+} as const;
+
 export type MotionEvent =
   | { type: 'film'; film: FilmState }
   | { type: 'films'; films: FilmSummary[] }
@@ -272,6 +293,8 @@ export type MotionEvent =
   | { type: 'export'; film: string; progress: number | null; note?: string }
   | { type: 'stones'; stones: Stone[] }
   | ({ type: 'filming'; film: string } & FilmingState)
+  /** A first cut is being made: how far it is, and what it's at. Null when it's done. */
+  | { type: 'cutting'; film: string; share: number | null; words: string }
   | { type: 'seek'; film: string; time: number };
 
 /** A change to the timeline, from a drag or from the agent. */
@@ -282,5 +305,5 @@ export type TimelineEdit =
   | { op: 'sound'; id: string; plan: SoundPlan | null }
   | { op: 'remove'; id: string }
   | { op: 'split'; id: string; at: number }
-  | { op: 'add'; src: string; start: number; duration?: number; lane?: number; id?: string; volume?: number; from?: number }
+  | { op: 'add'; src: string; start: number; duration?: number; lane?: number; id?: string; name?: string; volume?: number; from?: number }
   | { op: 'film'; duration?: number; width?: number; height?: number };
