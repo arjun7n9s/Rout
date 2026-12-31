@@ -1,6 +1,22 @@
 // Rout's half inside a film's preview. The film is sealed off, so when the person points at the picture, this says what
 // is there: what it is, which file it's in and how to find it again. It reads the page and changes nothing.
 (() => {
+  // Pictures a script makes ask for themselves like those in the page do (serve.ts), or no canvas could show them.
+  const create = Document.prototype.createElement;
+  Document.prototype.createElement = function (name, ...more) {
+    const made = create.call(this, name, ...more);
+    if (/^(img|video)$/i.test(name)) {
+      made.crossOrigin = 'anonymous';
+    }
+    return made;
+  };
+  window.Image = class extends window.Image {
+    constructor(...size) {
+      super(...size);
+      this.crossOrigin = 'anonymous';
+    }
+  };
+
   const OWN = '.kit-w, .kit-l, .kit-mask, .kit-marker, .kit-marked > span, .kit-chrome > span, .kit-chrome, .word, .now, .sheet, .edge, .inside, tspan, b, i, em, strong, span, small, a';
   const cut = (text, length) => (text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text);
   const nice = (name) => name.replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim();

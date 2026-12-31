@@ -83,7 +83,7 @@ export function serveFilms(films: Films): void {
       if (type?.startsWith('text/html')) {
         const html = text ?? (await readFile(path, 'utf8'));
         const words = rel === 'index.html' && film ? html + (await sceneWords(film.root, film.timeline?.clips.map((clip) => clip.src ?? '') ?? [])) : html;
-        return new Response(rel === 'index.html' ? dress(html, fontStyles(words)) : html, { headers: { ...headers, 'Content-Type': type, 'Content-Security-Policy': POLICY } });
+        return new Response(readable(rel === 'index.html' ? dress(html, fontStyles(words)) : html), { headers: { ...headers, 'Content-Type': type, 'Content-Security-Policy': POLICY } });
       }
       if (text !== null) {
         return new Response(text, { headers: { ...headers, 'Content-Type': type ?? 'text/plain; charset=utf-8' } });
@@ -102,6 +102,11 @@ export function serveFilms(films: Films): void {
 async function sceneWords(root: string, sources: string[]): Promise<string> {
   const pages = sources.filter((src) => /\.html?$/i.test(src)).map((src) => readFile(join(root, src), 'utf8').catch(() => ''));
   return (await Promise.all(pages)).join('\n');
+}
+
+/** Sealed off as it is, a page may not draw even its own pictures on a canvas unless it asks for them this way. */
+function readable(html: string): string {
+  return html.replace(/<(img|video)(?=\s)(?![^>]*\bcrossorigin\b)/gi, '<$1 crossorigin');
 }
 
 /** Adds what the preview needs in front of a film's own scripts: the player's half, fonts, and pointing at things. */
