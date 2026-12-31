@@ -22,13 +22,23 @@ Every message has a "Go back to before this". Rout remembers what you like when 
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 60 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a newspaper with the line that matters, windows that swarm, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 72 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 86 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+
+![A few of them](motion-moves.webp)
 
 The agent looks things up by what one should feel, the storyboard names a technique for each shot, and Rout suggests what fits when a shot has none. `scene` can start from any of them and only change words, pictures and times.
 
 It learns, too. Give it a video or a tutorial with something it doesn't have. It builds the move, tries it and keeps it, for this film and the next ones. Those are under Yours in Moves.
 
 None of this needs a generated picture. Your footage, photos and screens come first, then what the archives have, then type, maps, charts and light. Painting is for what nobody can film.
+
+## The studio
+
+For products, devices, logos and whatever should be picked up and turned round there's a studio in three dimensions, inside a scene: a camera with real lenses, soft shadows, mirror images, focus, motion blur. Your own screen recording runs on the laptop in it and lights its keys. A phone comes apart in the air, and the names stick to its parts. Words and logos become metal. It plays live in the preview.
+
+![Six shots from it](motion-studio.webp)
+
+Nobody needs Blender for this. The agent builds models from a short script (`model`) and sees them from four sides a second later, takes one of the free ones (`find`), or uses yours: any .glb.
 
 ## What the agent can do
 
@@ -44,11 +54,16 @@ It gets these as MCP tools, whichever agent it is:
 | Pictures | `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, `cutout`, `depth`. `imagine` has things painted: a shot with its poses, its lights and other camera angles, or a sheet of things, each cut out |
 | Footage | `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it |
 | Sound | `speak`, `music`, `sound`, and `mix`, the desk: levels, music that steps back while somebody speaks (and does it again when you move the voice), a tape that stops, a voice over the phone or in a church |
-| 3D | `blender`, when you have it, and three.js |
+| 3D | `model` builds a thing from a script and names its parts, the studio films it. `blender`, when you have it, for cloth, smoke and things that break |
 | You | `storyboard` with the idea and what runs through the film, `ask` with moving samples, `remember` |
 | Others | `stranger`: somebody who has never seen the film watches it |
+| Out | `render` writes the video, or a folder for another editor |
 
 When it's done, Rout checks the film itself, with a stopwatch and a light meter. Then a second agent that knows nothing about the plan watches it as a stranger would and says where it would have gone on, and what it wanted to see there instead. Both go back to the first one before you have to say it. You see the remarks in the chat.
+
+## Going on elsewhere
+
+Export has a second button, "Go on in another editor". It writes a folder with the picture cut into its scenes, voice, music and effects on tracks of their own with all their levels in them, and a timeline (OpenTimelineIO) that puts them together. DaVinci Resolve opens it from 18.5 on, Premiere Pro from 25. For any other program the pieces are named in order.
 
 ## What it runs on
 
@@ -56,7 +71,8 @@ Rout's installer has none of the big parts in it. The Tools tab fetches each whe
 
 - [bloodmotion](https://github.com/bikinmotion/bloodmotion), written in Blood, draws the frames, checks the film and writes the video.
 - BEN2 cuts subjects out, Depth Anything sees depth in photos, Whisper writes down speech, Kokoro speaks. On the graphics card where that helps.
-- FFmpeg and, if you want 3D, Blender are taken from your computer.
+- [Sculta](https://github.com/wrong-nebula/sculta) builds the models. It's three megabytes and comes by itself when the first one is wanted. The studio draws them with [three.js](https://threejs.org), and that is in Rout.
+- FFmpeg is taken from your computer, and Blender if you have it.
 
 Some things go through accounts you already have, and count against those plans:
 
@@ -92,7 +108,7 @@ It's the [HyperFrames](https://github.com/heygen-com/hyperframes) format: HTML w
 
 ```
 node tests/motion-test.mjs                                        # a whole film, with a stand-in for the agent
-node --import ./tests/ts-hooks.mjs tests/motion-markup-test.mjs   # also: craft, board, mix, rhythm, sound, footage
+node --import ./tests/ts-hooks.mjs tests/motion-markup-test.mjs   # also: craft, board, mix, rhythm, sound, footage, solid, handoff
 ```
 
 Set `ROUT_MOTION_TOOLS` to a folder with the tools in it, and the first one draws, checks and writes the film too.
