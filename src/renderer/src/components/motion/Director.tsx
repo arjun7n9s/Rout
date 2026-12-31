@@ -16,7 +16,7 @@ type Of<T extends MotionItem['type']> = Extract<MotionItem, { type: T }>;
 
 const ICONS: Record<string, IconName> = {
   film: 'motion', scene: 'motion', look: 'eye', check: 'check', listen: 'ear', watch: 'film', find: 'search', get: 'download', imagine: 'palette', cutout: 'cutout', depth: 'cube', footage: 'scissors',
-  capture: 'globe', speak: 'mic', sound: 'wave', music: 'music', blender: 'cube', timeline: 'motion', render: 'film', ask: 'help', storyboard: 'openPanes', pace: 'gauge', remember: 'brain', edit: 'mark', read: 'file', run: 'terminal', web: 'globe', think: 'brain',
+  capture: 'globe', speak: 'mic', sound: 'wave', music: 'music', blender: 'cube', timeline: 'motion', render: 'film', ask: 'help', storyboard: 'openPanes', pace: 'gauge', stranger: 'eye', mix: 'sliders', craft: 'film', track: 'pin', talk: 'mic', remember: 'brain', edit: 'mark', read: 'file', run: 'terminal', web: 'globe', think: 'brain',
 };
 
 function Pictures({ film, list, small = false }: { film: FilmState; list: string[]; small?: boolean }) {
@@ -189,16 +189,24 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
           {item.shots.length} shots{wanted.length ? ` · ${here} of ${wanted.length} pictures` : ''}
         </span>
       </button>
+      {open && (item.idea || item.thread) ? (
+        <p className="m-board-idea">
+          {item.idea}
+          {item.thread ? <small>{item.thread}</small> : null}
+        </p>
+      ) : null}
       {open ? (
         <ol>
           {item.shots.map((shot, i) => (
-            <li key={i}>
+            <li key={i} className={shot.peak ? 'peak' : ''}>
               <button onClick={() => clock.seek(shot.from)} title={[shot.arrives, shot.sound].filter(Boolean).join(' · ')}>
                 <span className="m-board-face">
                   {faces[i].length ? (
                     faces[i].slice(0, 3).map((one) =>
                       one.asset ? one.asset.kind === 'video' ? <video key={one.name} src={`${filmFile(film, one.asset.path)}#t=0.3`} preload="metadata" muted /> : <img key={one.name} src={filmFile(film, one.asset.path)} alt="" loading="lazy" /> : <i key={one.name} />,
                     )
+                  ) : shot.technique ? (
+                    <img src={`rout-film://craft/__rout/poster?id=${encodeURIComponent(shot.technique)}`} alt="" loading="lazy" onError={(event) => (event.currentTarget.style.visibility = 'hidden')} />
                   ) : (
                     <Ic name="motion" size={14} />
                   )}
@@ -207,8 +215,10 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
                   <em>
                     {shot.from.toFixed(1)}–{shot.to.toFixed(1)}
                   </em>
+                  {shot.peak ? <b title="The shot this film is made for">Peak</b> : null}
                   {shot.see}
                   {shot.words ? <q>{shot.words}</q> : null}
+                  {shot.technique ? <small>{shot.technique.replace(/-/g, ' ')}</small> : null}
                 </span>
               </button>
             </li>
