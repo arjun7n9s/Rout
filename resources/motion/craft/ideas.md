@@ -198,7 +198,7 @@ group: sound
 also: ducking, voice over music, mix levels, sidechain, loudness
 feels: effortless
 use: whenever somebody speaks
-how: music 10 to 14 dB down under words, 80 ms in, 0.4 to 0.6 s out, and up again in pauses longer than a second. Voice first, then everything else. The finished film sits at -14 LUFS with peaks under -1 dB. Listen once on phone speakers
+how: music 10 to 14 dB down under words, 80 ms in, 0.4 to 0.6 s out, and up again in pauses longer than a second. Voice first, then everything else. The finished film sits at -14 LUFS with peaks under -1 dB. The tool mix does all of it, keeps doing it when a voice is moved, and tells which line is hard to understand
 
 ## music-shape: Cut the music like a scene
 group: sound
@@ -212,14 +212,44 @@ group: sound
 also: low pass filter, muffled, inside the head, tinnitus, shock
 feels: shock, inside somebody's head
 use: a blow, bad news, being alone in a crowd
-how: everything above 400 Hz goes within 0.15 s, a heartbeat or a thin high tone stays, 1.5 to 3 s, then it all comes back at once on a cut
+how: everything above 400 Hz goes within 0.15 s, a heartbeat or a thin high tone stays, 1.5 to 3 s, then it all comes back at once on a cut. With mix: moves, do muffle, at the blow, for as long as it lasts
+
+## filter-drop: The drop opens the door
+group: sound
+also: filter sweep, build up, bass drop, low pass opening, edm drop, phonk edit
+feels: here it comes, release
+use: into the big reveal, the first full shot, the chorus
+not: when nothing big happens on the drop, or twice in a film
+how: the music is dull or thin for 1.5 to 4 s, opens slowly, a gap of 0.1 to 0.3 s, then everything at once on the frame of the picture. With mix: moves, do open with at on the drop and for as long as it takes, or thin for the bass that comes back, plus gone for 0.2 s right before
+with: riser, silence, impact
+
+
+## tape-stop: Somebody stops the tape
+group: sound
+also: record scratch, vinyl stop, music stops, wait what, freeze frame sound
+feels: wait, what
+use: the joke turns, the plan fails, a freeze frame where the voice says how it came to this
+not: in a serious film, or more than once
+how: the music slows down and drops in pitch for 0.6 to 0.9 s, on the frame where the picture freezes. Then a second of nothing or a dry voice. It comes back on the next cut. With mix: moves, do stop, at, and for until it is back
+with: freeze-name, silence, smash-cut
+
+
+## through-a-wall: The sound tells where we are
+group: sound
+also: diegetic sound, phone voice, radio voice, muffled music, next room, outside the club, sound perspective
+feels: being there
+use: a voice on the phone or the radio, a party behind a door, a memory, a stage, a shop's loudspeaker
+not: for words that must be understood at any price
+how: change it on the cut, not slowly: outside the door dull, and full when it opens. A phone has nothing under 400 and over 3000 Hz. A memory stands in a big room. With mix: like phone, radio, next room, hall, church, small, megaphone, on that clip only
+with: j-cut, room-tone
+
 
 ## silence: Silence
 group: sound
 also: no music, dead air, quiet moment
 feels: truth, weight
 use: the most important sentence, the result, the grave
-how: take the music out a second before. Not digital nothing: keep the room. It works once or twice and only if it was loud before
+how: take the music out a second before. Not digital nothing: keep the room. It works once or twice and only if it was loud before. With mix: moves, do gone, half a second before the word, for as long as the silence lasts
 
 ## value-first: Light and dark before colour
 group: colour
