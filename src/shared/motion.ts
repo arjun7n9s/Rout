@@ -1,0 +1,178 @@
+// Types Motion shares between the main process, the preload bridge and the window.
+import type { AgentId } from './types';
+
+export type ClipKind = 'scene' | 'graphic' | 'video' | 'image' | 'audio';
+
+/** One thing on the timeline: an element of the film's index.html that has a time. Times are seconds. */
+export interface FilmClip {
+  id: string;
+  name: string;
+  kind: ClipKind;
+  start: number;
+  duration: number;
+  lane: number;
+  /** Its file inside the film: a scene's page, or the media. */
+  src?: string;
+  /** Where in the media (or the scene) it starts. */
+  from: number;
+  rate: number;
+  volume: number;
+  hidden: boolean;
+  /** False for graphics the film's own script animates: moving those means moving their animation too. */
+  movable: boolean;
+}
+
+export interface FilmTimeline {
+  width: number;
+  height: number;
+  duration: number;
+  clips: FilmClip[];
+}
+
+export type AssetKind = 'image' | 'video' | 'audio' | 'font' | 'other';
+
+export interface FilmAsset {
+  path: string;
+  kind: AssetKind;
+  size: number;
+  /** Who made it and under which licence, when it came from a library. */
+  credit?: string;
+}
+
+export interface FilmSummary {
+  id: string;
+  name: string;
+  path: string;
+  opened: number;
+  duration: number;
+  /** A picture for the list (a rout-film:// address). */
+  poster: string | null;
+}
+
+export interface FilmState extends FilmSummary {
+  timeline: FilmTimeline | null;
+  /** Why there is no timeline, in words for the person. */
+  problem: string | null;
+  assets: FilmAsset[];
+  /** Goes up with every change on disk, so the preview knows to load again. */
+  version: number;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+/** What the person is looking at. Goes along with every message, so "this" and "here" mean something. */
+export interface FilmView {
+  time: number;
+  playing: boolean;
+  target?: ViewTarget | null;
+}
+
+/** Something picked in the picture. */
+export interface ViewTarget {
+  /** A CSS path that finds it in its file. */
+  selector: string;
+  label: string;
+  text?: string;
+  /** Its own id, when it has one. */
+  id?: string;
+  /** The clip it belongs to. */
+  clip?: string;
+  file?: string;
+  /** Where it is in the picture, in film pixels. */
+  box: { x: number; y: number; width: number; height: number };
+}
+
+export type MotionItem =
+  | { id: string; at: number; type: 'you'; text: string; files?: string[]; view?: string; restore?: string }
+  | { id: string; at: number; type: 'agent'; text: string; live?: boolean }
+  | { id: string; at: number; type: 'thought'; text: string; live?: boolean }
+  | {
+      id: string;
+      at: number;
+      type: 'step';
+      /** Rout's own tool, or the kind of thing the agent did by itself (read, edit, execute...). */
+      tool: string;
+      title: string;
+      detail?: string;
+      state: 'running' | 'done' | 'failed';
+      images?: string[];
+    }
+  | { id: string; at: number; type: 'plan'; entries: Array<{ text: string; state: string }> }
+  | { id: string; at: number; type: 'board'; shots: BoardShot[] }
+  | { id: string; at: number; type: 'choice'; question: string; options: MotionOption[]; picked?: string }
+  | { id: string; at: number; type: 'permission'; title: string; detail?: string; options: Array<{ id: string; name: string; kind: string }>; picked?: string }
+  | { id: string; at: number; type: 'note'; text: string; tone: 'info' | 'good' | 'bad' }
+  | { id: string; at: number; type: 'movie'; file: string; path: string; seconds: number; bytes: number };
+
+/** One shot of the plan the agent makes before it builds. */
+export interface BoardShot {
+  from: number;
+  to: number;
+  see: string;
+  words?: string;
+  arrives?: string;
+  sound?: string;
+  /** Names of the pictures it needs: they show up on the board as soon as they're in the film. */
+  pictures?: string[];
+}
+
+export interface MotionOption {
+  id: string;
+  label: string;
+  detail?: string;
+  image?: string;
+  /** A short moving sample. */
+  video?: string;
+}
+
+export type DirectorState = 'off' | 'starting' | 'idle' | 'working';
+
+/** The agent behind the chat: which one, what it runs on, and what it's doing. */
+export interface DirectorInfo {
+  agent: AgentId;
+  state: DirectorState;
+  /** "Codex 0.178", or why it isn't running. */
+  detail: string;
+  /** What the agent lets you choose: its model, how hard it thinks. */
+  options: Array<{ id: string; name: string; kind: string; value: string; choices: Array<{ value: string; name: string; detail?: string }> }>;
+  /** Messages waiting for the current turn to end. */
+  queued: number;
+  signIn?: boolean;
+}
+
+export type StoneState = 'ready' | 'missing' | 'getting' | 'failed';
+
+/** One of the things Motion works with: an engine, a model, a program, an account that can paint. */
+export interface Stone {
+  id: string;
+  name: string;
+  what: string;
+  state: StoneState;
+  detail: string;
+  /** Download size in megabytes, when Rout can fetch it. */
+  megabytes?: number;
+  progress?: number;
+  /** Motion doesn't work without it. */
+  needed?: boolean;
+}
+
+export type MotionEvent =
+  | { type: 'film'; film: FilmState }
+  | { type: 'films'; films: FilmSummary[] }
+  | { type: 'item'; film: string; item: MotionItem }
+  | { type: 'items'; film: string; items: MotionItem[] }
+  | { type: 'delta'; film: string; id: string; text: string }
+  | { type: 'director'; film: string; info: DirectorInfo }
+  | { type: 'export'; film: string; progress: number | null; note?: string }
+  | { type: 'stones'; stones: Stone[] }
+  | { type: 'seek'; film: string; time: number };
+
+/** A change to the timeline, from a drag or from the agent. */
+export type TimelineEdit =
+  | { op: 'move'; id: string; start?: number; lane?: number }
+  | { op: 'trim'; id: string; start?: number; duration?: number }
+  | { op: 'set'; id: string; volume?: number; rate?: number; hidden?: boolean; name?: string; fadeIn?: number; fadeOut?: number }
+  | { op: 'remove'; id: string }
+  | { op: 'split'; id: string; at: number }
+  | { op: 'add'; src: string; start: number; duration?: number; lane?: number; id?: string; volume?: number; from?: number }
+  | { op: 'film'; duration?: number; width?: number; height?: number };
