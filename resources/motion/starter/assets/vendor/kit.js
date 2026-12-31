@@ -395,6 +395,8 @@
     return found;
   };
   const one = (what) => all(what)[0];
+  /** How wide and how high the film is. */
+  const shape = () => ['width', 'height'].map((side, i) => Number(page.querySelector('[data-composition-id][data-width]')?.dataset[side]) || [1920, 1080][i]);
   const kit = {
     dice,
     noise,
@@ -649,7 +651,7 @@
      * gets). cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power). cam.hold(at, seconds)
      * has somebody hold it.
      */
-    camera(tl, world, { width = 1920, height = 1080, x = width / 2, y = height / 2, zoom = 1, turn = 0 } = {}) {
+    camera(tl, world, { width = shape()[0], height = shape()[1], x = width / 2, y = height / 2, zoom = 1, turn = 0 } = {}) {
       const node = one(world);
       node.dataset.kitWorld = '';
       // Like a camera on a head on a mount: the world slides underneath, the head turns and zooms, the mount shakes and drifts.
@@ -741,15 +743,21 @@
      */
     tour(tl, cam, what, steps, { start = 0, rate = 1, near = 44, seconds = 0.8, end } = {}) {
       const picture = one(what);
-      const ratio = picture.offsetWidth / picture.offsetHeight / (1920 / 1080);
+      const ratio = picture.offsetWidth / picture.offsetHeight / (shape()[0] / shape()[1]);
       const early = seconds * 0.95;
       const views = [];
-      steps.forEach(([when, how, [x, y, width, height]], i) => {
+      // What has opened is where things go on, until something is done outside of it.
+      let room = null;
+      steps.forEach(([when, how, own], i) => {
+        const within = room && how !== 'shows' && own[0] + own[2] / 2 > room[0] && own[0] + own[2] / 2 < room[0] + room[2] && own[1] + own[3] / 2 > room[1] && own[1] + own[3] / 2 < room[1] + room[3];
+        if (how === 'shows') room = own[2] < 80 ? own : null;
+        else if (!within) room = null;
+        const [x, y, width, height] = within ? room : own;
         const at = start + when / rate;
         const last = views.at(-1);
         const next = steps[i + 1] ? start + steps[i + 1][0] / rate : Infinity;
         const [middleX, middleY] = [x + width / 2, y + height / 2];
-        const wide = Math.max(near, width * (how === 'shows' ? 1.12 : 1.5), (height * 1.12) / ratio);
+        const wide = Math.max(near, width * (how === 'shows' || within ? 1.12 : 1.5), (height * 1.12) / ratio);
         // What changed is worth a look when there is time for one before the next thing is done.
         if (how === 'shows' && next - early < at + 0.7) return;
         // Scrolling, and anything as large as the window, is seen from where the camera started.
@@ -1449,7 +1457,7 @@
     },
 
     /** A floor that runs to the horizon: 'checker' or 'grid'. Returns the plane: move its backgroundPosition to travel over it. */
-    floor(host, kind = 'checker', { horizon = 0.56, tile = 220, colors = ['#e9e9ee', '#0a0a0d'], line = '#3b7dff', height = 1080 } = {}) {
+    floor(host, kind = 'checker', { horizon = 0.56, tile = 220, colors = ['#e9e9ee', '#0a0a0d'], line = '#3b7dff', height = shape()[1] } = {}) {
       const stage = document.createElement('div');
       stage.className = 'kit-floor';
       stage.style.top = `${horizon * 100}%`;
@@ -1709,6 +1717,61 @@
           const box = part ? placeOf(one(what), part, one(host)) : place(one(what), one(host));
           return mouse.to(at, box.x + box.width / 2, box.y + box.height / 2, seconds);
         },
+        /**
+         * Goes where somebody's pointer went over a recording, without its shaking, and presses where it was pressed. path: seconds,
+         * then percent of the picture from the left and from the top, and a 1 where it was pressed. start: when the recording
+         * begins in this scene. rate: how fast it runs. looks: when it became what, [[0, 'arrow'], [1.2, 'hand'], [3, 'text']].
+         */
+        trace(what, path, { start = 0, rate = 1, looks = [] } = {}) {
+          const box = place(one(what), one(host));
+          const points = path.map(([t, across, down]) => [start + t / rate, box.x + (across / 100) * box.width, box.y + (down / 100) * box.height]);
+          // A curve through all points that never swings past one: it's level where the hand turned round or rested.
+          const slopes = [1, 2].map((k) => {
+            const between = points.slice(1).map((point, i) => (point[k] - points[i][k]) / Math.max(0.001, point[0] - points[i][0]));
+            return points.map((_, i) => {
+              const [before, after] = [between[i - 1], between[i]];
+              if (before === undefined || after === undefined || before * after <= 0) return 0;
+              return (2 * before * after) / (before + after);
+            });
+          });
+          const run = { t: 0 };
+          const last = points.at(-1)[0];
+          const follow = () => {
+            const i = Math.max(0, Math.min(points.length - 2, points.findLastIndex(([t]) => t <= run.t)));
+            const [from, to] = [points[i], points[i + 1] ?? points[i]];
+            const long = Math.max(0.001, to[0] - from[0]);
+            const u = Math.max(0, Math.min(1, (run.t - from[0]) / long));
+            const [x, y] = [1, 2].map((k) => {
+              const [a, b] = [slopes[k - 1][i] * long, (slopes[k - 1][i + 1] ?? 0) * long];
+              return (2 * u ** 3 - 3 * u ** 2 + 1) * from[k] + (u ** 3 - 2 * u ** 2 + u) * a + (3 * u ** 2 - 2 * u ** 3) * to[k] + (u ** 3 - u ** 2) * b;
+            });
+            Object.assign(now, { x, y });
+            set();
+          };
+          tl.fromTo(run, { t: 0 }, { t: last, duration: Math.max(0.001, last), ease: 'none', onUpdate: follow }, 0);
+          path.forEach(([t, , , pressed]) => pressed && mouse.click(start + t / rate));
+          if (looks.length > 1) {
+            // Each of them points with another spot of itself.
+            const faces = {
+              hand: [-3, 0.6, `<path d="M6 13.9V4a2 2 0 0 1 4 0v5a2 2 0 0 1 4 0v.6a2 2 0 0 1 4 .4v1a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82Z" fill="${color}" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 13V9M14 13V9.6M18 13.4V10" stroke="#111" stroke-width="1" stroke-linecap="round"/>`],
+              text: [-7, -9.4, ['#fff" stroke-width="3.6', '#111" stroke-width="1.7'].map((ink) => `<path d="M9 3.6c1.8 0 3 .5 3 1.9 0-1.4 1.2-1.9 3-1.9M9 20.4c1.8 0 3-.5 3-1.9 0 1.4 1.2 1.9 3 1.9M12 5.5v13" fill="none" stroke="${ink}" stroke-linecap="round"/>`).join('')],
+            };
+            const drawn = { arrow: node.firstElementChild };
+            for (const [name, [left, top, inside]] of Object.entries(faces)) {
+              if (!looks.some(([, look]) => look === name)) continue;
+              node.insertAdjacentHTML('beforeend', `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="position:absolute;left:${px((left * size) / 24)}px;top:${px((top * size) / 24)}px">${inside}</svg>`);
+              drawn[name] = node.lastElementChild;
+            }
+            looks.forEach(([t, look], i) => Object.entries(drawn).forEach(([name, face]) => {
+              if (!i) face.style.opacity = name === look ? 1 : 0;
+              tl.set(face, { opacity: name === look ? 1 : 0 }, i ? start + t / rate : 0);
+            }));
+          }
+          [atX, atY] = [points.at(-1)[1], points.at(-1)[2]];
+          Object.assign(now, { x: points[0][1], y: points[0][2] });
+          set();
+          return last;
+        },
         click(at, what) {
           tl.to(now, { press: 0.82, duration: 0.07, ease: 'power2.out', onUpdate: set }, at);
           tl.to(now, { press: 1, duration: 0.16, ease: 'back.out(2)', onUpdate: set }, at + 0.07);
@@ -1803,7 +1866,7 @@
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves).
      */
-    cut(tl, out, into, at, how = 'whip', { dir = 'left', x = 960, y = 540, color = '#fff', seconds, turn = -24, width = 1920, height = 1080 } = {}) {
+    cut(tl, out, into, at, how = 'whip', { dir = 'left', width = shape()[0], height = shape()[1], x = width / 2, y = height / 2, color = '#fff', seconds, turn = -24 } = {}) {
       const [a, b] = [one(out), one(into)];
       const side = dir === 'left' || dir === 'right';
       const sign = dir === 'left' || dir === 'up' ? -1 : 1;
