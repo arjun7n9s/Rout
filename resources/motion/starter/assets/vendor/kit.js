@@ -2445,6 +2445,46 @@
     },
 
     /**
+     * One part of a picture stays, and everything else steps back: darker, greyer, out of focus. how 'negative': the part is
+     * inside out as well. part: [x, y, width, height] in percent of the picture. const one = kit.only(tl, '#herd', [55, 22, 18,
+     * 50], 0.6); one.to(1.4, [20, 30, 16, 44]); one.back(2.6).
+     */
+    only(tl, what, part, at, { how = 'plain', dim = 0.5, blur = 8, seconds = 0.4, line = 0, color = '#fff' } = {}) {
+      const node = one(what);
+      const home = node.offsetParent;
+      const spot = (where) => {
+        const { x, y, width, height } = placeOf(node, where, home);
+        return { x, y, w: width, h: height };
+      };
+      const [wide, high] = home.clientWidth ? [home.clientWidth, home.clientHeight] : [node.offsetWidth, node.offsetHeight];
+      const [veil, pane] = [sheet(`inset:auto;left:0;top:0;width:${wide}px;height:${high}px;opacity:0;backdrop-filter:brightness(${1 - dim}) saturate(.35) blur(${blur}px)`), sheet(`inset:auto;opacity:0;${how === 'negative' ? 'backdrop-filter:invert(1) grayscale(1) contrast(1.45);' : ''}${line ? `outline:${line}px solid ${color}` : ''}`)];
+      node.after(veil, pane);
+      const now = { ...spot(part), open: 0 };
+      const set = () => {
+        const { x, y, w, h, open } = now;
+        const [tall, top] = [h * open, y + (h * (1 - open)) / 2];
+        veil.style.clipPath = `path(evenodd, 'M0 0H${wide}V${high}H0ZM${px(x)} ${px(top)}V${px(top + tall)}H${px(x + w)}V${px(top)}Z')`;
+        Object.entries({ left: x, top, width: w, height: tall }).forEach(([name, value]) => (pane.style[name] = `${px(value)}px`));
+      };
+      set();
+      tl.set(pane, { opacity: 1 }, at);
+      tl.fromTo(now, { open: 0 }, { open: 1, duration: seconds, ease: 'expo.out', onUpdate: set }, at);
+      tl.fromTo(veil, { opacity: 0 }, { opacity: 1, duration: seconds, ease: 'power2.out' }, at);
+      return {
+        to: (when, next, { seconds: long = 0.5, ease = 'expo.inOut' } = {}) => {
+          tl.to(now, { ...spot(next), duration: long, ease, onUpdate: set }, when);
+          return when + long;
+        },
+        back: (when, { seconds: long = 0.35 } = {}) => {
+          tl.to(now, { open: 0, duration: long, ease: 'power3.in', onUpdate: set }, when);
+          tl.to(veil, { opacity: 0, duration: long, ease: 'power2.in' }, when);
+          tl.set(pane, { opacity: 0 }, when + long);
+          return when + long;
+        },
+      };
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
