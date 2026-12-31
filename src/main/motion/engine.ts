@@ -180,13 +180,32 @@ export function check(film: Film, signal?: AbortSignal, scene?: { src: string; p
     const data = JSON.parse(drawable.plain(JSON.stringify(answer<CheckAnswer>(await engine(film, ['check', drawable.page, '--json'], { timeout: 180_000, signal }).finally(drawable.done))))) as CheckAnswer;
     const cannot = (data.unsupported ?? []).filter((item) => item.effect !== 'harmless');
     const scenes = scene ? [{ id: basename(scene.src, '.html'), src: scene.src }] : (film.timeline?.clips ?? []).filter((clip) => clip.kind === 'scene' && clip.src).map((clip) => ({ id: clip.id, src: clip.src as string }));
+    const covered = scene ? (data.errors ?? []) : await whileTheyPlay(film, data.errors ?? []);
     const errors = [
       ...(await missingFiles(film, scene ? [scene.src] : ['index.html', ...scenes.map((one) => one.src)])),
       ...(await scenesInOrder(film, scenes)),
-      ...gather(data.errors ?? []),
+      ...gather(covered.filter((line) => !COVERED.test(line))),
       ...cannot.map((item) => `not_drawn: ${item.name}${item.where ? ` in ${item.where}` : ''}. The film engine can't draw this; make it another way.`),
     ];
-    return { errors, warnings: gather(data.warnings ?? []) };
+    const under = gather(covered.filter((line) => COVERED.test(line))).map((line) => `${line} Fine when the next shot lies on top of it; then hide the one before, it costs time to draw.`);
+    return { errors, warnings: [...under, ...gather(data.warnings ?? [])] };
+  });
+}
+
+const COVERED = /^text_occluded /;
+
+/** Leaves out what the engine finds in a scene while that scene isn't playing: nobody sees it then. */
+async function whileTheyPlay(film: Film, lines: string[]): Promise<string[]> {
+  const scenes = await Promise.all((film.timeline?.clips ?? []).filter((clip) => clip.kind === 'scene' && clip.src).map(async (clip) => ({ clip, html: await readFile(film.path(clip.src as string), 'utf8').catch(() => '') })));
+  return lines.flatMap((line) => {
+    const [, head, times, what] = /^(\S+ .+?) at ([\d., ]+)s: ([\s\S]*)$/.exec(line) ?? [];
+    const id = /#([\w-]+)/.exec(head ?? '')?.[1];
+    const home = id && scenes.find(({ html }) => new RegExp(`id\\s*=\\s*["']${id}["']`).test(html))?.clip;
+    if (!home) {
+      return [line];
+    }
+    const seen = times.split(',').map(Number).filter((time) => time >= home.start - 0.05 && time <= home.start + home.duration + 0.05);
+    return seen.length ? [`${head} at ${seen.join(', ')} s: ${what}`] : [];
   });
 }
 
