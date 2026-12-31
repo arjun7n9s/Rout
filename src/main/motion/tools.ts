@@ -5,9 +5,11 @@ import { existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import type { BoardShot, MotionOption, SoundMove, SoundPlan, TimelineEdit } from '../../shared/motion';
+import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
+import { objections, type Plan, shows } from './board';
 import { capture } from './capture';
-import { answerTo, asScene, drawn, everything, fitting, GROUPS, learn } from './craft';
+import { answerTo, asScene, drawn, everything, fitting, GROUPS, learn, techniques } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
 import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from './desk';
 import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
@@ -25,11 +27,11 @@ import { record, type Take } from './record';
 import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
+import { remarksInWords, strangersView } from './stranger';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
 import { aboutMurk } from './values';
-import { objections } from './board';
 
 export interface StepEnd {
   title?: string;
@@ -42,9 +44,11 @@ export interface StepEnd {
 export interface Stage {
   step: (tool: string, title: string) => (end: StepEnd) => Promise<void>;
   choice: (question: string, options: MotionOption[]) => void;
-  board: (shots: BoardShot[]) => void;
+  board: (plan: Plan) => void;
   movie: (made: Exported) => void;
   seek: (time: number) => void;
+  /** What the person asked for lately, and which agent works on it. */
+  wish: () => { agent: AgentId; wish: string };
 }
 
 const round = (value: number, places = 2): number => Math.round(value * 10 ** places) / 10 ** places;
@@ -125,6 +129,18 @@ export async function tasteOf(film: Film): Promise<string> {
   const read = (path: string) => readFile(path, 'utf8').then((words) => words.trim()).catch(() => '');
   const [always, here] = await Promise.all([read(tasteFile()), read(film.own('taste.md'))]);
   return [always && `What this person likes, in every film:\n${always}`, here && `For this film:\n${here}`].filter(Boolean).join('\n\n');
+}
+
+/** Names that differ by a slip of the hand. */
+function alike(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 2) {
+    return false;
+  }
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    row = row.reduce<number[]>((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : i], []);
+  }
+  return row[b.length] <= 2;
 }
 
 /** Where somebody speaks, from words with their times: gaps shorter than a breath don't count. */
@@ -307,11 +323,12 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           return { text: await describeFile(film, film.rel(path)), images: [out], say: say(`Looked at ${basename(path)}`) };
         }
         if (args.scene) {
-          return film.alone(text(args.scene), async (page, seconds) => {
+          const wanted = text(args.scene);
+          return film.alone(/\.html?$/i.test(wanted) ? wanted : `compositions/${wanted}.html`, async (page, seconds) => {
             const at = Array.isArray(args.at) && args.at.length ? args.at.map((time) => Math.min(Math.max(0, Number(time) || 0), seconds - 0.02)).slice(0, 16) : null;
             const range: [number, number] = [Math.max(0, num(args.from) ?? 0), Math.min(seconds, num(args.to) ?? seconds)];
             const made = await look(film, at ? { at, page } : { range, count: Math.min(24, Math.max(2, num(args.count) ?? 9)), page }, signal);
-            const name = basename(text(args.scene), '.html');
+            const name = basename(wanted, '.html');
             let images = made.sheets;
             if (made.stills.length <= 2) {
               images = made.stills.map(() => shown('still'));
@@ -480,6 +497,22 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const [own, model] = await Promise.all([paceOfFilm(film, signal), paceOfReference(film).catch(() => null)]);
         const { table, notes } = judge(own, model);
         return { text: `${table}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
+      },
+      { looks: true },
+    ),
+
+    tool(
+      'stranger',
+      'Has somebody watch the film who has never seen it and knows nothing about your plan: they say where they would go on, what is only named and never shown, and what they would see there instead. Takes about a minute and a little of the person\'s plan. Rout does it by itself after a new film. Ask for it when the person wants an honest opinion, or when you made most of a film over.',
+      {},
+      () => 'Somebody who has never seen it watches the film',
+      async (_args, signal) => {
+        if (!film.timeline?.clips.some((clip) => clip.kind !== 'audio')) {
+          throw new Error('There is nothing to watch yet.');
+        }
+        const view = await strangersView(film, { ...stage.wish(), folder: cache }, signal);
+        const words = remarksInWords(view);
+        return { text: `They would ${view.stays ? 'stay to the end' : 'not have stayed'}: ${view.why}\n${words.map((line) => `- ${line}`).join('\n')}`, say: { title: view.stays ? 'A stranger watched it to the end' : 'A stranger would have gone on', detail: [view.why, ...words].filter(Boolean).join('\n'), images: view.sheets } };
       },
       { looks: true },
     ),
@@ -1331,46 +1364,67 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'storyboard',
-      'Puts your plan for the film in front of the person, shot by shot, before you build anything, and tells you what is weak about it. see: what is in the frame, as something you could photograph or paint, not "text" or "icon". words: what is spoken over it. arrives: how it comes in (slams down, camera dives into it, torn open…), different every time. pictures: the names of the pictures it needs, the same names you give to imagine, get or capture: each shows up on the board when it is there. A new film of more than ten seconds starts with this, after the voice or music is made, because the times come from there. Improve it until it says it is good, then order all the pictures at once.',
+      'Puts your plan for the film in front of the person, shot by shot, before you build anything, and tells you what is weak about it. idea: one sentence that makes somebody say "wait, what?", not the topic. thread: what runs through the whole film and changes, on screen or in the ear. Each shot: see is what is in the frame, as something one could photograph, draw or build, not "text" or "icon"; where the voice says something nobody can photograph, it is what one sees instead (craft, group showing). words is what is spoken over it. arrives is how it comes in (slams down, camera dives into it, torn open…), different every time. pictures are the names of the pictures it needs, the same names you give to imagine, get or capture: each shows up on the board when it is there. peak marks the one shot the film is made for. A new film of more than ten seconds starts with this, after the voice or music is made, because the times come from there. Improve it until it says it is good, then order all the pictures at once.',
       {
+        idea: { type: 'string' },
+        thread: { type: 'string' },
         shots: {
           type: 'array',
           minItems: 2,
           maxItems: 60,
           items: {
             type: 'object',
-            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } } },
+            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } }, peak: { type: 'boolean' } },
             required: ['from', 'to', 'see'],
           },
         },
       },
       (args) => `Drawing the storyboard (${plural(Array.isArray(args.shots) ? args.shots.length : 0, 'shot')})`,
       async (args) => {
-        const shots = (args.shots as Array<Record<string, unknown>>).map((shot): BoardShot => ({
-          from: round(Number(shot.from) || 0),
-          to: round(Number(shot.to) || 0),
-          see: text(shot.see).slice(0, 300),
-          ...(text(shot.words) ? { words: text(shot.words).slice(0, 300) } : {}),
-          ...(text(shot.arrives) ? { arrives: text(shot.arrives).slice(0, 120) } : {}),
-          ...(text(shot.technique) ? { technique: text(shot.technique).slice(0, 40) } : {}),
-          ...(text(shot.sound) ? { sound: text(shot.sound).slice(0, 120) } : {}),
-          ...(Array.isArray(shot.pictures) && shot.pictures.length ? { pictures: shot.pictures.map((name) => text(name).replace(/\.[a-z0-9]+$/i, '')).filter(Boolean).slice(0, 6) } : {}),
-        }));
-        stage.board(shots);
+        const all = await techniques();
+        const families = new Map(all.map((one) => [one.id, one.group]));
+        const lost: string[] = [];
+        const shots = (args.shots as Array<Record<string, unknown>>).map((shot): BoardShot => {
+          const technique = text(shot.technique).toLowerCase().trim();
+          if (technique && !families.has(technique)) {
+            lost.push(technique);
+          }
+          return {
+            from: round(Number(shot.from) || 0),
+            to: round(Number(shot.to) || 0),
+            see: text(shot.see).slice(0, 300),
+            ...(text(shot.words) ? { words: text(shot.words).slice(0, 300) } : {}),
+            ...(text(shot.arrives) ? { arrives: text(shot.arrives).slice(0, 120) } : {}),
+            ...(families.has(technique) ? { technique } : {}),
+            ...(text(shot.sound) ? { sound: text(shot.sound).slice(0, 120) } : {}),
+            ...(Array.isArray(shot.pictures) && shot.pictures.length ? { pictures: shot.pictures.map((name) => text(name).replace(/\.[a-z0-9]+$/i, '')).filter(Boolean).slice(0, 6) } : {}),
+            ...(shot.peak === true ? { peak: true } : {}),
+          };
+        });
+        const [idea, thread] = [text(args.idea).slice(0, 240), text(args.thread).slice(0, 240)];
+        stage.board({ shots, ...(idea ? { idea } : {}), ...(thread ? { thread } : {}) });
         const model = await paceOfReference(film).catch(() => null);
-        const weak = objections(shots, model?.middle ?? null);
-        // What there is for the shots that don't say yet how they are done.
+        const weak = objections({ shots, idea, thread }, model?.middle ?? null, families);
+        if (lost.length) {
+          const near = await Promise.all([...new Set(lost)].slice(0, 6).map(async (name) => `${name} (${all.filter((one) => alike(one.id, name)).map((one) => one.id).concat((await fitting(name.replace(/-/g, ' '), { count: 2 })).map(({ one }) => one.id)).slice(0, 2).join(' or ') || 'look with craft'}?)`));
+          weak.push(`There is no technique called ${near.join(', ')}.`);
+        }
+        // What there is for the shots that only show a picture, or don't say how they are done.
         const ideas: string[] = [];
         for (const [i, shot] of shots.entries()) {
-          const found = shot.technique ? [] : (await fitting(`${shot.see} ${shot.arrives ?? ''}`, { count: 3 })).filter(({ one, fit }) => fit > 9 && one.group !== 'feeling');
+          if (shows(shot, families)) {
+            continue;
+          }
+          const said = `${shot.words ?? ''} ${shot.see} ${shot.arrives ?? ''}`;
+          const found = (await fitting(said, { count: 8 })).filter(({ one, fit }) => fit > 7 && (one.group === 'showing' || shows({ ...shot, technique: one.id }, families)));
           if (found.length) {
-            ideas.push(`- shot ${i + 1}: ${found.map(({ one }) => one.id).join(', ')}`);
+            ideas.push(`- shot ${i + 1}${shot.words ? ` (“${shot.words.slice(0, 60)}”)` : ''}: ${found.slice(0, 3).map(({ one }) => `${one.id}: ${one.title}`).join('; ')}`);
           }
         }
-        const more = ideas.length ? `\n\nTechniques worth a look for shots that don't name one (craft shows them, scene with from uses them):\n${ideas.slice(0, 14).join('\n')}` : '';
+        const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene.') + more,
-          say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : undefined },
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.') + more,
+          say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },
       { needs: ['shots'] },

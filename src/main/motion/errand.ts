@@ -1,7 +1,7 @@
 // A small job for an agent, done in an empty folder of its own while the film goes on: a picture, a recording. It costs a
 // little of the plan that agent is signed in to, so the thinking is kept short.
 import type { NewSessionResponse, SessionNotification } from '@agentclientprotocol/sdk';
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentId } from '../../shared/types';
@@ -14,6 +14,10 @@ export interface Errand {
   ask: string[];
   /** Files it finds in its folder: where they are now, and what they're called there. */
   bring?: Array<[path: string, name: string]>;
+  /** Pictures (JPEG) it sees along with the words. */
+  show?: string[];
+  /** How hard it thinks. A little, if not said. */
+  effort?: 'low' | 'medium';
   servers?: McpServer[];
   onUpdate?: (update: SessionNotification['update']) => void;
   signal?: AbortSignal;
@@ -44,11 +48,12 @@ export async function errand<T>(job: Errand, collect: (room: string, words: stri
     }
     const session: NewSessionResponse = await line.agent.request('session/new', { cwd: room, mcpServers: job.servers ?? [] });
     const effort = session.configOptions?.find((option) => option.category === 'thought_level' && option.type === 'select');
-    const low = effort?.type === 'select' ? (effort.options as Array<{ value?: string }>).find((option) => option.value === 'low')?.value : undefined;
-    if (effort && low) {
-      await line.agent.request('session/set_config_option', { sessionId: session.sessionId, configId: effort.id, value: low }).catch(() => undefined);
+    const wanted = effort?.type === 'select' ? (effort.options as Array<{ value?: string }>).find((option) => option.value === (job.effort ?? 'low'))?.value : undefined;
+    if (effort && wanted) {
+      await line.agent.request('session/set_config_option', { sessionId: session.sessionId, configId: effort.id, value: wanted }).catch(() => undefined);
     }
-    await line.agent.request('session/prompt', { sessionId: session.sessionId, prompt: job.ask.map((text) => ({ type: 'text' as const, text })) });
+    const pictures = await Promise.all((job.show ?? []).map(async (path) => ({ type: 'image' as const, data: (await readFile(path)).toString('base64'), mimeType: 'image/jpeg' })));
+    await line.agent.request('session/prompt', { sessionId: session.sessionId, prompt: [...pictures, ...job.ask.map((text) => ({ type: 'text' as const, text }))] });
     if (job.signal?.aborted) {
       throw new Error('Stopped.');
     }

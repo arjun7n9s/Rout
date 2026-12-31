@@ -5,15 +5,18 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import type { ContentBlock, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionNotification } from '@agentclientprotocol/sdk';
-import type { BoardShot, DirectorInfo, MotionEvent, MotionItem, MotionOption } from '../../shared/motion';
+import type { DirectorInfo, MotionEvent, MotionItem, MotionOption } from '../../shared/motion';
 import type { AgentId } from '../../shared/types';
 import { describeError, explain, isAuthError, LAUNCH } from '../agents';
 import { onBench } from './bench';
+import type { Plan } from './board';
+import { clarity, HEARD, seats } from './desk';
 import { check, engineReady, look, shrink, type Checked, type Exported } from './engine';
 import { assetKind, motionResources, type Film } from './films';
 import { link, type Link } from './link';
 import { ToolServer } from './mcp';
 import { stones } from './stones';
+import { remarksInWords, strangersView } from './stranger';
 import { judge, paceOfFilm, paceOfReference } from './study';
 import { hints } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
@@ -54,6 +57,8 @@ export class Director {
   private live: { agent?: string; thought?: string } = {};
   private saving: NodeJS.Timeout | null = null;
   private stopped = false;
+  /** While somebody else watches the film. */
+  private watching: AbortController | null = null;
   private busy: Promise<void> | null = null;
 
   constructor(private readonly film: Film, private readonly emit: (event: MotionEvent) => void, private readonly preferred: () => AgentId) {}
@@ -228,8 +233,9 @@ export class Director {
     const tools = filmTools(this.film, {
       step: (tool, title) => this.startStep(tool, title),
       choice: (question, options) => this.offer(question, options),
-      board: (shots) => this.showBoard(shots),
+      board: (plan) => this.showBoard(plan),
       movie: (movie) => this.showMovie(movie),
+      wish: () => this.wish(),
       seek: (time) => this.emit({ type: 'seek', film: this.film.id, time }),
     });
     await describeGuides(tools);
@@ -490,8 +496,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
           if (!slow.length) {
             break;
           }
-          this.note(`Rout watched it with a stopwatch and a light meter and sent ${slow.length} note${slow.length === 1 ? '' : 's'} back`);
-          blocks = [{ type: 'text', text: `<rout>\nThe film works. Now Rout watched it the way a stranger does, with a stopwatch and a light meter, and this is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film: more pictures, closer, something new on the next word. Don't stretch or slow what is there to hide it. If the person wanted it calm there, leave it. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
+          this.note(`Rout sent ${slow.length} note${slow.length === 1 ? '' : 's'} back to make it better`);
+          blocks = [{ type: 'text', text: `<rout>\nThe film works. Then it was measured, with a stopwatch and a light meter, and watched by somebody who had never seen it and doesn't know your plan. This is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film. Where a remark says that something is only named, the idea of the shot is the problem, not its timing: throw the shot away and show it happening, with a technique that does it (craft). Don't add words, don't stretch or slow what is there to hide it. You know the wish better than the stranger: what misses the point, or what the person wanted that way, you leave. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
           continue;
         }
         if (round >= ROUNDS) {
@@ -545,13 +551,43 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     if (length < 8 || fresh.reduce((sum, clip) => sum + clip.duration, 0) < length / 2) {
       return [];
     }
+    const notes: string[] = [];
     try {
       const [own, model] = await Promise.all([paceOfFilm(film), paceOfReference(film).catch(() => null)]);
       const { stills } = await look(film, { range: [0, length], count: 16 });
-      return [...judge(own, model).notes, aboutMurk(stills, true)].filter(Boolean);
+      notes.push(...judge(own, model).notes, aboutMurk(stills, true));
+      const everybody = await seats(film);
+      const hidden = (await clarity(film, everybody)).filter(({ over }) => over < HEARD);
+      notes.push(hidden.length ? `The voice is hard to follow at ${hidden.slice(0, 5).map(({ start, end }) => `${start}–${end} s`).join(', ')}: something else is about as loud. mix sets that right.` : '');
     } catch (error) {
       console.error('Could not measure the film', error);
-      return [];
+    }
+    if (length >= 12 && !this.stopped) {
+      notes.push(...(await this.showStranger().catch(() => [])));
+    }
+    return notes.filter(Boolean);
+  }
+
+  /** What the person asked for lately, in their words, and who works on it. */
+  private wish(): { agent: AgentId; wish: string } {
+    return { agent: this.kept.agent, wish: this.kept.items.flatMap((item) => (item.type === 'you' ? [item.text] : [])).slice(-3).join(' … ') };
+  }
+
+  /** Has the film watched by somebody who never saw it, and shows the person what they said. Costs a little of the plan. */
+  private async showStranger(): Promise<string[]> {
+    const { film } = this;
+    this.watching = new AbortController();
+    const done = this.startStep('stranger', 'Somebody who has never seen it watches the film');
+    try {
+      const view = await strangersView(film, { ...this.wish(), folder: film.own('cache') }, this.watching.signal);
+      const words = remarksInWords(view);
+      await done({ title: view.stays ? 'A stranger watched it to the end' : 'A stranger would have gone on', detail: [view.why, ...words].filter(Boolean).join('\n'), images: view.sheets });
+      return [view.stays ? '' : `They would not have stayed: ${view.why}`, ...words].filter(Boolean);
+    } catch (error) {
+      await done({ failed: true, title: 'Nobody else could watch it', detail: this.stopped ? 'Stopped' : error instanceof Error ? error.message.slice(0, 300) : undefined });
+      throw error;
+    } finally {
+      this.watching = null;
     }
   }
 
@@ -598,6 +634,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
     this.stopped = true;
     this.waiting.length = 0;
+    this.watching?.abort();
     this.server?.stopJobs();
     this.asked.forEach((answer) => answer(null));
     if (this.line && this.session) {
@@ -848,13 +885,13 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   /** One board to a turn: a better one takes the place of the last. */
-  private showBoard(shots: BoardShot[]): void {
+  private showBoard(plan: Plan): void {
     const last = this.kept.items.findLast((item) => item.type === 'board' || item.type === 'you');
     if (last?.type === 'board') {
-      last.shots = shots;
+      Object.assign(last, { idea: undefined, thread: undefined }, plan);
       this.change(last);
     } else {
-      this.add<'board'>({ type: 'board', shots });
+      this.add<'board'>({ type: 'board', ...plan });
     }
   }
 
