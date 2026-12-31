@@ -7,6 +7,7 @@ import wordmark from '../assets/rout-wordmark.png';
 import { SettingsPanel } from './Settings';
 import { UsagePanel } from './Usage';
 import { ago, anchorRect, currentChat, folderById, isHidden, listedFolders, recentTurns, useStore, type Rect } from '../store';
+import { useMotion } from '../motion/store';
 
 type Placement = 'right' | 'above' | 'below';
 
@@ -165,6 +166,20 @@ function CreateMenu({ anchor }: { anchor: Rect }) {
         New file
       </button>
     ),
+    film: (
+      <button
+        key="film"
+        className="menu-item"
+        onClick={() => {
+          store.closeOverlay();
+          store.setMode('motion');
+          useMotion.getState().leave();
+        }}
+      >
+        <Ic name="motion" size={18} />
+        New film
+      </button>
+    ),
     dock: (
       <button key="dock" className="menu-item" onClick={() => store.openOverlay({ kind: 'dock-picker' })}>
         <Ic name="dock" />
@@ -172,7 +187,14 @@ function CreateMenu({ anchor }: { anchor: Rect }) {
       </button>
     ),
   };
-  const base = mode === 'browser' ? ['browser', 'folder', 'agents', 'ide'] : mode === 'ide' ? ['ide', 'folder', 'agents', 'browser'] : ['agents', 'folder', 'browser', 'ide'];
+  const base =
+    mode === 'motion'
+      ? ['film', 'folder', 'agents', 'browser']
+      : mode === 'browser'
+        ? ['browser', 'folder', 'agents', 'ide']
+        : mode === 'ide'
+          ? ['ide', 'folder', 'agents', 'browser']
+          : ['agents', 'folder', 'browser', 'film'];
   const order = useStore.getState().dockAvailable ? [...base, 'dock'] : base;
   return (
     <Popover anchor={anchor} placement="above" className="menu">

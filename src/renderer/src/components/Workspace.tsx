@@ -9,6 +9,7 @@ import { BrowserArea } from './BrowserArea';
 import { Tools } from './Tools';
 
 const IdeArea = lazy(() => import('./IdeArea'));
+const MotionArea = lazy(() => import('./motion/MotionArea'));
 
 /** Drag a gutter: calls onMove with the pointer delta from where the drag started. */
 export function startGutterDrag(event: ReactMouseEvent, axis: 'x' | 'y', onMove: (delta: number) => void) {
@@ -234,6 +235,11 @@ export function Workspace() {
         </Suspense>
       ) : null}
       {browserMounted ? <BrowserArea hidden={mode !== 'browser'} /> : null}
+      {mode === 'motion' ? (
+        <Suspense fallback={<div className="m-area" />}>
+          <MotionArea />
+        </Suspense>
+      ) : null}
       {toolsOpen ? (
         <>
           <ToolsGutter />

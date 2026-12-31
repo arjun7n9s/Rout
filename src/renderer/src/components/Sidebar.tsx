@@ -1,7 +1,7 @@
 // The Zen-style sidebar: top row, search, essentials, the mode's list and the mode switcher.
-import { useState, type DragEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type DragEvent, type MouseEvent } from 'react';
 import type { AgentId, Chat, FileEntry, FolderRecord } from '@shared/types';
-import { AGENT, ESSENTIALS, MODE, MODES, SEARCH_ENGINES } from '../catalog';
+import { AGENT, ESSENTIALS, MODE, MODE_ICON, MODES, SEARCH_ENGINES } from '../catalog';
 import { Brand, Favicon, FileIcon, Ic } from '../icons';
 import {
   ago,
@@ -22,6 +22,7 @@ import { OmniResults, runOmni } from './Omni';
 import { SlideGrip, SlideHandles } from './SlideOver';
 import { beginMove, decide, openPanel, panelStyle, placeOf, useViewport } from '../slideover';
 import { markShelfDragHandled, shelfDrag } from '../shelf';
+import { useMotion } from '../motion/store';
 
 function startDrag(event: DragEvent, folderId: string, agentId: AgentId, chatId?: string) {
   event.dataTransfer.setData('text/rout-item', JSON.stringify({ folderId, agentId, chatId }));
@@ -413,6 +414,44 @@ function BrowserTree() {
   );
 }
 
+/** Films, newest first. The open one says what its agent is doing. */
+function FilmsTree() {
+  const films = useMotion((s) => s.films);
+  const open = useMotion((s) => s.film?.id);
+  const state = useMotion((s) => s.director?.state);
+  const asks = useMotion((s) => s.items.some((item) => item.type === 'permission' && !item.picked));
+  useEffect(() => useMotion.getState().start(), []);
+  if (!films.length) {
+    return <div className="side-hint">No films yet. Say what you want to make, and it shows up here.</div>;
+  }
+  return (
+    <>
+      {films.map((film) => (
+        <div key={film.id} className={`film-row ${film.id === open ? 'on' : ''}`} title={film.path} onClick={() => void useMotion.getState().open(film.id)}>
+          <span className="film-face" style={film.poster ? { backgroundImage: `url("${film.poster}")` } : undefined}>
+            {film.poster ? null : <Ic name="motion" size={14} />}
+          </span>
+          <span className="film-text">
+            <span>{film.name}</span>
+            <small>{film.id === open && asks ? 'needs you' : film.id === open && state === 'working' ? 'working on it' : film.duration ? `${Math.round(film.duration * 10) / 10} s · ${ago(film.opened)}` : ago(film.opened)}</small>
+          </span>
+          {film.id === open && asks ? <span className="dot-needs" /> : film.id === open && state === 'working' ? <span className="st working mini" /> : null}
+          <button
+            className="row-btn hover"
+            title="Off this list. The folder stays where it is."
+            onClick={(event) => {
+              event.stopPropagation();
+              void useMotion.getState().forget(film.id);
+            }}
+          >
+            <Ic name="close" />
+          </button>
+        </div>
+      ))}
+    </>
+  );
+}
+
 function canGo(state: Pick<Store, 'ui' | 'nav' | 'tabState'>, delta: number): boolean {
   if (state.ui.mode === 'browser') {
     const tab = state.tabState[state.ui.browser.active ?? ''];
@@ -422,6 +461,9 @@ function canGo(state: Pick<Store, 'ui' | 'nav' | 'tabState'>, delta: number): bo
     const files = state.ui.ide.openFiles;
     const index = files.findIndex((file) => fileKey(file.folderId, file.path) === state.ui.ide.activeFile);
     return index >= 0 && Boolean(files[index + delta]);
+  }
+  if (state.ui.mode === 'motion') {
+    return delta < 0 && Boolean(useMotion.getState().film);
   }
   return Boolean(state.nav.stack[state.nav.index + delta]);
 }
@@ -436,6 +478,8 @@ export function Sidebar() {
   const store = useStore.getState();
   const mode = MODE[ui.mode];
   const needsDot = ui.mode !== 'agents' && anyNeedsYou({ ui, chats });
+  const filmDot = useMotion((s) => ui.mode !== 'motion' && s.items.some((item) => (item.type === 'permission' || item.type === 'choice') && !item.picked));
+  useMotion((s) => s.film?.id);
 
   const onNew = (event: MouseEvent) => {
     if (ui.mode === 'ide') {
@@ -445,6 +489,9 @@ export function Sidebar() {
         return;
       }
       store.openOverlay({ kind: 'new-file', folderId });
+    } else if (ui.mode === 'motion') {
+      useMotion.getState().leave();
+      setTimeout(() => document.getElementById('m-new')?.focus(), 60);
     } else if (ui.mode === 'browser') {
       store.newTab();
       setTimeout(() => document.getElementById('omni')?.focus(), 50);
@@ -545,18 +592,18 @@ export function Sidebar() {
         ))}
       </div>
       <div className="mode-head">
-        <Ic name={ui.mode === 'agents' ? 'botLg' : ui.mode === 'ide' ? 'codeLg' : 'globeLg'} />
+        <Ic name={MODE_ICON[ui.mode]} />
         <span>{mode.name}</span>
       </div>
       <div className="mode-rule">
-        <button onClick={store.collapseAll}>Collapse all</button>
+        {ui.mode === 'motion' ? <button onClick={() => void useMotion.getState().openFolder()}>Open a folder</button> : <button onClick={store.collapseAll}>Collapse all</button>}
       </div>
       <button className="new-row" id="new-btn" title={mode.newLabel} onClick={onNew}>
         <Ic name="plus" />
         <span>{mode.newLabel}</span>
       </button>
       <div className="tree" id="tree">
-        {ui.mode === 'ide' ? <IdeTree /> : ui.mode === 'browser' ? <BrowserTree /> : <AgentsTree />}
+        {ui.mode === 'ide' ? <IdeTree /> : ui.mode === 'browser' ? <BrowserTree /> : ui.mode === 'motion' ? <FilmsTree /> : <AgentsTree />}
       </div>
       <div className="side-bottom">
         <button className="side-gear" id="settings-btn" title="Settings (Ctrl+,)" onClick={() => store.openOverlay({ kind: 'settings' })}>
@@ -573,8 +620,8 @@ export function Sidebar() {
               title={`${item.name} (Ctrl+${item.key})`}
               onClick={() => store.setMode(item.id)}
             >
-              <Ic name={item.id === 'agents' ? 'botLg' : item.id === 'ide' ? 'codeLg' : 'globeLg'} />
-              {item.id === 'agents' && needsDot ? <span className="mode-dot" /> : null}
+              <Ic name={MODE_ICON[item.id]} />
+              {(item.id === 'agents' && needsDot) || (item.id === 'motion' && filmDot) ? <span className="mode-dot" /> : null}
             </button>
           ))}
         </div>

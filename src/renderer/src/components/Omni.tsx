@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AGENT, SEARCH_ENGINES, looksLikeUrl } from '../catalog';
 import { Brand, Favicon, FileIcon, Ic } from '../icons';
 import { ago, fileKey, folderById, listedFolders, useStore } from '../store';
+import { SHAPES, useMotion } from '../motion/store';
 
 interface OmniItem {
   id: string;
@@ -63,6 +64,7 @@ export function OmniResults() {
     };
   }, [ui.mode, activeFolder?.id, activeFolder?.path, q]);
 
+  const films = useMotion((s) => s.films);
   const store = useStore.getState();
   const engine = useStore((s) => SEARCH_ENGINES[s.ui.settings.searchEngine] ?? SEARCH_ENGINES.google).name;
   const items: OmniItem[] = [];
@@ -106,6 +108,13 @@ export function OmniResults() {
       });
     } else {
       items.push({ id: 'add-folder', icon: <Ic name="folder" />, label: 'Add a folder', hint: 'Ctrl+O', run: () => void store.addFolder() });
+    }
+  } else if (ui.mode === 'motion') {
+    for (const film of films.filter((one) => !q || one.name.toLowerCase().includes(q)).slice(0, 8)) {
+      items.push({ id: `film-${film.id}`, icon: <Ic name="motion" size={18} />, label: film.name, hint: film.path, run: () => void useMotion.getState().open(film.id) });
+    }
+    if (q) {
+      items.push({ id: 'film-new', icon: <Ic name="sparkles" size={18} />, label: `Make a film: “${query.trim()}”`, hint: '16:9, with the agent you used last', run: () => void useMotion.getState().make(query.trim(), [], SHAPES[0], null) });
     }
   } else if (ui.mode === 'ide') {
     if (q && activeFolder) {

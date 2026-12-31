@@ -1,6 +1,6 @@
 import { useEffect, type CSSProperties } from 'react';
 import { useStore } from '../store';
-import { WALLPAPERS } from '../catalog';
+import { MODES, WALLPAPERS } from '../catalog';
 import { Sprite } from '../icons';
 import wordmark from '../assets/rout-wordmark.png';
 import { Sidebar } from './Sidebar';
@@ -50,9 +50,9 @@ function useGlobalShortcuts() {
       if (key === 'k' || (key === 'l' && state.ui.mode === 'browser')) {
         event.preventDefault();
         focusSearch();
-      } else if (key === '1' || key === '2' || key === '3') {
+      } else if (key === '1' || key === '2' || key === '3' || key === '4') {
         event.preventDefault();
-        state.setMode(key === '1' ? 'agents' : key === '2' ? 'ide' : 'browser');
+        state.setMode(MODES[Number(key) - 1].id);
       } else if (key === 'o') {
         event.preventDefault();
         void state.addFolder();

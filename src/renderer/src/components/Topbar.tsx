@@ -1,7 +1,9 @@
 // Breadcrumbs, the live "running now" pill, the look button, the desktop-app tray and window controls.
-import { AGENT, MODE } from '../catalog';
+import { AGENT, MODE, MODE_ICON } from '../catalog';
 import { Brand, Ic, StopGlyph } from '../icons';
 import { allWorking, anchorRect, folderById, paneList, splitFileKey, useStore } from '../store';
+import { useMotion } from '../motion/store';
+import { FilmName } from './motion/FilmName';
 
 export function Topbar() {
   const ui = useStore((s) => s.ui);
@@ -13,6 +15,7 @@ export function Topbar() {
   const dockAvailable = useStore((s) => s.dockAvailable);
   const update = useStore((s) => s.update);
   const toolsOpen = useStore((s) => s.ui.tools.open);
+  const film = useMotion((s) => s.film);
   const store = useStore.getState();
   const mode = MODE[ui.mode];
 
@@ -32,7 +35,7 @@ export function Topbar() {
     if (active) {
       crumbs.push({ text: active.path });
     }
-  } else {
+  } else if (ui.mode === 'browser') {
     const tab = ui.browser.tabs.find((item) => item.id === ui.browser.active);
     if (tab) {
       crumbs.push({ text: tab.title || tab.url, bold: true });
@@ -48,8 +51,15 @@ export function Topbar() {
   return (
     <header className="topbar" id="topbar">
       <div className="crumbs">
-        <Ic name={ui.mode === 'agents' ? 'botLg' : ui.mode === 'ide' ? 'codeLg' : 'globeLg'} />
-        <span>{mode.name}</span>
+        <Ic name={MODE_ICON[ui.mode]} />
+        {ui.mode === 'motion' && film ? (
+          <button className="crumb-home" title="All films" onClick={() => useMotion.getState().leave()}>
+            {mode.name}
+          </button>
+        ) : (
+          <span>{mode.name}</span>
+        )}
+        {ui.mode === 'motion' && film ? <FilmName film={film} /> : null}
         {crumbs.map((crumb, index) => (
           <span key={index} className="crumb">
             <span>›</span>
