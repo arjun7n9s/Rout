@@ -11,11 +11,18 @@ Measured on films people shared, not guessed. A reference the person gave wins o
 - **Then stillness.** What is read stands still, and what has landed stays where it is: no breathing, no wobbling, no floating for the sake of it. Life comes from the camera (1.5 to 2.5% closer a second), light, air, and the next thing that happens.
 - **Solid things.** Turn, shift and scale a figure as a whole, with its feet or its string as the point it turns round, or cut to another pose. Never bend a picture.
 
+- **A wind-up has to be seen.** 4 px before a jump is nothing, 30 to 50 px is one. One for a stretch, not one for every thing in it.
+- **Cause and effect** lie at most six frames apart, and the effect begins at the place that caused it: night at the switch, the next world at the button.
+- **Rows that arrive** speed up: each wait a fifth shorter than the last (0.20, 0.16, 0.13 s). Even gaps are a machine. Things that run side by side differ by a quarter in speed or run against each other, or they look like one big picture.
+- **Too far and back** only for the last thing or the one that counts. If all of it bounces, nothing lands.
+- **What floats has a shadow** that is wide and pale while it is high, and closes under it as it lands. Without one nobody sees that it floats.
+
 ## One shot
 - One hero move. Everything else travels half as far and starts 0.1 to 0.2 s later, or holds still.
 - A shot lasts 1 to 3 s. When it has to be longer, something new happens in it: a word lands, an object joins, the camera goes closer.
 - Vary how things arrive: in one film at least four ways (slam, drawn by hand, put down, revealed by the camera, cut in on a beat). Never the same way in two shots running.
-- Words to read stay 0.5 s plus 0.3 s for each word. The last line stays 2 s.
+- Words to read stay 0.5 s plus 0.3 s for each word. The last line stays 2 s. A chart, a name, an end stand dead still for a second at least: a rest of drift looks as if it weren't finished.
+- A line in which a word changes is pinned at its left edge. If the words push each other about, nobody reads.
 
 ## From shot to shot
 - Every change has a cause: the camera follows something, a thing covers the frame, a hit lands, a word starts. Cut in the fastest frame of a move and go on in the same direction with the same speed.
