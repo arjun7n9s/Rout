@@ -2329,6 +2329,49 @@
     },
 
     /**
+     * More of the same: copies in a line (dx, dy, and each scale, turn and fade of the one before), or in a ring around where it
+     * stands (ring: how far, in pixels; lean: they turn with it). Set the thing up first. Returns all of them, the real one
+     * first, to come and go one after the other: tl.fromTo(kit.many('#bird', 9, { dx: 130, dy: -22, scale: 0.92 }), …stagger).
+     */
+    many(what, count, { dx = 0, dy = 0, scale = 1, turn = 0, fade = 1, ring = 0, from = 0, lean = true } = {}) {
+      const node = one(what);
+      const box = place(node, node.offsetParent);
+      const group = sheet();
+      node.before(group);
+      const holders = Array.from({ length: count }, (_, i) => {
+        const angle = ((from - 90 + (360 * i) / count) * Math.PI) / 180;
+        const [x, y, tilt] = ring ? [Math.cos(angle) * ring, Math.sin(angle) * ring, lean ? from + (360 * i) / count : 0] : [dx * i, dy * i, turn * i];
+        const own = sheet(`transform-origin:${px(box.x + box.width / 2)}px ${px(box.y + box.height / 2)}px;transform:translate(${px(x)}px, ${px(y)}px) rotate(${px(tilt)}deg) scale(${(scale ** i).toFixed(4)});opacity:${(fade ** i).toFixed(4)}`);
+        own.append(i ? node.cloneNode(true) : node);
+        return own;
+      });
+      group.append(...[...holders].reverse());
+      return holders.map((own) => own.firstElementChild);
+    },
+
+    /**
+     * A picture folded into itself like in a kaleidoscope, around x, y in percent of it. parts: how many wedges, an even number.
+     * Returns the pictures in them: turn or move all of them together and the pattern flows.
+     */
+    mirror(what, { parts = 8, x = 50, y = 50 } = {}) {
+      const node = one(what);
+      const box = place(node, node.offsetParent);
+      const [cx, cy] = [box.x + (box.width * x) / 100, box.y + (box.height * y) / 100];
+      const [turn, reach] = [360 / parts, Math.hypot(...shape()) * 1.1];
+      const corner = (degrees) => `${px(cx + Math.cos((degrees * Math.PI) / 180) * reach)}px ${px(cy + Math.sin((degrees * Math.PI) / 180) * reach)}px`;
+      const group = sheet();
+      node.before(group);
+      const copies = Array.from({ length: parts }, (_, i) => (i ? node.cloneNode(true) : node));
+      copies.forEach((copy, i) => {
+        // A hair more than its share, so that no seam shows.
+        const own = sheet(`transform-origin:${px(cx)}px ${px(cy)}px;transform:rotate(${px(turn * i)}deg) scaleY(${i % 2 ? -1 : 1});clip-path:polygon(${px(cx)}px ${px(cy)}px, ${corner(-turn / 2 - 0.12)}, ${corner(turn / 2 + 0.12)})`);
+        own.append(copy);
+        group.append(own);
+      });
+      return copies;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
