@@ -2249,6 +2249,48 @@
     },
 
     /**
+     * Heat that comes off a thing in waves of colour: big type, a cutout, a silhouette. Tones as in kit.tone, size in pixels.
+     * const heat = kit.aura(tl, '#hand', 0.4, { size: 70 }); heat.to(2, { size: 160, much: 0.4, seconds: 1 });
+     */
+    aura(tl, what, at = 0, { size = 60, tones = 'ember', hot = 1.7, seconds = 0.6, much = 1, bands = false } = {}) {
+      const id = `kit-aura-${++smears}`;
+      const nodes = all(what);
+      const [wide, high] = [Math.max(...nodes.map((node) => node.offsetWidth || 1)), Math.max(...nodes.map((node) => node.offsetHeight || 1))];
+      const room = [(size * 7) / wide, (size * 7) / high];
+      const filter = svg('filter', { id, x: -room[0], y: -room[1], width: 1 + room[0] * 2, height: 1 + room[1] * 2, 'color-interpolation-filters': 'sRGB' });
+      const blurs = [0.3, 0.95, 2.3].map((share, i) => ({ share, node: svg('feGaussianBlur', { in: 'SourceAlpha', stdDeviation: 0.01, result: `b${i}` }) }));
+      const map = svg('feComponentTransfer', { result: 'heat' });
+      const rows = scaleOf(tones, { contrast: 0 }).map((values) => values.split(' '));
+      rows.forEach((values, c) => map.append(svg(`feFunc${'RGB'[c]}`, bands ? { type: 'discrete', tableValues: [0, 5, 10, 14, 18, 23, 28, 32].map((i) => values[i]).join(' ') } : { type: 'table', tableValues: values.join(' ') })));
+      const thick = svg('feFuncA', { type: 'table', tableValues: '0 .5 .82 .96 1 1 1' });
+      map.append(thick);
+      filter.append(
+        ...blurs.map(({ node }) => node),
+        svg('feComposite', { in: 'b0', in2: 'b1', operator: 'arithmetic', k1: 0, k2: 0.3 * hot, k3: 0.36 * hot, k4: 0, result: 's' }),
+        svg('feComposite', { in: 's', in2: 'b2', operator: 'arithmetic', k1: 0, k2: 1, k3: 0.4 * hot, k4: 0, result: 'sum' }),
+        svg('feColorMatrix', { in: 'sum', type: 'matrix', values: '0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0' }),
+        map,
+      );
+      const fade = svg('feComponentTransfer', { in: 'heat', result: 'faded' });
+      const strength = svg('feFuncA', { type: 'linear', slope: 0, intercept: 0 });
+      fade.append(strength);
+      const merge = svg('feMerge');
+      merge.append(svg('feMergeNode', { in: 'faded' }), svg('feMergeNode', { in: 'SourceGraphic' }));
+      filter.append(fade, merge);
+      keepFilter(filter);
+      nodes.forEach((node) => (node.style.filter = `${filterNow(node)} url(#${id})`.trim()));
+      const heat = {
+        to(when, { size: next, much: share, seconds: long = 0.6, ease = 'power2.out' } = {}) {
+          if (next !== undefined) blurs.forEach(({ share: part, node }) => tl.to(node, { attr: { stdDeviation: Math.max(0.01, next * part) }, duration: long, ease }, when));
+          if (share !== undefined) tl.to(strength, { attr: { slope: share }, duration: long, ease }, when);
+          return when + long;
+        },
+      };
+      heat.to(at, { size, much, seconds });
+      return heat;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
