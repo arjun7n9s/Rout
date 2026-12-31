@@ -5,6 +5,21 @@ A topic isn't a film. "Coffee" is a topic. "The same bean, four hours, four owne
 - a question nobody asks but everybody has; the moment just before it went wrong; one object that saw it all; what it cost; what you'd see if it were a hundred times bigger; the thing everybody gets wrong.
 Write five, one line each. Throw away the first two: they're the ones everybody has. Keep the one you can see.
 
+## The thread
+What runs through the whole film and changes. It turns shots into one film, and it's why somebody waits for the end:
+- a number on screen that only goes one way (a height that falls, seconds, money), a line that grows, a pile, a light that wanders through a day
+- an object that comes back in another state: the cup full, half, empty, broken
+- a sound: a beep that comes sooner every time, a heartbeat, one note that waits for its next one
+The first shots plant it, small. Every third shot shows how far it has got. At the peak it reaches its end.
+
+## Shown, not named
+A photo with a word on it is a slide, and twenty good photos with words are a slide show. For each sentence that is spoken ask: **what would one see if it really happened in front of us?** "Jobs pile up faster than the machine can clear them": forty job cards that rain onto one slot, sooner and sooner, until it can't be seen any more. Not the words JOBS PILE UP next to a photo of the machine.
+Look it up: `craft` with group showing has it for overload, time running out, size, a decision, what is inside, a chain of causes, growth, a mistake, connection, waiting, small against big, proof, cost, then and now, thoughts, sudden order. At least every third shot shows something that was made for this film: drawn, counted, compared, built, taken apart.
+Photos and footage are strongest where they prove: that is the man, that is the room, that is the moment. Let them stand without a word then.
+
+## The peak
+One shot the film is made for, the one they tell a friend about. It's bigger, longer or quieter than all others, it is where the thread ends, and it gets half of the work. Build it first.
+
 ## The first two seconds
 Frame one is already interesting: a picture with a question in it, a strange object, a face, a sentence that breaks off. Never the topic as a title, never a logo, never "Have you ever wondered".
 
