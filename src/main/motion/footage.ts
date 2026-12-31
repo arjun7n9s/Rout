@@ -124,12 +124,13 @@ function toLevels(is: Levels, wanted: Levels, strength = 0.9): string {
  */
 export function setRight({ low, mid, high, colour, grey }: Levels): string {
   const [x0, x2] = [between(Math.min(...low), 0, 0.16), between(Math.max(...high), 0.4, 1)];
-  const y0 = x0 > 0.02 ? x0 * 0.3 + 0.006 : x0;
+  const y0 = x0 > 0.02 ? x0 * 0.55 + 0.006 : x0;
   // Fog may stay fog: it gets a third more contrast at most.
   const gain = Math.min(1.34, (Math.max(x2, 0.955) - y0) / Math.max(0.2, x2 - x0));
   const y2 = Math.min(0.975, y0 + (x2 - x0) * gain);
   const middle = between(mid[0] * 0.2126 + mid[1] * 0.7152 + mid[2] * 0.0722, x0 + 0.05, x2 - 0.05);
-  const straight = y0 + (middle - x0) * ((y2 - y0) / (x2 - x0));
+  // Deeper blacks shouldn't make the whole picture darker: its middle stays where it was, unless it was too light.
+  const straight = Math.max(y0 + (middle - x0) * ((y2 - y0) / (x2 - x0)), Math.min(middle, 0.42));
   const y1 = between(straight + between((0.42 - straight) * 0.4, -0.035, 0.065), y0 + 0.02, y2 - 0.02);
   const points = [[0, 0], ...(x0 > 0.02 ? [[x0, y0]] : []), [middle, y1], [Math.max(middle + 0.04, x2), y2], [1, 1]].filter(([x], i, all) => !i || x > all[i - 1][0] + 0.008);
   const curve = points.map(([x, y]) => `${round(x)}/${round(between(y, 0, 1))}`).join(' ');
