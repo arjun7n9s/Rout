@@ -291,6 +291,81 @@
     tl.set(node, { filter: 'none' }, at + seconds);
   };
 
+  /**
+   * Numbers that change over time, each with its own list of moves. What one is at a moment follows from the list alone, never
+   * from the last frame. A move goes to a value, or by one ('+=90').
+   */
+  const numbers = (whose, starts, given = {}) => {
+    const tracks = new Map();
+    const number = (name, begin) => tracks.has(name) || tracks.set(name, { begin, keys: [] });
+    const names = Object.keys(starts);
+    const known = (name) => {
+      if (!names.includes(name)) throw new Error(`${whose} has no ${name}. It has ${names.join(', ')}.`);
+      return name;
+    };
+    Object.keys(given).forEach(known);
+    names.forEach((name) => number(name, given[name] ?? starts[name]));
+    const goal = (name, i) => {
+      const { at, to } = tracks.get(name).keys[i];
+      return typeof to === 'function' ? to() : typeof to === 'string' ? value(name, at, i) + Number(to.replace('=', '')) : to;
+    };
+    const value = (name, t, count = tracks.get(name).keys.length) => {
+      const { begin, keys } = tracks.get(name);
+      for (let i = count - 1; i >= 0; i--) {
+        const { at, long, ease } = keys[i];
+        if (t + 0.0001 < at) continue;
+        const to = goal(name, i);
+        if (t >= at + long) return to;
+        const done = ease(Math.max(0, (t - at) / long));
+        return value(name, at, i) * (1 - done) + to * done;
+      }
+      return begin;
+    };
+    const move = (name, at, to, { seconds: long = 0, ease = 'power2.inOut' } = {}) => {
+      const { keys } = tracks.get(name);
+      keys.push({ at, to, long, ease: gsap.parseEase(ease) });
+      keys.sort((a, b) => a.at - b.at);
+      return at + long;
+    };
+    /** Comes from a value to what it is anyway. Until then it waits there, if nothing has moved it yet. */
+    const arrive = (name, at, from, how) => {
+      const { begin, keys } = tracks.get(name);
+      const first = !keys.some((key) => key.at <= at);
+      const back = first ? begin : value(name, at);
+      move(name, first ? -1 : at, typeof from === 'string' ? back + Number(from.replace('=', '')) : from);
+      return move(name, at, back, how);
+    };
+    /** How far it goes while the shutter is open. A cut is no movement. */
+    const speed = (name, t) => {
+      const { keys } = tracks.get(name);
+      const i = keys.findLastIndex((key) => t + 0.0001 >= key.at);
+      if (i < 0 || t >= keys[i].at + keys[i].long) return 0;
+      const { at, long, ease } = keys[i];
+      const done = (when) => ease(Math.min(1, Math.max(0, (when - at) / long)));
+      return (goal(name, i) - value(name, at, i)) * (done(t + 1 / 96) - done(t - 1 / 96));
+    };
+    return { names, number, known, value, move, arrive, speed };
+  };
+
+  /** A camera in somebody's hands: how it is turned (sideways, up, over) and where it has gone (sideways, up), in thousandths. */
+  const read = new Map();
+  const held = (how, t, seed = 0) => {
+    if (!HELD[how]) throw new Error(`Nobody holds a camera like ${how}. It is ${Object.keys(HELD).join(', ')}.`);
+    const [count, turned, gone, words] = HELD[how];
+    if (!read.has(how)) {
+      const letter = (i) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(words[i]);
+      read.set(how, Float32Array.from({ length: words.length / 2 }, (_, i) => ((letter(i * 2) * 64 + letter(i * 2 + 1)) / 2047.5 - 1) * (i < count * 3 ? turned : gone)));
+    }
+    const rows = read.get(how);
+    // Recorded at 24 pictures a second, and it goes round without a seam.
+    const at = (t * 24 + seed * 37) % count;
+    const [i, share] = [Math.floor(at), at % 1];
+    return [0, 1, 2, 3, 4].map((row) => {
+      const [a, b, c, d] = [-1, 0, 1, 2].map((k) => rows[row * count + ((i + k + count) % count)]);
+      return b + 0.5 * share * (c - a + share * (2 * a - 5 * b + 4 * c - d + share * (3 * (b - c) + d - a)));
+    });
+  };
+
   const make = (page) => {
   const all = (what) => {
     const found = typeof what === 'string' ? [...page.querySelectorAll(what)] : what?.nodeType ? [what] : [...(what ?? [])];
@@ -540,7 +615,8 @@
     /**
      * A camera over a scene bigger than the frame. Put everything into one element, then move the camera, not the things.
      * cam.to(at, { x, y, zoom, turn, seconds, ease }): x and y are the point of the world to look at. cam.at(node, at, more)
-     * looks at an element. cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power).
+     * looks at an element. cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power). cam.hold(at, seconds)
+     * has somebody hold it.
      */
     camera(tl, world, { width = 1920, height = 1080, x = width / 2, y = height / 2, zoom = 1, turn = 0 } = {}) {
       const node = one(world);
@@ -604,6 +680,17 @@
           tl.to(mount, { keyframes: steps }, at);
           return at + seconds;
         },
+        /** Somebody holds it for a while. power 1 is as still as anybody can, 3 is felt. how: 'still', 'walk', 'run', 'ride'. */
+        hold(at, seconds, { power = 2, how = 'still' } = {}) {
+          const state = { t: 0 };
+          tl.fromTo(state, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: () => {
+            const [aside, up, over] = held(how, state.t);
+            const much = power * Math.max(0, Math.min(1, state.t / 0.5, (seconds - state.t) / 0.4));
+            mount.style.translate = `${px((aside * much * height) / 480)}px ${px((up * much * height) / 480)}px`;
+            mount.style.rotate = `${Math.round(((over * much * 180) / Math.PI / 1000) * 1000) / 1000}deg`;
+          } }, at);
+          return at + seconds;
+        },
       };
       return cam;
     },
@@ -630,6 +717,8 @@
      *   desk.lamp(2, 'spark', { x: 50, y: 72, size: 20, color: '#ffa04d', power: 4 })     a lamp of your own
      *   desk.beam(0, { x: 0, y: 0, angle: 30, wide: 16, color: '#ffd9a0', power: 0.5 })
      *   desk.flicker(0.5, 'desk-screen'), desk.shake(2.1, 16), desk.behind('#title')
+     * hand: 1 is a camera held as still as anybody can, 3 one you notice. step: 'still', 'walk', 'run' or 'ride' says what whoever
+     * holds it is doing. All four were recorded from real cameras.
      */
     shot(tl, what, start = {}) {
       const box = one(what);
@@ -643,42 +732,8 @@
       };
       const seconds = Number(box.closest('[data-composition-id]')?.dataset.duration ?? 10);
 
-      // Every number has its own list of moves. What it is at a moment follows from the list alone, never from the last frame.
-      const tracks = new Map();
-      const number = (name, begin) => tracks.has(name) || tracks.set(name, { begin, keys: [] });
-      Object.entries({ zoom: 1, x: 50, y: 50, turn: 0, slide: 0, rise: 0, hand: 0, focus: 0.6, blur: 0, light: 1, warm: 0, contrast: 1.05, colour: 1, black: 0, haze: 0.2, dust: 0.25, glow: 0.35, edge: 0.35, grain: 0.3, fringe: 0, crisp: 0.3 }).forEach(([name, begin]) => number(name, start[name] ?? begin));
-      const names = [...tracks.keys()];
-      const known = (name) => {
-        if (!names.includes(name)) throw new Error(`A shot has no ${name}. It has ${names.join(', ')}.`);
-        return name;
-      };
-      Object.keys(start).forEach(known);
-      const move = (name, at, to, { seconds: long = 0, ease = 'power2.inOut' } = {}) => {
-        const { keys } = tracks.get(name);
-        keys.push({ at, to, long, ease: gsap.parseEase(ease) });
-        keys.sort((a, b) => a.at - b.at);
-        return at + long;
-      };
-      const value = (name, t, count = tracks.get(name).keys.length) => {
-        const { begin, keys } = tracks.get(name);
-        for (let i = count - 1; i >= 0; i--) {
-          const { at, to, long, ease } = keys[i];
-          if (t + 0.0001 < at) continue;
-          if (t >= at + long) return to;
-          const done = ease(Math.max(0, (t - at) / long));
-          return value(name, at, i) * (1 - done) + to * done;
-        }
-        return begin;
-      };
-      /** How far it goes while the shutter is open. A cut is no movement. */
-      const speed = (name, t) => {
-        const { keys } = tracks.get(name);
-        const i = keys.findLastIndex((key) => t + 0.0001 >= key.at);
-        if (i < 0 || t >= keys[i].at + keys[i].long) return 0;
-        const { at, to, long, ease } = keys[i];
-        const done = (when) => ease(Math.min(1, Math.max(0, (when - at) / long)));
-        return (to - value(name, at, i)) * (done(t + 1 / 96) - done(t - 1 / 96));
-      };
+      const { step = 'still', ...given } = start;
+      const { names, number, known, move, value, speed } = numbers('A shot', { zoom: 1, x: 50, y: 50, turn: 0, slide: 0, rise: 0, hand: 0, focus: 0.6, blur: 0, light: 1, warm: 0, contrast: 1.05, colour: 1, black: 0, haze: 0.2, dust: 0.25, glow: 0.35, edge: 0.35, grain: 0.3, fringe: 0, crisp: 0.3 }, given);
 
       const poses = [{ at: -1, name: first }];
       const lights = [];
@@ -722,8 +777,10 @@
         const [vx, vy] = [speed('x', t) / 200, speed('y', t) / 200];
         const [x, y] = [now('x') / 100, now('y') / 100];
         const smear = [((inside(x + vx, 0) - inside(x - vx, 0)) / fits[0]) * zoom * width, ((inside(y + vy, 1) - inside(y - vy, 1)) / fits[1]) * zoom * height];
-        const hand = now('hand') * height * 0.004;
-        let [dx, dy] = [hand * (Math.sin(t * 1.9 + seed) + 0.6 * Math.sin(t * 3.1 + 2) + 0.3 * Math.sin(t * 5.3)), hand * (Math.sin(t * 1.6 + 4) + 0.6 * Math.sin(t * 2.7 + seed) + 0.3 * Math.sin(t * 5.9 + 1))];
+        // Looked at through a 50 mm lens, a thousandth of a turn is this many pixels.
+        const hand = now('hand');
+        const [aside, up, over] = hand ? held(step, t, seed) : [0, 0, 0];
+        let [dx, dy] = [(aside * hand * height) / 480, (up * hand * height) / 480];
         for (const { at, power, long, chance } of kicks) {
           if (t < at || t >= at + long) continue;
           const [a, b] = chance[Math.min(chance.length - 1, Math.floor((t - at) * 24))];
@@ -748,7 +805,7 @@
         gl.uniform2f(spot('smear'), ...smear);
         gl.uniform1f(spot('grow'), speed('zoom', t) / zoom);
         gl.uniform1f(spot('zoom'), zoom);
-        gl.uniform1f(spot('turn'), (now('turn') * Math.PI) / 180 + (now('hand') * Math.sin(t * 1.3 + seed)) / 450);
+        gl.uniform1f(spot('turn'), (now('turn') * Math.PI) / 180 + (over * hand) / 1000);
         gl.uniform1f(spot('time'), t + seed);
         for (const name of ['focus', 'blur', 'light', 'warm', 'contrast', 'colour', 'black', 'haze', 'dust', 'glow', 'edge', 'grain', 'fringe', 'crisp']) gl.uniform1f(spot(name), now(name));
         const [spots, colors] = [new Float32Array(16), new Float32Array(12)];
@@ -1467,4 +1524,13 @@
   return kit;
   };
   window.kit = Object.assign(make, make(document));
+
+  // Recorded from real cameras by Ian Hubert and Nathan Vegdahl for Camera Shakify, and given to everybody (CC0): how many
+  // pictures, the furthest turn and way in thousandths, and all of it as letters.
+  const HELD = {
+    still: [439, 4.204, 1.146, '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'],
+    walk: [123, 6.725, 10.037, 'jVjSjUjjj7j+j6jfighMfqeDcmbTaDY3XwWyWJV5V9WWW1XJXdX3YRYqZHZcZmZwZ6aFaPaeawbHbjb/cZc3dSdseGeaegePdrc5b8bGaiaRaPaZakasa8bTcIdqfahKiijYjjjSjFi+i/jGjQjhj5kRkqlHlWldlflZlOkxkLjnjEiuiqiti4jFjTjlj1kIkakpk6lKlXlglgldlTlBk0kpkhkfkjkylBlElFk5kfkMj8jwjojhjVkKgqeUdJc3c6dCc9cRbOZ7YcXAVpUbThTLTkU7XRaZd/hplLojrgt2vZwLwHvdust3tCsYr7rirUrWrir2sPslstsKqyoZkzgZbjWuSVOsMMLMLqNiQ0VDZWdSghiejHizhxgWe/eBdqd5ewgJiFk1oArCtovEvIt7roomk8g9c/ZXWZUNS4SfS9UNWHYNaNb4c+dldrdQcZbCZTXfV6U5UmVGWeYsble5iYlnoHporztVs6qenekLEyFxGWG5I4MKQbViaZeGhBjclVm0oJpPqDqrq9q1qTphorn2nNnNohq4tiwIxzyAxMv3uUs2rvrCqpqRpRnYlPjpjalFoArNt/wGxcySywygxZvMr6n5jygCcsaHYPWvWLXAYxa6czd6eLeDeEebfshsjhk6lflBj7ivhrg5gYf6fce8eYd3dedMdDc8c4c3c8dKdqe3g1jPlqnWnqmgkbh3fFcJZDVwSMN8JXFhCQAIAAA5CHDbEqHBGDEbEFD2DxDzD8EHEaE3FbGIG6HuIdJHJsKOKyLeMTNWOnQDRrTbVMW4YlaUcHeEgJiTkdmhocqMr2tevGwtyGzKzzz6zqzOypyGxsxgxhx1yhzZ0d1z3Q416g8J9o+0/o///6/j/D+i+C9h848H7T6d5s5C4S3a2Y1Gzjx6wKuVsgqso3m+lAi/g7e4c8bHZaXzWSU0TZSDQwPkOgNjMuMALXKzKSJ7JtJjJZJIIsIGHmHZHaHBk+jiiQhXgff5f1gWhLiPjTj/kQkCjRiCgcekcgaeYoXQWfWeXPYoahcwfMhoj2lqm3nWnFmLkui5g9fEdbcLbXbDbRcFdafFg4ifjlj/jiiRgXd+bdZJXOV6VTVZWJXXY5ajcFdTeGeVd8dAbiZ0YIWrVwViWDXQZDbRdqgDiMj6lGlqlkk4jsiIgYesdScYcFccdYeygiigkmmsoqqTrcr8rvq4phoDmzl8lrl5mRmpm1mpmQl1lH'],
+    run: [65, 5.961, 2.841, 'kajWkNjfg4cOb3bWXCUUVAUuU3TRQ6VtdhgKidlzm/lDjah5f/ggikfqZoXZZlcnd3ZaULTsUIX4bXkHswxPyKv4tPq4qblScZYbbff2gpgxiSkWmniIhLl6oKnIlJkojWYIUcWob0igl8mWl9jidfbaa9dakZptrruew/uSoagRbccvgaj2oLr+qQh5aWWRVAXmcllsyJxdvBnrczSnL3OgVHdPgPhegUbHYBY0YeaLknvJtKsnqRhgYrRZOeSJX2X3QLQXQ5RbTbafhAmim8mhmMmCmLkBhGgzhofIW2TQWidYgTjopow1y60j2l1GxNujs5nti1mFrUqCgDbYeqf0hin4pSpipruPvApik4lSinbHYOZHX2LNAAA4IOIBKWQDQXfldubRXgTEOoKmHkFAC4BlAdAABSDzG/K3O7R9TxVPWtYOZ+cLe5hljvmDowq7sYt6vdw4yc0Y294k4W4x5a4U3M2IzVvcruo4m1lFkCkFkdkylWmAl6kaiuh7gxfxfpdunAsMtUqrl2gRaHW7X5ZoeOkFk0jOhibrWdVZV4ZVganVsturtOoLfbbFZra9iLpUxGzsueo4dzSdN2NfUtcuhzjNfKZfSfRNUCWudBkmnkmnl1g3ZWXGW5YqeninlynHsM'],
+    ride: [161, 5.635, 3.861, 'iDiEiDhjg+gkgegFfkfFeqeYeaeSeDdqdfdBdRdVdNdFc+dFc/cvcfcBbQafZvaObUcVcIb4byb8cTeQg3i3j0i2iDg8g6glgBfuf8gagDf6fifffkgyickLmTlBj0ilgrfCdxdIcWbNawadbCaraEbTcQcec/doeXeke+ele/e9e3fJfFfOf2f5fvfjfifpfgfnfPfHe1fBfNfvgVhDhHhchuh0hyhkhOgvgRf3gCgjhIiHiUjAjDjqjWjPjokbkulFlUlNlPlWk5kgj4jxjhi8iWh9h6h8hwiIiFiEh1hih0hRhFg1gngeghgkgmhSiCbWbZbdbsbRcrdud+d8eZgAhdh6h4hrhmiKjdk4mImPmOl7lVkLiwiFihjdmGqEucyMz30p0FyXvXrxm3iOdibDZ/bHfdl9qrtqvIwDw+xAweuwsto5k7hvd5cSb1dUhUoFuP0V3/576b6X3LywuprFoUnqnCmRmImdmHmTnPpRqurDr5sQsjr0p7nzm1lZkOjrj1kOkgkkkhkbkHjiihgSdhcGa7ZoZAZKbld7d3d4eCd0cuaqZHWfUYQyLlJ8JzKTLUM3N8OCOzPJPiP8Q2RFRKQ8PWNfJ2GHDrCuBZAAAqERIfMwRFVhYGaVcXcfb0bPd+d9eAdhdNcOcCc2czcecIcWc1dRdheDeUeCdxdRdgdvd9eFebeYejexe7e3eSegeke3eVd2c4cGcIb+cnd0e/e5eZeLeqese0eoeIeLeFeVdXdPcGcFcncwcncsdeeZesekfMfnfie+e8fPgfg3gRfIfngjg8hMhuh/iOiCiEhjhahmhzhshIhYhvhmhBhQiTi5ifh8iGiaiLhdhahlhXgXftfrf/f9gAheiUisjSkXlvl2mkmck/isjQjgjMj5kXlKlIlallmSmildlBlBlYlWktkBjChAe8didbdMczc/dxeYfgfZfEeufaeyd6c/eAjpl8lxkTj4jxkFkxkrkpkkkpk4lXlpl/lrlOlvlgljlolWkqjyiFgxf8esdicZcYchd5fEhTj3mBn+ompNpGn2lWigf8eedQdUdbdzfkh4lSm5qytlwcyuzvzlyHvTsMpOnBlEjPiCg+hPh1jfllnMoQp/rtsotBtBsMrKpLn8mLkhjUiUh6hliCiBh2hmiLjIj+kTk+l7nDnyn/opo+omnymPk8jTg2daaqX0WSViU3WDXZZnbRcacmdMdAbnaoYPWISjPqLxIjGFDLCVCRDUEVFmIYLrOiQySoUIVSVMU4T8TNUxVjV+XFZzbXdcftjwZXYvZJZXZ2abaDZ2aiced+eOeFdxd9fbhdjckXlMlhkRiZgKekdfeSf1iamfrDvfynzvzDxUuJpukpe5ZcWQUmXidAkWpwuYw6ySzVyxyGvkuLrDoCj/f1dbcofajmpxv72Q7K+j///l8d39yzt2qopLocoDovpMoxp1rjuSwKxlyaxewiuNrIobmKj/ioiOjakQlPlwmFmDlAjGgNdEZyXbV+UkUiVxYIaqbub/b4bTY6WQUMRBPMMqKIIoIEIhJDJbKyMUOnQjS4T7VgVtVnU3S2RXOlMLKeIzG3FhHLI9L/O8S6WxaRdRe0dpcabcZY'],
+  };
 })();
