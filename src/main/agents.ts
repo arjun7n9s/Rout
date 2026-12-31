@@ -11,7 +11,7 @@ import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo,
 import { hideChildConsole } from './console';
 import { hubServers, previewContext, promptBrief, type McpServer } from './hub';
 
-interface LaunchSpec {
+export interface LaunchSpec {
   label: string;
   command: string;
   args: string[];
@@ -36,7 +36,7 @@ export const LAUNCH: Record<AgentId, LaunchSpec> = {
 
 const resolvedCommands = new Map<string, string | null>();
 
-function whereCommand(command: string): Promise<string | null> {
+export function whereCommand(command: string): Promise<string | null> {
   if (resolvedCommands.has(command)) {
     return Promise.resolve(resolvedCommands.get(command) ?? null);
   }
@@ -72,14 +72,14 @@ async function availability(): Promise<Record<string, AgentAvailability>> {
   return result;
 }
 
-function isAuthError(error: unknown): boolean {
+export function isAuthError(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   const message = String((error as { message?: unknown } | null)?.message ?? '');
   return code === -32000 || /auth(entication)? required|not (logged|signed) in|login required/i.test(message);
 }
 
 /** Turns a CLI's own complaint into something the user can act on. */
-function explain(agentId: AgentId, message: string, stderr: string): { message: string; hint?: AgentHint } {
+export function explain(agentId: AgentId, message: string, stderr: string): { message: string; hint?: AgentHint } {
   const spec = LAUNCH[agentId];
   const text = `${message}\n${stderr}`;
   if (/unexpected argument "?acp|unknown (sub)?command:? "?acp|unrecognized (sub)?command.*acp|invalid choice: 'acp'|no such (sub)?command.*acp/i.test(text)) {
@@ -94,7 +94,7 @@ function explain(agentId: AgentId, message: string, stderr: string): { message: 
   return { message };
 }
 
-function describeError(error: unknown): string {
+export function describeError(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
   }
@@ -102,7 +102,7 @@ function describeError(error: unknown): string {
   return typeof message === 'string' ? message : String(error);
 }
 
-function killTree(pid: number | undefined): void {
+export function killTree(pid: number | undefined): void {
   if (!pid) {
     return;
   }
@@ -116,7 +116,7 @@ function killTree(pid: number | undefined): void {
 // npx corrupts its cache when two installs run at once, so npx-based agents start one at a time.
 let npxQueue: Promise<void> = Promise.resolve();
 
-function acquireNpxLock(): Promise<() => void> {
+export function acquireNpxLock(): Promise<() => void> {
   let release: () => void = () => undefined;
   const next = new Promise<void>((resolve) => {
     release = resolve;
@@ -127,7 +127,7 @@ function acquireNpxLock(): Promise<() => void> {
 }
 
 /** Makes npx worth another try: removes a half-written cache entry named in npm's error output, if that's what it was. */
-function healNpxCache(stderr: string): boolean {
+export function healNpxCache(stderr: string): boolean {
   // npm sometimes loses its own lock while it reads a long list of versions (Codex' is 24 MB). The next try has it cached.
   if (/ECOMPROMISED|Lock compromised/.test(stderr)) {
     return true;
@@ -154,7 +154,7 @@ interface Downloaded {
  * The copy of an agent that npx downloaded earlier. npx takes seconds to conclude that it already has it, so Rout starts
  * that copy itself. Null when it isn't there, or not in the version Rout asks for.
  */
-function downloaded(spec: LaunchSpec): Downloaded | null {
+export function downloaded(spec: LaunchSpec): Downloaded | null {
   const at = spec.args.findIndex((arg) => !arg.startsWith('-'));
   const wanted = spec.args[at] ?? '';
   const [, name, version] = /^(@?[^@]+)@(.+)$/.exec(wanted) ?? [];
