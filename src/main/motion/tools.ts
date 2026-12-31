@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import type { BoardShot, MotionOption, SoundMove, SoundPlan, Speeds, TimelineEdit } from '../../shared/motion';
-import { JOINS, LOOKS } from '../../shared/shot';
+import { JOINS, LOOKS, setInWords } from '../../shared/shot';
 import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
 import { objections, type Plan, shows } from './board';
@@ -98,7 +98,7 @@ export async function outline(film: Film): Promise<string> {
       lines.push(`\n${title}`);
       for (const clip of clips) {
         const words = clip.kind === 'scene' && clip.src ? wordsIn(await readFile(film.path(clip.src), 'utf8').catch(() => ''), 110) : '';
-        const extra = [clip.from ? `from ${clip.from} s in` : '', clip.rate !== 1 ? `speed ${clip.rate}` : '', clip.kind === 'audio' || (clip.kind === 'video' && clip.volume) ? `volume ${clip.volume}` : '', clip.mix ? planInWords(clip.mix, clip.start) : '', clip.hidden ? 'hidden' : ''].filter(Boolean).join(', ');
+        const extra = [clip.from ? `from ${clip.from} s in` : '', clip.rate !== 1 ? `speed ${clip.rate}` : '', clip.kind === 'audio' || (clip.kind === 'video' && clip.volume) ? `volume ${clip.volume}` : '', clip.mix ? planInWords(clip.mix, clip.start) : '', clip.shot ? setInWords(clip.shot) : '', clip.hidden ? 'hidden' : ''].filter(Boolean).join(', ');
         lines.push(`  ${clip.start.toFixed(2)}–${(clip.start + clip.duration).toFixed(2)}  ${clip.id}  ${clip.src ?? '(in index.html)'}  lane ${clip.lane}${extra ? `  ${extra}` : ''}${words ? `  “${words}”` : ''}`);
       }
     };

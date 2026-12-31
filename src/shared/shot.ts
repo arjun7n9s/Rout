@@ -198,6 +198,18 @@ const number = (value: unknown, low: number, high: number): number | undefined =
 const framing = (value: unknown): Framing | null => (Array.isArray(value) && value.length === 3 && value.every((one) => typeof one === 'number' && Number.isFinite(one)) ? inside(value as Framing) : null);
 const kept = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined)) as T;
 
+/** What is set on a clip, for somebody who can't see it. */
+export function setInWords({ move, look, join }: ShotPlan): string {
+  const seen = ([x, y, zoom]: Framing): string => (zoom === 1 ? 'the whole picture' : `${zoom}× on ${Math.round(x)},${Math.round(y)}`);
+  const same = move && move.from.every((value, i) => value === move.to[i]);
+  const dials = look ? (['light', 'contrast', 'colour', 'warm'] as const).flatMap((name) => (look[name] ? [`${name} ${look[name]}`] : [])) : [];
+  return [
+    move ? `camera: ${same ? seen(move.from) : `${seen(move.from)} to ${seen(move.to)}`}${move.for !== undefined ? ` in ${move.for} s from ${move.at ?? 0} s on` : ''}` : '',
+    look ? `look: ${[look.name ? `${look.name}${look.much !== undefined && look.much < 1 ? ` ${look.much}` : ''}` : '', look.right ? 'set right' : '', ...dials].filter(Boolean).join(', ')}` : '',
+    join ? `comes in with ${join.how}${join.dir ? ` ${join.dir}` : ''}` : '',
+  ].filter(Boolean).join('; ');
+}
+
 /** A plan from outside, with nothing in it that isn't meant to be. */
 export function tidyShot(plan: ShotPlan): ShotPlan | null {
   const [from, to] = [framing(plan.move?.from), framing(plan.move?.to ?? plan.move?.from)];

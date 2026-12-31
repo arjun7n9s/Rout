@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { paced } from '../src/main/motion/hands.ts';
 import { applyEdit, readTimeline } from '../src/main/motion/markup.ts';
-import { between, filterOf, gradeOf, inside, LOOKS, tidyShot } from '../src/shared/shot.ts';
+import { between, filterOf, gradeOf, inside, LOOKS, setInWords, tidyShot } from '../src/shared/shot.ts';
 
 let passed = 0;
 function check(name, run) {
@@ -118,6 +118,10 @@ check('looks change what they should and leave black black', () => {
   const warm = gradeOf({ warm: 0.8 });
   assert.ok(warm.r[12] > 0.5 && warm.b[12] < 0.47);
   assert.match(filterOf(warm), /feColorMatrix.*feFuncB/);
+});
+check('what is set can be read', () => {
+  const words = setInWords({ move: { from: [50, 50, 1], to: [40, 45, 1.3], at: 2, for: 0.16 }, look: { name: 'warm', much: 0.5, light: 0.1 }, join: { how: 'whip', dir: 'up' } });
+  assert.equal(words, 'camera: the whole picture to 1.3× on 40,45 in 0.16 s from 2 s on; look: warm 0.5, light 0.1; comes in with whip up');
 });
 check('nothing gets into the page that is not meant to be there', () => {
   assert.equal(tidyShot({ move: { from: ['x', 1, 2], to: null }, join: { how: 'explode' }, look: { name: '"><script>' } }), null);
