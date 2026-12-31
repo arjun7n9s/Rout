@@ -171,6 +171,11 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
       const made = await exportFilm(film, options, (share) => emit({ type: 'export', film: id, progress: share }), stop.signal);
       directors.get(id)?.movie(made);
       return made.rel;
+    } catch (error) {
+      if (!stop.signal.aborted) {
+        directors.get(id)?.note(`The video couldn't be written. ${error instanceof Error ? error.message : String(error)}`, 'bad');
+      }
+      throw error;
     } finally {
       exporting.delete(id);
       emit({ type: 'export', film: id, progress: null });
