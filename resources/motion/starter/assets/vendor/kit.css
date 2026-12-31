@@ -77,5 +77,9 @@
 .kit-window.dark > .bar > span { background: #15171b; color: #b8bdc7; }
 .kit-cursor { position: absolute; left: 0; top: 0; z-index: 50; transform-origin: 20% 10%; filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .35)); }
 
+/* Sheets that lie over a whole parent: copies, pieces, tiles. */
+.kit-sheet { position: absolute; inset: 0; pointer-events: none; }
+
+
 .kit-grain { position: absolute; inset: -12%; pointer-events: none; mix-blend-mode: overlay; }
 .kit-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, transparent 48%, rgba(0, 0, 0, .55) 118%); }

@@ -315,6 +315,85 @@
     tl.set(node, { filter: tinted(node) }, at + seconds);
   };
 
+  /** A see-through sheet over all of its parent. */
+  const sheet = (style = '') => {
+    const node = document.createElement('div');
+    node.className = 'kit-sheet';
+    node.style.cssText = style;
+    node.setAttribute('data-layout-ignore', '');
+    return node;
+  };
+
+  /** Puts a thing on a sheet of its own, where it stands: what is done to the sheet leaves the thing alone. */
+  const wrapped = (node) => {
+    const layer = sheet();
+    const { zIndex } = getComputedStyle(node);
+    if (zIndex !== 'auto') layer.style.zIndex = zIndex;
+    node.style.pointerEvents = 'auto';
+    node.before(layer);
+    layer.append(node);
+    return layer;
+  };
+
+  /**
+   * Copies of a thing that look like it at every moment. They're made once the scene has set everything up; call what this
+   * returns whenever they are seen, and they take over what has changed, after everything else has moved. Paintings, studios
+   * and videos are only there once.
+   */
+  const twins = (node, hosts) => {
+    const pairs = [];
+    queueMicrotask(() => {
+      const parts = [node, ...node.querySelectorAll('*')];
+      hosts.forEach((host) => {
+        const twin = node.cloneNode(true);
+        const copies = [twin, ...twin.querySelectorAll('*')];
+        parts.forEach((part, i) => pairs.push([part, copies[i]]));
+        host.prepend(twin);
+      });
+    });
+    let waiting = false;
+    return () => {
+      if (waiting) return;
+      waiting = true;
+      queueMicrotask(() => {
+        waiting = false;
+        for (const [from, to] of pairs) {
+          if (from.style && to.style.cssText !== from.style.cssText) to.style.cssText = from.style.cssText;
+          if (!from.childElementCount && to.textContent !== from.textContent) to.textContent = from.textContent;
+        }
+      });
+    };
+  };
+
+  /** Scales of colours, from dark to light: how light something is says which colour it gets. */
+  const TONES = {
+    ember: [[0, '#050203'], [0.22, '#3a0508'], [0.45, '#b3160f'], [0.66, '#ff6418'], [0.84, '#ffbf52'], [1, '#fff6dc']],
+    gold: [[0, '#120702'], [0.35, '#7c3206'], [0.62, '#f08a1d'], [0.85, '#ffcf7d'], [1, '#fff3d8']],
+    red: [[0, '#080002'], [0.4, '#8f0610'], [0.7, '#f0212b'], [0.9, '#ff8f86'], [1, '#ffeceb']],
+    blue: [[0, '#040a16'], [0.4, '#17427f'], [0.7, '#5fa3e0'], [1, '#eef7ff']],
+    ice: [[0, '#03060c'], [0.35, '#17384f'], [0.65, '#6fa7bd'], [0.85, '#cfe6ea'], [1, '#ffffff']],
+    heat: [[0, '#05010f'], [0.16, '#1a0a6b'], [0.32, '#6a0fa0'], [0.47, '#c7186b'], [0.62, '#ff5a1c'], [0.8, '#ffc21f'], [1, '#fffbe0']],
+    negative: [[0, '#f6f4ef'], [1, '#040404']],
+    ghost: [[0, '#07090c'], [0.16, '#eef2f4'], [0.4, '#2a3138'], [0.62, '#07090c'], [0.85, '#cfd6da'], [1, '#ffffff']],
+    mono: [[0, '#000000'], [1, '#ffffff']],
+  };
+  /** The same as three curves of 33 points. contrast 0 to 2, light -1 to 1. */
+  const scaleOf = (tones, { contrast = 0.3, light = 0 } = {}) => {
+    const named = typeof tones === 'string' ? TONES[tones] : tones.map((tone, i) => (Array.isArray(tone) ? tone : [i / Math.max(1, tones.length - 1), tone]));
+    if (!named) throw new Error(`kit: there are no tones called ${tones}. There are ${Object.keys(TONES).join(', ')}, or give your own colours from dark to light.`);
+    const stops = named.map(([at, colour]) => [at, gsap.utils.splitColor(colour).slice(0, 3).map((part) => part / 255)]);
+    const harder = (x, much) => x + (x * x * (3 - 2 * x) - x) * Math.min(1, Math.max(0, much));
+    const rows = Array.from({ length: 33 }, (_, i) => {
+      const x = harder(harder((i / 32) ** (2 ** -light), contrast), contrast - 1);
+      const found = stops.findIndex(([at], n) => n > 0 && at >= x - 1e-6);
+      const next = found < 0 ? stops.length - 1 : found;
+      const [[from, a], [to, b]] = [stops[next - 1], stops[next]];
+      const share = Math.min(1, Math.max(0, (x - from) / Math.max(1e-6, to - from)));
+      return a.map((part, c) => Math.round((part + (b[c] - part) * share) * 1000) / 1000);
+    });
+    return [0, 1, 2].map((c) => rows.map((row) => row[c]).join(' '));
+  };
+
   /**
    * Numbers that change over time, each with its own list of moves. What one is at a moment follows from the list alone, never
    * from the last frame. A move goes to a value, or by one ('+=90').
@@ -399,6 +478,29 @@
   const one = (what) => all(what)[0];
   /** How wide and how high the film is. */
   const shape = () => ['width', 'height'].map((side, i) => Number(page.querySelector('[data-composition-id][data-width]')?.dataset[side]) || [1920, 1080][i]);
+  /** Where the filters of a scene are kept. */
+  const keepFilter = (filter) => {
+    const holder = svg('svg', { width: 0, height: 0, style: 'position:absolute' });
+    holder.append(filter);
+    (page.querySelector('[data-composition-id]') ?? document.body).append(holder);
+    return filter;
+  };
+  /** A filter that gives a picture one scale of colours. Returns its address. */
+  const toned = (tones, { contrast, light, much = 1 } = {}) => {
+    const id = `kit-tone-${++smears}`;
+    const filter = svg('filter', { id, x: 0, y: 0, width: 1, height: 1, 'color-interpolation-filters': 'sRGB' });
+    const map = svg('feComponentTransfer', { result: 'toned' });
+    scaleOf(tones, { contrast, light }).forEach((values, c) => map.append(svg(`feFunc${'RGB'[c]}`, { type: 'table', tableValues: values })));
+    filter.append(svg('feColorMatrix', { type: 'matrix', values: `${'.2126 .7152 .0722 0 0 '.repeat(3)}0 0 0 1 0` }), map);
+    if (much < 1) filter.append(svg('feComposite', { in: 'toned', in2: 'SourceGraphic', operator: 'arithmetic', k1: 0, k2: much, k3: 1 - much, k4: 0 }));
+    keepFilter(filter);
+    return `url(#${id})`;
+  };
+  /** What an element's picture goes through anyway, from its style or from kit.tone. */
+  const filterNow = (node) => {
+    const own = node.dataset.kitGrade ?? getComputedStyle(node).filter;
+    return own && own !== 'none' ? own : '';
+  };
   const kit = {
     dice,
     noise,
@@ -1864,6 +1966,37 @@
     },
 
     /**
+     * Everything in it gets one scale of colours, by how light it is: kit.tone('#clip', 'ember'). Pictures of any kind belong
+     * together after that. By name: ember, gold, red, blue, ice, heat, negative, ghost, mono, or your own from dark to light:
+     * ['#050304', '#8c1010', '#ff6a1f', '#fff1c4']. contrast: how much harder first, 0 to 2. light: -1 to 1. much: 0 to 1.
+     */
+    tone(what, tones = 'ember', { contrast = 0.3, light = 0, much = 1 } = {}) {
+      const filter = toned(tones, { contrast, light, much });
+      all(what).forEach((node) => {
+        node.dataset.kitGrade = filter;
+        node.style.filter = filter;
+      });
+      return filter;
+    },
+
+    /**
+     * For two pictures it's its own negative, burnt out, or a drawing of itself: a beat for the eye. how: 'negative', 'burn',
+     * 'ghost', or tones as kit.tone has them. at can be a list. Not more than three in a second: it hurts.
+     */
+    flash(tl, what, at, how = 'negative', { frames = 2 } = {}) {
+      const other = how === 'burn' ? 'brightness(2.1) contrast(1.5) sepia(.35)' : toned(how, { contrast: 0.8 });
+      const times = [at].flat();
+      all(what).forEach((node) => {
+        const own = filterNow(node);
+        times.forEach((when) => {
+          tl.set(node, { filter: `${own} ${other}`.trim() }, when);
+          tl.set(node, { filter: own || 'none' }, when + frames / 30);
+        });
+      });
+      return times.at(-1) + frames / 30;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
@@ -2015,20 +2148,7 @@
         } else {
           const upper = frame((node) => (a.before(node), node.append(a)));
           const lower = frame((node) => upper.after(node));
-          let pairs = [];
-          // The other half is a copy, made once the scene has set everything up, and kept the same while it's cut.
-          queueMicrotask(() => {
-            const twin = a.cloneNode(true);
-            const copies = [twin, ...twin.querySelectorAll('*')];
-            pairs = [a, ...a.querySelectorAll('*')].map((node, i) => [node, copies[i]]);
-            lower.prepend(twin);
-          });
-          const same = () => {
-            for (const [from, to] of pairs) {
-              if (from.style && to.style.cssText !== from.style.cssText) to.style.cssText = from.style.cssText;
-              if (!from.childElementCount && to.textContent !== from.textContent) to.textContent = from.textContent;
-            }
-          };
+          const same = twins(a, [lower]);
           const run = { k: 0 };
           lower.style.opacity = 0;
           tl.fromTo(run, { k: 0 }, { k: 1, duration: time, ease: 'none', onUpdate: () => {
