@@ -1,0 +1,57 @@
+<!--
+Type does it
+group: style
+also: founder story, minimal edit, a16z style, apple style, quiet brand film, typography film, clean editorial, stripe style
+feels: calm, clever, sure of what it says
+use: a true story with a good voice: founders, companies, essays, product stories, 30 to 120 s
+not: with a weak text: nothing hides it
+how: one large typeface always at the same place, line by line on the voice, on nothing or on one picture. No effects one could name. What moves, moves because the sentence turns: a column that passes and turns everything over, a small photo that grows until we are in it
+cut: 1, 3.5
+pace: 1 s in the middle, the long shots 4 to 6 s. At most one thing in motion at a time
+type: a bold grotesque set tight, 9 to 11 percent of the frame's height, two or three lines, left, in the same spot in the whole film. The words that are being said are full, the ones before pale. No capitals, no colour
+colours: white, black and grey, and the photos as they are. One colour only if it belongs to somebody
+pictures: few and true: one photo on black with much margin, a real screen, an old thing somebody owned. A person among others: everybody else blurred, a drawn arrow
+order: one sentence that makes one ask; where it came from (one photo); the turn (the column); what it is now, on a real screen; the last sentence where the first one stood
+sound: the voice, a piano or one synth with much air, a click here and there. No whooshes
+with: column, line-reveal, the-one, screen-zoom, rhyme, breath, one-accent
+see: 0.6, 1.3, 2.0, 2.4, 3.4, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .td { position: absolute; inset: 0; overflow: hidden; }
+  .td h1 { position: absolute; left: 130px; top: 340px; margin: 0; font: 700 118px/1.02 Inter; letter-spacing: -.055em; }
+  #td-1 { background: #f4f3ef; color: #0d0d0d; }
+  #td-2 { background: #0b0b0b; color: #f7f6f2; }
+  #td-3 { background: #0b0b0b; }
+  #td-photo { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  #td-photo img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+  #td-3 h1 { color: #fff; top: 700px; }
+  .td-soft { opacity: .28; }
+</style>
+<div id="root" data-composition-id="type-does-it" data-width="1920" data-height="1080" data-duration="5.4">
+  <div class="td" id="td-1"><h1><span class="td-line">They said it</span><br><span class="td-line">could not be sold.</span></h1></div>
+  <div class="td" id="td-2"><h1><span class="td-line">So he poured one</span><br><span class="td-line">for a stranger.</span></h1></div>
+  <div class="td" id="td-3"><div id="td-photo"><img src="stock/pour.webp" alt=""></div><h1><span class="td-line">Then another.</span></h1></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const line = (selector, i, at) => kit.enter(tl, document.querySelectorAll(`${selector} .td-line`)[i], at, 'blur', { each: 0.09, seconds: 0.16 });
+  line('#td-1', 0, 0.15);
+  line('#td-1', 1, 0.75);
+  kit.cut(tl, '#td-1', '#td-2', 1.75, 'column', { dir: 'right', seconds: 0.75 });
+  line('#td-2', 0, 1.0);
+  line('#td-2', 1, 2.6);
+  tl.to(document.querySelectorAll('#td-2 .td-line')[0], { opacity: 0.28, duration: 0.2 }, 2.6);
+  // A small photo in the dark, and then we are in it.
+  kit.cut(tl, '#td-2', '#td-3', 3.4, 'dissolve', { seconds: 0.001 });
+  tl.fromTo('#td-photo', { clipPath: 'inset(300px 640px 300px 640px)' }, { clipPath: 'inset(290px 624px 290px 624px)', duration: 0.6, ease: 'none' }, 3.4);
+  tl.to('#td-photo', { clipPath: 'inset(0px 0px 0px 0px)', duration: 0.8, ease: 'expo.inOut' }, 4.0);
+  tl.fromTo('#td-photo img', { scale: 1.2 }, { scale: 1.02, duration: 2, ease: 'power2.out' }, 3.4);
+  line('#td-3', 0, 4.65);
+  window.__timelines['type-does-it'] = tl;
+})();
+</script>
+</template>
