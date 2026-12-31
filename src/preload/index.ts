@@ -111,6 +111,7 @@ const api = {
     agent: (id: string, agent: AgentId) => motion<void>('agent', id, agent),
     view: (id: string, view: FilmView) => ipcRenderer.send('motion:view', id, view),
     edit: (id: string, edits: TimelineEdit[], label: string) => motion<void>('edit', id, edits, label),
+    mix: (id: string) => motion<string>('mix', id),
     editText: (id: string, file: string, element: string, text: string) => motion<boolean>('edit-text', id, file, element, text),
     step: (id: string, direction: -1 | 1) => motion<string | null>('step', id, direction),
     bring: (id: string, paths: string[]) => motion<string[]>('bring', id, paths),

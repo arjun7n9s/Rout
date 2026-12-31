@@ -1,7 +1,7 @@
 // What is when: scenes, footage and sound as clips that can be dragged, trimmed, split and mixed by hand. Every change
 // goes into the film's own page, so the agent sees it too.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import type { FilmClip, FilmState } from '@shared/motion';
+import { SOUNDS_LIKE, type FilmClip, type FilmState, type SoundPlan } from '@shared/motion';
 import { Ic, type IconName } from '../../icons';
 import { useStore } from '../../store';
 import { clock } from '../../motion/clock';
@@ -22,6 +22,17 @@ function waveOf(film: FilmState, src: string): Promise<number[]> {
     waves.set(key, wave);
   }
   return wave;
+}
+
+/** What a clip's volume is multiplied by at a moment after its start: the desk's curve and its fades. */
+function loudAt({ curve, fadeIn = 0, fadeOut = 0, duration }: FilmClip, time: number): number {
+  let value = 1;
+  if (curve?.length) {
+    const next = curve.findIndex(([at]) => at >= time);
+    const [[from, a], [to, b]] = next <= 0 ? [curve[next === 0 ? 0 : curve.length - 1], curve[next === 0 ? 0 : curve.length - 1]] : [curve[next - 1], curve[next]];
+    value = to === from ? b : a + ((b - a) * (time - from)) / (to - from);
+  }
+  return value * Math.min(1, fadeIn ? time / fadeIn : 1, fadeOut ? Math.max(0, duration - time) / fadeOut : 1);
 }
 
 function Wave({ film, clip, width, height }: { film: FilmState; clip: FilmClip; width: number; height: number }) {
@@ -48,14 +59,25 @@ function Wave({ film, clip, width, height }: { film: FilmState; clip: FilmClip; 
         for (let i = Math.floor(from * PER_SECOND); i <= Math.floor(to * PER_SECOND); i++) {
           peak = Math.max(peak, peaks[i] ?? 0);
         }
-        const tall = Math.max(0.7, Math.min(1, Math.sqrt(peak / 255) * (0.35 + loud * 0.65)) * (middle - 3));
+        const now = loudAt(clip, (x / wide) * clip.duration);
+        const tall = Math.max(0.7, Math.min(1, Math.sqrt(peak / 255) * (0.35 + loud * 0.65) * Math.sqrt(now)) * (middle - 3));
         g.fillRect(x, middle - tall, 1.3, tall * 2);
+      }
+      if (clip.curve?.length) {
+        g.beginPath();
+        for (let x = 0; x <= wide; x += 1) {
+          g.lineTo(x, height - 2 - Math.min(1, loudAt(clip, (x / wide) * clip.duration) / 1.4) * (height - 5));
+        }
+        g.strokeStyle = '#ffffff';
+        g.globalAlpha = 0.75;
+        g.lineWidth = 1.2;
+        g.stroke();
       }
     });
     return () => {
       over = true;
     };
-  }, [film.id, clip.src, clip.from, clip.duration, clip.rate, clip.volume, wide, height]);
+  }, [film.id, clip.src, clip.from, clip.duration, clip.rate, clip.volume, JSON.stringify([clip.curve, clip.fadeIn, clip.fadeOut]), wide, height]);
   return <canvas className="m-wave" ref={canvas} style={{ width, height }} />;
 }
 
@@ -80,8 +102,9 @@ function rowsOf(clips: FilmClip[]): Row[] {
   const rows = [...lanes.values()];
   for (const row of rows) {
     const has = (kind: FilmClip['kind']) => row.clips.some((clip) => clip.kind === kind);
-    const voice = row.clips.some((clip) => /voice|speech|narrat|speaker/i.test(clip.id));
-    const music = row.clips.some((clip) => clip.duration > 12 || /music|song|track|score/i.test(clip.id));
+    const plays = (role: SoundPlan['role'], name: RegExp) => row.clips.some((clip) => (clip.mix?.role ? clip.mix.role === role : name.test(clip.id)));
+    const voice = plays('voice', /voice|speech|narrat|speaker/i);
+    const music = plays('music', /music|song|track|score/i) || row.clips.some((clip) => clip.duration > 12);
     // Effects are many and short: a slim row does.
     row.tall = row.sound ? (voice || music ? 34 : 26) : has('scene') || has('graphic') ? 58 : 44;
     row.icon = row.sound ? (voice ? 'mic' : music ? 'music' : 'wave') : has('scene') || has('graphic') ? 'motion' : has('video') ? 'film' : 'image';
@@ -194,6 +217,21 @@ function ClipBarTools({ film, clip }: { film: FilmState; clip: FilmClip }) {
         </label>
       ) : null}
       {sounds ? (
+        <select title="What it goes through before it's heard" value={clip.mix?.like ?? ''} onChange={(event) => void edit([{ op: 'sound', id: clip.id, plan: { ...clip.mix, like: event.target.value || undefined } }], event.target.value ? `made ${clip.name} sound like: ${SOUNDS_LIKE[event.target.value as keyof typeof SOUNDS_LIKE]}` : `took the effect off ${clip.name}`)}>
+          <option value="">Sounds as it is</option>
+          {Object.entries(SOUNDS_LIKE).map(([name, label]) => (
+            <option key={name} value={name}>
+              {label}
+            </option>
+          ))}
+        </select>
+      ) : null}
+      {sounds && clip.mix?.role !== 'voice' ? (
+        <button className={`tool-btn ${clip.mix?.room ? 'on' : ''}`} aria-pressed={Boolean(clip.mix?.room)} title={clip.mix?.room ? 'Steps back while somebody speaks. Click to let it play through' : 'Step back while somebody speaks'} onClick={() => void edit([{ op: 'sound', id: clip.id, plan: { ...clip.mix, room: clip.mix?.room ? 0 : 12 } }], `${clip.mix?.room ? 'let' : 'made'} ${clip.name} ${clip.mix?.room ? 'play through the voice' : 'make room for the voice'}`)}>
+          <Ic name="duck" size={15} />
+        </button>
+      ) : null}
+      {sounds ? (
         <select title="Speed" value={String(clip.rate)} onChange={(event) => void edit([{ op: 'set', id: clip.id, rate: Number(event.target.value) }], `set the speed of ${clip.name} to ${event.target.value}`)}>
           {[...new Set([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, clip.rate])].sort((a, b) => a - b).map((rate) => (
             <option key={rate} value={rate}>{`${rate}×`}</option>
@@ -243,6 +281,7 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
   const [guide, setGuide] = useState<number | null>(null);
   const [drop, setDrop] = useState<number | null>(null);
   const [magnet, setMagnet] = useState(true);
+  const [mixing, setMixing] = useState(false);
   const [menu, setMenu] = useState<{ clip: FilmClip; x: number; y: number } | null>(null);
   const selected = useMotion((s) => s.selected);
   const glance = useMotion((s) => s.glance);
@@ -471,6 +510,17 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
     }
   };
 
+  const mix = async () => {
+    setMixing(true);
+    try {
+      useStore.getState().showToast(await window.rout.motion.mix(film.id));
+    } catch (error) {
+      complainInMotion(error);
+    } finally {
+      setMixing(false);
+    }
+  };
+
   const recent = glance && Date.now() - glance.at < 4000 ? glance : null;
 
   return (
@@ -482,6 +532,11 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
           <span className="m-dim">{clips.length ? 'Drag to move, pull the edges to trim, right-click for more' : 'Scenes, footage and sound line up here'}</span>
         )}
         <span className="grow" />
+        {rows.some((row) => row.sound) ? (
+          <button className="tool-btn" title="Mix the sound: everybody gets their level, and the music makes room for voices" disabled={mixing} onClick={() => void mix()}>
+            <Ic name="sliders" />
+          </button>
+        ) : null}
         <button className={`tool-btn ${magnet ? 'on' : ''}`} title="Clips stick to each other (hold Alt to let go)" aria-pressed={magnet} onClick={() => setMagnet(!magnet)}>
           <Ic name="magnet" />
         </button>

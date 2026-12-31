@@ -9,6 +9,7 @@ import type { AgentId } from '../../shared/types';
 import { LAUNCH } from '../agents';
 import { restBench } from './bench';
 import { asScene, fitting, GROUPS, techniques, unlearn } from './craft';
+import { balanced } from './desk';
 import { Director } from './director';
 import { engineReady, look, shrink, type Quality } from './engine';
 import { Films, type Film } from './films';
@@ -128,6 +129,19 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     }
   });
   handle('edit', (id: string, edits: TimelineEdit[], label: string) => films.must(id).edit(edits, 'you', label));
+  /** One click at the mixing desk. Gives back what was done, in a few words. */
+  handle('mix', async (id: string): Promise<string> => {
+    const film = films.must(id);
+    const { seats, edits } = await balanced(film);
+    if (!seats.length) {
+      throw new Error('There is no sound in this film yet.');
+    }
+    if (edits.length) {
+      await film.edit(edits, 'you', 'mixed the sound');
+    }
+    const voices = seats.filter(({ role }) => role === 'voice').length;
+    return !edits.length ? 'The sound was mixed already' : voices && seats.some(({ role }) => role === 'music') ? 'Mixed. The music makes room for the voice' : 'Mixed. Everybody has their level';
+  });
   handle('edit-text', (id: string, file: string, element: string, text: string) => films.must(id).editText(file, element, text));
   handle('step', (id: string, direction: -1 | 1) => films.must(id).step(direction));
   handle('bring', (id: string, paths: string[]) => films.must(id).bringIn(paths));
