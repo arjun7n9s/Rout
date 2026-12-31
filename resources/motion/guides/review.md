@@ -13,7 +13,7 @@ Write yourself a list, worst first, as `second · what's wrong · the exact chan
 - two shots in a row arrive the same way, or everything fades
 - more than 2.5 s without anything new
 - the picture comes later than the word it belongs to
-- a cutout with a dirty edge, pictures with different light, a thing without a shadow
+- a cutout with a dirty edge, pictures with different light, a thing without a shadow, a person as stiff as a sticker (`kit.puppet`)
 - type over a busy picture, type under 3% of the frame's height, more than two faces
 - an end that just stops
 

@@ -29,6 +29,89 @@
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${contrast} 0 0 0 ${-contrast * 0.42}"/></filter><rect width="${size}" height="${size}" filter="url(#n)"/></svg>`,
   )}")`;
 
+  /** Bends pictures over a net of points, on the graphics card. One canvas does it for every puppet of the film. */
+  let loom = null;
+  const strings = (key, image, width, height, edge, places, values) => {
+    if (!loom) {
+      const face = document.createElement('canvas');
+      const gl = face.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: true, antialias: true });
+      const shader = (type, source) => {
+        const made = gl.createShader(type);
+        gl.shaderSource(made, source);
+        gl.compileShader(made);
+        return made;
+      };
+      const program = gl.createProgram();
+      gl.attachShader(program, shader(gl.VERTEX_SHADER, `attribute vec2 p;varying vec2 v;uniform vec2 size;uniform float edge;uniform vec3 pin[8];uniform vec2 joint[8];uniform vec4 pull[8];
+        void main(){
+          vec2 at=p*size;vec2 sum=vec2(0.);float all=0.;
+          for(int i=0;i<8;i++){
+            if(pin[i].z<=0.)continue;
+            vec2 c=pin[i].xy*size;vec2 d=at-c;float r=pin[i].z*size.y;
+            float q=dot(d,d)/(r*r);float w=1./(1.+q*q*q);
+            float a=radians(pull[i].z);
+            vec2 j=joint[i]*size;vec2 to=j+mat2(cos(a),sin(a),-sin(a),cos(a))*(at-j)*pull[i].w+pull[i].xy*size.y;
+            sum+=w*(to-at);all+=w;
+          }
+          at+=sum/max(1.,all);
+          vec2 q=(at/size+edge)/(1.+edge*2.);
+          v=p;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.);
+        }`));
+      gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D face;void main(){gl_FragColor=texture2D(face,v);}'));
+      gl.linkProgram(program);
+      gl.useProgram(program);
+      const [across, down] = [44, 44];
+      const points = [];
+      for (let y = 0; y < down; y++) {
+        for (let x = 0; x < across; x++) {
+          const [l, t, r, b] = [x / across, y / down, (x + 1) / across, (y + 1) / down];
+          points.push(l, t, r, t, l, b, r, t, r, b, l, b);
+        }
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
+      const slot = gl.getAttribLocation(program, 'p');
+      gl.enableVertexAttribArray(slot);
+      gl.vertexAttribPointer(slot, 2, gl.FLOAT, false, 0, 0);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      loom = { face, gl, count: points.length / 2, at: (name) => gl.getUniformLocation(program, name) };
+    }
+    const { face, gl, count, at } = loom;
+    if (face.width < width || face.height < height) {
+      face.width = Math.max(face.width, width);
+      face.height = Math.max(face.height, height);
+    }
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (!key.texture) {
+      key.texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, key.texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) {
+        gl.texParameteri(gl.TEXTURE_2D, name, value);
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, key.texture);
+    const pins = new Float32Array(24);
+    const joints = new Float32Array(16);
+    const pulls = new Float32Array(32);
+    places.forEach(([x, y, reach = 18, jx = x, jy = y], i) => {
+      pins.set([x / 100, y / 100, reach / 100], i * 3);
+      joints.set([jx / 100, jy / 100], i * 2);
+      pulls.set([values[i * 4] / 100, values[i * 4 + 1] / 100, values[i * 4 + 2], values[i * 4 + 3]], i * 4);
+    });
+    gl.uniform2f(at('size'), image.naturalWidth, image.naturalHeight);
+    gl.uniform1f(at('edge'), edge);
+    gl.uniform3fv(at('pin'), pins);
+    gl.uniform2fv(at('joint'), joints);
+    gl.uniform4fv(at('pull'), pulls);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    return face;
+  };
+
   const make = (page) => {
   const all = (what) => {
     const found = typeof what === 'string' ? [...page.querySelectorAll(what)] : what?.nodeType ? [what] : [...(what ?? [])];
@@ -403,6 +486,134 @@
       paint();
       tl.fromTo(state, { t: 0 }, { t: 1, duration: seconds, ease, onUpdate: paint }, at);
       return at + seconds;
+    },
+
+    /**
+     * A painted figure that moves. Pins pull at it like strings on a puppet, and what is around them comes along:
+     *   const man = kit.puppet('#deep-man', { head: [52, 14, 16, 52, 25], hand: [88, 31, 12, 80, 48] });
+     * Each pin is the middle of a part, in percent of the picture's width and height; how far it reaches, in percent of
+     * its height (18 if not given); and the joint it turns round, like a neck or an elbow (its own middle if not given).
+     * x and y below are percent of the picture's height, turn is degrees, size 1 is as it is.
+     *   man.to(tl, 'head', 1.2, { turn: -9, y: 1.5, seconds: 0.25 }) and back with { turn: 0, y: 0 }
+     *   man.live(tl, 0, 6) it breathes and is never quite still; man.shake(tl, 'hand', 2, 0.8) it trembles
+     *   man.wave(tl, 'hand', 3, { turn: 18, times: 3 }) there and back; man.talk(tl, 'jaw', [0.12, 0.48, …]) on word times
+     * what is an <img> with an id. Move, tilt and scale it as before: the id goes with it.
+     */
+    puppet(what, pins) {
+      const image = one(what);
+      const names = Object.keys(pins).slice(0, 8);
+      const places = names.map((name) => pins[name]);
+      const now = Object.fromEntries(names.map((name) => [name, { x: 0, y: 0, turn: 0, size: 1, bx: 0, by: 0, bt: 0 }]));
+      // The figure's place in the page is taken by a box that is called the same; there it may reach past its own edges.
+      const box = document.createElement('div');
+      box.id = image.id;
+      box.className = image.className;
+      box.style.cssText = image.style.cssText;
+      image.removeAttribute('id');
+      image.className = '';
+      image.replaceWith(box);
+      image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden';
+      const edge = 0.3;
+      const face = document.createElement('canvas');
+      face.style.cssText = `position:absolute;left:${-edge * 100}%;top:${-edge * 100}%;width:${100 + edge * 200}%;height:${100 + edge * 200}%;pointer-events:none`;
+      box.append(image, face);
+      const pen = face.getContext('2d');
+      const key = {};
+      let last = '';
+      const paint = () => {
+        const [w, h] = [image.naturalWidth, image.naturalHeight];
+        if (!w || !h) return;
+        if (!face.dataset.ready) {
+          box.style.aspectRatio = `${w} / ${h}`;
+          face.width = Math.round(w * (1 + edge * 2));
+          face.height = Math.round(h * (1 + edge * 2));
+          face.dataset.ready = '1';
+        }
+        const values = names.flatMap((name) => {
+          const pin = now[name];
+          return [pin.x + pin.bx, pin.y + pin.by, pin.turn + pin.bt, pin.size];
+        });
+        const state = values.map((value) => value.toFixed(3)).join();
+        if (state === last) return;
+        last = state;
+        pen.clearRect(0, 0, face.width, face.height);
+        const drawn = strings(key, image, face.width, face.height, edge, places, values);
+        pen.drawImage(drawn, 0, drawn.height - face.height, face.width, face.height, 0, 0, face.width, face.height);
+      };
+      image.addEventListener('load', paint);
+      paint();
+      const pin = (name) => {
+        if (!now[name]) throw new Error(`This puppet has no pin called ${name}. It has ${names.join(', ')}.`);
+        return now[name];
+      };
+      const wake = (tl) => {
+        // The first frame of a paused timeline is drawn before any tween has begun.
+        if (!key.awake) tl.fromTo(key, { awake: 1 }, { awake: 1, duration: 0.001, onUpdate: paint }, 0);
+      };
+      const man = {
+        box,
+        to(tl, name, at, { seconds = 0.35, ease = 'power3.out', ...where } = {}) {
+          wake(tl);
+          tl.to(pin(name), { ...where, duration: seconds, ease, onUpdate: paint }, at);
+          return at + seconds;
+        },
+        wave(tl, name, at, { turn = 16, x = 0, y = 0, times = 3, seconds = 0.9 } = {}) {
+          wake(tl);
+          const run = { t: 0 };
+          const own = pin(name);
+          tl.fromTo(run, { t: 0 }, { t: 1, duration: seconds, ease: 'none', onUpdate: () => {
+            const swing = Math.sin(run.t * Math.PI * 2 * times) * Math.sin(run.t * Math.PI) ** 0.5;
+            Object.assign(own, { bt: turn * swing, bx: x * swing, by: y * swing });
+            paint();
+          } }, at);
+          return at + seconds;
+        },
+        shake(tl, name, at, seconds = 0.8, { power = 1.2, seed = 5 } = {}) {
+          wake(tl);
+          const run = { t: 0 };
+          const own = pin(name);
+          const chance = dice(seed * 41 + 7);
+          const kicks = Array.from({ length: Math.ceil(seconds * 24) + 1 }, () => [chance() * 2 - 1, chance() * 2 - 1, chance() * 2 - 1]);
+          tl.fromTo(run, { t: 0 }, { t: 1, duration: seconds, ease: 'none', onUpdate: () => {
+            const [dx, dy, dt] = kicks[Math.min(kicks.length - 1, Math.floor(run.t * kicks.length))];
+            const force = run.t >= 1 ? 0 : power * Math.min(1, (1 - run.t) * 4);
+            Object.assign(own, { bx: dx * force * 0.7, by: dy * force * 0.7, bt: dt * force * 2.4 });
+            paint();
+          } }, at);
+          return at + seconds;
+        },
+        live(tl, at, seconds, { power = 1, seed = 3 } = {}) {
+          wake(tl);
+          const chance = dice(seed * 91 + 11);
+          const own = names.map((name) => [now[name], chance() * 6.28, 0.8 + chance() * 0.5]);
+          const run = { t: 0 };
+          tl.fromTo(run, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: () => {
+            for (const [one, phase, speed] of own) {
+              one.by = Math.sin(run.t * 2.1 * speed + phase) * 0.55 * power;
+              one.bx = Math.sin(run.t * 1.3 * speed + phase * 2) * 0.35 * power;
+              one.bt = Math.sin(run.t * 1.7 * speed + phase * 3) * 1.5 * power;
+            }
+            paint();
+          } }, at);
+          return at + seconds;
+        },
+        /** Opens and closes with the words: once for each, or twice when there's time. */
+        talk(tl, name, times, { open = 2.2 } = {}) {
+          wake(tl);
+          const own = pin(name);
+          times.forEach((start, i) => {
+            const room = Math.min(0.42, (times[i + 1] ?? start + 0.4) - start);
+            const beats = room > 0.3 ? 2 : 1;
+            for (let n = 0; n < beats; n++) {
+              const step = room / beats;
+              tl.to(own, { y: open * (n ? 0.65 : 1), duration: step * 0.4, ease: 'sine.out', onUpdate: paint }, start + n * step);
+              tl.to(own, { y: 0, duration: step * 0.5, ease: 'sine.in', onUpdate: paint }, start + n * step + step * 0.42);
+            }
+          });
+          return (times.at(-1) ?? 0) + 0.4;
+        },
+      };
+      return man;
     },
 
     /**

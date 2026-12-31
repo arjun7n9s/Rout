@@ -58,7 +58,8 @@ Hand
 
 Things
 - `kit.put(tl, what, at, { from, tilt, each })` lands like something put down by hand: above, below, left, right, front.
-- `kit.sway(tl, what, at, seconds)` a cutout that lives. `kit.bump(tl, what, [times])` a nudge on beats.
+- `const man = kit.puppet('#deep-man', { head: [52, 14, 16, 52, 25], hand: [88, 31, 12, 80, 48] })` a painted figure that really moves, from one still picture. Each pin: the middle of a part in percent of the picture (x, y), how far it reaches (percent of the height), and the joint it turns round (a neck, an elbow, a shoulder). Read the numbers off the picture with `look` (file). Then `man.live(tl, 0, 6)` it breathes; `man.to(tl, 'head', 1.2, { turn: -9, y: 1.5, seconds: 0.25 })` a nod, a turn, a flinch; `man.wave(tl, 'hand', 2, { turn: 18, times: 3 })`; `man.shake(tl, 'hand', 3, 0.8)` trembling; `man.talk(tl, 'jaw', [word starts])` with a small pin on the chin. Turns up to 30 degrees look real. The `<img>` needs an id; move the whole thing as before.
+- `kit.sway(tl, what, at, seconds)` a cutout that hangs in the air, stiff. `kit.bump(tl, what, [times])` a nudge on beats.
 - `kit.burst(host, kind, { x, y, size, color })` a splash, star or rays behind something. `kit.ring(host, 'words', { x, y, radius })` words running round in a circle; turn what it returns.
 - `kit.board(what, kind)` cork, chalk, desk, concrete, blueprint. `kit.pin(what)` a pin on a photo. Class `kit-photo` a print with a white edge, `kit-sticker` a cutout's shadow, `kit-print` a printed black and white.
 - `kit.window(what, { url, dark })` a browser window around a screenshot. `kit.cursor(tl, host, { x, y })` with `.to(at, x, y)` and `.click(at, what)`.

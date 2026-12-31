@@ -8,7 +8,7 @@ Measured on films people shared, not guessed. A reference the person gave wins o
 - **Overlap.** The next thing starts when the last one is a third done. Letters 25 to 40 ms apart, words 50 to 120, objects 60 to 120.
 - **Weight.** Heavy things drop fast, stop hard and shake the camera a little (`cam.shake`). Light things overshoot (`back.out(1.6)`) and swing out. Position, size and turn may bounce; opacity and colour never do.
 - **Blur** belongs to speed: 10 to 26 px at the fastest frame of a whip, gone when it lands.
-- **Then stillness.** What is read stands still. Life goes to the picture, the camera, a cutout's sway.
+- **Then stillness.** What is read stands still. Life goes to the picture, the camera, a figure's head and hands (`kit.puppet`).
 
 ## One shot
 - One hero move. Everything else travels half as far and starts 0.1 to 0.2 s later, or holds still.
