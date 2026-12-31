@@ -92,6 +92,13 @@ const FETCHED: Fetched[] = [
     parts: [...RUNNER, part('https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_fp16.onnx', '2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04', 'models/depth.onnx')],
   },
   {
+    id: 'flow',
+    name: 'Slow motion',
+    what: 'Draws the pictures between two frames, so a slowed down clip flows, and blurs what runs fast like a shutter does. Comes by itself when a film needs it. RIFE',
+    megabytes: 41,
+    parts: [...RUNNER, part('https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/8d1488a82e19fd2f2ca5b3ee1d1bfacd6787b9df/rife_v425lite.onnx', '702802d0862ab78f2d72133c6bc3768e7e89b81756f7cd51d1055a2fe3d06577', 'models/flow.onnx')],
+  },
+  {
     id: 'shapes',
     name: 'Models',
     what: 'Builds things in three dimensions for a film, from a script: devices, products, machines. Comes by itself when a film needs one. Sculta',

@@ -1,5 +1,6 @@
 // The workbench page: a hidden window in a process of its own, where Rout runs small open models on the graphics card and
 // draws the picture sheets agents look at. Only Rout's own code runs here. Files come and go through bench:// addresses.
+import { makeFlow } from './flow.mjs';
 import { makeReader } from './speech.mjs';
 
 const file = (path) => `bench://file/${encodeURIComponent(path)}`;
@@ -1001,10 +1002,12 @@ async function card() {
   return adapter ? `${adapter.info.vendor} ${adapter.info.architecture}`.trim() : null;
 }
 
-const jobs = { cutout, where, depth, hold, lies, speak, model, about, sheet, strip, mark, palette, card };
+const { flow } = makeFlow({ ortReady, file, picture, write, canvas });
+
+const jobs = { cutout, where, depth, hold, lies, speak, model, about, sheet, strip, mark, palette, card, flow };
 
 // The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
-const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model']);
+const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow']);
 let last = Promise.resolve();
 
 window.bench = async (name, args) => {

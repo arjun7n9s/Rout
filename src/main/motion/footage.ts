@@ -1,12 +1,14 @@
 // Getting footage ready before it goes on the timeline: speed that changes along the way, holds, steadier hands, a look,
 // another shape that follows the subject, a clean voice, and people lifted out of moving pictures.
 import { mkdir, readdir, rm } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { onBench } from './bench';
+import { FROM_JPEG, toJpeg } from './colour';
 import { probe, type Film, stamp } from './films';
 import { bytes, ffmpeg, locate, run } from './programs';
-import { retimed } from './retime';
+import { moments, retimed, shownAt, toDraw } from './retime';
 import { Plain } from './sift';
+import { getStone, hasStone } from './stones';
 
 export interface Treatment {
   /** Seconds of the source. */
@@ -25,6 +27,9 @@ export interface Treatment {
   match?: string;
   look?: string;
   shape?: string;
+  /** So many times closer, on the subject or on a point given as shares of the width and height. */
+  closer?: number;
+  on?: [number, number];
   /** Leave the sound out, or clean up a voice. */
   sound?: string;
   /** One of many for a first cut: written by the graphics card where it can, and not looked at twice. */
@@ -44,6 +49,20 @@ export const GRADES: Record<string, { about: string; filter: string }> = {
 };
 
 const SHAPES: Record<string, [number, number]> = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] };
+/** More pictures than this to draw, or more frames to keep, and one would wait too long. */
+const MOST_DRAWN = 1200;
+const MOST_FRAMES = 2400;
+/** So many are drawn before the next can begin. In between it can be stopped. */
+const AT_ONCE = 60;
+const BETWEEN = 'mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1';
+
+/** The model that draws what no camera saw comes by itself the first time. */
+async function canDraw(): Promise<boolean> {
+  if (!hasStone('flow') && !process.env.ROUT_TEST_AGENT) {
+    await getStone('flow').catch((error) => console.error('The slow motion model did not come', error));
+  }
+  return hasStone('flow');
+}
 const round = (value: number, places = 4): number => Math.round(value * 10 ** places) / 10 ** places;
 
 /** A curve given as points, as a sum of straight pieces ffmpeg can work out for every frame. */
@@ -219,6 +238,8 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
     throw new Error(`It is ${round(info.duration, 2)} s long: from has to be before to, inside it.`);
   }
   const notes: string[] = [];
+  // As many frames a second as it was filmed with. The film follows its footage, not the other way round.
+  const rate = shownAt(info.rate);
   const chain: string[] = ['setpts=PTS-STARTPTS'];
   const sound: string[] = ['asetpts=PTS-STARTPTS'];
   const work = film.own('cache', `treat-${stamp()}`);
@@ -226,6 +247,7 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
   const input = ['-ss', String(from), '-t', String(length), '-i', path];
   let seconds = length;
   let quiet = !info.sound || how.sound === 'none';
+  let drawn: string[] | null = null;
   try {
     let picture = { width: info.width, height: info.height };
     const bars = info.width && !how.quick ? await withoutBars(path, from, length, info.width, info.height, signal) : null;
@@ -240,18 +262,21 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
       const careful = program && /vidstabdetect/.test((await run(program, ['-hide_banner', '-filters'], { timeout: 20_000 })).stdout);
       if (careful) {
         // It draws into the frames it gets, and the decoder still needs those for the next ones. So it gets copies.
-        const own = `${bars ? `${bars.crop},` : ''}${how.quick ? 'fps=30,' : ''}copy`;
+        const own = `${bars ? `${bars.crop},` : ''}${how.quick ? `fps=${rate},` : ''}copy`;
         await ffmpeg([...input, '-an', '-vf', `${own},vidstabdetect=shakiness=${how.quick ? '5:accuracy=9:stepsize=8' : '7:accuracy=13'}:result=moves.trf`, '-f', 'null', '-'], { cwd: work, signal, timeout: 1_800_000 });
-        chain.push(...(how.quick ? ['fps=30'] : []), 'copy', `vidstabtransform=input=moves.trf:smoothing=24:optzoom=1:interpol=${how.quick ? 'bilinear' : 'bicubic'}`, 'unsharp=5:5:.35');
+        chain.push(...(how.quick ? [`fps=${rate}`] : []), 'copy', `vidstabtransform=input=moves.trf:smoothing=24:optzoom=1:interpol=${how.quick ? 'bilinear' : 'bicubic'}`, 'unsharp=5:5:.35');
       } else {
         chain.push('deshake=rx=32:ry=32');
       }
     }
-    if (how.shape && SHAPES[how.shape] && info.width) {
-      const [width, height] = SHAPES[how.shape];
-      const scale = Math.max(width / picture.width, height / picture.height);
+    const closer = between(how.closer ?? 1, 1, 4);
+    const shape = how.shape ? SHAPES[how.shape] : undefined;
+    if (info.width && (shape || closer > 1)) {
+      const down = Math.min(1, 1920 / Math.max(picture.width, picture.height));
+      const [width, height] = shape ?? [picture.width, picture.height].map((size) => Math.round((size * down) / 2) * 2);
+      const scale = Math.max(width / picture.width, height / picture.height) * closer;
       const [wide, high] = [picture.width * scale, picture.height * scale];
-      const places = wide - width > 8 || high - height > 8 ? await follow(path, from, length, work, bars?.crop, signal) : [];
+      const places: Array<[number, number, number]> = how.on ? [[0, how.on[0], how.on[1]]] : wide - width > 8 || high - height > 8 ? await follow(path, from, length, work, bars?.crop, signal) : [];
       chain.push(`scale=${Math.ceil(wide / 2) * 2}:${Math.ceil(high / 2) * 2}:flags=lanczos`);
       if (places.length) {
         const track = (n: 1 | 2, size: number, frame: number): Array<[number, number]> => {
@@ -259,7 +284,7 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
           return [[0, at[0][1]], ...at, [length + 1, (at.at(-1) as [number, number])[1]]];
         };
         chain.push(`crop=${width}:${height}:x='${pieces(track(1, wide, width), 't')}':y='${pieces(track(2, high, height), 't')}'`);
-        notes.push('The frame follows the subject.');
+        notes.push(how.on ? `It is ${closer} times closer.` : 'The frame follows the subject.');
       } else {
         chain.push(`crop=${width}:${height}`);
       }
@@ -287,13 +312,45 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
       chain.push('reverse', 'setpts=PTS-STARTPTS');
       sound.push('areverse');
     }
+    /** Pictures for a clip that runs at other speeds. What lies between two frames is drawn; where that can't be, FFmpeg's own way has to do. */
+    const inTime = async (curve: Array<[number, number]>, otherwise: string[]): Promise<void> => {
+      const own = info.rate > 62 ? info.rate : rate;
+      const last = Math.max(0, Math.floor(length * own + 0.001) - 1);
+      const plan = [true, false].map((fine) => moments(curve, { rate, own, last, fine })).find((one) => toDraw(one) <= MOST_DRAWN);
+      if (info.width && plan && toDraw(plan) && last < MOST_FRAMES && plan.length < MOST_FRAMES && (await canDraw())) {
+        const folder = join(work, 'flow');
+        await mkdir(folder, { recursive: true });
+        await ffmpeg([...input, '-an', '-vf', [...chain, `fps=${own}`, toJpeg(info.matrix)].join(','), '-q:v', '2', join(folder, 'f%05d.jpg')], { cwd: work, signal, timeout: 900_000 });
+        const end = (await readdir(folder)).length - 1;
+        const here = folder.split(sep).join('/');
+        try {
+          for (let first = 0; first < plan.length; first += AT_ONCE) {
+            if (signal?.aborted) {
+              throw new Error('Stopped.');
+            }
+            await onBench('flow', { folder: here, out: here, first, plan: plan.slice(first, first + AT_ONCE).map((seen) => seen.map((moment) => Math.min(moment, end))) });
+          }
+          drawn = ['-framerate', String(rate), '-i', join(folder, 'o%05d.jpg')];
+          chain.splice(0, chain.length, FROM_JPEG);
+          return;
+        } catch (error) {
+          if (signal?.aborted) {
+            throw error;
+          }
+          console.error('The pictures in between could not be drawn', error);
+        }
+      }
+      chain.push(...otherwise);
+    };
     if (typeof how.speed === 'number' && Math.abs(how.speed - 1) > 0.001) {
       const speed = Math.min(16, Math.max(0.1, how.speed));
-      if (speed < 0.6 && length <= 15) {
-        chain.push('minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1');
-      }
-      chain.push(`setpts=PTS/${speed}`);
       seconds = length / speed;
+      const plain = `setpts=PTS/${speed}`;
+      if (info.rate * speed < rate * 0.97) {
+        await inTime([[0, 0], [length, seconds]], [plain, ...(length <= 15 ? [`minterpolate=fps=${rate}:${BETWEEN}`] : [])]);
+      } else {
+        chain.push(plain);
+      }
       for (let left = speed; Math.abs(left - 1) > 0.001; ) {
         const part = Math.min(2, Math.max(0.5, left));
         sound.push(`atempo=${part}`);
@@ -304,32 +361,31 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
       if (points.some(([time, speed]) => !Number.isFinite(time) || !(speed > 0))) {
         throw new Error('speed is one number, or a list of [second of the source, speed], like [[0,1],[2,1],[2.6,6],[4,0.3]].');
       }
-      if (Math.min(...points.map(([, speed]) => speed)) < 0.6 && length <= 15) {
-        // Frames between frames, so slow motion flows.
-        chain.push('minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1');
-      }
       const curve = retimed(points, length);
       seconds = (curve.at(-1) as [number, number])[1];
-      // Several moments of the fast parts in one frame: what a shutter does.
-      chain.push(`setpts='(${pieces(curve, 'T')})/TB'`, 'fps=120', "tmix=frames=4:weights='1 1 1 1'");
+      const slow = Math.min(...points.map(([, speed]) => speed)) * info.rate < rate * 0.97 && length <= 15;
+      // Several moments of the fast parts in one picture: what a shutter does.
+      await inTime(curve, [`setpts='(${pieces(curve, 'T')})/TB'`, ...(slow ? [`minterpolate=fps=${rate * 2}:${BETWEEN}`, "tmix=frames=2:weights='1 1'"] : [`fps=${rate * 4}`, "tmix=frames=4:weights='1 1 1 1'"])]);
       quiet = true;
       notes.push(`Moments of the source land at ${points.filter(([time]) => time >= 0 && time <= length).map(([time]) => `${round(time + from, 2)} → ${round((curve.findLast(([at]) => at <= time + 1e-6) ?? [0, 0])[1], 2)} s`).join(', ')}.${info.sound ? ' It is silent now: a voice can\'t follow a ramp.' : ''}`);
     }
     if (how.hold && Number.isFinite(how.hold.at) && how.hold.seconds > 0) {
       const at = Math.max(0, how.hold.at - from);
       const stay = Math.min(30, how.hold.seconds);
-      chain.push('fps=30', `loop=loop=${Math.round(stay * 30)}:size=1:start=${Math.round(at * 30)}`, 'setpts=N/30/TB');
+      chain.push(`fps=${rate}`, `loop=loop=${Math.round(stay * rate)}:size=1:start=${Math.round(at * rate)}`, `setpts=N/${rate}/TB`);
       seconds += stay;
       quiet = true;
     }
     if (how.sound === 'voice' && !quiet) {
       sound.push('highpass=f=80', 'afftdn=nf=-26', 'equalizer=f=250:t=q:w=1:g=-2', 'equalizer=f=3600:t=q:w=1.1:g=2.5', 'acompressor=threshold=-20dB:ratio=2.6:attack=8:release=130', 'loudnorm=I=-16:TP=-1.5:LRA=9');
     }
-    chain.push('fps=30', 'pad=ceil(iw/2)*2:ceil(ih/2)*2');
+    chain.push(`fps=${rate}`, 'pad=ceil(iw/2)*2:ceil(ih/2)*2');
     await mkdir(dirname(out), { recursive: true });
     const write = (way: string[]) => {
-      const video = info.width ? ['-vf', chain.join(','), ...way, '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart'] : ['-vn'];
-      return ffmpeg([...input, ...video, ...(quiet ? ['-an'] : ['-af', sound.join(','), '-c:a', info.width ? 'aac' : 'pcm_s16le', '-ar', '48000']), ...(how.hold ? [] : ['-t', String(round(seconds, 3))]), out], { cwd: work, signal, timeout: 1_800_000 });
+      const colours = drawn ? ['-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'] : [];
+      const video = info.width ? ['-vf', chain.join(','), ...way, '-pix_fmt', 'yuv420p', ...colours, '-g', '15', '-movflags', '+faststart'] : ['-vn'];
+      const from = drawn ? [...drawn, ...(quiet ? [] : [...input, '-map', '0:v:0', '-map', '1:a:0'])] : input;
+      return ffmpeg([...from, ...video, ...(quiet ? ['-an'] : ['-af', sound.join(','), '-c:a', info.width ? 'aac' : 'pcm_s16le', '-ar', '48000']), ...(how.hold ? [] : ['-t', String(round(seconds, 3))]), out], { cwd: work, signal, timeout: 1_800_000 });
     };
     const careful = ['-c:v', 'libx264', '-crf', /noise/.test(chain.join()) ? '24' : '17', '-preset', how.quick ? 'veryfast' : 'fast'];
     // The graphics card writes a few videos at a time and turns the next one down.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { setRight } from '../src/main/motion/footage.ts';
 import { onlyScene, readTimeline } from '../src/main/motion/markup.ts';
-import { retimed } from '../src/main/motion/retime.ts';
+import { moments, rateOf, retimed, shownAt, toDraw } from '../src/main/motion/retime.ts';
 
 let passed = 0;
 function check(name, run) {
@@ -33,6 +33,32 @@ check('a ramp is slow where it says and fast where it says', () => {
 check('time never runs backwards', () => {
   const curve = retimed([[0, 4], [1, 0.1], [2, 12]], 3);
   curve.slice(1).forEach(([source, shown], i) => assert.ok(source > curve[i][0] && shown > curve[i][1]));
+});
+check('at its own speed every frame is shown as it was filmed', () => {
+  const plan = moments(retimed([[0, 1]], 3), { rate: 30, own: 30, last: 89 });
+  assert.deepEqual(plan, Array.from({ length: 90 }, (_, n) => [n]));
+  assert.equal(toDraw(plan), 0);
+});
+check('slowed down, every picture is as far from the last one as from the next', () => {
+  const plan = moments([[0, 0], [2, 8]], { rate: 30, own: 30, last: 59 }).flat();
+  assert.equal(plan.length, 240);
+  plan.slice(1, 230).forEach((moment, i) => near(moment - plan[i], 0.25, 0.002));
+});
+check('a ramp goes from frames to drawn ones and back, never backwards', () => {
+  const plan = moments(retimed([[0, 1], [1.5, 1], [2, 5], [2.8, 5], [3.1, 0.3], [4, 0.3], [4.4, 1], [6, 1]], 6), { rate: 30, own: 30, last: 179 });
+  const middles = plan.map((seen) => seen.reduce((sum, one) => sum + one, 0) / seen.length);
+  middles.slice(1).forEach((moment, i) => assert.ok(moment > middles[i] - 0.17, `${middles[i]} ${moment}`));
+  plan.slice(0, 40).concat(plan.slice(-30)).forEach((seen) => assert.ok(seen.length === 1 && seen[0] % 1 === 0, `${seen}`));
+  assert.ok(plan.some((seen) => seen.length > 5), 'fast parts blur');
+  assert.ok(toDraw(plan) > 60);
+  near(middles.at(-1), 179, 1.5);
+});
+check('a clip has the frames it was filmed with, and a film those of its footage', () => {
+  assert.deepEqual([23.976, 25, 29.97, 50, 59.94, 120, 240, 12.5, 28.4, 0].map(shownAt), [24, 25, 30, 50, 60, 60, 60, 25, 30, 30]);
+  assert.equal(rateOf([]), 30);
+  assert.equal(rateOf([{ rate: 50, seconds: 20 }, { rate: 30, seconds: 8 }]), 50);
+  assert.equal(rateOf([{ rate: 25, seconds: 20 }]), 25);
+  assert.equal(rateOf([{ rate: 60, seconds: 4 }, { rate: 30, seconds: 20 }]), 60);
 });
 check('a scene alone keeps the head of the film and nothing else of it', () => {
   const page = `<!doctype html><html><head><style>:root { --ink: red }</style><script src="assets/vendor/gsap.min.js"></script></head><body>
