@@ -1,4 +1,5 @@
-// The darkroom: draws a scene's painted shots on the graphics card, frame by frame, and writes each one down as a small film.
+// The darkroom: draws a scene's painted shots and studios on the graphics card, frame by frame, and writes each one down as
+// a small film.
 // The engine that draws finished films has no way to the graphics card on Windows, and one frame of a shot takes it seconds.
 // This runs in the workbench's process, in a window that sees the film's folder and nothing else.
 import { BrowserWindow, net, session, type Session } from 'electron';
@@ -10,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 
 export const DARKROOM_SCHEME = {
   scheme: 'rout-take',
-  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true },
 };
 
 export interface Order {
@@ -24,6 +25,8 @@ export interface Order {
   fps: number;
   /** Pixels for each pixel of the film: 2 for a film twice as large. */
   size: number;
+  /** The styles of the fonts the scene names, and the folder their files are in. */
+  fonts: { css: string; pack: string };
 }
 
 export interface Take {
@@ -31,18 +34,31 @@ export interface Take {
   shot: number;
   /** What stands in front of the type in it, see-through everywhere else. */
   front: boolean;
+  /** A studio without a back is see-through too. */
+  clear: boolean;
   path: string;
 }
 
+/** Where the labels of a studio stick, frame by frame: from left, from top, how far away, to be seen or not. */
+export interface Pins {
+  shot: number;
+  spots: number[][][];
+}
+
 const AT_ONCE = 6;
+/** So many pictures are taken of a studio for each frame. */
+const PICTURES = 40;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const POLICY = "default-src rout-take: data: blob: 'unsafe-inline'; script-src rout-take: 'unsafe-inline' 'unsafe-eval' blob: data:; worker-src blob:; connect-src rout-take: data: blob:; frame-src 'none'; form-action 'none'";
+
+type Layer = Omit<Take, 'path'>;
 
 /** The scene alone on a page, with the film's own head: its scripts, fonts and colours. */
 function page(index: string, order: Order): string {
   const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(index)?.[1] ?? '';
-  const start = async (scene: string): Promise<{ seconds: number; layers: Array<{ shot: number; front: boolean }> }> => {
-    const film = window as unknown as { __timelines: Record<string, { time(at: number): void; duration(): number }>; take: unknown };
+  const start = async (scene: string): Promise<{ seconds: number; layers: Layer[]; pinned: number[] }> => {
+    interface Stage { box: Element; ready: Promise<void>; settle(): Promise<number[][]> }
+    const film = window as unknown as { __timelines: Record<string, { time(at: number): void; duration(): number }>; __kitStages?: Stage[]; take: unknown };
     film.__timelines = {};
     const answer = await fetch(`/${scene}`);
     const source = new DOMParser().parseFromString(await answer.text(), 'text/html');
@@ -68,7 +84,11 @@ function page(index: string, order: Order): string {
     if (!root || !timeline) {
       throw new Error('This scene has no timeline.');
     }
-    const layers = [...document.querySelectorAll('.kit-shot')].flatMap((box, shot) => [...box.querySelectorAll<HTMLCanvasElement>(':scope > canvas')].map((canvas, i) => ({ shot, front: i > 0, canvas })));
+    const boxes = [...document.querySelectorAll('.kit-shot')];
+    const layers = boxes.flatMap((box, shot) => [...box.querySelectorAll<HTMLCanvasElement>(':scope > canvas')].map((canvas, i) => ({ shot, front: i > 0, clear: canvas.dataset.clear !== undefined, canvas })));
+    // A studio needs its models and pictures first.
+    const stages = film.__kitStages ?? [];
+    await Promise.all(stages.map((one) => one.ready));
     // Frames are packed by workers. On the page itself Chromium waits for a quiet moment to do it, and a window that is never
     // shown has none.
     const packer = `const page = new OffscreenCanvas(1, 1); const pen = page.getContext('bitmaprenderer');
@@ -95,19 +115,21 @@ function page(index: string, order: Order): string {
       one.last = done.catch(() => undefined);
       return done;
     };
-    film.take = async (from: number, to: number, fps: number): Promise<Uint8Array[]> => {
+    film.take = async (from: number, to: number, fps: number): Promise<{ pictures: Uint8Array[]; spots: number[][][][] }> => {
       const pictures: Array<Promise<Uint8Array>> = [];
+      const spots: number[][][][] = [];
       for (let n = from; n < to; n++) {
         timeline.time(n / fps + 0.0002);
         // The kit paints as soon as the timeline has settled.
         await null;
-        pictures.push(...layers.map(({ canvas, front }) => packed(canvas, front)));
+        spots.push(await Promise.all(stages.map((one) => one.settle())));
+        pictures.push(...layers.map(({ canvas, front, clear }) => packed(canvas, front || clear)));
       }
-      return Promise.all(pictures);
+      return { pictures: await Promise.all(pictures), spots };
     };
-    return { seconds: Number(root.dataset.duration) || timeline.duration(), layers: layers.map(({ shot, front }) => ({ shot, front })) };
+    return { seconds: Number(root.dataset.duration) || timeline.duration(), layers: layers.map(({ shot, front, clear }) => ({ shot, front, clear })), pinned: stages.map(({ box }) => boxes.indexOf(box)) };
   };
-  return `<!doctype html><html><head><meta charset="utf-8">${head}<style>html,body{margin:0;background:#000}#stage{position:relative;width:${order.width}px;height:${order.height}px;overflow:hidden}</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><script>window.__kitPictures = ${PICTURES};</script><style>${order.fonts.css}</style>${head}<style>html,body{margin:0;background:#000}#stage{position:relative;width:${order.width}px;height:${order.height}px;overflow:hidden}</style></head>
 <body><div id="stage"></div><script>window.ready = (${start.toString()})(${JSON.stringify(order.scene)});</script></body></html>`;
 }
 
@@ -123,16 +145,24 @@ function sealed(order: Order): Session {
       headers.set('Content-Type', TYPES['.html']);
       return new Response(page(index, order), { headers });
     }
-    const path = resolve(root, rel);
-    if (!path.toLowerCase().startsWith(root.toLowerCase() + sep)) {
+    const font = /^__rout\/fonts\/([a-z0-9-]+\/[a-z0-9]+\.woff2)$/.exec(rel)?.[1];
+    const path = font && order.fonts.pack ? join(order.fonts.pack, font) : resolve(root, rel);
+    if (!font && !path.toLowerCase().startsWith(root.toLowerCase() + sep)) {
       return new Response('No', { status: 403 });
     }
-    const file = await net.fetch(pathToFileURL(path).toString()).catch(() => null);
-    const type = TYPES[extname(path).toLowerCase()] ?? file?.headers.get('Content-Type');
-    if (type) {
-      headers.set('Content-Type', type);
+    // A film on a screen is read in pieces, wherever it is wound to.
+    const range = request.headers.get('range');
+    const file = await net.fetch(pathToFileURL(path).toString(), range ? { headers: { range } } : undefined).catch(() => null);
+    if (!file) {
+      return new Response('Not found', { status: 404 });
     }
-    return file ? new Response(file.body, { status: file.status, headers }) : new Response('Not found', { status: 404 });
+    for (const name of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges']) {
+      const value = (name === 'Content-Type' && TYPES[extname(path).toLowerCase()]) || file.headers.get(name);
+      if (value) {
+        headers.set(name, value);
+      }
+    }
+    return new Response(file.body, { status: file.status, headers });
   });
   return own;
 }
@@ -143,9 +173,9 @@ interface Writer {
 }
 
 /** Packs pictures into a film as they come. Seen again only by the engine, so it keeps nearly everything. */
-function writer(order: Order, path: string, front: boolean): Writer {
-  const input = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(order.fps), '-c:v', front ? 'webp' : 'mjpeg', '-i', 'pipe:0'];
-  const output = front
+function writer(order: Order, path: string, clear: boolean): Writer {
+  const input = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(order.fps), '-c:v', clear ? 'webp' : 'mjpeg', '-i', 'pipe:0'];
+  const output = clear
     ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '12', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-auto-alt-ref', '0', '-g', '15']
     : ['-vf', 'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '9', '-pix_fmt', 'yuv420p', '-g', '15', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709'];
   const child = spawn(order.ffmpeg, [...input, ...output, path], { windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
@@ -174,7 +204,7 @@ function writer(order: Order, path: string, front: boolean): Writer {
   };
 }
 
-export async function develop(order: Order): Promise<{ seconds: number; takes: Take[] }> {
+export async function develop(order: Order): Promise<{ seconds: number; takes: Take[]; pins: Pins[] }> {
   const window = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { session: sealed(order), sandbox: true, contextIsolation: true, backgroundThrottling: false, zoomFactor: 1 } });
   const web = window.webContents;
   let last = '';
@@ -191,24 +221,26 @@ export async function develop(order: Order): Promise<{ seconds: number; takes: T
     const emulate = () => web.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: view, viewPosition: { x: 0, y: 0 }, viewSize: view, deviceScaleFactor: order.size, scale: 1 });
     web.once('did-start-navigation', emulate);
     await window.loadURL(`${DARKROOM_SCHEME.scheme}://film/__take.html`);
-    const { seconds, layers } = (await web.executeJavaScript('window.ready').catch((error: Error) => {
+    const { seconds, layers, pinned } = (await web.executeJavaScript('window.ready').catch((error: Error) => {
       throw new Error(last || error.message);
-    })) as { seconds: number; layers: Array<{ shot: number; front: boolean }> };
+    })) as { seconds: number; layers: Layer[]; pinned: number[] };
     if (!layers.length) {
       throw new Error(last || 'There is no painted shot in this scene.');
     }
     await mkdir(order.out, { recursive: true });
-    const takes = layers.map(({ shot, front }) => ({ shot, front, path: join(order.out, `${shot}${front ? '-front.webm' : '.mp4'}`) }));
-    const writers = takes.map(({ path, front }) => writer(order, path, front));
+    const takes = layers.map((layer) => ({ ...layer, path: join(order.out, `${layer.shot}${layer.front ? '-front.webm' : layer.clear ? '.webm' : '.mp4'}`) }));
+    const writers = takes.map(({ path, front, clear }) => writer(order, path, front || clear));
+    const pins = pinned.map((shot): Pins => ({ shot, spots: [] }));
     const frames = Math.max(1, Math.round(seconds * order.fps));
     for (let n = 0; n < frames; n += AT_ONCE) {
-      const pictures = (await web.executeJavaScript(`take(${n}, ${Math.min(frames, n + AT_ONCE)}, ${order.fps})`)) as Uint8Array[];
+      const { pictures, spots } = (await web.executeJavaScript(`take(${n}, ${Math.min(frames, n + AT_ONCE)}, ${order.fps})`)) as { pictures: Uint8Array[]; spots: number[][][][] };
+      spots.forEach((frame) => frame.forEach((one, i) => pins[i].spots.push(one)));
       for (const [i, picture] of pictures.entries()) {
         await writers[i % writers.length].add(picture);
       }
     }
     await Promise.all(writers.map((one) => one.end()));
-    return { seconds, takes };
+    return { seconds, takes, pins: pins.filter(({ spots }) => spots[0]?.length) };
   } finally {
     window.destroy();
   }

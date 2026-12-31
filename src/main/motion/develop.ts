@@ -1,28 +1,32 @@
-// Rout's end of the darkroom (darkroom.ts). Before the film engine draws anything, the painted shots of a film are
-// developed: each becomes a take in .rout/takes, once for every change, and the engine gets pages that play those takes.
+// Rout's end of the darkroom (darkroom.ts). Before the film engine draws anything, the painted shots and studios of a film
+// are developed: each becomes a take in .rout/takes, once for every change, and the engine gets pages that play those takes.
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { onBench } from './bench';
-import type { Take } from './darkroom';
+import type { Order, Pins, Take } from './darkroom';
 import type { Film } from './films';
+import { fontPack, fontStyles } from './fonts';
 import { attr, parse, seconds as written } from './markup';
 import { locate } from './programs';
 
 const SHOT = /class\s*=\s*["'][^"']*\bkit-shot\b/;
+const STUDIO = /class\s*=\s*["'][^"']*\bkit-stage\b/;
 const making = new Map<string, Promise<string>>();
 
 const inShot = (html: string) => parse(html).filter((tag) => (attr(tag, 'class') ?? '').split(/\s+/).includes('kit-shot'));
 
 /** A scene with its takes in place of its painted shots. */
-function withTakes(film: Film, html: string, takes: Take[], length: number): string {
+function withTakes(film: Film, html: string, takes: Take[], pins: Pins[], fps: number, length: number): string {
   let out = html;
   for (const [shot, tag] of [...inShot(html).entries()].reverse()) {
     const own = takes.filter((take) => take.shot === shot);
     const name = attr(tag, 'id') ?? `shot-${shot}`;
     const videos = own.map((take) => `<video id="${name}-${take.front ? 'front' : 'take'}" class="kit-take${take.front ? ' front' : ''}" src="${film.rel(take.path)}" muted playsinline data-start="0" data-duration="${written(length)}" data-media-start="0" data-track-index="${70 + shot * 2 + (take.front ? 1 : 0)}"></video>`);
-    out = out.slice(0, tag.open) + videos.join('') + out.slice(tag.open);
+    const labels = pins.find((one) => one.shot === shot);
+    const path = labels ? `<div class="kit-pins" hidden data-fps="${fps}" data-spots="${JSON.stringify(labels.spots)}"></div>` : '';
+    out = out.slice(0, tag.open) + videos.join('') + path + out.slice(tag.open);
   }
   return out;
 }
@@ -33,9 +37,12 @@ async function sceneOf(film: Film, src: string, fps: number, size: number): Prom
   if (!SHOT.test(html)) {
     return null;
   }
-  const hash = createHash('sha1').update(`2 ${fps} ${size} ${film.timeline?.width}x${film.timeline?.height}\u0000${html}`);
-  hash.update(await readFile(film.path('assets/vendor/kit.js'), 'utf8').catch(() => ''));
-  for (const [, picture] of html.matchAll(/\ssrc\s*=\s*["']([^"']+)["']/gi)) {
+  const hash = createHash('sha1').update(`3 ${fps} ${size} ${film.timeline?.width}x${film.timeline?.height}\u0000${html}`);
+  for (const vendor of ['kit.js', ...(STUDIO.test(html) ? ['stage.js'] : [])]) {
+    hash.update(await readFile(film.path(`assets/vendor/${vendor}`), 'utf8').catch(() => ''));
+  }
+  // The files it names: pictures in the page, and what its script puts into a studio.
+  for (const [, picture] of html.matchAll(/["'`(]((?:\.\/)?(?:assets|stock)\/(?!vendor\/)[^"'`()]+\.\w+)["'`)]/gi)) {
     const info = await stat(film.path(decodeURIComponent(picture))).catch(() => null);
     hash.update(`${picture} ${info?.size} ${info?.mtimeMs}`);
   }
@@ -56,9 +63,11 @@ async function sceneOf(film: Film, src: string, fps: number, size: number): Prom
     }
     const draft = film.own('takes', `${key}.making`);
     await rm(draft, { recursive: true, force: true });
-    const { takes, seconds } = await onBench<{ takes: Take[]; seconds: number }>('develop', { root: film.root, scene: src, out: draft, ffmpeg, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fps, size });
+    const index = await readFile(film.path('index.html'), 'utf8').catch(() => '');
+    const order: Order = { root: film.root, scene: src, out: draft, ffmpeg, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fps, size, fonts: { css: fontStyles(index + html), pack: fontPack() ?? '' } };
+    const { takes, pins, seconds } = await onBench<{ takes: Take[]; pins: Pins[]; seconds: number }>('develop', { ...order });
     const placed = takes.map((take) => ({ ...take, path: film.own('takes', key, basename(take.path)) }));
-    await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, seconds));
+    await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, pins, fps, seconds));
     await rm(film.own('takes', key), { recursive: true, force: true });
     await rename(draft, film.own('takes', key));
     void forget(film, stem);
@@ -91,8 +100,11 @@ export async function developed(film: Film, page: string | null, { fps = 30, siz
   const names = new Map<string, string>();
   let out = html;
   for (const src of new Set([...html.matchAll(/data-composition-src\s*=\s*["']([^"']+)["']/gi)].map(([, found]) => found))) {
-    const made = await sceneOf(film, src, fps, size).catch((error) => {
-      // The engine can draw it by itself, it only takes long.
+    const made = await sceneOf(film, src, fps, size).catch(async (error: Error) => {
+      if (STUDIO.test(await readFile(film.path(src), 'utf8').catch(() => ''))) {
+        throw new Error(`The studio in ${src} can't be drawn: ${error.message.replace(/^(Uncaught )?(\(in promise\) )?(Error: )?/, '')}`);
+      }
+      // Painted shots the engine can draw by itself, it only takes long.
       console.error(`Could not develop ${src}`, error);
       return null;
     });
