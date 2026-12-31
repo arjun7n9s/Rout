@@ -47,7 +47,7 @@
 .kit-neon { color: transparent; -webkit-text-stroke: 2.4px var(--neon, #38e05a); filter: drop-shadow(0 0 5px var(--neon, #38e05a)) drop-shadow(0 0 22px var(--neon, #38e05a)); }
 
 /* Things in empty space. */
-.kit-stars { position: absolute; inset: 0; pointer-events: none; background-repeat: repeat; }
+.kit-stars { position: absolute; inset: -250%; pointer-events: none; background-repeat: repeat; background-position: 50% 50%; }
 .kit-ring { position: absolute; width: 0; height: 0; font-size: 74px; font-weight: 900; line-height: 1; }
 .kit-ring > span { position: absolute; left: 0; top: 0; display: block; white-space: pre; }
 .kit-burst { position: absolute; overflow: visible; }

@@ -95,10 +95,12 @@ function page(index: string, order: Order): string {
       one.last = done.catch(() => undefined);
       return done;
     };
-    film.take = (from: number, to: number, fps: number): Promise<Uint8Array[]> => {
+    film.take = async (from: number, to: number, fps: number): Promise<Uint8Array[]> => {
       const pictures: Array<Promise<Uint8Array>> = [];
       for (let n = from; n < to; n++) {
         timeline.time(n / fps + 0.0002);
+        // The kit paints as soon as the timeline has settled.
+        await null;
         pictures.push(...layers.map(({ canvas, front }) => packed(canvas, front)));
       }
       return Promise.all(pictures);

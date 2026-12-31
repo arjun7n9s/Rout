@@ -268,6 +268,32 @@
     return glass;
   };
 
+  /**
+   * A whole layer that goes fast is smeared along its way, as by a shutter that's open for two thirds of a frame. Single
+   * things get that from the film's own shutter (data-motion-blur on its root), which leaves out layers as big as the frame.
+   */
+  let smears = 0;
+  const smear = (tl, node, at, seconds, ease, dx, dy) => {
+    const eased = gsap.parseEase(ease);
+    const speed = (k) => Math.max(0, eased(Math.min(1, k + 0.012)) - eased(Math.max(0, k - 0.012))) / 0.024;
+    const fastest = Math.max(...Array.from({ length: 49 }, (_, i) => speed(i / 48)));
+    const way = Math.hypot(dx, dy);
+    const wide = ((way * fastest) / seconds / 30) * 0.67;
+    if (wide < 8) return;
+    const soft = Math.min(130, wide * 0.29) / way;
+    const id = `kit-smear-${++smears}`;
+    const holder = svg('svg', { width: 0, height: 0, style: 'position:absolute' });
+    const filter = svg('filter', { id, filterUnits: 'userSpaceOnUse', x: -20000, y: -20000, width: 60000, height: 60000, 'color-interpolation-filters': 'sRGB' });
+    const blur = svg('feGaussianBlur', { stdDeviation: '0 0' });
+    filter.append(blur);
+    holder.append(filter);
+    node.parentNode.append(holder);
+    tl.set(node, { filter: `url(#${id})` }, at);
+    // It grows and goes with the speed, so at both ends there is none.
+    tl.fromTo(blur, { attr: { stdDeviation: '0.01 0.01' } }, { attr: { stdDeviation: `${px(Math.abs(dx) * soft) + 0.01} ${px(Math.abs(dy) * soft) + 0.01}` }, duration: seconds, ease: (k) => speed(k) / fastest, immediateRender: false }, at);
+    tl.set(node, { filter: 'none' }, at + seconds);
+  };
+
   const make = (page) => {
   const all = (what) => {
     const found = typeof what === 'string' ? [...page.querySelectorAll(what)] : what?.nodeType ? [what] : [...(what ?? [])];
@@ -512,42 +538,50 @@
 
     /**
      * A camera over a scene bigger than the frame. Put everything into one element, then move the camera, not the things.
-     * cam.to(at, { x, y, zoom, turn, seconds, ease }): x and y are the point of the world to look at.
-     * cam.at(node, more) looks at an element. cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power).
+     * cam.to(at, { x, y, zoom, turn, seconds, ease }): x and y are the point of the world to look at. cam.at(node, at, more)
+     * looks at an element. cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power).
      */
     camera(tl, world, { width = 1920, height = 1080, x = width / 2, y = height / 2, zoom = 1, turn = 0 } = {}) {
       const node = one(world);
-      const now = { x, y, zoom, turn, dx: 0, dy: 0, breathe: 1 };
-      const first = { ...now };
+      // Like a camera on a head on a mount: the world slides underneath, the head turns and zooms, the mount shakes and drifts.
+      // The timeline moves each of them itself, which is what gives a fast move its shutter blur.
+      const [mount, head] = [document.createElement('div'), document.createElement('div')];
+      mount.style.cssText = `position:absolute;left:${width / 2}px;top:${height / 2}px;width:0;height:0`;
+      head.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0';
+      node.before(mount);
+      mount.append(head);
+      head.append(node);
+      Object.assign(node.style, { position: 'absolute', inset: 'auto', left: '0', top: '0', width: `${width}px`, height: `${height}px`, margin: '0' });
+      gsap.set(node, { x: -x, y: -y });
+      gsap.set(head, { scale: zoom, rotation: turn });
+      const first = { x, y };
+      const plan = { x, y, zoom };
       const far = [];
-      node.style.transformOrigin = '0 0';
-      const set = () => {
-        const scale = now.zoom * now.breathe;
-        node.style.transform = `translate(${width / 2 + now.dx}px, ${height / 2 + now.dy}px) rotate(${now.turn}deg) scale(${scale}) translate(${-now.x}px, ${-now.y}px)`;
-        for (const { layer, depth, tile } of far) {
-          const size = 1 + (scale - 1) * depth;
-          const left = width / 2 + (now.dx - now.x * size) * depth;
-          const top = height / 2 + (now.dy - now.y * size) * depth;
-          if (tile) {
-            layer.style.backgroundSize = `${px(tile * size)}px`;
-            layer.style.backgroundPosition = `${px(left)}px ${px(top)}px`;
-          } else {
-            layer.style.transform = `translate(${px((now.dx - (now.x - first.x)) * depth)}px, ${px((now.dy - (now.y - first.y)) * depth)}px) scale(${size})`;
-          }
-        }
-      };
-      set();
-      // A paused timeline draws its first frame before any tween has begun.
-      tl.fromTo(now, { ...first }, { ...first, duration: 0.001, onUpdate: set }, 0);
       const cam = {
         /** Layers outside the world that move less the further away they are: data-depth 0 stands still, 1 moves with it. */
         behind(what) {
-          far.push(...all(what).map((layer) => ({ layer, depth: Number(layer.dataset.depth ?? 0.3), tile: Number(layer.dataset.tile ?? 0) })));
-          set();
+          far.push(...all(what).map((layer) => ({ layer, depth: Number(layer.dataset.depth ?? 0.3) })));
           return cam;
         },
         to(at, { seconds = 0.9, ease = 'expo.inOut', ...where }) {
-          tl.to(now, { ...where, duration: seconds, ease, onUpdate: set, overwrite: false }, at);
+          const next = { ...plan, ...where };
+          const ratio = next.zoom / plan.zoom;
+          const eased = gsap.parseEase(ease);
+          // An even zoom grows by the same share every moment, and one towards something keeps that thing in its place.
+          const zooms = Math.abs(Math.log(ratio)) > 0.12;
+          const grown = (k) => ratio ** eased(k);
+          const growing = zooms ? (k) => (grown(k) - 1) / (ratio - 1) : ease;
+          const sliding = zooms ? (k) => (1 - 1 / grown(k)) / (1 - 1 / ratio) : ease;
+          if ('x' in where || 'y' in where) {
+            tl.to(node, { x: -next.x, y: -next.y, duration: seconds, ease: sliding }, at);
+            smear(tl, node, at, seconds, sliding, next.x - plan.x, next.y - plan.y);
+          }
+          if ('zoom' in where || 'turn' in where) tl.to(head, { ...('zoom' in where ? { scale: next.zoom } : {}), ...('turn' in where ? { rotation: next.turn } : {}), duration: seconds, ease: growing }, at);
+          for (const { layer, depth } of far) {
+            const size = 1 + (next.zoom - 1) * depth;
+            tl.to(layer, { x: -(next.x - first.x) * depth * size, y: -(next.y - first.y) * depth * size, scale: size, duration: seconds, ease: growing }, at);
+          }
+          Object.assign(plan, { x: next.x, y: next.y, zoom: next.zoom });
           return at + seconds;
         },
         at(what, at, { zoom: closer, ...more } = {}) {
@@ -556,20 +590,17 @@
           return cam.to(at, { x: box.x + box.width / 2, y: box.y + box.height / 2, zoom: closer ?? fit, ...more });
         },
         drift(at, seconds, by = 0.03) {
-          tl.to(now, { breathe: `+=${by}`, duration: seconds, ease: 'none', onUpdate: set }, at);
+          tl.to(mount, { scale: `+=${by}`, duration: seconds, ease: 'none' }, at);
           return at + seconds;
         },
         shake(at, power = 14, seconds = 0.42, seed = 9) {
           const chance = dice(seed * 17);
-          const kicks = Array.from({ length: 9 }, () => [chance() * 2 - 1, chance() * 2 - 1]);
-          const run = { t: 0 };
-          tl.fromTo(run, { t: 0 }, { t: 1, duration: seconds, ease: 'none', onUpdate: () => {
-            const i = Math.min(8, Math.floor(run.t * 9));
-            const fade = (1 - run.t) ** 2;
-            now.dx = run.t >= 1 ? 0 : kicks[i][0] * power * fade;
-            now.dy = run.t >= 1 ? 0 : kicks[i][1] * power * fade;
-            set();
-          } }, at);
+          const kicks = Math.max(3, Math.round(seconds * 24));
+          const steps = Array.from({ length: kicks }, (_, i) => {
+            const force = i === kicks - 1 ? 0 : power * (1 - i / kicks) ** 2;
+            return { x: (chance() * 2 - 1) * force, y: (chance() * 2 - 1) * force, duration: seconds / kicks, ease: 'none' };
+          });
+          tl.to(mount, { keyframes: steps }, at);
           return at + seconds;
         },
       };
@@ -752,10 +783,20 @@
         const next = images.get(poses.find((one) => one.at > t && one.at < t + 1)?.name);
         if (next?.complete && next.naturalWidth) upload(next);
       };
+      // However often the shutter looks at the timeline between two frames, the shot is painted once for each.
+      let waiting = false;
+      const soon = () => {
+        if (waiting) return;
+        waiting = true;
+        queueMicrotask(() => {
+          waiting = false;
+          paint();
+        });
+      };
       if (!taken) {
-        images.forEach((image) => image.addEventListener('load', paint));
-        queueMicrotask(paint);
-        tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: paint }, 0);
+        images.forEach((image) => image.addEventListener('load', soon));
+        soon();
+        tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: soon }, 0);
       }
 
       const shot = {
@@ -822,7 +863,7 @@
 
     /**
      * Dust in empty space, at three distances. Put it behind the world and give it to the camera:
-     * cam.behind(kit.stars('#scene')). It goes on for ever in every direction.
+     * cam.behind(kit.stars('#scene')). There is enough of it for a long way in every direction.
      */
     stars(host, { seed = 4, count = 60, color = '#ffffff', size = 1 } = {}) {
       const chance = dice(seed * 57 + 3);
@@ -835,7 +876,6 @@
         const layer = document.createElement('div');
         layer.className = 'kit-stars';
         layer.dataset.depth = depth;
-        layer.dataset.tile = tile;
         layer.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="${tile}"><filter id="s" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="2.4"/></filter>${dots.join('')}</svg>`)}")`;
         layer.style.backgroundSize = `${tile}px`;
         one(host).prepend(layer);
@@ -1192,13 +1232,10 @@
       };
       if (how === 'whip') {
         // Both worlds hang side by side and the camera swings past the seam, fastest in the middle.
-        const time = seconds ?? 0.42;
+        const time = seconds ?? 0.36;
         tl.to(a, { [axis]: reach, duration: time, ease: 'power4.inOut' }, at);
         tl.fromTo(b, { [axis]: -reach }, { [axis]: 0, duration: time, ease: 'power4.inOut' }, show(at));
-        for (const layer of [a, b]) {
-          tl.fromTo(layer, { filter: 'blur(0px)' }, { filter: 'blur(26px)', duration: time / 2, ease: 'power3.in' }, at);
-          tl.to(layer, { filter: 'blur(0px)', duration: time / 2, ease: 'power3.out' }, at + time / 2);
-        }
+        for (const layer of [a, b]) smear(tl, layer, at, time, 'power4.inOut', side ? reach : 0, side ? 0 : reach);
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
         return at + time;
       }
@@ -1221,6 +1258,7 @@
         const time = seconds ?? 0.55;
         tl.to(a, { [axis]: reach, duration: time, ease: 'expo.inOut' }, at);
         tl.fromTo(b, { [axis]: -reach }, { [axis]: 0, duration: time, ease: 'expo.inOut' }, show(at));
+        for (const layer of [a, b]) smear(tl, layer, at, time, 'expo.inOut', side ? reach : 0, side ? 0 : reach);
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
         return at + time;
       }
