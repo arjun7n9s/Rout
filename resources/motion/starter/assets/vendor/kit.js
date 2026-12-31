@@ -951,7 +951,7 @@
       const grounds = { soft: '#eceff3', dark: '#0b0c10', lamp: '#0d0a08', sun: '#e9b872', neon: '#08070d' };
       if (!grounds[look]) throw new Error(`There is no look called ${look}. It is ${Object.keys(grounds).join(', ')}.`);
       const day = look === 'soft' || look === 'sun';
-      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: 1, rim: 1, fill: 1, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.25, edge: day ? 0.1 : 0.35 }, given);
+      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: 1, rim: 1, fill: 1, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35 }, given);
       const [things, focuses, pins] = [[], [], []];
       const radians = (degrees) => (degrees * Math.PI) / 180;
       const placing = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1 };
