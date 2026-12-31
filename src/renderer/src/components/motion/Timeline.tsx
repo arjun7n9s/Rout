@@ -2,11 +2,13 @@
 // goes into the film's own page, so the agent sees it too.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { SOUNDS_LIKE, type FilmClip, type FilmState, type SoundPlan } from '@shared/motion';
+import { JOINS } from '@shared/shot';
 import { Ic, type IconName } from '../../icons';
 import { useStore } from '../../store';
 import { clock } from '../../motion/clock';
 import type { Still } from '../../motion/stills';
-import { complainInMotion, useMotion } from '../../motion/store';
+import { complainInMotion, useMotion, type ShotPart } from '../../motion/store';
+import { beforeIt, hasPicture } from './Shot';
 
 const HEAD = 34;
 const SNAP = 7;
@@ -162,9 +164,10 @@ function ClipBar({ film, clip, pps, tall, held, selected, stills, onGrab, onMenu
   const start = held?.start ?? clip.start;
   const duration = held?.duration ?? clip.duration;
   const width = Math.max(3, duration * pps);
+  const remaking = useMotion((s) => s.remaking.includes(clip.id));
   return (
     <div
-      className={`m-clip ${clip.kind} ${selected ? 'on' : ''} ${clip.hidden ? 'off' : ''} ${held?.going ? 'held' : ''}`}
+      className={`m-clip ${clip.kind} ${selected ? 'on' : ''} ${clip.hidden ? 'off' : ''} ${held?.going ? 'held' : ''} ${remaking ? 'remaking' : ''}`}
       style={{ left: start * pps, width, height: tall - 6 }}
       title={`${clip.name} · ${clip.start.toFixed(2)}–${(clip.start + clip.duration).toFixed(2)} s`}
       onPointerDown={(event) => onGrab(event, clip, 'move')}
@@ -181,14 +184,58 @@ function ClipBar({ film, clip, pps, tall, held, selected, stills, onGrab, onMenu
       ) : null}
       {width > 44 ? <span className="m-clip-name">{clip.name}</span> : null}
       {clip.rate !== 1 ? <span className="m-clip-tag">{clip.rate}×</span> : null}
+      {width > 64 && (clip.shot?.move || clip.shot?.look) ? (
+        <span className="m-clip-tag set">
+          {clip.shot.move ? <Ic name="camera" size={10} /> : null}
+          {clip.shot.look ? <Ic name="palette" size={10} /> : null}
+        </span>
+      ) : null}
       <i className="m-trim left" onPointerDown={(event) => onGrab(event, clip, 'left')} />
       <i className="m-trim right" onPointerDown={(event) => onGrab(event, clip, 'right')} />
     </div>
   );
 }
 
+const CONTROLS: Array<{ part: ShotPart; name: string; icon: IconName }> = [
+  { part: 'camera', name: 'Camera: closer, further, along', icon: 'camera' },
+  { part: 'look', name: 'Light and colours', icon: 'palette' },
+  { part: 'speed', name: 'Speed: slower, faster, a ramp', icon: 'gauge' },
+];
+
+/** Every place where one clip becomes the next can be more than a cut. */
+function Joints({ clips, pps, tall }: { clips: FilmClip[]; pps: number; tall: number }) {
+  const picked = useMotion((s) => (s.side === 'shot' && s.shotPart === 'join' ? s.selected : null));
+  return (
+    <>
+      {clips.map((clip) => {
+        const before = clip.movable ? beforeIt(clips, clip) : null;
+        if (!before) {
+          return null;
+        }
+        const over = Math.max(0, before.start + before.duration - clip.start);
+        const how = clip.shot?.join?.how;
+        return (
+          <button
+            key={clip.id}
+            className={`m-joint ${how && over > 0.04 ? 'has' : ''} ${picked === clip.id ? 'on' : ''}`}
+            style={{ left: clip.start * pps, width: Math.max(18, over * pps), marginLeft: over * pps < 18 ? (over * pps - 18) / 2 : 0, top: 3, height: tall - 6 }}
+            title={how ? `${JOINS[how].name}, ${over.toFixed(2)} s. Click to change it` : `${before.name} to ${clip.name}: a cut. Click for something else`}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => useMotion.getState().shape(clip.id, 'join')}
+          >
+            <i>
+              <Ic name="join" size={11} />
+            </i>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 /** What can be set on the clip that's picked. */
 function ClipBarTools({ film, clip }: { film: FilmState; clip: FilmClip }) {
+  const open = useMotion((s) => (s.side === 'shot' ? s.shotPart : null));
   const { edit, select } = useMotion.getState();
   const [volume, setVolume] = useState(clip.volume);
   useEffect(() => setVolume(clip.volume), [clip.id, clip.volume]);
@@ -231,7 +278,14 @@ function ClipBarTools({ film, clip }: { film: FilmState; clip: FilmClip }) {
           <Ic name="duck" size={15} />
         </button>
       ) : null}
-      {sounds ? (
+      {hasPicture(clip)
+        ? CONTROLS.filter((one) => one.part !== 'speed' || clip.kind === 'video').map((one) => (
+            <button key={one.part} className={`tool-btn ${open === one.part ? 'on' : ''}`} title={one.name} onClick={() => useMotion.getState().shape(clip.id, one.part)}>
+              <Ic name={one.icon} size={15} />
+            </button>
+          ))
+        : null}
+      {clip.kind === 'audio' ? (
         <select title="Speed" value={String(clip.rate)} onChange={(event) => void edit([{ op: 'set', id: clip.id, rate: Number(event.target.value) }], `set the speed of ${clip.name} to ${event.target.value}`)}>
           {[...new Set([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 4, clip.rate])].sort((a, b) => a - b).map((rate) => (
             <option key={rate} value={rate}>{`${rate}×`}</option>
@@ -266,7 +320,7 @@ function ClipBarTools({ film, clip }: { film: FilmState; clip: FilmClip }) {
         }}
       >
         <Ic name="chat" size={14} />
-        Talk about it
+        <span>Talk about it</span>
       </button>
     </div>
   );
@@ -584,6 +638,7 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
                 {row.clips.map((clip) => (
                   <ClipBar key={clip.id} film={film} clip={clip} pps={pps} tall={row.tall} held={held?.id === clip.id ? held : null} selected={clip.id === selected} stills={byClip.get(clip.id) ?? []} onGrab={grab} onMenu={(one, x, y) => setMenu({ clip: one, x, y })} />
                 ))}
+                {row.sound || held ? null : <Joints clips={row.clips} pps={pps} tall={row.tall} />}
               </div>
             </div>
           ))}
