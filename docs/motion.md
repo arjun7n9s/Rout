@@ -22,7 +22,7 @@ Every message has a "Go back to before this". Rout remembers what you like when 
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 86 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 90 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 ![A few of them](motion-moves.webp)
 
@@ -40,6 +40,14 @@ For products, devices, logos and whatever should be picked up and turned round t
 
 Nobody needs Blender for this. The agent builds models from a short script (`model`) and sees them from four sides a second later, takes one of the free ones (`find`), or uses yours: any .glb.
 
+## Films about an app
+
+Give it the address of a web app, on the internet or running on your computer, and say what to show. Rout opens the page, clicks and types like somebody would, and draws every single frame of it with the page's clock stopped in between. So it's smooth, however slow the app is. It notes when and where everything happened, and the camera goes in for the click, along to the answer and back out.
+
+![A full desktop, a cut through it, one number out of a screen, a form being filled in](motion-screens.webp)
+
+Out of a screenshot it can take one thing, a button or an answer, and hold it up while the rest goes dark behind it. It knows where things are because it can read: Windows comes with a reader for pictures, and nothing is uploaded for it. The same reader looks at each finished scene as small as a phone shows it, and tells the agent which words nobody will ever read there.
+
 ## What the agent can do
 
 It gets these as MCP tools, whichever agent it is:
@@ -47,11 +55,11 @@ It gets these as MCP tools, whichever agent it is:
 | | |
 | --- | --- |
 | Know | `craft`: the techniques above, by name, by what they should do, or a new one to keep. `guide` for whole kinds of films |
-| See | `look` at any moment, strip or scene, as real frames in a second or two, with a word about light when a frame is murky. `watch` a video from its link: cuts, pace, moves, words. `pace` measures its own film against the reference |
+| See | `look` at any moment, strip or scene, as real frames in a second or two, with a word about light when a frame is murky and about type when it's too small. On a picture it finds the words you mean and says where they are. `watch` a video from its link: cuts, pace, moves, words. `pace` measures its own film against the reference |
 | Hear | `listen` for loudness, beats, silences and every word with its time, or for the mix itself |
 | Check | `check` finds text that's cut off, covered or hard to read, missing files, scripts that break, scenes where nothing moves |
 | Scenes | `scene` writes one, or starts from a technique, puts it on the timeline and shows it, in one call. The kit has cameras, type, cuts, a shutter for fast moves, and a player for painted shots and photos: acting in poses, lamps that go on, focus, haze |
-| Pictures | `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, `cutout`, `depth`. `imagine` has things painted: a shot with its poses, its lights and other camera angles, or a sheet of things, each cut out |
+| Pictures | `find` searches photos, old film, icons, fonts, sounds and 3D models, `capture` takes web pages, or uses one and films it, `cutout`, `depth`. `imagine` has things painted: a shot with its poses, its lights and other camera angles, or a sheet of things, each cut out |
 | Footage | `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it |
 | Sound | `speak`, `music`, `sound`, and `mix`, the desk: levels, music that steps back while somebody speaks (and does it again when you move the voice), a tape that stops, a voice over the phone or in a church |
 | 3D | `model` builds a thing from a script and names its parts, the studio films it. `blender`, when you have it, for cloth, smoke and things that break |
@@ -59,7 +67,7 @@ It gets these as MCP tools, whichever agent it is:
 | Others | `stranger`: somebody who has never seen the film watches it |
 | Out | `render` writes the video, or a folder for another editor |
 
-When it's done, Rout checks the film itself, with a stopwatch and a light meter. Then a second agent that knows nothing about the plan watches it as a stranger would and says where it would have gone on, and what it wanted to see there instead. Both go back to the first one before you have to say it. You see the remarks in the chat.
+When it's done, Rout checks the film itself, with a stopwatch and a light meter. Then a second agent that knows nothing about the plan watches it as a stranger would, with the sound off. It says what it takes the film to be about, where it would have gone on, and what it wanted to see there instead. That goes back to the first one before you have to say it, and if the stranger would have left, somebody else watches the second cut too. You see the remarks in the chat.
 
 ## Going on elsewhere
 
