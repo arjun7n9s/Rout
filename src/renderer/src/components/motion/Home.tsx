@@ -1,12 +1,13 @@
 // The first screen: say what the film is, or go on with one.
 import { useEffect, useState } from 'react';
-import type { FilmSummary } from '@shared/motion';
+import type { FilmSummary, Technique } from '@shared/motion';
 import type { AgentId } from '@shared/types';
 import { Ic, type IconName } from '../../icons';
 import { SHAPES, useMotion, type Attachment, type Shape } from '../../motion/store';
 import { ago } from '../../store';
 import { StoneList } from './Panels';
 import { AgentPicker, Prompt } from './Prompt';
+import { inStyle, StyleStrip } from './Styles';
 
 const IDEAS: Array<{ icon: IconName; name: string; words: string }> = [
   { icon: 'mic', name: 'Tell a story', words: 'A 30 second story about the first people who walked on the sea floor. Fast, with a voice, pictures popping up on every word.' },
@@ -51,6 +52,7 @@ export function Home() {
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [shape, setShape] = useState<Shape>(SHAPES[0]);
   const [agent, setAgent] = useState<AgentId>('codex');
+  const [style, setStyle] = useState<Technique | null>(null);
   const { make, openFolder } = useMotion.getState();
   const missing = stones.filter((stone) => stone.needed && stone.state !== 'ready');
 
@@ -59,7 +61,10 @@ export function Home() {
     void window.rout.motion.preferred().then(setAgent).catch(() => undefined);
   }, []);
 
-  const go = () => void make(words.trim() || 'Look at what I gave you and suggest what we could make of it.', attachments, shape, agent);
+  const go = () => {
+    const wish = words.trim() || (style && !attachments.length ? 'Ask me what the film should be about.' : 'Look at what I gave you and suggest what we could make of it.');
+    void make(style ? `${wish}\n\n${inStyle(style)}` : wish, attachments, shape, agent);
+  };
 
   return (
     <div className="m-home">
@@ -75,6 +80,17 @@ export function Home() {
           onAttach={(list) => setAttachments((now) => [...now, ...list].slice(0, 60))}
           onDetach={(key) => setAttachments((now) => now.filter((one) => one.key !== key))}
           placeholder="An idea, a link to a video you like, your footage, a website…"
+          chip={
+            style ? (
+              <span className="m-file target">
+                <Ic name="film" size={13} />
+                <span>{style.title}</span>
+                <button type="button" title="Not that style" onClick={() => setStyle(null)}>
+                  <Ic name="close" size={11} />
+                </button>
+              </span>
+            ) : null
+          }
           foot={
             <>
               <AgentPicker agent={agent} onPick={setAgent} />
@@ -108,6 +124,13 @@ export function Home() {
             </button>
           ))}
         </div>
+        <StyleStrip
+          picked={style}
+          onPick={(next) => {
+            setStyle(next);
+            document.getElementById('m-new')?.focus();
+          }}
+        />
         {missing.length ? (
           <div className="m-need glass">
             <b>Motion needs {missing.length === 1 ? 'one thing' : 'two things'} before it can draw</b>

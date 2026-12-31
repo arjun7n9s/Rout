@@ -9,6 +9,7 @@ import { useStore } from '../../store';
 import { clock } from '../../motion/clock';
 import { complainInMotion, filmFile, useMotion } from '../../motion/store';
 import { FilmingButton, TakeCard } from './Filming';
+import { Face } from './Moves';
 import { AgentPicker, agentName, ModelPickers, Prompt } from './Prompt';
 
 type Step = Extract<MotionItem, { type: 'step' }>;
@@ -180,14 +181,16 @@ function You({ film, item, busy }: { film: FilmState; item: Of<'you'>; busy: boo
 
 function ChoiceCard({ film, item, last }: { film: FilmState; item: Of<'choice'>; last: boolean }) {
   const pick = (id: string) => void window.rout.motion.pick(film.id, item.id, id).catch(complainInMotion);
-  const shows = item.options.some((option) => option.image || option.video);
+  const shows = item.options.some((option) => option.image || option.video || option.plays);
   return (
     <div className={`m-choice ${item.picked ? 'done' : ''}`}>
       <b>{item.question}</b>
       <div className={`m-options ${shows ? 'pictures' : ''}`}>
         {item.options.map((option) => (
           <button key={option.id} className={item.picked === option.id ? 'on' : ''} disabled={Boolean(item.picked)} onClick={() => pick(option.id)}>
-            {option.video ? (
+            {option.plays ? (
+              <Face one={{ id: option.plays, moves: true, own: false, title: option.label }} plays />
+            ) : option.video ? (
               <video src={filmFile(film, option.video)} autoPlay loop muted playsInline />
             ) : option.image ? (
               <img src={filmFile(film, option.image)} alt="" />
@@ -227,6 +230,7 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
         <Ic name="chevronDown" size={12} className={`ic m-turn ${open ? 'open' : ''}`} />
         <b>Storyboard</b>
         <span>
+          {item.style ? `${item.style} · ` : ''}
           {item.shots.length} shots{wanted.length ? ` · ${here} of ${wanted.length} pictures` : ''}
         </span>
       </button>

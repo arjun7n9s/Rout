@@ -12,27 +12,31 @@ function Playing({ id }: { id: string }) {
   return <iframe className={here ? 'here' : ''} src={address('technique', id)} sandbox="allow-scripts allow-same-origin" tabIndex={-1} title="" onLoad={() => setHere(true)} />;
 }
 
-function Tile({ one, onOpen }: { one: Technique; onOpen: () => void }) {
+/** A still of it that starts to move under the mouse, or by itself. What was learned from a film has only words. */
+export function Face({ one, plays = false }: { one: Pick<Technique, 'id' | 'moves' | 'own' | 'title'>; plays?: boolean }) {
   const [over, setOver] = useState(false);
   const waiting = useRef(0);
   useEffect(() => () => window.clearTimeout(waiting.current), []);
   return (
-    <button
-      className={`m-move ${one.moves ? '' : 'written'}`}
-      onClick={onOpen}
+    <span
+      className={`m-move-face ${one.moves ? '' : 'words'}`}
       onMouseEnter={() => (waiting.current = window.setTimeout(() => setOver(true), 140))}
       onMouseLeave={() => {
         window.clearTimeout(waiting.current);
         setOver(false);
       }}
     >
-      {one.moves ? (
-        <span className="m-move-face">
-          <img src={address('poster', one.id)} alt="" loading="lazy" draggable={false} onError={(event) => (event.currentTarget.style.visibility = 'hidden')} />
-          {over ? <Playing id={one.id} /> : null}
-          {one.own ? <em>learned</em> : null}
-        </span>
-      ) : null}
+      {one.moves ? <img src={address('poster', one.id)} alt="" loading="lazy" draggable={false} onError={(event) => (event.currentTarget.style.visibility = 'hidden')} /> : <i>{one.title}</i>}
+      {one.moves && (over || plays) ? <Playing id={one.id} /> : null}
+      {one.own ? <em>learned</em> : null}
+    </span>
+  );
+}
+
+function Tile({ one, onOpen }: { one: Technique; onOpen: () => void }) {
+  return (
+    <button className={`m-move ${one.moves ? '' : 'written'}`} onClick={onOpen}>
+      {one.moves ? <Face one={one} /> : null}
       <b>{one.title}</b>
       {one.moves ? null : <small>{one.feels || one.use}</small>}
     </button>
@@ -44,12 +48,13 @@ function Detail({ film, one, all, onOpen, onBack, onGone }: { film: FilmState; o
   const hand = () => {
     const motion = useMotion.getState();
     const draft = motion.draft.trim();
-    motion.setDraft(`${draft ? `${draft} ` : ''}Use “${one.title}” (${one.id}) ${one.moves ? 'here' : 'for this film'}: `);
+    motion.setDraft(`${draft ? `${draft} ` : ''}${one.group === 'style' ? `Cut this film in the style “${one.title}” (${one.id}). ` : `Use “${one.title}” (${one.id}) ${one.moves ? 'here' : 'for this film'}: `}`);
     motion.setSide('chat');
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.m-chat textarea')?.focus());
   };
   const place = () => void window.rout.motion.placeTechnique(film.id, one.id, Math.round(clock.time * 100) / 100).catch(complainInMotion);
-  const rows: Array<[string, string]> = [['For', one.use], ['Not', one.not], ['How', one.how], ['Sound', one.sound]];
+  const { pace = '', type = '', colours = '', pictures = '', order = '' } = one.style ?? {};
+  const rows: Array<[string, string]> = [['For', one.use], ['Not', one.not], ['How', one.how], ['Pace', pace], ['Type', type], ['Colour', colours], ['Pictures', pictures], ['Order', order], ['Sound', one.sound]];
   return (
     <div className="m-move-one">
       <button className="m-link" onClick={onBack}>
@@ -64,9 +69,9 @@ function Detail({ film, one, all, onOpen, onBack, onGone }: { film: FilmState; o
       {one.feels ? <p className="m-move-feels">{one.feels}</p> : null}
       <div className="m-move-do">
         <button className="btn small primary" onClick={hand}>
-          <Ic name="chat" size={14} /> Tell the director
+          <Ic name={one.group === 'style' ? 'film' : 'chat'} size={14} /> {one.group === 'style' ? 'Cut the film like this' : 'Tell the director'}
         </button>
-        {one.moves ? (
+        {one.moves && one.group !== 'style' ? (
           <button className="btn small" title="At the playhead, with example pictures you can change" onClick={place}>
             <Ic name="plus" size={14} /> Put it in the film
           </button>
@@ -187,7 +192,7 @@ export function Moves({ film }: { film: FilmState }) {
         </>
       ) : (
         families
-          .map(([id, name]) => ({ id, name, list: shown.filter((other) => other.group === id && (other.moves || group !== 'all')) }))
+          .map(([id, name]) => ({ id, name, list: shown.filter((other) => other.group === id && (other.moves || other.own || group !== 'all')) }))
           .filter(({ list }) => list.length)
           .map(({ id, name, list }) => (
             <section key={id}>

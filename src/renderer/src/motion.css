@@ -387,6 +387,33 @@
 .m-ideas button:hover { color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 .m-need { display: flex; flex-direction: column; gap: 9px; margin-top: 30px; padding: 16px; }
 .m-home-line { display: flex; align-items: center; justify-content: space-between; margin: 54px 2px 12px; font-size: 13px; font-weight: 620; color: var(--text); }
+/* Whole styles, to pick by looking at them. */
+.m-styles .m-home-line { margin-top: 40px; }
+.m-home-line small { font-weight: 450; font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-style-row { position: relative; margin: 0 -6px; }
+.m-style-cards { display: flex; gap: 14px; padding: 6px 6px 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.m-style-cards::-webkit-scrollbar { display: none; }
+.m-style-row.more-right .m-style-cards { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 90px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 90px), transparent); }
+.m-style-row.more-left .m-style-cards { -webkit-mask-image: linear-gradient(90deg, transparent, #000 90px); mask-image: linear-gradient(90deg, transparent, #000 90px); }
+.m-style-row.more-left.more-right .m-style-cards { -webkit-mask-image: linear-gradient(90deg, transparent, #000 90px, #000 calc(100% - 90px), transparent); mask-image: linear-gradient(90deg, transparent, #000 90px, #000 calc(100% - 90px), transparent); }
+.m-style { position: relative; flex: none; width: 214px; display: flex; flex-direction: column; gap: 9px; text-align: left; scroll-snap-align: start; scroll-margin: 6px; }
+.m-style b { padding: 0 2px; font-size: 13px; font-weight: 560; color: var(--text-2); transition: color .16s; }
+.m-style:hover b, .m-style.on b { color: var(--text); }
+.m-style .m-move-face { border-radius: 13px; box-shadow: 0 0 0 1px rgba(var(--edge), .1), 0 12px 28px rgba(0, 0, 0, .3); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .16s; }
+.m-style:hover .m-move-face { transform: translateY(-3px); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent), 0 20px 40px rgba(0, 0, 0, .4); }
+.m-style.on .m-move-face { box-shadow: 0 0 0 2px var(--accent), 0 16px 34px rgba(0, 0, 0, .36); }
+.m-style > .ic { position: absolute; right: 9px; top: 9px; width: 22px; height: 22px; padding: 5px; border-radius: 50%; background: var(--accent); color: #04110d; }
+.m-style-go { position: absolute; top: 44px; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: rgba(var(--tint), .72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px rgba(var(--edge), .16), 0 8px 22px rgba(0, 0, 0, .35); color: var(--text); }
+.m-style-go:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent), 0 8px 22px rgba(0, 0, 0, .35); }
+.m-style-go.left { left: -8px; }
+.m-style-go.right { right: -8px; }
+.m-style-go.left .ic { rotate: 90deg; }
+.m-style-go.right .ic { rotate: -90deg; }
+.m-move-face.words { display: grid; place-items: center; padding: 14px; background: linear-gradient(150deg, rgba(var(--edge), .12), rgba(var(--edge), .03)); }
+.m-move-face.words i { font-style: normal; font-size: 15px; font-weight: 620; line-height: 1.25; text-align: center; letter-spacing: -.01em; color: var(--text); }
+.m-options.pictures .m-move-face { border-radius: 0; box-shadow: none; padding: 0; }
+.m-options.pictures .m-move-face img { max-height: none; height: 100%; }
+
 .m-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
 .m-card { cursor: pointer; }
 .m-card-face { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: 13px; background: rgba(var(--tint), .6) center / cover; color: var(--text-3); box-shadow: 0 0 0 1px rgba(var(--edge), .1), 0 14px 34px rgba(0, 0, 0, .3); transition: transform .28s cubic-bezier(.22, 1, .36, 1), box-shadow .28s; }
@@ -445,7 +472,7 @@
 .m-move-feels { margin: -6px 0 0; color: var(--text-2); }
 .m-move-do { display: flex; align-items: center; gap: 8px; }
 .m-move-one dl { margin: 4px 0 0; display: flex; flex-direction: column; gap: 11px; }
-.m-move-one dl div { display: grid; grid-template-columns: 52px 1fr; gap: 10px; }
+.m-move-one dl div { display: grid; grid-template-columns: 58px 1fr; gap: 10px; }
 .m-move-one dt { color: var(--text-3); font-size: 12px; line-height: 1.6; }
 .m-move-one dd { margin: 0; line-height: 1.55; color: var(--text-2); user-select: text; }
 .m-move-friends { display: flex; flex-wrap: wrap; gap: 6px; }
