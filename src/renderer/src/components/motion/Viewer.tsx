@@ -160,8 +160,12 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
     });
   };
 
+  const lastPick = useRef(0);
   const onPick = async (event: ReactPointerEvent) => {
-    if (event.button !== 0 || words) {
+    // The second half of a double-click isn't a change of mind.
+    const again = event.timeStamp - lastPick.current < 400;
+    lastPick.current = event.timeStamp;
+    if (event.button !== 0 || words || again) {
       return;
     }
     const { x, y } = point(event);
