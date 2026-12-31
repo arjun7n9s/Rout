@@ -10,6 +10,9 @@ Write these as variables into index.html's `:root` and keep to them:
 - **Material**: how things exist in this world: cut out with a white edge and a shadow, printed in dots, pinned, projected, made of metal. All of them in the same way.
 - **Light**: where it comes from. All shadows fall the same way.
 
+## A whole style
+`craft` with group style has ready ways of cutting a film from beginning to end: archive and serif, dark documentary, paper and marker, straight to you and more, each with its pace, type, colours, pictures, sound and the order of its shots, and next to them what the films this person showed you were like. Take one as it is or let it start you off. Its manner is yours, its words and pictures never are. Two styles in one film fight each other, except when the story turns: then the change is the turn.
+
 ## Worlds that work
 - **Paper on a desk**: photos cut out, torn paper, tape, ink arrows, two printed colours (guide collage).
 - **Black space**: things float in the dark with bright edges, metal type, one travelling camera (guide storytime).
@@ -25,6 +28,8 @@ Write these as variables into index.html's `:root` and keep to them:
 ## In every frame
 - **Light and dark first.** Look at it small and without colour (`look` tells you the numbers): one light shape on dark or one dark on light, and the subject is where the contrast is strongest. Less than a fifth of the frame in murky greys. The ground is calmer than the subject: less contrast, less detail, less colour.
 - One thing is biggest. Put it off the middle, or so big that it's cut off.
+- Contrast is any difference, not only light and dark: colour, size, angle, sharpness, detail, space, movement. Two of them for the one thing that matters, all the others alike. If it still doesn't come out, take from everything around it instead of adding to it (rules difference, flatten and hidden in `craft`).
+- What is different is clearly different. Nearly the same size, nearly straight, nearly in line looks like a mistake (mean-it).
 - Three depths: something near, dark and soft, the subject, something far, pale and calm.
 - One accent colour, on what matters in this second.
 - One world for each part of the story, and a hard change where the story turns. A film whose frames are all equally dark from start to end has no turn, whatever happens in them.
