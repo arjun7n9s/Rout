@@ -1,0 +1,43 @@
+<!--
+Lifted out of the screen
+group: screens
+also: ui pop out, floating ui card, feature highlight, product demo, enlarge element, spotlight on interface, screen detail, saas feature
+feels: here, this one
+use: to show one thing an interface does, big enough to be read on a phone, without losing where it lives
+not: for two things at once. One comes out, goes back, then the next
+how: the real screen stands whole for less than a second. Then the part that counts comes out of it on the beat (0.75 s, fast first), two to three times its size and turned a little in space, while the screen behind goes dark and soft in the same moment. Two or three big words beside it, not a sentence. It stays as long as it takes to read it, goes back in half a second, and the next one comes out somewhere else in the frame. look (file, words) says where things are, kit.lift does the rest. Cut the part a little larger than what is in it
+sound: a soft pull when it comes out, a tick when it stands, nothing when it goes back
+see: 0.45, 0.85, 1.7, 2.35, 2.75, 3.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse 90% 80% at 50% 40%, #23283a, #0a0b10 78%); }
+  #lo-world { position: absolute; inset: 0; }
+  #lo-app { position: absolute; left: 260px; top: 102px; width: 1400px; height: 875px; border-radius: 18px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 50px 140px rgba(0, 0, 0, .55); }
+  .lo-word { position: absolute; margin: 0; font: 700 132px/.98 Inter; letter-spacing: -.055em; color: #fff; }
+  #lo-one { left: 120px; top: 636px; }
+  #lo-two { right: 120px; top: 180px; text-align: right; }
+</style>
+<div id="root" data-composition-id="lifted-out" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="lo-world"><img id="lo-app" src="stock/app-wide.webp"></div>
+  <h2 class="lo-word" id="lo-one">What<br>came in</h2>
+  <h2 class="lo-word" id="lo-two">And who<br>it was</h2>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#lo-world');
+  cam.drift(0, 4.4, 0.05);
+  const at = { one: 0.6, back: 2.15, two: 2.4 };
+  // Parts of the screenshot in percent of it: x, y, width, height.
+  const money = kit.lift(tl, '#lo-app', [37.1, 14.2, 19, 16.9], at.one, { x: 1270, y: 430, width: 1010, lean: [5, -14] });
+  kit.enter(tl, '#lo-one', at.one + 0.15, 'rise', { each: 0.08 });
+  kit.leave(tl, '#lo-one', at.back, 'blur');
+  money.back(at.back, { light: false });
+  kit.lift(tl, '#lo-app', [78, 8.2, 21, 29.6], at.two, { x: 640, y: 560, width: 960, lean: [4, 13] });
+  kit.enter(tl, '#lo-two', at.two + 0.15, 'rise', { each: 0.08 });
+  window.__timelines['lifted-out'] = tl;
+})();
+</script>
+</template>
