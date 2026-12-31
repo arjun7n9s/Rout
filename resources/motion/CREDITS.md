@@ -24,6 +24,10 @@ Fetched on the person's computer when they ask for it, each from its makers and 
 
 Photos, films, sounds, icons, fonts and models that a film uses are listed with their makers and licences in that film's `.rout/credits.json`.
 
+## The techniques
+
+The scenes in `craft/`, their words and their pictures were made for Rout. Some began with a recipe from [video-shotcraft](https://github.com/Vincentwei1021/video-shotcraft) (Apache-2.0), whose makers write down what went wrong and which numbers put it right: off-the-chart, title-steps-back, word-slot, second-thought, page-wall, flows-into-one, read-by-light, all-but-one, lights-wave, needle, rows-of-words, many-hands, it-listens, day-to-night, hard-stop, card-ring, dealt, trailer-bumper and on-threes. Rout's scenes for them are written from nothing.
+
 ## The pictures in the techniques
 
 Free photos from StockSnap, under CC0: skater by Willian Was (https://stocksnap.io/photo/skateboarder-jump-YRZ9JYHXXF); park by Jay Mantri (https://stocksnap.io/photo/skatepark-half-pipe-BBA96CDDCD); hiker by Burst (https://stocksnap.io/photo/hiker-sunset-CEXAWQJUOS); peak by Burst (https://stocksnap.io/photo/hiker-mountains-WESFMRUJB2); surfer by Wyncliffe (https://stocksnap.io/photo/surfer-wave-VG0TG1V0XV); pour by Burst (https://stocksnap.io/photo/barista-pourover-6B1SUAYDO1); cup by Kristin Hardwick (https://stocksnap.io/photo/barista-latte-UURYRCF9I6); bar by Afta Putta Gunawan (https://stocksnap.io/photo/restaurant-bar-KI4IDLRWIJ); woman by Joseph L. Etchingham (https://stocksnap.io/photo/woman-portrait-KHUKGKJ70W).

@@ -565,3 +565,30 @@ use: the product, the answer, the end of the chaos
 not: a logo on white
 how: first all of it, loud and everywhere. Then one move: every piece flies on its own curve into the place where it belongs, 40 to 80 ms apart, small sounds that end on one full one. What is left is still, has space around it, and can be read in a second. Hold it for two
 with: window-swarm, logo-build, silence, breath
+
+## trailer-bumper: Three teasers before the film
+group: rhythm
+also: cold open, trailer hook, teaser cut, preview before the title, micro teaser, bumper
+feels: oh, what was that
+use: the first second of a trailer, a launch or a short. The three strongest pictures of the whole film, too short to understand
+not: when there aren't three strong pictures. Then make them first
+how: three shots of exactly 0.3 s, hard cuts, one wide, one middle, one close enough to touch. Each creeps in by 4 percent, or it's three photos. Then a fifth of a second of real black with nothing in it, not a word. Then the title, slowly
+sound: one hit on every cut, and in the black nothing at all
+
+## on-threes: It stutters, then it flows
+group: time
+also: stepped animation, on twos, on threes, spider verse, frame rate change, anime timing
+feels: raw, then suddenly alive
+use: the wind-up before one great move, a fight, a drawing that wakes up
+not: on type people read, and not for longer than two seconds
+how: everything of the figure moves on every third picture only (kit.frames with rate 8), camera and ground stay smooth. On the hit it changes from one picture to the next to full speed and shoots off. The change itself is what people see, so don't soften it
+sound: dry ticks on each step, then one long sweep
+
+## wind-up: The wind-up
+group: rhythm
+also: anticipation, prepare, crouch before the jump, coil, draw back
+feels: here it comes
+use: before the biggest move of a stretch: a deck is dealt, a door is kicked in, a logo jumps
+not: before every single thing. It takes the speed out of a fast stretch
+how: 0.25 to 0.35 s against the direction of the move, 5 to 8 percent of the thing's own size, slower at its end, one frame of nothing, then off without easing in. If you have to look for it, it's too small: people notice from 30 px on
+sound: a short breath in, cut off by the hit

@@ -68,6 +68,10 @@ const ASKED = [
   ['open the laptop and show my app on it', ['device-wakes']],
   ['take the phone apart so people see what is inside', ['taken-apart']],
   ['my logo in chrome at the end', ['logo-in-metal']],
+  ['our sales went off the charts on Tuesday', ['off-the-chart']],
+  ['switch to dark mode', ['day-to-night']],
+  ['all your tools flow into one app', ['flows-into-one', 'all-in-one']],
+  ['somebody talks to it and it writes it down', ['it-listens']],
 ];
 for (const [question, right] of ASKED) {
   const found = (await fitting(question, { count: 3 })).map(({ one }) => one.id);
