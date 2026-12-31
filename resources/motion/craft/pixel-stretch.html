@@ -1,0 +1,40 @@
+<!--
+Pulled out to the edge
+group: energy
+also: pixel stretch, pixel sorting, smear, streak, scanline stretch, slit scan, datamosh, speed lines from a photo
+feels: fast, torn open, digital
+use: a hit on the beat, somebody who moves so fast that the picture can't follow, the way into a title
+not: on faces from the front, or longer than half a second at a time
+how: one line of the picture, at the back of the thing that moves, is pulled out to the edge of the frame within 4 to 8 pictures: every pixel becomes a stripe. It stands for 0.1 to 0.3 s and runs out the way it went. A cutout on a flat ground gives the clearest stripes. Pulled upwards out of a word it's a title that comes down like rain. kit.stretch
+sound: a short rip or a reversed cymbal, cut dead
+with: echo, impact-frames, whip-pan, negative-beat
+see: 0.35, 0.5, 0.75, 1.3, 1.5, 2.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #pull-ground { position: absolute; inset: 0; background: #d9d4c8; }
+  #pull-who { position: absolute; left: 1010px; top: 150px; width: 600px; filter: contrast(1.15); }
+  #pull-night { position: absolute; inset: 0; background: #08080a; }
+  #pull-word { position: absolute; left: 0; right: 0; top: 560px; margin: 0; text-align: center; font: 400 330px/1 "Archivo Black"; letter-spacing: -.05em; color: #f1ede3; }
+</style>
+<div id="root" data-composition-id="pixel-stretch" data-width="1920" data-height="1080" data-duration="2.6">
+  <div id="pull-ground"></div>
+  <img id="pull-who" src="stock/skater-cut.webp" alt="">
+  <div id="pull-night"><h1 id="pull-word">AIRBORNE</h1></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#pull-who', { x: 70, y: 40, rotation: 3 }, { x: -20, y: -20, rotation: -2, duration: 1.2, ease: 'power1.out' }, 0);
+  kit.stretch(tl, '#pull-who', 0.35, { side: 'left', line: 34, seconds: 0.22, hold: 0.22, back: 0.2 });
+  kit.flash(tl, ['#pull-ground', '#pull-who'].map((one) => document.querySelector(one)), 0.35, 'negative');
+  tl.fromTo('#pull-night', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, 1.2);
+  // The title comes down out of its own stripes.
+  kit.stretch(tl, '#pull-word', 1.2, { side: 'up', line: 44, seconds: 0.14, hold: 0.14, back: 0.32 });
+  tl.fromTo('#pull-word', { clipPath: 'inset(43% 0 0 0)' }, { clipPath: 'inset(0% 0 0 0)', duration: 0.12, ease: 'none' }, 1.42);
+  window.__timelines['pixel-stretch'] = tl;
+})();
+</script>
+</template>
