@@ -102,9 +102,12 @@ const CLOCK = `(() => {
   const every = (root) => [...root.querySelectorAll('*')].flatMap((node) => (node.shadowRoot ? [node, ...every(node.shadowRoot)] : [node]));
   const boxOf = (node) => { const { x, y, width, height } = node.getBoundingClientRect(); return { x, y, width, height }; };
   let found = null;
+  const calm = () => { const style = document.createElement('style'); style.textContent = '::-webkit-scrollbar{display:none!important}'; document.documentElement.append(style); };
+  if (document.documentElement) calm(); else new MutationObserver((_seen, watcher) => { if (document.documentElement) { watcher.disconnect(); calm(); } }).observe(document, { childList: true });
   window.__rout = {
     hold() { now = time(); held = true; move(false); },
-    step(by) { now += by; due(now); draw(); move(true); return new Promise((done) => real.frame(() => done(true))); },
+    // A page that was opened by a click has a clock of its own: it's stopped with the first frame of it.
+    step(by) { if (!held) this.hold(); now += by; due(now); draw(); move(true); return new Promise((done) => real.frame(() => done(true))); },
     /** The thing somebody means: by selector, by exactly these words, or the smallest thing that has them in it. */
     find(on) {
       let node = null;
@@ -122,7 +125,11 @@ const CLOCK = `(() => {
       if (!node) return null;
       return { ...boxOf(node), outside: node.getBoundingClientRect().bottom > innerHeight || node.getBoundingClientRect().top < 0 };
     },
-    again() { return found ? boxOf(found) : null; },
+    /** The same thing again. Some pages put another one in its place as soon as it's used. */
+    again() {
+      const node = found?.isConnected && seen(found) ? found : document.activeElement;
+      return node && node !== document.body && seen(node) ? boxOf(node) : null;
+    },
     /** What scrolls here: the page, or the box in it that does. */
     scroller() {
       const page = document.scrollingElement;
@@ -206,6 +213,7 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
   const done: Done[] = [];
   let frames = 0;
   let latest: Buffer | null = null;
+  let last: Box = { x: 0, y: 0, width, height };
   let [x, y, press] = [width * 0.62, height * 0.78, 1];
   const seconds = (): number => Math.round((frames / fps) * 100) / 100;
   const inPage = <T>(code: string): Promise<T> => page.contents.executeJavaScript(code) as Promise<T>;
@@ -282,6 +290,7 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
       box = (await inPage<Box | null>('__rout.again()')) ?? box;
     }
     await go(box.x + Math.min(box.width * 0.5, 240), box.y + box.height * 0.55);
+    last = box;
     return box;
   };
 
@@ -307,7 +316,7 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
         if (!key) {
           throw new Error(`press knows ${Object.keys(KEYS).join(', ')}.`);
         }
-        const box = (await inPage<Box | null>('__rout.again()')) ?? { x: 0, y: 0, width, height };
+        const box = (await inPage<Box | null>('__rout.again()')) ?? last;
         done.push({ at: seconds(), do: 'press', what: key.key, part: part(box) });
         const before = latest;
         const { keyCode, ...named } = key;
@@ -337,7 +346,7 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
       }
       if (step.do === 'type') {
         const letters = [...(step.text ?? '')];
-        const box = (await inPage<Box | null>('__rout.again()')) ?? { x: 0, y: 0, width, height };
+        const box = (await inPage<Box | null>('__rout.again()')) ?? last;
         done.push({ at: seconds(), do: 'type', what: step.text ?? '', part: part(box) });
         // As fast as somebody who can type, and never quite even.
         const long = step.seconds ?? Math.min(3.2, letters.length * 0.068);
