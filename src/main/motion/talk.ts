@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import { probe, type Film, stamp } from './films';
 import { peaks, PEAKS_PER_SECOND, transcribe, type Word } from './hear';
 import { ffmpeg } from './programs';
+import { shownAt } from './retime';
 
 const plain = (word: string): string => word.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}']/gu, '');
 const FILLER = /^(u+m+|u+h+|e+r+m*|h+m+|m+h*m+|a+h+m*|ä+h+m*|e+h+m*|euh+)$/;
@@ -114,7 +115,7 @@ export async function talk(
     return best.at;
   };
 
-  const FPS = 30;
+  const FPS = shownAt(info.rate);
   const pieces: Array<{ start: number; end: number; words: number[] }> = [];
   let pauses = 0;
   kept.forEach((i, k) => {

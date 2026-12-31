@@ -123,6 +123,8 @@ export interface FilmSummary {
 
 export interface FilmState extends FilmSummary {
   timeline: FilmTimeline | null;
+  /** Frames a second that suit its footage. */
+  rate: number;
   /** Why there is no timeline, in words for the person. */
   problem: string | null;
   assets: FilmAsset[];

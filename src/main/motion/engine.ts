@@ -302,11 +302,9 @@ export async function exportFilm(
     rel = `renders/${stem} ${n}.mp4`;
   }
   const making = `${film.path(rel)}.making.mp4`;
-  const { page } = await developed(film, null, { fps: options.fps, size: /4k|2160/i.test(options.resolution ?? '') ? 2 : 1 });
-  const args = ['render', page, '-o', making, '--quality', options.quality, '--progress'];
-  if (options.fps) {
-    args.push('--fps', String(options.fps));
-  }
+  const fps = options.fps ?? film.rate;
+  const { page } = await developed(film, null, { fps, size: /4k|2160/i.test(options.resolution ?? '') ? 2 : 1 });
+  const args = ['render', page, '-o', making, '--quality', options.quality, '--progress', '--fps', String(fps)];
   if (options.range) {
     args.push('--start', String(options.range[0]), '--end', String(options.range[1]));
   }

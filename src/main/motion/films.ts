@@ -9,6 +9,7 @@ import type { AssetKind, FilmAsset, FilmClip, FilmState, FilmSummary, FilmTimeli
 import { applyEdit, attr, kindOfFile, onlyScene, onlySound, parse, readTimeline, remix, rootOf, setText } from './markup';
 import type { Span } from './mix';
 import { download, locate, run, toolsHome } from './programs';
+import { rateOf } from './retime';
 
 export const motionResources = (): string => (app.isPackaged ? join(process.resourcesPath, 'motion') : join(app.getAppPath(), 'resources', 'motion'));
 
@@ -62,8 +63,14 @@ export interface MediaInfo {
   duration: number;
   width: number;
   height: number;
+  /** Frames a second. */
+  rate: number;
+  /** Which numbers it has for a colour. Files often don't say, and then their size tells. */
+  matrix: 'bt601' | 'bt709' | 'bt2020';
   sound: boolean;
 }
+
+const matrixOf = (said: string, height: number): MediaInfo['matrix'] => (/2020/.test(said) ? 'bt2020' : /709/.test(said) || (height >= 720 && !/170|470|601/.test(said)) ? 'bt709' : 'bt601');
 
 const probes = new Map<string, Promise<MediaInfo | null>>();
 
@@ -77,14 +84,17 @@ export async function probe(path: string): Promise<MediaInfo | null> {
   const key = `${path}|${info.mtimeMs}|${info.size}`;
   let answer = probes.get(key);
   if (!answer) {
-    answer = run(program, ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,duration', '-of', 'json', path], { timeout: 20_000 })
+    answer = run(program, ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,duration,avg_frame_rate,color_space', '-of', 'json', path], { timeout: 20_000 })
       .then((ran) => {
-        const data = JSON.parse(ran.stdout) as { format?: { duration?: string }; streams?: Array<{ codec_type?: string; width?: number; height?: number }> };
+        const data = JSON.parse(ran.stdout) as { format?: { duration?: string }; streams?: Array<{ codec_type?: string; width?: number; height?: number; avg_frame_rate?: string; color_space?: string }> };
         const picture = data.streams?.find((stream) => stream.codec_type === 'video');
+        const [frames, over] = (picture?.avg_frame_rate ?? '').split('/').map(Number);
         return {
           duration: Number(data.format?.duration) || 0,
           width: picture?.width ?? 0,
           height: picture?.height ?? 0,
+          rate: frames && over ? frames / over : 0,
+          matrix: matrixOf(picture?.color_space ?? '', picture?.height ?? 0),
           sound: Boolean(data.streams?.some((stream) => stream.codec_type === 'audio')),
         };
       })
@@ -168,6 +178,8 @@ export class Film {
   private line: Promise<unknown> = Promise.resolve();
   private readonly lengths = new Map<string, number | null>();
   private readonly sounding = new Set<string>();
+  /** The footage in each thing on the timeline, a clip or a scene with some in it. */
+  private readonly footage = new Map<string, Array<{ rate: number; seconds: number }>>();
   private sounds: Record<string, KnownSound> = {};
 
   constructor(root: string, private readonly emit: (event: MotionEvent) => void) {
@@ -301,6 +313,12 @@ export class Film {
     this.assets = await this.findAssets();
   }
 
+  /** Frames a second: as many as its footage has, so that nothing in it stutters. */
+  get rate(): number {
+    const clips = this.timeline?.clips.filter((clip) => clip.src && !clip.hidden) ?? [];
+    return rateOf(clips.flatMap((clip) => (this.footage.get(clip.src as string) ?? []).map(({ rate, seconds }) => ({ rate, seconds: Math.min(seconds, clip.duration) }))));
+  }
+
   /** The length of a file on the timeline, so clips without one can be drawn. */
   private async measure(src: string): Promise<void> {
     if (/^(https?:|data:)/i.test(src)) {
@@ -309,12 +327,21 @@ export class Film {
     try {
       const path = this.path(decodeURIComponent(src));
       if (/\.html?$/i.test(src)) {
-        const root = rootOf(parse(await readFile(path, 'utf8')));
+        const tags = parse(await readFile(path, 'utf8'));
+        const root = rootOf(tags);
         const length = Number(root && attr(root, 'data-duration'));
         this.lengths.set(src, length > 0 ? length : null);
+        const inside = await Promise.all(
+          tags
+            .filter((tag) => tag.name === 'video' && attr(tag, 'src'))
+            .map(async (tag) => ({ rate: (await probe(this.path(decodeURIComponent(attr(tag, 'src') as string))))?.rate ?? 0, seconds: Number(attr(tag, 'data-duration')) || length || 1 }))
+            .map((one) => one.catch(() => ({ rate: 0, seconds: 0 }))),
+        );
+        this.footage.set(src, inside.filter(({ rate }) => rate > 0));
       } else {
         const info = await probe(path);
         this.lengths.set(src, info && info.duration > 0 ? info.duration : null);
+        this.footage.set(src, info?.rate && info.duration > 0.2 && assetKind(path) === 'video' ? [{ rate: info.rate, seconds: Infinity }] : []);
         if (info?.sound) {
           this.sounding.add(src);
         }
@@ -648,6 +675,7 @@ export class Film {
     return {
       ...this.summary(),
       timeline: this.timeline,
+      rate: this.rate,
       problem: this.problem,
       assets: this.assets,
       version: this.version,

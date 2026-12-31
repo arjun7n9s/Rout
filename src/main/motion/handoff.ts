@@ -69,7 +69,7 @@ export function timelineFile(name: string, lanes: Lane[], fps: number, where: (p
 const TRACKS: Array<[Role, string]> = [['voice', 'Voice'], ['music', 'Music'], ['effect', 'Effects'], ['place', 'Place']];
 
 /** Writes the folder. The pieces are nearly as good as what the engine draws; the sound together is as loud as the finished film. */
-export async function handOff(film: Film, { quality = 'high', fps = 30, resolution }: { quality?: Quality; fps?: number; resolution?: string }, onProgress: (share: number) => void, signal?: AbortSignal): Promise<Exported> {
+export async function handOff(film: Film, { quality = 'high', fps = film.rate, resolution }: { quality?: Quality; fps?: number; resolution?: string }, onProgress: (share: number) => void, signal?: AbortSignal): Promise<Exported> {
   const seconds = film.timeline?.duration ?? 0;
   if (!film.timeline?.clips.length || !seconds) {
     throw new Error('There is nothing on the timeline yet.');
