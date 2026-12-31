@@ -1,0 +1,46 @@
+<!--
+One becomes many
+group: energy
+also: clones, multiples, copies, multiple exposure, radial array, kaleidoscope, repeat, trail of copies, burst sequence, freeze trail
+feels: endless, a system, hypnotic
+use: a jump taken apart into its moments, one hand that becomes a ring of hands, a product that becomes a line without end
+not: without an order: a line, a ring or one that goes away from us. Scattered copies are a mess
+how: a cutout and 7 to 13 copies of it. In a line each is a little smaller and paler than the one before; in a ring they all look outwards and turn slowly. They come one after the other, 2 pictures apart, from the real one on, and go the same way. All in one colour, only the real one in its own. kit.many copies, kit.mirror folds a picture into a kaleidoscope
+sound: the same small sound for each, a tone higher every time
+with: echo, share-ring, locked-on, freeze-name
+see: 0.3, 0.6, 1.0, 1.7, 2.1, 2.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #ece6da; }
+  #many-jump, #many-ring { position: absolute; inset: 0; }
+  #many-who { position: absolute; left: 1230px; top: 200px; width: 380px; }
+  #many-ring { background: #ff4a1c; }
+  #many-bird { position: absolute; left: 860px; top: 430px; width: 200px; filter: brightness(0); }
+  #many-sun { position: absolute; left: 760px; top: 340px; width: 400px; height: 400px; border-radius: 50%; background: #ffe7b0; }
+</style>
+<div id="root" data-composition-id="many-of-it" data-width="1920" data-height="1080" data-duration="2.9">
+  <div id="many-jump"><img id="many-who" src="stock/skater-cut.webp" alt=""></div>
+  <div id="many-ring"><div id="many-sun"></div><img id="many-bird" src="stock/skater-cut.webp" alt=""></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Every moment of the jump at once: along an arc, each a bit earlier.
+  const jump = kit.many('#many-who', 8, { dx: -168, scale: 0.955, fade: 0.86 });
+  jump.forEach((one, i) => {
+    tl.fromTo(one, { autoAlpha: 0, y: 0 }, { autoAlpha: 1, y: i * i * 9, duration: 0.001 }, 0.2 + i * 0.066);
+    if (i) tl.to(one, { filter: 'grayscale(1) contrast(1.3) brightness(.7) sepia(.2)', duration: 0.001 }, 0.2 + i * 0.066 + 0.001);
+  });
+  tl.fromTo('#many-jump', { x: 60 }, { x: -30, duration: 1.4, ease: 'none' }, 0);
+  // And round a sun.
+  tl.fromTo('#many-ring', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, 1.4);
+  const ring = kit.many('#many-bird', 10, { ring: 400 });
+  tl.fromTo(ring, { autoAlpha: 0, scale: 0.5 }, { autoAlpha: 1, scale: 1, duration: 0.18, ease: 'back.out(2)', stagger: 0.05 }, 1.5);
+  tl.fromTo(ring[0].parentNode.parentNode, { rotation: -14 }, { rotation: 16, duration: 1.5, ease: 'none' }, 1.4);
+  tl.fromTo('#many-sun', { scale: 0.86 }, { scale: 1.04, duration: 1.5, ease: 'power2.out' }, 1.4);
+  window.__timelines['many-of-it'] = tl;
+})();
+</script>
+</template>
