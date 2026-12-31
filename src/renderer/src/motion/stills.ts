@@ -13,7 +13,7 @@ export interface Still {
 function moments(clips: FilmClip[], few: boolean): Array<{ clip: string; time: number }> {
   const seen = clips.filter((clip) => clip.kind !== 'audio' && !clip.hidden);
   const room = few ? 14 : 44;
-  const wanted = seen.map((clip) => (few ? 1 : Math.min(7, Math.max(1, Math.round(clip.duration / 1.1)))));
+  const wanted = seen.map((clip) => Math.min(24, Math.max(1, Math.round(clip.duration / (few ? 2.6 : 1.1)))));
   const share = Math.min(1, room / Math.max(1, wanted.reduce((sum, one) => sum + one, 0)));
   return seen
     .flatMap((clip, i) => {
