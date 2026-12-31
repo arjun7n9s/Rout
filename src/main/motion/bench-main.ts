@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
+import { DARKROOM_SCHEME, develop, type Order } from './darkroom';
 
 export const BENCH_FLAG = '--rout-bench';
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json' };
@@ -23,7 +24,7 @@ export function startBench(): void {
   app.setPath('userData', process.env.ROUT_BENCH_DATA || join(app.getPath('temp'), 'rout-bench'));
   app.commandLine.appendSwitch('force_high_performance_gpu');
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
-  protocol.registerSchemesAsPrivileged([{ scheme: 'bench', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }]);
+  protocol.registerSchemesAsPrivileged([{ scheme: 'bench', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }, DARKROOM_SCHEME]);
   app.on('window-all-closed', () => app.exit(0));
 
   void app.whenReady().then(async () => {
@@ -62,10 +63,9 @@ export function startBench(): void {
     const say = (message: unknown) => socket.write(`${JSON.stringify(message)}\n`);
     createInterface({ input: socket }).on('line', (line) => {
       const { id, name, args } = JSON.parse(line) as { id: number; name: string; args: unknown };
-      window.webContents
-        .executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`)
-        .then((answer: { result?: unknown; error?: string }) => say({ id, ...answer }))
-        .catch((error: Error) => say({ id, error: error.message }));
+      // A scene's scripts are an agent's: they run in a sealed window, not on the workbench's own page.
+      const work = name === 'develop' ? develop(args as Order).then((result) => ({ result })) : (window.webContents.executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`) as Promise<{ result?: unknown; error?: string }>);
+      work.then((answer) => say({ id, ...answer })).catch((error: Error) => say({ id, error: error.message }));
     });
     socket.on('connect', () => say({ ready: true }));
   });

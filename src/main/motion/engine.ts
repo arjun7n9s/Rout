@@ -6,6 +6,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/p
 import { availableParallelism, freemem } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { FilmClip } from '../../shared/motion';
+import { developed } from './develop';
 import type { Film } from './films';
 import { run, toolsHome, type Ran, type RunOptions } from './programs';
 
@@ -93,7 +94,8 @@ async function tidy(film: Film): Promise<void> {
 export function look(film: Film, what: { at?: number[]; range?: [number, number]; count?: number; review?: boolean; page?: string }, signal?: AbortSignal): Promise<Looked> {
   return inTurn(async () => {
     const out = newLook(film);
-    const args = ['snapshot', what.page ?? film.root, '--json', '-o', out];
+    const drawable = await developed(film, what.page ?? null);
+    const args = ['snapshot', drawable.page, '--json', '-o', out];
     if (what.at?.length) {
       args.push('--at', what.at.map((time) => String(Math.round(time * 1000) / 1000)).join(','), '--no-end');
     } else {
@@ -102,7 +104,7 @@ export function look(film: Film, what: { at?: number[]; range?: [number, number]
       }
       args.push(...(what.review ? ['--review'] : ['--frames', String(what.count ?? 8)]));
     }
-    const data = answer<SnapshotAnswer>(await engine(film, args, { timeout: 180_000, signal }));
+    const data = answer<SnapshotAnswer>(await engine(film, args, { timeout: 180_000, signal }).finally(drawable.done));
     void tidy(film);
     const { beats = [], seams = [], phone = [] } = data.review?.sheets ?? {};
     return {
@@ -174,7 +176,8 @@ function gather(lines: string[]): string[] {
 /** Everything the engine finds wrong with a film, and files it names that aren't there. Or with one scene, on its page. */
 export function check(film: Film, signal?: AbortSignal, scene?: { src: string; page: string }): Promise<Checked> {
   return inTurn(async () => {
-    const data = answer<CheckAnswer>(await engine(film, ['check', scene?.page ?? film.root, '--json'], { timeout: 180_000, signal }));
+    const drawable = await developed(film, scene?.page ?? null);
+    const data = JSON.parse(drawable.plain(JSON.stringify(answer<CheckAnswer>(await engine(film, ['check', drawable.page, '--json'], { timeout: 180_000, signal }).finally(drawable.done))))) as CheckAnswer;
     const cannot = (data.unsupported ?? []).filter((item) => item.effect !== 'harmless');
     const scenes = scene ? [{ id: basename(scene.src, '.html'), src: scene.src }] : (film.timeline?.clips ?? []).filter((clip) => clip.kind === 'scene' && clip.src).map((clip) => ({ id: clip.id, src: clip.src as string }));
     const errors = [
@@ -257,7 +260,8 @@ export function sketch(film: Film, out: string, signal?: AbortSignal): Promise<s
     await rm(out, { force: true });
     const shape = (film.timeline?.width ?? 16) / (film.timeline?.height ?? 9);
     const size = [['landscape', 16 / 9], ['portrait', 9 / 16], ['square', 1]].find(([, ratio]) => Math.abs(shape - (ratio as number)) < 0.01)?.[0];
-    const ran = await engine(film, ['render', film.root, '-o', out, '--quality', 'draft', '--fps', '15', ...(size ? ['--resolution', `${size}-480p`] : [])], { timeout: 600_000, signal });
+    const { page } = await developed(film, null);
+    const ran = await engine(film, ['render', page, '-o', out, '--quality', 'draft', '--fps', '15', ...(size ? ['--resolution', `${size}-480p`] : [])], { timeout: 600_000, signal });
     if (ran.code !== 0 || !existsSync(out)) {
       throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || "The film couldn't be drawn.");
     }
@@ -271,7 +275,8 @@ export function sample(film: Film, page: string, out: string, signal?: AbortSign
     await mkdir(dirname(out), { recursive: true });
     const shape = (film.timeline?.width ?? 16) / (film.timeline?.height ?? 9);
     const size = [['landscape', 16 / 9], ['portrait', 9 / 16], ['square', 1]].find(([, ratio]) => Math.abs(shape - (ratio as number)) < 0.01)?.[0];
-    const ran = await engine(film, ['render', page, '-o', out, '--quality', 'draft', '--no-cache', ...(size ? ['--resolution', `${size}-720p`] : [])], { timeout: 180_000, signal });
+    const drawable = await developed(film, page);
+    const ran = await engine(film, ['render', drawable.page, '-o', out, '--quality', 'draft', '--no-cache', ...(size ? ['--resolution', `${size}-720p`] : [])], { timeout: 180_000, signal }).finally(drawable.done);
     if (ran.code !== 0 || !existsSync(out)) {
       throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || 'The sample could not be drawn.');
     }
@@ -292,7 +297,8 @@ export async function exportFilm(
     rel = `renders/${stem} ${n}.mp4`;
   }
   const making = `${film.path(rel)}.making.mp4`;
-  const args = ['render', film.root, '-o', making, '--quality', options.quality, '--progress'];
+  const { page } = await developed(film, null, { fps: options.fps, size: /4k|2160/i.test(options.resolution ?? '') ? 2 : 1 });
+  const args = ['render', page, '-o', making, '--quality', options.quality, '--progress'];
   if (options.fps) {
     args.push('--fps', String(options.fps));
   }

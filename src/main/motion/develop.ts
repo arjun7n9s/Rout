@@ -1,0 +1,121 @@
+// Rout's end of the darkroom (darkroom.ts). Before the film engine draws anything, the painted shots of a film are
+// developed: each becomes a take in .rout/takes, once for every change, and the engine gets pages that play those takes.
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { onBench } from './bench';
+import type { Take } from './darkroom';
+import type { Film } from './films';
+import { attr, parse, seconds as written } from './markup';
+import { locate } from './programs';
+
+const SHOT = /class\s*=\s*["'][^"']*\bkit-shot\b/;
+const making = new Map<string, Promise<string>>();
+
+const inShot = (html: string) => parse(html).filter((tag) => (attr(tag, 'class') ?? '').split(/\s+/).includes('kit-shot'));
+
+/** A scene with its takes in place of its painted shots. */
+function withTakes(film: Film, html: string, takes: Take[], length: number): string {
+  let out = html;
+  for (const [shot, tag] of [...inShot(html).entries()].reverse()) {
+    const own = takes.filter((take) => take.shot === shot);
+    const name = attr(tag, 'id') ?? `shot-${shot}`;
+    const videos = own.map((take) => `<video id="${name}-${take.front ? 'front' : 'take'}" class="kit-take${take.front ? ' front' : ''}" src="${film.rel(take.path)}" muted playsinline data-start="0" data-duration="${written(length)}" data-media-start="0" data-track-index="${70 + shot * 2 + (take.front ? 1 : 0)}"></video>`);
+    out = out.slice(0, tag.open) + videos.join('') + out.slice(tag.open);
+  }
+  return out;
+}
+
+/** The scene's page with its shots developed, or null when it has none. */
+async function sceneOf(film: Film, src: string, fps: number, size: number): Promise<string | null> {
+  const html = await readFile(film.path(src), 'utf8').catch(() => '');
+  if (!SHOT.test(html)) {
+    return null;
+  }
+  const hash = createHash('sha1').update(`2 ${fps} ${size} ${film.timeline?.width}x${film.timeline?.height}\u0000${html}`);
+  hash.update(await readFile(film.path('assets/vendor/kit.js'), 'utf8').catch(() => ''));
+  for (const [, picture] of html.matchAll(/\ssrc\s*=\s*["']([^"']+)["']/gi)) {
+    const info = await stat(film.path(decodeURIComponent(picture))).catch(() => null);
+    hash.update(`${picture} ${info?.size} ${info?.mtimeMs}`);
+  }
+  const stem = basename(src).replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-');
+  const key = `${stem}.${hash.digest('hex').slice(0, 14)}`;
+  const page = film.own('takes', key, 'scene.html');
+  if (existsSync(page)) {
+    return page;
+  }
+  const known = making.get(page);
+  if (known) {
+    return known;
+  }
+  const work = (async () => {
+    const ffmpeg = await locate('ffmpeg');
+    if (!ffmpeg) {
+      throw new Error('FFmpeg is missing.');
+    }
+    const draft = film.own('takes', `${key}.making`);
+    await rm(draft, { recursive: true, force: true });
+    const { takes, seconds } = await onBench<{ takes: Take[]; seconds: number }>('develop', { root: film.root, scene: src, out: draft, ffmpeg, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fps, size });
+    const placed = takes.map((take) => ({ ...take, path: film.own('takes', key, basename(take.path)) }));
+    await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, seconds));
+    await rm(film.own('takes', key), { recursive: true, force: true });
+    await rename(draft, film.own('takes', key));
+    void forget(film, stem);
+    return page;
+  })();
+  making.set(page, work);
+  return work.finally(() => making.delete(page));
+}
+
+/** Of every scene, only the takes of its last few versions are worth their space. */
+async function forget(film: Film, stem: string): Promise<void> {
+  const folder = film.own('takes');
+  const names = (await readdir(folder).catch(() => [])).filter((name) => name.startsWith(`${stem}.`) && !name.endsWith('.making'));
+  const dated = await Promise.all(names.map(async (name) => ({ name, at: (await stat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0 })));
+  await Promise.all(dated.sort((a, b) => b.at - a.at).slice(3).map(({ name }) => rm(join(folder, name), { recursive: true, force: true })));
+}
+
+export interface Drawable {
+  /** What to hand to the film engine: a page, or the film's folder. */
+  page: string;
+  /** The film's own names in place of the takes', in what the engine says. */
+  plain: (text: string) => string;
+  done: () => Promise<void>;
+}
+
+/** The film, or one page of it, as the film engine can draw it. */
+export async function developed(film: Film, page: string | null, { fps = 30, size = 1 } = {}): Promise<Drawable> {
+  const asIs: Drawable = { page: page ?? film.root, plain: (text) => text, done: async () => undefined };
+  const html = await readFile(page ?? film.path('index.html'), 'utf8').catch(() => '');
+  const names = new Map<string, string>();
+  let out = html;
+  for (const src of new Set([...html.matchAll(/data-composition-src\s*=\s*["']([^"']+)["']/gi)].map(([, found]) => found))) {
+    const made = await sceneOf(film, src, fps, size).catch((error) => {
+      // The engine can draw it by itself, it only takes long.
+      console.error(`Could not develop ${src}`, error);
+      return null;
+    });
+    if (made) {
+      names.set(film.rel(made), src);
+      out = out.replaceAll(`"${src}"`, `"${film.rel(made)}"`).replaceAll(`'${src}'`, `'${film.rel(made)}'`);
+    }
+  }
+  if (!names.size) {
+    return asIs;
+  }
+  const temporary = page !== null;
+  // The whole film keeps its page, so the engine finds again what it has already drawn.
+  const own = page?.replace(/\.html$/, '.dev.html') ?? film.path(`.alone-film-${fps}-${size}.html`);
+  await mkdir(film.own('takes'), { recursive: true });
+  await writeFile(own, out);
+  return {
+    page: own,
+    plain: (text) => [...names].reduce((words, [made, src]) => words.replaceAll(made, src), text),
+    done: async () => {
+      if (temporary) {
+        await rm(own, { force: true });
+      }
+    },
+  };
+}
