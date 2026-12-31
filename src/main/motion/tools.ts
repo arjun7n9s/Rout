@@ -34,7 +34,7 @@ import { remarksInWords, strangersView, understood } from './stranger';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
-import { aboutMurk } from './values';
+import { aboutDim, aboutMurk } from './values';
 import { walk, walked, type Step } from './walk';
 
 export interface StepEnd {
@@ -493,6 +493,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const words = [
             `${src} is written${clip ? ` and plays from ${round(clip.start)} to ${round(clip.start + clip.duration)} s of the film` : ', off the timeline'}. By itself at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}:`,
             aboutMurk(made.stills),
+            aboutDim(made.stills, html.includes('kit.stage(')),
             aboutReading(read, ownWords(html)),
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',

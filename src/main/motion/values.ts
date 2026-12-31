@@ -10,6 +10,9 @@ export interface Values {
   deep: number;
   calm: number;
   murk: number;
+  /** Percent of the frame that is light, and how light the lighter fifth of it is at least. */
+  light: number;
+  fifth: number;
 }
 
 export interface Still {
@@ -59,7 +62,7 @@ export function valuesOf(path: string): Values | null {
   }
   const sorted = light.toSorted();
   const share = (count: number): number => Math.round((count / light.length) * 100);
-  return { black: Math.round(sorted[Math.floor(sorted.length * 0.02)]), white: Math.round(sorted[Math.floor(sorted.length * 0.98)]), deep: share(deep), calm: share(calm), murk: share(murk) };
+  return { black: Math.round(sorted[Math.floor(sorted.length * 0.02)]), white: Math.round(sorted[Math.floor(sorted.length * 0.98)]), deep: share(deep), calm: share(calm), murk: share(murk), light: share(light.reduce((count, value) => count + (value > 34 ? 1 : 0), 0)), fifth: Math.round(sorted[Math.floor(sorted.length * 0.8)]) };
 }
 
 /** The frames in which faint detail fills the dark and nothing gives the eye a rest. */
@@ -78,6 +81,24 @@ export function aboutMurk(stills: Still[], film = false): string {
   }
   const worst = found.reduce((a, b) => (b.murk > a.murk ? b : a));
   return `Murky at ${found.map(({ time }) => `${Math.round(time * 100) / 100} s`).join(', ')}: ${worst.murk}% of the frame is faint detail in the dark, only ${worst.deep}% is really black, ${worst.calm}% is calm. The eye has nowhere to rest and nothing stands out. Give the ground real black or real light, blur or empty it, and keep the contrast for the one thing that counts (craft: value-first).`;
+}
+
+/** A frame that is dim all over: next to nothing in it is light, and it isn't black either. */
+export const isDim = ({ light, fifth }: Pick<Values, 'light' | 'fifth'>): boolean => light < 4 && fifth > 12;
+
+/** What to say about a shot without light. room: it was filmed in the studio. */
+export function aboutDim(stills: Still[], room = false): string {
+  const seen = stills.flatMap(({ path, time }) => {
+    const values = valuesOf(path);
+    return values ? [{ time, ...values }] : [];
+  });
+  const dim = seen.filter(isDim);
+  if (!dim.length || dim.length < seen.length * 0.5) {
+    return '';
+  }
+  return `Dim at ${dim.map(({ time }) => `${Math.round(time * 100) / 100} s`).join(', ')}: only ${Math.max(...dim.map(({ light }) => light))}% of the frame is light, and the rest is dark grey, not black. Nothing stands off from what is behind it. ${
+    room ? 'A dark screen disappears in a dark room. Light the wall behind it: wall: 1.4 in the colour of the screen, or with tone a colour from the other side (guide 3d).' : 'Give it one thing that is really light, or a ground that is really black.'
+  }`;
 }
 
 /** The light and colour of a whole frame in three numbers: how light, green to red, blue to yellow, as the eye measures them. */
