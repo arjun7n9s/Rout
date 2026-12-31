@@ -732,6 +732,92 @@ function wavHeader(samples, rate) {
   return head.buffer;
 }
 
+// ---- things in three dimensions ---------------------------------------------------------------------------------------
+/** An address whose folders are folders, so that a model finds the pictures beside it. */
+const beside = (path) => `bench://file/${path.replaceAll('\\', '/').split('/').map(encodeURIComponent).join('/')}`;
+
+/** What a script builds, or what the maker of shapes says about a topic. */
+function shaped(home, ask) {
+  const worker = new Worker('shape.mjs', { type: 'module' });
+  return new Promise((done, fail) => {
+    const late = setTimeout(() => fail(new Error('It is not done after 25 seconds. Make it simpler: fewer cuts, fewer segments.')), 25_000);
+    worker.onmessage = ({ data }) => (clearTimeout(late), data.error ? fail(new Error(data.error)) : done(data));
+    worker.onerror = (event) => (clearTimeout(late), fail(new Error(event.message || 'The shapes could not be made.')));
+    worker.postMessage({ lib: beside(`${home}/shapes/edge.mjs`), wasm: beside(`${home}/shapes/sculta.wasm`), ...ask });
+  }).finally(() => worker.terminate());
+}
+const about = ({ home, topic }) => shaped(home, { topic });
+
+/** Builds a model when there's a script for it, walks round it with a camera, and says what it has for parts. */
+async function model({ home, stage, code, src, out }) {
+  const made = code ? await shaped(home, { code }) : null;
+  if (made) {
+    await write(src, new Blob([made.glb]));
+  }
+  const { open } = await import(beside(stage));
+  const still = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1, glow: 1 };
+  const spec = { kind: 'model', src: beside(src), words: '', font: '', size: 1, round: 0, thick: 0, gloss: 0.4, deep: 0, bevel: 0, stuff: '', color: '', axis: '', set: [0, 0, 0] };
+  const light = { key: 1, rim: 1, fill: 1, warm: 0, turn: 0, exposure: 1, contrast: 1.06, bloom: 0, grain: 0, edge: 0 };
+  let camera = {};
+  const studio = await open({ things: [spec], pictures: [], look: 'soft', floor: 'matte', back: '#e4e7ec', at: () => ({ camera, light: { ...light, turn: camera.turn }, things: [{ pose: still, parts: [], screens: [], apart: 0, hidden: false }] }) });
+  const { size, middle } = studio.box(0, []);
+  const names = studio.parts[0];
+  const [width, gap] = [1500, 8];
+  const [w, h] = [Math.floor((width - gap * 3) / 2), 420];
+  const [sheet, g] = canvas(width, (h + 24 + gap) * 2 + gap);
+  g.fillStyle = '#15171c';
+  g.fillRect(0, 0, sheet.width, sheet.height);
+  const page = document.createElement('canvas');
+  [['from the front right, with its parts', 32, 20], ['from the front', 0, 5], ['from its left', -90, 5], ['from behind', 205, 28]].forEach(([label, turn, tilt], i) => {
+    const [round, high] = [(turn * Math.PI) / 180, (tilt * Math.PI) / 180];
+    const wide = Math.abs(Math.cos(round)) * size[0] + Math.abs(Math.sin(round)) * size[2];
+    const tall = size[1] * Math.cos(high) + Math.max(size[0], size[2]) * Math.sin(high);
+    // The first one has names on both sides.
+    const far = Math.max((wide * 50 * h) / 24 / w / (i ? 0.72 : 0.46), (tall * 50) / 24 / 0.72) + Math.max(size[0], size[2]) / 2;
+    camera = { x: middle[0] + far * Math.sin(round) * Math.cos(high), y: middle[1] + far * Math.sin(high), z: middle[2] + far * Math.cos(round) * Math.cos(high), tx: middle[0], ty: middle[1], tz: middle[2], lens: 50, roll: 0, focus: 0, blur: 0, turn };
+    studio.draw(page, 0, w, h, 24, 0);
+    const [x, y] = [gap + (i % 2) * (w + gap), gap + Math.floor(i / 2) * (h + 24 + gap)];
+    g.drawImage(page, x, y);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    g.font = FACE;
+    g.fillStyle = '#e8eaf0';
+    g.fillText(label, x + 3, y + h + 13);
+    if (i === 0) {
+      const spots = names.slice(0, 26).map((name) => ({ name, ...studio.where(0, w / h, 0, [name], [0, 0, 0]) }));
+      for (const left of [true, false]) {
+        const column = spots.filter((spot) => spot.x < 0.5 === left).sort((a, b) => a.y - b.y);
+        const step = Math.min(30, (h - 24) / Math.max(1, column.length));
+        let low = 0;
+        column.forEach((spot, n) => {
+          const [px, py] = [spot.x * w, spot.y * h];
+          const line = Math.max(low, Math.min(h - 14 - (column.length - 1 - n) * step, Math.max(14, py)));
+          low = line + step;
+          const at = left ? 12 : w - 12;
+          g.font = '600 14px "Segoe UI", sans-serif';
+          const reach = g.measureText(spot.name).width + 6;
+          g.strokeStyle = 'rgba(214, 38, 92, .75)';
+          g.lineWidth = 1.2;
+          g.beginPath();
+          g.moveTo(x + (left ? at + reach : at - reach), y + line);
+          g.lineTo(x + px, y + py);
+          g.stroke();
+          g.fillStyle = '#d6265c';
+          g.beginPath();
+          g.arc(x + px, y + py, 3, 0, 7);
+          g.fill();
+          g.fillStyle = '#14161a';
+          g.textAlign = left ? 'left' : 'right';
+          g.fillText(spot.name, x + at, y + line);
+        });
+      }
+    }
+  });
+  await write(out, await sheet.convertToBlob({ type: 'image/jpeg', quality: 0.88 }));
+  const round = (values) => values.map((value) => Math.round(value * 100) / 100);
+  return { size: round(size), parts: names.map((name) => ({ name, size: round(studio.box(0, [name]).size), middle: round(studio.box(0, [name]).middle) })), notes: made?.notes ?? '', tris: made?.parts.reduce((sum, { tris }) => sum + tris, 0) ?? 0 };
+}
+
 // ---- sheets ----------------------------------------------------------------------------------------------------------
 const FACE = '600 15px "Segoe UI", sans-serif';
 
@@ -915,10 +1001,10 @@ async function card() {
   return adapter ? `${adapter.info.vendor} ${adapter.info.architecture}`.trim() : null;
 }
 
-const jobs = { cutout, where, depth, hold, lies, speak, sheet, strip, mark, palette, card };
+const jobs = { cutout, where, depth, hold, lies, speak, model, about, sheet, strip, mark, palette, card };
 
 // The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
-const heavy = new Set(['cutout', 'where', 'depth', 'speak']);
+const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model']);
 let last = Promise.resolve();
 
 window.bench = async (name, args) => {

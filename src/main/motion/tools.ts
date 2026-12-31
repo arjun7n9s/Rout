@@ -24,6 +24,7 @@ import { MOVES, planInWords, ROLES, type Span, THROUGH } from './mix';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
 import { record, type Take } from './record';
+import { build, languageOf, scriptFor, shapedInWords, show } from './shapes';
 import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
@@ -129,6 +130,21 @@ export async function tasteOf(film: Film): Promise<string> {
   const read = (path: string) => readFile(path, 'utf8').then((words) => words.trim()).catch(() => '');
   const [always, here] = await Promise.all([read(tasteFile()), read(film.own('taste.md'))]);
   return [always && `What this person likes, in every film:\n${always}`, here && `For this film:\n${here}`].filter(Boolean).join('\n\n');
+}
+
+/** Puts other words in the place of some, each found exactly once: all of them or none. */
+function changed(whole: string, changes: unknown, where: string): string {
+  let words = whole;
+  for (const [i, change] of ((changes ?? []) as Array<{ find: string; with: string }>).entries()) {
+    // Files written on Windows end their lines in another way; what matters is the text.
+    const find = words.includes(change.find) ? change.find : change.find.replace(/\r?\n/g, words.includes('\r\n') ? '\r\n' : '\n');
+    const times = find ? words.split(find).length - 1 : 0;
+    if (times !== 1) {
+      throw new Error(`Change ${i + 1} ${times ? `fits ${times} places: give more of the text around it` : `isn't in ${where} as it is now`}. Nothing was changed.`);
+    }
+    words = words.replace(find, () => String(change.with));
+  }
+  return words;
 }
 
 /** Names that differ by a slip of the hand. */
@@ -415,15 +431,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           if (!html) {
             throw new Error(`There is no scene called "${name}" to change. Give its html.`);
           }
-          for (const [i, change] of ((args.changes ?? []) as Array<{ find: string; with: string }>).entries()) {
-            // Files written on Windows end their lines in another way; what matters is the text.
-            const find = html.includes(change.find) ? change.find : change.find.replace(/\r?\n/g, html.includes('\r\n') ? '\r\n' : '\n');
-            const times = find ? html.split(find).length - 1 : 0;
-            if (times !== 1) {
-              throw new Error(`Change ${i + 1} ${times ? `fits ${times} places: give more of the text around it` : 'isn\'t in the scene as it is now'}. Nothing was changed.`);
-            }
-            html = html.replace(find, () => String(change.with));
-          }
+          html = changed(html, args.changes, 'the scene');
         }
         if (!/<template[\s>]/i.test(html)) {
           html = `<template>\n${html.trim()}\n</template>\n`;
@@ -1266,8 +1274,41 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
     ),
 
     tool(
+      'model',
+      'A thing in three dimensions for a studio (kit.stage, guide 3d), built from a script within seconds and shown to you from four sides with the names of its parts. The script is Sculta-Pipe: every name = … in it is a part that can be moved, pulled apart and given a picture. To change a model, give changes instead: a piece of its script and what it becomes. With file alone it shows you a model that is in the film already, from find 3d for example, and tells you its parts. With topic alone it says more about the language: patterns, deform, curves, uv, scene, stdlib, limits.',
+      {
+        name: { type: 'string', description: 'One word. The model becomes assets/<name>.glb' },
+        script: { type: 'string' },
+        changes: { type: 'array', maxItems: 40, items: { type: 'object', properties: { find: { type: 'string' }, with: { type: 'string' } }, required: ['find', 'with'] } },
+        file: { type: 'string', description: 'A .glb or .gltf in the film' },
+        topic: { type: 'string', enum: ['patterns', 'deform', 'curves', 'uv', 'scene', 'stdlib', 'limits'] },
+      },
+      (args) => (text(args.topic) && !args.script ? 'Looking up how shapes are made' : text(args.file) ? `Looking at ${basename(text(args.file))}` : `Building a model: ${text(args.name)}`),
+      async (args) => {
+        const out = shown('model');
+        if (text(args.file)) {
+          const seen = await show(film, text(args.file).replace(/^\/+/, ''), out);
+          return { text: shapedInWords(seen), images: [out], say: { title: `Looked at ${basename(seen.rel)}`, detail: plural(seen.parts.length, 'part') } };
+        }
+        if (text(args.topic) && !text(args.script)) {
+          return { text: await languageOf(text(args.topic)), say: { title: 'Looked up how shapes are made', detail: text(args.topic) } };
+        }
+        const name = text(args.name).replace(/^assets\/|\.glb$/gi, '');
+        if (!/^[a-z][\w-]*$/i.test(name)) {
+          throw new Error('A model is called by one word, like "laptop".');
+        }
+        const script = text(args.script) || changed(await scriptFor(film, name), args.changes, 'its script');
+        if (!script) {
+          throw new Error(`There is no script for "${name}" yet. Give one; guide 3d shows how.`);
+        }
+        const made = await build(film, name, script, out);
+        return { text: shapedInWords(made), images: [out], say: { title: `${text(args.script) ? 'Built' : 'Changed'} the model ${name}`, detail: plural(made.parts.length, 'part') } };
+      },
+    ),
+
+    tool(
       'blender',
-      'Runs a Python script in Blender, unseen, and renders what it builds, with a transparent background: real 3D for a logo, a product, a globe, an object that turns. Write the whole scene in script (bpy is there; the scene starts empty; use {film} for the film\'s folder). frames: 1 for a still, more for footage at the film\'s rate. Read guide 3d first: it has a scene that works. Keep it under 150 frames; a frame takes about a second.',
+      'Runs a Python script in Blender, unseen, and renders what it builds, with a transparent background. For what a studio (kit.stage, model) can\'t do: cloth, smoke, hair, liquids, things that break. Write the whole scene in script (bpy is there; the scene starts empty; use {film} for the film\'s folder). frames: 1 for a still, more for footage at the film\'s rate. Read guide 3d first: it has a scene that works. Keep it under 150 frames; a frame takes about a second.',
       { script: { type: 'string' }, name: { type: 'string' }, frames: { type: 'integer', minimum: 1, maximum: 300 }, width: { type: 'integer' }, height: { type: 'integer' }, samples: { type: 'integer' } },
       (args) => `Rendering in Blender: ${text(args.name)}`,
       async (args, signal) => {

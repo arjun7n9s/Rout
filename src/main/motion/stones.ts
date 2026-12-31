@@ -29,6 +29,7 @@ const KOKORO = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resol
 const MISAKI = 'https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data';
 const EARS = part('https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip', 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b', WHISPER_FOLDER, 'whisper-cli.exe');
 const WHISPER = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1';
+const SCULTA = 'https://cdn.jsdelivr.net/npm/sculta-3d@0.6.0';
 
 interface Fetched {
   id: string;
@@ -89,6 +90,16 @@ const FETCHED: Fetched[] = [
     what: 'Sees how far away things in a photo are, so a camera can move through a still picture. Depth Anything V2',
     megabytes: 68,
     parts: [...RUNNER, part('https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_fp16.onnx', '2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04', 'models/depth.onnx')],
+  },
+  {
+    id: 'shapes',
+    name: 'Models',
+    what: 'Builds things in three dimensions for a film, from a script: devices, products, machines. Comes by itself when a film needs one. Sculta',
+    megabytes: 3,
+    parts: [
+      part(`${SCULTA}/lib/edge.mjs`, '0f79eba526c56752499ee632ff3d18a3949c7395691748521f999bfae6779fe9', 'shapes/edge.mjs'),
+      part(`${SCULTA}/wasm/sculta.wasm`, 'b8188da772454b221d22920aca8aee7d3db8b52160c7cad7db439dd3d3265457', 'shapes/sculta.wasm'),
+    ],
   },
 ];
 
@@ -195,7 +206,7 @@ export async function stones(): Promise<Stone[]> {
     {
       id: 'blender',
       name: 'Blender',
-      what: 'Real 3D: products, logos, cameras flying through a scene',
+      what: 'For what the studio in Rout can\'t do: cloth, smoke, hair, things that break',
       detail: three ? (/Blender (\d+\.\d+)/.exec(three)?.[0] ?? 'installed') : 'Get it from blender.org if you want 3D',
       state: three ? 'ready' : 'missing',
     },
