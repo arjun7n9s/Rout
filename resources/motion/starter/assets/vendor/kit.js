@@ -29,87 +29,243 @@
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${contrast} 0 0 0 ${-contrast * 0.42}"/></filter><rect width="${size}" height="${size}" filter="url(#n)"/></svg>`,
   )}")`;
 
-  /** Bends pictures over a net of points, on the graphics card. One canvas does it for every puppet of the film. */
-  let loom = null;
-  const strings = (key, image, width, height, edge, places, values) => {
-    if (!loom) {
-      const face = document.createElement('canvas');
-      const gl = face.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: true, antialias: true });
-      const shader = (type, source) => {
-        const made = gl.createShader(type);
-        gl.shaderSource(made, source);
-        gl.compileShader(made);
-        return made;
-      };
-      const program = gl.createProgram();
-      gl.attachShader(program, shader(gl.VERTEX_SHADER, `attribute vec2 p;varying vec2 v;uniform vec2 size;uniform float edge;uniform vec3 pin[8];uniform vec2 joint[8];uniform vec4 pull[8];
-        void main(){
-          vec2 at=p*size;vec2 sum=vec2(0.);float all=0.;
-          for(int i=0;i<8;i++){
-            if(pin[i].z<=0.)continue;
-            vec2 c=pin[i].xy*size;vec2 d=at-c;float r=pin[i].z*size.y;
-            float q=dot(d,d)/(r*r);float w=1./(1.+q*q*q);
-            float a=radians(pull[i].z);
-            vec2 j=joint[i]*size;vec2 to=j+mat2(cos(a),sin(a),-sin(a),cos(a))*(at-j)*pull[i].w+pull[i].xy*size.y;
-            sum+=w*(to-at);all+=w;
-          }
-          at+=sum/max(1.,all);
-          vec2 q=(at/size+edge)/(1.+edge*2.);
-          v=p;gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.);
-        }`));
-      gl.attachShader(program, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D face;void main(){gl_FragColor=texture2D(face,v);}'));
-      gl.linkProgram(program);
-      gl.useProgram(program);
-      const [across, down] = [44, 44];
-      const points = [];
-      for (let y = 0; y < down; y++) {
-        for (let x = 0; x < across; x++) {
-          const [l, t, r, b] = [x / across, y / down, (x + 1) / across, (y + 1) / down];
-          points.push(l, t, r, t, l, b, r, t, r, b, l, b);
+  /**
+   * What painted shots are looked at through: camera, light, focus, air and film, in one pass on the graphics card.
+   * One canvas does it for every shot of the film.
+   */
+  const LENS = `#version 300 es
+    precision highp float;
+    in vec2 v;
+    out vec4 result;
+    uniform sampler2D now, base, far, lightA, lightB, front;
+    uniform vec2 frame, fits, at, slide, smear, lit;
+    uniform float zoom, turn, grow, time, focus, blur, light, warm, contrast, colour, black, haze, dust, glow, edge, grain, fringe, crisp, cut, near;
+    uniform bool first, deep;
+    uniform vec4 lamps[4];
+    uniform vec3 tints[4];
+    uniform vec4 beam, beamTint;
+
+    float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float noise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1., 1.)), f.x), f.y);
+    }
+    float smoke(vec2 p) {
+      float sum = 0., size = .5;
+      for (int i = 0; i < 4; i++) { sum += noise(p) * size; p = p * 2.03 + 17.7; size *= .5; }
+      return sum;
+    }
+    vec3 linear(vec3 c) { return c * (c * (c * .305306 + .682171) + .012523); }
+    vec3 shown(vec3 c) { return max(1.055 * pow(max(c, 0.), vec3(.4166667)) - .055, 0.); }
+    float grey(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
+
+    // The same shot, painted once more in another light. For the pose it was painted from that is the picture itself. For any
+    // other pose only what the light does to the place is taken over, not the shapes.
+    vec3 under(vec3 c, sampler2D other, vec2 uv, float soft, float much) {
+      if (first) return mix(c, linear(textureLod(other, uv, soft).rgb), much);
+      vec3 a = linear(textureLod(other, uv, 3.5).rgb) + .3 * linear(textureLod(other, uv, 5.5).rgb) + .1 * linear(textureLod(other, uv, 7.5).rgb);
+      vec3 b = linear(textureLod(base, uv, 3.5).rgb) + .3 * linear(textureLod(base, uv, 5.5).rgb) + .1 * linear(textureLod(base, uv, 7.5).rgb);
+      return c * mix(vec3(1.), clamp((a + .0004) / (b + .0004), 0., 4.), much);
+    }
+    vec3 lighted(vec3 c, vec2 uv, float soft) {
+      if (lit.x > 0.) c = under(c, lightA, uv, soft, lit.x);
+      if (lit.y > 0.) c = under(c, lightB, uv, soft, lit.y);
+      return c;
+    }
+    vec3 look(vec2 uv, float soft) { return lighted(linear(textureLod(now, uv, soft).rgb), uv, soft); }
+
+    // Sharper than the card's own enlarging: a picture is usually seen a bit bigger than it was painted.
+    vec3 sharp(vec2 uv) {
+      vec2 size = vec2(textureSize(now, 0)), p = uv * size, c = floor(p - .5) + .5, f = p - c;
+      vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), d = f * (.5 + f * (2. - 1.5 * f)), e = f * f * (-.5 + .5 * f);
+      vec2 m = b + d, l = (c - 1.) / size, r = (c + 2.) / size, q = (c + d / m) / size;
+      vec4 sum = vec4(textureLod(now, vec2(q.x, l.y), 0.).rgb, 1.) * m.x * a.y + vec4(textureLod(now, vec2(l.x, q.y), 0.).rgb, 1.) * a.x * m.y
+        + vec4(textureLod(now, q, 0.).rgb, 1.) * m.x * m.y + vec4(textureLod(now, vec2(r.x, q.y), 0.).rgb, 1.) * e.x * m.y + vec4(textureLod(now, vec2(q.x, r.y), 0.).rgb, 1.) * m.x * e.y;
+      vec3 seen = sum.rgb / sum.a;
+      seen += (seen - textureLod(now, uv, 1.6).rgb) * crisp;
+      return lighted(linear(clamp(seen, 0., 1.)), uv, 0.);
+    }
+
+    vec2 place(vec2 s) {
+      vec2 p = (s - .5) * frame;
+      float c = cos(turn), n = sin(turn);
+      return at + mat2(c, -n, n, c) * p / frame * fits / zoom;
+    }
+    // Near things pass by faster than far ones.
+    vec2 past(vec2 uv) {
+      if (!deep || dot(slide, slide) == 0.) return uv;
+      vec2 q = uv;
+      for (int i = 0; i < 14; i++) q = mix(q, uv + slide * (textureLod(far, q, 0.).r - focus), .5);
+      return q;
+    }
+
+    vec3 through(vec2 uv) {
+      vec2 dot1 = fits / zoom / frame;
+      // The shutter is open for half a frame: what goes fast is smeared along its way.
+      vec2 way = smear + (v - .5) * frame * grow;
+      if (length(way) > 1.6) {
+        vec3 sum = vec3(0.);
+        float start = hash(v * frame + time) - .5, soft = max(0., log2(length(way) / 18.));
+        for (int i = 0; i < 18; i++) sum += look(uv + way * ((float(i) + .5 + start) / 18. - .5) * dot1, soft);
+        return sum / 18.;
+      }
+      float reach = deep ? blur * abs(textureLod(far, uv, 0.).r - focus) * frame.y / 1080. : 0.;
+      if (reach < .7) return sharp(uv);
+      // An open iris: bright points become discs, and what is in focus doesn't bleed into what isn't.
+      vec3 sum = vec3(0.);
+      float all = 0.;
+      for (int i = 0; i < 30; i++) {
+        float k = float(i) + .5, a = k * 2.39996;
+        vec2 q = uv + vec2(cos(a), sin(a)) * sqrt(k / 30.) * reach * dot1;
+        float own = blur * abs(textureLod(far, q, 0.).r - focus) * frame.y / 1080.;
+        vec3 c = look(q, log2(1. + reach * .2));
+        float weight = mix(.12, 1., smoothstep(0., 1., own / reach)) * (1. + 6. * grey(c));
+        sum += c * weight;
+        all += weight;
+      }
+      return sum / all;
+    }
+
+    float motes(vec2 p, float size, float seed) {
+      vec2 g = p * size + vec2(time * .05, -time * .09) * (1. + seed * .13), i = floor(g), f = fract(g) - .5;
+      float h = hash(i + seed * 31.7);
+      if (h < .7) return 0.;
+      vec2 off = (vec2(hash(i + seed + 3.1), hash(i + seed + 9.7)) - .5) * .5 + .12 * vec2(sin(time * (.3 + h) + h * 40.), cos(time * (.2 + h) + h * 70.));
+      float r = mix(.012, .05, hash(i + seed + 5.3));
+      return smoothstep(r, r * .1, length(f - off)) * (.35 + .65 * abs(sin(time * (.5 + h) + h * 90.)));
+    }
+
+    void main() {
+      vec2 uv = past(place(v));
+      float wide = frame.x / frame.y, dist = deep ? textureLod(far, uv, 0.).r : .5;
+      vec3 c = through(uv);
+      if (fringe > 0.) {
+        vec2 out1 = (v - .5) * dot(v - .5, v - .5) * 4. * fringe / frame * fits / zoom;
+        c.r = look(uv - out1, .4).r;
+        c.b = look(uv + out1, .4).b;
+      }
+      // Lamps shine on what is painted there, so they lie on the things and not over them.
+      vec3 facing = vec3(0., 0., 1.), more = vec3(0.), air = vec3(0.);
+      if (deep) {
+        vec2 s = vec2(4.) / vec2(textureSize(far, 0));
+        facing = normalize(vec3(textureLod(far, uv + vec2(s.x, 0.), 1.5).r - textureLod(far, uv - vec2(s.x, 0.), 1.5).r, textureLod(far, uv + vec2(0., s.y), 1.5).r - textureLod(far, uv - vec2(0., s.y), 1.5).r, -.09)) * -1.;
+      }
+      for (int i = 0; i < 4; i++) {
+        if (lamps[i].w == 0.) continue;
+        vec2 d = (lamps[i].xy - uv) / fits * vec2(wide, 1.);
+        float fall = exp(-dot(d, d) / (lamps[i].z * lamps[i].z));
+        float hit = deep ? .3 + .9 * max(0., dot(facing, normalize(vec3(d, .3)))) : 1.;
+        more += tints[i] * lamps[i].w * fall * hit;
+        air += tints[i] * lamps[i].w * fall * fall * .012;
+      }
+      c = c * (light + more) + air;
+      vec3 around = (look(uv, 6.) * .6 + look(uv, 7.5) * .8) * light + air * 6.;
+      if (beamTint.a > 0.) {
+        vec2 d = (uv - beam.xy) / fits * vec2(wide, 1.);
+        float a = atan(d.y, d.x) - beam.z;
+        a = atan(sin(a), cos(a));
+        vec3 shaft = beamTint.rgb * beamTint.a * smoothstep(beam.w, beam.w * .3, abs(a)) * exp(-length(d) * 1.2) * (.45 + .75 * smoke(d * 3. + vec2(time * .05, -time * .03)));
+        c += shaft * .3;
+        around += shaft;
+      }
+      // Smoke and dust are only seen where there is light, so black stays black.
+      if (haze > 0.) {
+        vec2 p = uv / fits * vec2(wide, 1.);
+        float n = smoke(p * 2.2 + vec2(-time * .035, time * .02) + smoke(p * 3. + time * .025) * .8);
+        c += around * haze * smoothstep(.28, .8, n) * (1.35 - dist);
+      }
+      if (dust > 0.) {
+        vec2 p = uv / fits * vec2(wide, 1.);
+        c += (around * 2.2 + .004) * dust * (motes(p, 9., 1.) + motes(p + slide * .4, 15., 2.) * .8 + motes(p + slide * .2, 24., 3.) * .6);
+      }
+      if (glow > 0.) {
+        vec3 sum = vec3(0.);
+        for (int i = 0; i < 4; i++) {
+          float soft = 2.6 + float(i) * 1.2;
+          vec2 s = exp2(soft) * .5 / vec2(textureSize(now, 0));
+          vec3 t = (look(uv + s, soft) + look(uv - s, soft) + look(uv + vec2(s.x, -s.y), soft) + look(uv + vec2(-s.x, s.y), soft)) * .25;
+          sum += max(t - .1, 0.) * (i == 3 ? vec3(1.3, .85, .7) : vec3(1.));
         }
+        c += sum * glow * .5 * (light + more * .5);
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
-      const slot = gl.getAttribLocation(program, 'p');
-      gl.enableVertexAttribArray(slot);
-      gl.vertexAttribPointer(slot, 2, gl.FLOAT, false, 0, 0);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      loom = { face, gl, count: points.length / 2, at: (name) => gl.getUniformLocation(program, name) };
-    }
-    const { face, gl, count, at } = loom;
-    if (face.width < width || face.height < height) {
-      face.width = Math.max(face.width, width);
-      face.height = Math.max(face.height, height);
-    }
-    gl.viewport(0, 0, width, height);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    if (!key.texture) {
-      key.texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, key.texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) {
-        gl.texParameteri(gl.TEXTURE_2D, name, value);
+      c *= vec3(1. + .16 * warm, 1., 1. - .16 * warm);
+      c = pow(max(c, 0.) / .18, vec3(contrast)) * .18;
+      c = max(mix(vec3(grey(c)), c, colour), 0.);
+      c = mix(c, .8 + .2 * tanh((c - .8) / .2), step(.8, c));
+      c *= 1. - edge * .8 * smoothstep(.3, .84, length((v - .5) * vec2(1.12, 1.)));
+      c = black + (1. - black) * shown(c);
+      if (grain > 0.) {
+        float beat = floor(time * 24.), size = frame.y / 1080., l = grey(c);
+        float g = hash(floor(v * frame / (1.4 * size)) + vec2(beat * 37., beat * 17.)) + hash(floor(v * frame / (2.6 * size)) + vec2(beat * 11., beat * 53.)) - 1.;
+        c += g * grain * .07 * (.25 + .75 * smoothstep(0., .3, l) * (1. - .6 * smoothstep(.7, 1., l)));
       }
+      c += (hash(v * frame + time * 60.) - .5) / 255.;
+      float mask = cut > 1.5 ? smoothstep(near - .035, near + .035, dist) : cut > .5 ? textureLod(front, uv, 0.).a : 1.;
+      result = vec4(clamp(c, 0., 1.), 1.) * mask;
+    }`;
+  let glass = null;
+  const lens = () => {
+    if (glass) return glass;
+    const face = document.createElement('canvas');
+    const gl = face.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    if (!gl) return (glass = { gl });
+    const program = gl.createProgram();
+    for (const [type, code] of [[gl.VERTEX_SHADER, '#version 300 es\nin vec2 p;out vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'], [gl.FRAGMENT_SHADER, LENS]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`kit.shot: ${gl.getShaderInfoLog(shader)}`);
+      gl.attachShader(program, shader);
     }
-    gl.bindTexture(gl.TEXTURE_2D, key.texture);
-    const pins = new Float32Array(24);
-    const joints = new Float32Array(16);
-    const pulls = new Float32Array(32);
-    places.forEach(([x, y, reach = 18, jx = x, jy = y], i) => {
-      pins.set([x / 100, y / 100, reach / 100], i * 3);
-      joints.set([jx / 100, jy / 100], i * 2);
-      pulls.set([values[i * 4] / 100, values[i * 4 + 1] / 100, values[i * 4 + 2], values[i * 4 + 3]], i * 4);
-    });
-    gl.uniform2f(at('size'), image.naturalWidth, image.naturalHeight);
-    gl.uniform1f(at('edge'), edge);
-    gl.uniform3fv(at('pin'), pins);
-    gl.uniform2fv(at('joint'), joints);
-    gl.uniform4fv(at('pull'), pulls);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
-    return face;
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const corner = gl.getAttribLocation(program, 'p');
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    const spots = new Map();
+    const spot = (name) => {
+      if (!spots.has(name)) spots.set(name, gl.getUniformLocation(program, name));
+      return spots.get(name);
+    };
+    // Pictures stay on the card while there's room. A long film has more of them than that.
+    const kept = new Map();
+    const picture = (image) => {
+      let texture = kept.get(image);
+      kept.delete(image);
+      if (!texture) {
+        texture = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE15);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+      }
+      kept.set(image, texture);
+      if (kept.size > 28) {
+        const [oldest] = kept.keys();
+        gl.deleteTexture(kept.get(oldest));
+        kept.delete(oldest);
+      }
+      return texture;
+    };
+    glass = {
+      gl,
+      face,
+      spot,
+      picture,
+      show(unit, name, image) {
+        const texture = picture(image);
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform1i(spot(name), unit);
+      },
+    };
+    return glass;
   };
 
   const make = (page) => {
@@ -489,131 +645,238 @@
     },
 
     /**
-     * A painted figure that moves. Pins pull at it like strings on a puppet, and what is around them comes along:
-     *   const man = kit.puppet('#deep-man', { head: [52, 14, 16, 52, 25], hand: [88, 31, 12, 80, 48] });
-     * Each pin is the middle of a part, in percent of the picture's width and height; how far it reaches, in percent of
-     * its height (18 if not given); and the joint it turns round, like a neck or an elbow (its own middle if not given).
-     * x and y below are percent of the picture's height, turn is degrees, size 1 is as it is.
-     *   man.to(tl, 'head', 1.2, { turn: -9, y: 1.5, seconds: 0.25 }) and back with { turn: 0, y: 0 }
-     *   man.live(tl, 0, 6) it breathes and is never quite still; man.shake(tl, 'hand', 2, 0.8) it trembles
-     *   man.wave(tl, 'hand', 3, { turn: 18, times: 3 }) there and back; man.talk(tl, 'jaw', [0.12, 0.48, …]) on word times
-     * what is an <img> with an id. Move, tilt and scale it as before: the id goes with it.
+     * A painted shot, played like a take of a stop-motion film. In the page, one box with its pictures:
+     *   <div id="desk" class="kit-shot"><img src="assets/desk.png"><img src="assets/desk-look.png"><img src="assets/desk-screen.png"><img src="assets/desk-depth.webp"></div>
+     * The first picture is the shot. The others are its poses, its lights, how far away things are (-depth) and what stands
+     * in front (-front), each called by its file's name.
+     *   const desk = kit.shot(tl, '#desk', { zoom: 1.05, x: 44, y: 48 });
+     *   desk.pose(1.2, 'desk-look')                              the actor has moved. Nothing is ever bent
+     *   desk.pose(2, ['desk-half', 'desk-down'], { on: 3 })      one after the other, each for 3 frames of 24
+     *   desk.to(0.4, { zoom: 1.3, x: 38, y: 44, seconds: 1.8 })  the camera, and every other number of the picture
+     *   desk.light(0, 'desk-screen'), desk.light(1, 'desk-screen', 0, { seconds: 0.3 })   another light, on and off
+     *   desk.lamp(2, 'spark', { x: 50, y: 72, size: 20, color: '#ffa04d', power: 4 })     a lamp of your own
+     *   desk.beam(0, { x: 0, y: 0, angle: 30, wide: 16, color: '#ffd9a0', power: 0.5 })
+     *   desk.flicker(0.5, 'desk-screen'), desk.shake(2.1, 16), desk.behind('#title')
      */
-    puppet(what, pins) {
-      const image = one(what);
-      const names = Object.keys(pins).slice(0, 8);
-      const places = names.map((name) => pins[name]);
-      const now = Object.fromEntries(names.map((name) => [name, { x: 0, y: 0, turn: 0, size: 1, bx: 0, by: 0, bt: 0 }]));
-      // The figure's place in the page is taken by a box that is called the same; there it may reach past its own edges.
-      const box = document.createElement('div');
-      box.id = image.id;
-      box.className = image.className;
-      box.style.cssText = image.style.cssText;
-      image.removeAttribute('id');
-      image.className = '';
-      image.replaceWith(box);
-      image.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;visibility:hidden';
-      const edge = 0.3;
-      const face = document.createElement('canvas');
-      face.style.cssText = `position:absolute;left:${-edge * 100}%;top:${-edge * 100}%;width:${100 + edge * 200}%;height:${100 + edge * 200}%;pointer-events:none`;
-      box.append(image, face);
-      const pen = face.getContext('2d');
-      const key = {};
-      let last = '';
-      const paint = () => {
-        const [w, h] = [image.naturalWidth, image.naturalHeight];
-        if (!w || !h) return;
-        if (!face.dataset.ready) {
-          box.style.aspectRatio = `${w} / ${h}`;
-          face.width = Math.round(w * (1 + edge * 2));
-          face.height = Math.round(h * (1 + edge * 2));
-          face.dataset.ready = '1';
+    shot(tl, what, start = {}) {
+      const box = one(what);
+      const called = (image) => (image.getAttribute('src') ?? '').split('/').pop().replace(/\.\w+$/, '');
+      const images = new Map([...box.querySelectorAll('img')].map((image) => [called(image), image]));
+      const first = images.keys().next().value;
+      const far = images.get([...images.keys()].find((name) => name.endsWith('-depth')));
+      const find = (name) => {
+        if (!images.has(name)) throw new Error(`This shot has no picture called ${name}. It has ${[...images.keys()].join(', ')}.`);
+        return name;
+      };
+      const seconds = Number(box.closest('[data-composition-id]')?.dataset.duration ?? 10);
+
+      // Every number has its own list of moves. What it is at a moment follows from the list alone, never from the last frame.
+      const tracks = new Map();
+      const number = (name, begin) => tracks.has(name) || tracks.set(name, { begin, keys: [] });
+      Object.entries({ zoom: 1, x: 50, y: 50, turn: 0, slide: 0, rise: 0, hand: 0, focus: 0.6, blur: 0, light: 1, warm: 0, contrast: 1.05, colour: 1, black: 0, haze: 0.2, dust: 0.25, glow: 0.35, edge: 0.35, grain: 0.3, fringe: 0, crisp: 0.3 }).forEach(([name, begin]) => number(name, start[name] ?? begin));
+      const names = [...tracks.keys()];
+      const known = (name) => {
+        if (!names.includes(name)) throw new Error(`A shot has no ${name}. It has ${names.join(', ')}.`);
+        return name;
+      };
+      Object.keys(start).forEach(known);
+      const move = (name, at, to, { seconds: long = 0, ease = 'power2.inOut' } = {}) => {
+        const { keys } = tracks.get(name);
+        keys.push({ at, to, long, ease: gsap.parseEase(ease) });
+        keys.sort((a, b) => a.at - b.at);
+        return at + long;
+      };
+      const value = (name, t, count = tracks.get(name).keys.length) => {
+        const { begin, keys } = tracks.get(name);
+        for (let i = count - 1; i >= 0; i--) {
+          const { at, to, long, ease } = keys[i];
+          if (t + 0.0001 < at) continue;
+          if (t >= at + long) return to;
+          const done = ease(Math.max(0, (t - at) / long));
+          return value(name, at, i) * (1 - done) + to * done;
         }
-        const values = names.flatMap((name) => {
-          const pin = now[name];
-          return [pin.x + pin.bx, pin.y + pin.by, pin.turn + pin.bt, pin.size];
+        return begin;
+      };
+      /** How far it goes while the shutter is open. A cut is no movement. */
+      const speed = (name, t) => {
+        const { keys } = tracks.get(name);
+        const i = keys.findLastIndex((key) => t + 0.0001 >= key.at);
+        if (i < 0 || t >= keys[i].at + keys[i].long) return 0;
+        const { at, to, long, ease } = keys[i];
+        const done = (when) => ease(Math.min(1, Math.max(0, (when - at) / long)));
+        return (to - value(name, at, i)) * (done(t + 1 / 96) - done(t - 1 / 96));
+      };
+
+      const poses = [{ at: -1, name: first }];
+      const lights = [];
+      const lamps = [];
+      const kicks = [];
+      let shaft = null;
+      const light = (color) => gsap.utils.splitColor(color).slice(0, 3).map((part) => (part / 255) ** 2.2);
+      // Developed already: for a finished film Rout draws the shot beforehand and puts the take in its place.
+      const [taken, takenFront] = [box.querySelector(':scope > .kit-take'), box.querySelector(':scope > .kit-take.front')];
+      const picture = document.createElement('canvas');
+      if (!taken) box.append(picture);
+      let over = null;
+      const seed = [...first].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 997, 7);
+      const clock = { t: 0 };
+
+      const paint = () => {
+        const { t } = clock;
+        const pose = poses.findLast((one) => t + 0.0001 >= one.at).name;
+        const image = images.get(pose);
+        const { gl, face, spot, show, picture: upload } = lens();
+        if (!gl) {
+          images.forEach((one, name) => (one.style.visibility = name === pose ? 'visible' : 'hidden'));
+          return;
+        }
+        const on = lights.map((name) => ({ name, much: value(`light ${name}`, t) })).filter(({ much }) => much > 0.002).sort((a, b) => b.much - a.much).slice(0, 2);
+        const needed = [image, images.get(first), ...(far ? [far] : []), ...on.map(({ name }) => images.get(name))];
+        if (needed.some((one) => !one.complete || !one.naturalWidth)) return;
+        const size = Math.max(1, Math.min(2, Math.round(devicePixelRatio)));
+        const [width, height] = [Math.round(box.offsetWidth * size), Math.round(box.offsetHeight * size)];
+        if (!width || !height) return;
+        if (face.width < width || face.height < height) {
+          face.width = Math.max(face.width, width);
+          face.height = Math.max(face.height, height);
+        }
+        gl.viewport(0, 0, width, height);
+        const [frameShape, shape] = [width / height, image.naturalWidth / image.naturalHeight];
+        const fits = [Math.min(1, frameShape / shape), Math.min(1, shape / frameShape)];
+        const now = (name) => value(name, t);
+        const zoom = Math.max(1, now('zoom'));
+        const inside = (at, i) => Math.min(1 - fits[i] / zoom / 2, Math.max(fits[i] / zoom / 2, at));
+        const [vx, vy] = [speed('x', t) / 200, speed('y', t) / 200];
+        const [x, y] = [now('x') / 100, now('y') / 100];
+        const smear = [((inside(x + vx, 0) - inside(x - vx, 0)) / fits[0]) * zoom * width, ((inside(y + vy, 1) - inside(y - vy, 1)) / fits[1]) * zoom * height];
+        const hand = now('hand') * height * 0.004;
+        let [dx, dy] = [hand * (Math.sin(t * 1.9 + seed) + 0.6 * Math.sin(t * 3.1 + 2) + 0.3 * Math.sin(t * 5.3)), hand * (Math.sin(t * 1.6 + 4) + 0.6 * Math.sin(t * 2.7 + seed) + 0.3 * Math.sin(t * 5.9 + 1))];
+        for (const { at, power, long, chance } of kicks) {
+          if (t < at || t >= at + long) continue;
+          const [a, b] = chance[Math.min(chance.length - 1, Math.floor((t - at) * 24))];
+          const force = power * size * (1 - (t - at) / long) ** 2;
+          dx += a * force;
+          dy += b * force;
+        }
+        show(0, 'now', image);
+        show(1, 'base', images.get(first));
+        show(2, 'far', far ?? image);
+        show(3, 'lightA', images.get(on[0]?.name ?? first));
+        show(4, 'lightB', images.get(on[1]?.name ?? first));
+        const front = images.get(`${pose}-front`);
+        show(5, 'front', front?.naturalWidth ? front : image);
+        gl.uniform1i(spot('first'), pose === first ? 1 : 0);
+        gl.uniform1i(spot('deep'), far ? 1 : 0);
+        gl.uniform2f(spot('lit'), on[0]?.much ?? 0, on[1]?.much ?? 0);
+        gl.uniform2f(spot('frame'), width, height);
+        gl.uniform2f(spot('fits'), ...fits);
+        gl.uniform2f(spot('at'), inside(x, 0) - (dx / width / zoom) * fits[0], inside(y, 1) - (dy / height / zoom) * fits[1]);
+        gl.uniform2f(spot('slide'), (now('slide') / 100) * fits[0], (now('rise') / 100) * fits[1]);
+        gl.uniform2f(spot('smear'), ...smear);
+        gl.uniform1f(spot('grow'), speed('zoom', t) / zoom);
+        gl.uniform1f(spot('zoom'), zoom);
+        gl.uniform1f(spot('turn'), (now('turn') * Math.PI) / 180 + (now('hand') * Math.sin(t * 1.3 + seed)) / 450);
+        gl.uniform1f(spot('time'), t + seed);
+        for (const name of ['focus', 'blur', 'light', 'warm', 'contrast', 'colour', 'black', 'haze', 'dust', 'glow', 'edge', 'grain', 'fringe', 'crisp']) gl.uniform1f(spot(name), now(name));
+        const [spots, colors] = [new Float32Array(16), new Float32Array(12)];
+        lamps.slice(0, 4).forEach(({ name, color }, i) => {
+          spots.set([now(`${name} x`) / 100, now(`${name} y`) / 100, now(`${name} size`) / 100, now(`${name} power`)], i * 4);
+          colors.set(color, i * 3);
         });
-        const state = values.map((value) => value.toFixed(3)).join();
-        if (state === last) return;
-        last = state;
-        pen.clearRect(0, 0, face.width, face.height);
-        const drawn = strings(key, image, face.width, face.height, edge, places, values);
-        pen.drawImage(drawn, 0, drawn.height - face.height, face.width, face.height, 0, 0, face.width, face.height);
+        gl.uniform4fv(spot('lamps'), spots);
+        gl.uniform3fv(spot('tints'), colors);
+        gl.uniform4fv(spot('beam'), shaft ? [now('beam x') / 100, now('beam y') / 100, (now('beam angle') * Math.PI) / 180, (now('beam wide') * Math.PI) / 360] : [0, 0, 0, 0]);
+        gl.uniform4fv(spot('beamTint'), shaft ? [...shaft, now('beam power')] : [0, 0, 0, 0]);
+        const take = (canvas) => {
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+          }
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          const pen = canvas.getContext('2d');
+          pen.clearRect(0, 0, width, height);
+          pen.drawImage(face, 0, face.height - height, width, height, 0, 0, width, height);
+        };
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(spot('cut'), 0);
+        take(picture);
+        if (over) {
+          gl.uniform1f(spot('cut'), front?.naturalWidth ? 1 : 2);
+          gl.uniform1f(spot('near'), over.near);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          take(over.canvas);
+        }
+        // The next pose is on the card before it's needed.
+        const next = images.get(poses.find((one) => one.at > t && one.at < t + 1)?.name);
+        if (next?.complete && next.naturalWidth) upload(next);
       };
-      image.addEventListener('load', paint);
-      paint();
-      const pin = (name) => {
-        if (!now[name]) throw new Error(`This puppet has no pin called ${name}. It has ${names.join(', ')}.`);
-        return now[name];
-      };
-      const wake = (tl) => {
-        // The first frame of a paused timeline is drawn before any tween has begun.
-        if (!key.awake) tl.fromTo(key, { awake: 1 }, { awake: 1, duration: 0.001, onUpdate: paint }, 0);
-      };
-      const man = {
-        box,
-        to(tl, name, at, { seconds = 0.35, ease = 'power3.out', ...where } = {}) {
-          wake(tl);
-          tl.to(pin(name), { ...where, duration: seconds, ease, onUpdate: paint }, at);
-          return at + seconds;
+      if (!taken) {
+        images.forEach((image) => image.addEventListener('load', paint));
+        queueMicrotask(paint);
+        tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: paint }, 0);
+      }
+
+      const shot = {
+        /** The actor is in another pose from here on. A list plays one after the other, each for `on` frames of 24. */
+        pose(at, name, { on = 3 } = {}) {
+          const run = [name].flat().map((one, i) => ({ at: at + (i * on) / 24, name: find(one) }));
+          poses.push(...run);
+          poses.sort((a, b) => a.at - b.at);
+          return at + (run.length * on) / 24;
         },
-        wave(tl, name, at, { turn = 16, x = 0, y = 0, times = 3, seconds = 0.9 } = {}) {
-          wake(tl);
-          const run = { t: 0 };
-          const own = pin(name);
-          tl.fromTo(run, { t: 0 }, { t: 1, duration: seconds, ease: 'none', onUpdate: () => {
-            const swing = Math.sin(run.t * Math.PI * 2 * times) * Math.sin(run.t * Math.PI) ** 0.5;
-            Object.assign(own, { bt: turn * swing, bx: x * swing, by: y * swing });
-            paint();
-          } }, at);
-          return at + seconds;
+        /** Any of the picture's numbers, from what it is to what you give. Without seconds it's a cut. */
+        to(at, { seconds: long = 0, ease = 'power2.inOut', ...where }) {
+          Object.entries(where).forEach(([name, to]) => move(known(name), at, to, { seconds: long, ease }));
+          return at + long;
         },
-        shake(tl, name, at, seconds = 0.8, { power = 1.2, seed = 5 } = {}) {
-          wake(tl);
-          const run = { t: 0 };
-          const own = pin(name);
-          const chance = dice(seed * 41 + 7);
-          const kicks = Array.from({ length: Math.ceil(seconds * 24) + 1 }, () => [chance() * 2 - 1, chance() * 2 - 1, chance() * 2 - 1]);
-          tl.fromTo(run, { t: 0 }, { t: 1, duration: seconds, ease: 'none', onUpdate: () => {
-            const [dx, dy, dt] = kicks[Math.min(kicks.length - 1, Math.floor(run.t * kicks.length))];
-            const force = run.t >= 1 ? 0 : power * Math.min(1, (1 - run.t) * 4);
-            Object.assign(own, { bx: dx * force * 0.7, by: dy * force * 0.7, bt: dt * force * 2.4 });
-            paint();
-          } }, at);
-          return at + seconds;
+        /** The shot in the light it was painted in once more: 1 is that light, 0 is the first one. */
+        light(at, name, much = 1, how = {}) {
+          if (!lights.includes(find(name))) lights.push(name);
+          number(`light ${name}`, 0);
+          return move(`light ${name}`, at, much, { ease: 'power1.inOut', ...how });
         },
-        live(tl, at, seconds, { power = 1, seed = 3 } = {}) {
-          wake(tl);
-          const chance = dice(seed * 91 + 11);
-          const own = names.map((name) => [now[name], chance() * 6.28, 0.8 + chance() * 0.5]);
-          const run = { t: 0 };
-          tl.fromTo(run, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: () => {
-            for (const [one, phase, speed] of own) {
-              one.by = Math.sin(run.t * 2.1 * speed + phase) * 0.55 * power;
-              one.bx = Math.sin(run.t * 1.3 * speed + phase * 2) * 0.35 * power;
-              one.bt = Math.sin(run.t * 1.7 * speed + phase * 3) * 1.5 * power;
-            }
-            paint();
-          } }, at);
-          return at + seconds;
+        /** A lamp that wasn't there: x, y and size in percent of the picture. Give it power, move it, turn it off with power 0. */
+        lamp(at, name, { color = '#ffb067', seconds: long = 0, ease, ...where } = {}) {
+          if (!lamps.some((lamp) => lamp.name === name)) {
+            lamps.push({ name, color: light(color) });
+            Object.entries({ x: 50, y: 50, size: 30, power: 0 }).forEach(([part, begin]) => number(`${name} ${part}`, part === 'power' ? 0 : where[part] ?? begin));
+          }
+          Object.entries(where).forEach(([part, to]) => move(`${name} ${part}`, at, to, { seconds: long, ease }));
+          return at + long;
         },
-        /** Opens and closes with the words: once for each, or twice when there's time. */
-        talk(tl, name, times, { open = 2.2 } = {}) {
-          wake(tl);
-          const own = pin(name);
-          times.forEach((start, i) => {
-            const room = Math.min(0.42, (times[i + 1] ?? start + 0.4) - start);
-            const beats = room > 0.3 ? 2 : 1;
-            for (let n = 0; n < beats; n++) {
-              const step = room / beats;
-              tl.to(own, { y: open * (n ? 0.65 : 1), duration: step * 0.4, ease: 'sine.out', onUpdate: paint }, start + n * step);
-              tl.to(own, { y: 0, duration: step * 0.5, ease: 'sine.in', onUpdate: paint }, start + n * step + step * 0.42);
-            }
-          });
-          return (times.at(-1) ?? 0) + 0.4;
+        /** A shaft of light through dusty air, from a point, at an angle in degrees (0 is to the right, 90 down). */
+        beam(at, { color = '#ffd8a0', seconds: long = 0, ease, ...where } = {}) {
+          if (!shaft) Object.entries({ x: 0, y: 0, angle: 40, wide: 18, power: 0 }).forEach(([part, begin]) => number(`beam ${part}`, part === 'power' ? 0 : where[part] ?? begin));
+          shaft ??= light(color);
+          Object.entries(where).forEach(([part, to]) => move(`beam ${part}`, at, to, { seconds: long, ease }));
+          return at + long;
+        },
+        /** A bad contact: the light, a painted light or a lamp jumps between low and high and stays at end. */
+        flicker(at, name = 'light', { seconds: long = 0.8, low = 0, high = 1, end = high, seed: from = 4 } = {}) {
+          const chance = dice(from * 53 + 7);
+          const which = lamps.some((lamp) => lamp.name === name) ? `${name} power` : names.includes(name) ? name : `light ${find(name)}`;
+          if (which.startsWith('light ')) shot.light(at, name, low);
+          for (let t = 0; t < long; t += (1 + Math.floor(chance() * 3)) / 24) move(which, at + t, low + (high - low) * (chance() < 0.5 ? chance() * 0.25 : 0.7 + chance() * 0.3));
+          return move(which, at + long, end);
+        },
+        /** Something hit the table. power in pixels. */
+        shake(at, power = 14, long = 0.4) {
+          const chance = dice(Math.round(at * 100) + seed);
+          kicks.push({ at, power, long, chance: Array.from({ length: Math.ceil(long * 24) + 1 }, () => [chance() * 2 - 1, chance() * 2 - 1]) });
+          return at + long;
+        },
+        /** Puts an element between what is far and what is near: behind the actor. near: from which distance on things cover it. */
+        behind(element, near = 0.5) {
+          if (!over) {
+            over = { canvas: takenFront ?? document.createElement('canvas'), near };
+            if (!takenFront) box.append(over.canvas);
+          }
+          all(element).forEach((node) => box.insertBefore(node, over.canvas));
+          return shot;
         },
       };
-      return man;
+      return shot;
     },
 
     /**

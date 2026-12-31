@@ -8,6 +8,12 @@
 .fill > img, .fill > video, img.fill { width: 100%; height: 100%; object-fit: cover; }
 .center { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 
+/* A painted shot. kit.shot() plays it: the canvas shows it, the pictures only have to be there. */
+.kit-shot { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.kit-shot > img, .kit-shot > canvas, .kit-shot > .kit-take { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kit-shot > img { object-fit: cover; }
+.kit-shot > img ~ img, .kit-shot > .kit-take ~ img { visibility: hidden; }
+
 /* A sheet of paper with a torn edge. kit.paper() gives it its edges. */
 .kit-paper { position: absolute; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .22)) drop-shadow(0 18px 26px rgba(0, 0, 0, .28)); }
 .kit-paper > .sheet { position: absolute; inset: 0; background: var(--paper, #f4eee1); }
