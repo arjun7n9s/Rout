@@ -1,0 +1,45 @@
+<!--
+One scale of colours over everything
+group: light
+also: gradient map, duotone, tritone, colour map, monochrome look, orange and black, thermal look, unify footage, brand colour over photos
+feels: one world, printed, a poster that moves
+use: pictures from ten sources that have to be one film: archive, phone, stock, screens; a film that belongs to a brand
+not: when the real colours are the point: food, skin, a product
+how: how light something is says which colour it gets: black, a deep red, orange, a pale yellow. First as grey and hard, then the colours. One scale for the film, a second for one chapter, and black and white between them so that it stays special. The dark figure stays in front of a word by itself if the word is laid on with multiply and has a colour from the middle of the scale. kit.tone: ember, gold, red, blue, ice, heat or your own
+with: in-blocks, archive-serif, negative-beat, match-shots
+sound: nothing of its own
+see: 0.4, 0.9, 1.5, 2.2, 2.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #050203; }
+  .scale-shot { position: absolute; inset: 0; background: #050203; }
+  .scale-shot img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  #scale-one img { height: 125%; }
+  #scale-word { position: absolute; left: 0; right: 0; top: 330px; margin: 0; text-align: center; font: 900 340px/1 "Playfair Display"; letter-spacing: -.055em; color: #d8451a; mix-blend-mode: multiply; }
+  #scale-two img { object-position: 50% 30%; }
+  #scale-end { position: absolute; left: 120px; bottom: 104px; margin: 0; font: 700 150px/.9 "Playfair Display"; letter-spacing: -.045em; color: #fff0cf; }
+</style>
+<div id="root" data-composition-id="one-scale" data-width="1920" data-height="1080" data-duration="3.4">
+  <div class="scale-shot" id="scale-one"><img src="stock/icarus.webp" alt=""><h1 id="scale-word">the highs</h1></div>
+  <div class="scale-shot" id="scale-two"><img src="stock/launch.webp" alt=""></div>
+  <div class="scale-shot" id="scale-three"><img src="stock/surfer.webp" alt=""><h2 id="scale-end">and the lows</h2></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // A photo from 1930, one from 1969 and one from last summer.
+  kit.tone('.scale-shot img', 'ember', { contrast: 0.75 });
+  tl.fromTo('#scale-one img', { scale: 1.12, y: -40 }, { scale: 1.02, y: -110, duration: 1.5, ease: 'sine.out' }, 0);
+  tl.fromTo('#scale-word', { y: 150, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.5, ease: 'expo.out' }, 0.25);
+  kit.cut(tl, '#scale-one', '#scale-two', 1.3, 'blocks', { seconds: 0.3 });
+  tl.fromTo('#scale-two img', { scale: 1.02 }, { scale: 1.16, duration: 0.9, ease: 'power1.in' }, 1.3);
+  tl.fromTo('#scale-three', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, 2.05);
+  tl.fromTo('#scale-three img', { scale: 1.14 }, { scale: 1.03, duration: 1.4, ease: 'power2.out' }, 2.05);
+  kit.enter(tl, '#scale-end', 2.3, 'rise');
+  kit.grain(tl, '#root', 3.4, { amount: 0.26 });
+  window.__timelines['one-scale'] = tl;
+})();
+</script>
+</template>
