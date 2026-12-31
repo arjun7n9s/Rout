@@ -1,0 +1,55 @@
+<!--
+Locked on the middle
+group: joins
+also: centre lock, match cut montage, circle match, shape match, rapid montage, everything in the centre, fast life edit, tiktok edit
+feels: a rush, one thought through many pictures
+use: ten pictures in two seconds: what a life, a company, an idea consists of; the way into a title or a long still shot
+not: with pictures that share nothing. They need the same shape, or at least the same middle
+how: every picture has its main shape at the same place and in the same size: an iris, a wheel, a cup, the moon. The eye never has to look for anything, so 4 to 8 pictures each are enough. They get shorter towards the end (0.3 down to 0.07 s), one or two are negatives. All in black and white, one in colour. Then one long shot of at least 1.5 s: without it the rush was for nothing
+sound: a drum on each, closer and closer, then one breath and a low note that stays
+with: match-cut, negative-beat, beat-montage, small-in-big
+see: 0.2, 0.6, 0.85, 1.05, 1.3, 2.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .lock-shot { position: absolute; left: 420px; top: 0; width: 1080px; height: 1080px; overflow: hidden; background: #000; }
+  .lock-shot img { position: absolute; }
+  #lock-stay { left: 0; width: 1920px; }
+</style>
+<div id="root" data-composition-id="locked-on" data-width="1920" data-height="1080" data-duration="3.2">
+  <!-- Where the round thing is in each picture: its middle and its radius, in pixels of the picture. -->
+  <div class="lock-shot"><img src="stock/moon.webp" alt="" data-round="320 320 269"></div>
+  <div class="lock-shot"><img src="stock/worker.webp" alt="" data-round="418 595 287"></div>
+  <div class="lock-shot"><img src="stock/cup.webp" alt="" data-round="470 320 211"></div>
+  <div class="lock-shot"><img src="stock/eye.webp" alt="" data-round="552 277 165"></div>
+  <div class="lock-shot"><img src="stock/worker.webp" alt="" data-round="418 595 287" data-tone="negative"></div>
+  <div class="lock-shot"><img src="stock/moon.webp" alt="" data-round="320 320 269"></div>
+  <div class="lock-shot"><img src="stock/cup.webp" alt="" data-round="470 320 211" data-tone="negative"></div>
+  <div class="lock-shot" id="lock-stay"><img src="stock/eye.webp" alt="" data-round="552 277 165" data-tone="colour"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Closer and closer, and the last one stays.
+  const beats = [0, 0.3, 0.55, 0.76, 0.93, 1.06, 1.16, 1.24, 3.2];
+  const radius = 400;
+  document.querySelectorAll('.lock-shot').forEach((shot, i) => {
+    const image = shot.querySelector('img');
+    const [x, y, r] = image.dataset.round.split(' ').map(Number);
+    // All of them end up with their middle in the middle and as large as each other, whatever size the picture has.
+    const middle = [shot.id ? 960 : 540, 540];
+    const scale = radius / r;
+    image.style.cssText = `left:${middle[0] - x}px;top:${middle[1] - y}px;transform-origin:${x}px ${y}px`;
+    const tone = image.dataset.tone ?? 'mono';
+    if (tone !== 'colour') kit.tone(image, tone, { contrast: 0.9 });
+    tl.fromTo(shot, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, beats[i]);
+    if (!shot.id) tl.to(shot, { autoAlpha: 0, duration: 0.001 }, beats[i + 1]);
+    tl.fromTo(image, { scale: scale * (shot.id ? 1.02 : 1.08) }, { scale: scale * (shot.id ? 1.16 : 1), duration: beats[i + 1] - beats[i], ease: 'none' }, beats[i]);
+  });
+  kit.grain(tl, '#root', 3.2, { amount: 0.18 });
+  window.__timelines['locked-on'] = tl;
+})();
+</script>
+</template>
