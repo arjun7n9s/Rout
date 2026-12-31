@@ -92,7 +92,7 @@ class Pill {
 
   async open(over: w32.WinRect): Promise<void> {
     const area = screen.screenToDipRect(null, { x: over.left, y: over.top, width: over.right - over.left, height: over.bottom - over.top });
-    const [width, height] = [296, 64];
+    const [width, height] = [312, 64];
     const room = area.y - screen.getDisplayMatching(area).workArea.y;
     const window = new BrowserWindow({
       width,
