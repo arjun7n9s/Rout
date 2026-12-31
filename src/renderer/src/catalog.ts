@@ -8,14 +8,16 @@ import sakuraWallpaper from './assets/wallpaper-sakura.jpg';
 import obsidianWallpaper from './assets/wallpaper-obsidian.jpg';
 import amethystWallpaper from './assets/wallpaper-amethyst.jpg';
 
-export type Mode = 'agents' | 'ide' | 'browser';
+export type Mode = 'agents' | 'ide' | 'browser' | 'motion';
 
 // Bottom-bar modes. Add more here later; each one swaps the sidebar list and the main area.
 export const MODES: Array<{ id: Mode; name: string; newLabel: string; placeholder: string; key: string }> = [
   { id: 'agents', name: 'Agents', newLabel: 'New agent', placeholder: 'Search chats or ask…', key: '1' },
   { id: 'ide', name: 'IDE', newLabel: 'New file', placeholder: 'Go to file…', key: '2' },
   { id: 'browser', name: 'Browser', newLabel: 'New tab', placeholder: 'Search or type a URL', key: '3' },
+  { id: 'motion', name: 'Motion', newLabel: 'New film', placeholder: 'Find a film…', key: '4' },
 ];
+export const MODE_ICON = { agents: 'botLg', ide: 'codeLg', browser: 'globeLg', motion: 'motion' } as const satisfies Record<Mode, string>;
 export const MODE = Object.fromEntries(MODES.map((mode) => [mode.id, mode])) as Record<Mode, (typeof MODES)[number]>;
 
 export interface AgentMeta {

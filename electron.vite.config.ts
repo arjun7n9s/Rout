@@ -12,7 +12,11 @@ export default defineConfig({
   preload: {},
   renderer: {
     resolve: {
-      alias: { '@shared': resolve('src/shared') },
+      alias: {
+        '@shared': resolve('src/shared'),
+        // The film player's own copy of the film runtime (see that file).
+        '@hyperframes/core/runtime-script': resolve('src/renderer/src/motion/player/no-runtime.ts'),
+      },
     },
     plugins: [react()],
     // electron-vite leaves the renderer unminified by default, which roughly doubles the editor's share of the app.

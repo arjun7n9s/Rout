@@ -1,0 +1,203 @@
+// The picture. Two players take turns: a changed film loads out of sight, goes to the same moment, and only then takes
+// the place of the old one, so working on a film never flashes or jumps.
+import type { ViewTarget } from '@shared/motion';
+import { clock } from './clock';
+import './player/hyperframes-player.js';
+import type { HyperframesPlayer } from './player/hyperframes-player.js';
+
+const PATIENCE = 9000;
+
+export class Stage {
+  private front: HyperframesPlayer | null = null;
+  private back: HyperframesPlayer | null = null;
+  private length = 0;
+  private frame = 0;
+  private volume = 1;
+  private quiet = false;
+  private looping = false;
+  private rate = 1;
+  private nextAsk = 1;
+  private readonly asks = new Map<number, (target: ViewTarget | null) => void>();
+  private gone = false;
+
+  constructor(private readonly host: HTMLElement, private readonly onShown: (shown: boolean) => void) {
+    clock.drive((time) => this.seek(time));
+    window.addEventListener('message', this.onMessage);
+  }
+
+  /** Shows this address. The first time it appears when it's ready; after that it replaces what's there. */
+  load(src: string, width: number, height: number, seconds: number): void {
+    this.back?.remove();
+    const player = document.createElement('hyperframes-player') as HyperframesPlayer;
+    player.setAttribute('sandbox-origin', 'opaque');
+    player.setAttribute('src-carries-runtime', '');
+    player.setAttribute('disable-click-to-play', '');
+    player.setAttribute('assets-loading-ui', 'none');
+    player.setAttribute('width', String(width));
+    player.setAttribute('height', String(height));
+    player.className = 'stage-player waiting';
+    player.volume = this.volume;
+    player.muted = true;
+    player.playbackRate = this.rate;
+    this.back = player;
+    let shown = false;
+    const show = () => {
+      if (shown || this.gone || this.back !== player) {
+        return;
+      }
+      shown = true;
+      const going = clock.playing;
+      const old = this.front;
+      this.length = player.duration || seconds;
+      player.seek(Math.min(clock.time, Math.max(0, this.length - 0.03)));
+      // One breath for the frame to be drawn, then the old picture goes.
+      setTimeout(() => {
+        if (this.back !== player || this.gone) {
+          return;
+        }
+        this.front = player;
+        this.back = null;
+        player.classList.remove('waiting');
+        player.muted = this.quiet;
+        old?.pause();
+        old?.remove();
+        if (going) {
+          player.play();
+        }
+        this.onShown(true);
+      }, old ? 140 : 40);
+    };
+    player.addEventListener('ready', show, { once: true });
+    player.addEventListener('ended', () => {
+      if (this.front !== player) {
+        return;
+      }
+      if (this.looping) {
+        player.seek(0);
+        player.play();
+      } else {
+        this.stopClock();
+        clock.set(this.length, false);
+      }
+    });
+    player.addEventListener('pause', () => {
+      if (this.front === player && clock.playing && player.currentTime < this.length - 0.05) {
+        this.stopClock();
+        clock.set(player.currentTime, false);
+      }
+    });
+    setTimeout(show, PATIENCE);
+    player.setAttribute('src', src);
+    this.host.append(player);
+  }
+
+  get duration(): number {
+    return this.length;
+  }
+
+  private readonly tick = (): void => {
+    if (this.front && clock.playing) {
+      clock.set(Math.min(this.front.currentTime, this.length || Infinity), true);
+    }
+    this.frame = requestAnimationFrame(this.tick);
+  };
+
+  private stopClock(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+  }
+
+  play(): void {
+    if (!this.front) {
+      return;
+    }
+    if (clock.time >= this.length - 0.05) {
+      this.front.seek(0);
+      clock.set(0, false);
+    }
+    this.front.play();
+    clock.touch();
+    clock.set(clock.time, true);
+    if (!this.frame) {
+      this.frame = requestAnimationFrame(this.tick);
+    }
+  }
+
+  pause(): void {
+    this.front?.pause();
+    this.stopClock();
+    clock.touch();
+    clock.set(clock.time, false);
+  }
+
+  toggle(): void {
+    if (clock.playing) {
+      this.pause();
+    } else {
+      this.play();
+    }
+  }
+
+  private seek(time: number): void {
+    const to = Math.min(time, Math.max(0, this.length - 0.001));
+    this.front?.seek(to, { keepPlaying: clock.playing });
+  }
+
+  sound(volume: number, quiet: boolean): void {
+    this.volume = volume;
+    this.quiet = quiet;
+    if (this.front) {
+      this.front.volume = volume;
+      this.front.muted = quiet;
+    }
+  }
+
+  loop(on: boolean): void {
+    this.looping = on;
+  }
+
+  speed(rate: number): void {
+    this.rate = rate;
+    if (this.front) {
+      this.front.playbackRate = rate;
+    }
+  }
+
+  /** What is at this point of the picture, in film pixels. */
+  at(x: number, y: number): Promise<ViewTarget | null> {
+    const frame = this.front?.iframeElement.contentWindow;
+    if (!frame) {
+      return Promise.resolve(null);
+    }
+    const id = this.nextAsk++;
+    return new Promise((resolve) => {
+      this.asks.set(id, resolve);
+      setTimeout(() => {
+        if (this.asks.delete(id)) {
+          resolve(null);
+        }
+      }, 700);
+      // The film has no origin of its own to name.
+      frame.postMessage({ rout: 'at', id, x, y }, '*');
+    });
+  }
+
+  private readonly onMessage = (event: MessageEvent): void => {
+    if (event.source !== this.front?.iframeElement.contentWindow || event.data?.rout !== 'found') {
+      return;
+    }
+    const { id, target } = event.data as { id: number; target: ViewTarget | null };
+    const answer = this.asks.get(id);
+    this.asks.delete(id);
+    answer?.(target && typeof target.selector === 'string' && target.box ? target : null);
+  };
+
+  close(): void {
+    this.gone = true;
+    this.stopClock();
+    clock.drive(null);
+    window.removeEventListener('message', this.onMessage);
+    this.front?.remove();
+    this.back?.remove();
+  }
+}

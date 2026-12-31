@@ -184,6 +184,7 @@ export interface UiState {
   toolsWidth: number;
   ide: { dockWidth: number; dockAgent: Record<string, AgentId>; openFiles: OpenFile[]; activeFile: string | null; expanded: Record<string, boolean> };
   browser: { tabs: BrowserTab[]; active: string | null; nextId: number; bookmarks: BookmarkGroup[]; openGroups: Record<string, boolean>; shields: boolean };
+  motion: { film: string | null; sideWidth: number; timelineHeight: number };
   plugins: { agents: Record<string, boolean>; apps: Record<string, boolean> };
   settings: Settings;
 }
@@ -314,6 +315,7 @@ export interface Store {
 
   init: () => Promise<void>;
   setMode: (mode: Mode) => void;
+  setMotion: (part: Partial<UiState['motion']>) => void;
   toggleCompact: () => void;
   /** Moves or resizes the compact sidebar. */
   setSlideOver: (place: Partial<SlideOverPlace>) => void;
@@ -713,6 +715,7 @@ function defaultUi(): UiState {
     toolsWidth: 30,
     ide: { dockWidth: 380, dockAgent: {}, openFiles: [], activeFile: null, expanded: {} },
     browser: { tabs: [], active: null, nextId: 1, bookmarks: [], openGroups: {}, shields: true },
+    motion: { film: null, sideWidth: 400, timelineHeight: 252 },
     plugins: { agents: {}, apps: {} },
     settings: { ...DEFAULT_SETTINGS },
   };
@@ -742,6 +745,7 @@ function mergeUi(saved: unknown): UiState {
     paneWindow: value.paneWindow && typeof value.paneWindow === 'object' ? { ...value.paneWindow } : {},
     ide: { ...base.ide, ...(value.ide ?? {}) },
     browser: { ...base.browser, ...(value.browser ?? {}) },
+    motion: { ...base.motion, ...(value.motion ?? {}) },
     plugins: { ...base.plugins, ...(value.plugins ?? {}) },
     settings: { ...base.settings, ...(value.settings ?? {}) },
   };
@@ -1170,6 +1174,11 @@ export const useStore = create<Store>()(
         }
       },
 
+      setMotion: (part) =>
+        set((s) => {
+          Object.assign(s.ui.motion, part);
+        }),
+
       toggleCompact: () =>
         set((s) => {
           s.ui.compact = !s.ui.compact;
@@ -1264,7 +1273,7 @@ export const useStore = create<Store>()(
           }
           s.ui.active = id;
           s.ui.expandedFolders[id] = true;
-          if (s.ui.mode === 'browser') {
+          if (s.ui.mode === 'browser' || s.ui.mode === 'motion') {
             s.ui.mode = 'agents';
           }
           if (!s.loaded[id]) {
@@ -1366,7 +1375,7 @@ export const useStore = create<Store>()(
           s.ui.active = folderId;
           s.ui.expandedFolders[folderId] = true;
           s.ui.maxKey = null;
-          if (s.ui.mode === 'browser') {
+          if (s.ui.mode === 'browser' || s.ui.mode === 'motion') {
             s.ui.mode = 'agents';
           }
           if (s.ui.mode === 'ide') {
@@ -1416,7 +1425,7 @@ export const useStore = create<Store>()(
           s.ui.active = folderId;
           s.ui.expandedFolders[folderId] = true;
           s.ui.hidden[folderId] = (s.ui.hidden[folderId] ?? []).filter((id) => id !== agentId);
-          if (s.ui.mode === 'browser') {
+          if (s.ui.mode === 'browser' || s.ui.mode === 'motion') {
             s.ui.mode = 'agents';
           }
           if (s.ui.mode === 'ide') {
@@ -2624,6 +2633,10 @@ export const useStore = create<Store>()(
           }
           return;
         }
+        if (state.ui.mode === 'motion') {
+          window.dispatchEvent(new Event('rout:films'));
+          return;
+        }
         if (state.ui.mode === 'ide') {
           const files = state.ui.ide.openFiles;
           const index = files.findIndex((file) => fileKey(file.folderId, file.path) === state.ui.ide.activeFile);
@@ -2653,6 +2666,9 @@ export const useStore = create<Store>()(
           if (webviewReady(view) && view.canGoForward()) {
             view.goForward();
           }
+          return;
+        }
+        if (state.ui.mode === 'motion') {
           return;
         }
         if (state.ui.mode === 'ide') {
@@ -2691,6 +2707,10 @@ export const useStore = create<Store>()(
             state.refreshFolderFiles(folder.id);
           }
           toast('Files reloaded from disk');
+          return;
+        }
+        if (state.ui.mode === 'motion') {
+          window.dispatchEvent(new Event('rout:film-reload'));
           return;
         }
         void state.refreshAvailability().then(() => toast('Agent list refreshed'));
