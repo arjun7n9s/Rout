@@ -66,6 +66,10 @@ export const JOINS = {
   burn: { name: 'Light leak', about: 'The film runs out', seconds: 0.75, sides: true },
   blot: { name: 'Ink', about: 'Spots grow together', seconds: 0.8 },
   glitch: { name: 'Glitch', about: 'The signal breaks', seconds: 0.35 },
+  blocks: { name: 'Blocks', about: 'It builds up out of tiles', seconds: 0.5 },
+  column: { name: 'Column', about: 'A column turns it over', seconds: 0.7, sides: true },
+  negative: { name: 'Negative', about: 'One beat, inside out', seconds: 0.2 },
+  focus: { name: 'Out of focus', about: 'Into a thought', seconds: 0.7 },
 } as const satisfies Record<string, { name: string; about: string; seconds: number; sides?: boolean }>;
 
 export type JoinKind = keyof typeof JOINS;
@@ -94,6 +98,11 @@ interface Recipe {
   colour: number;
 }
 const all = (curve: Curve): Pick<Recipe, 'r' | 'g' | 'b'> => ({ r: curve, g: curve, b: curve });
+/** A look that gives every lightness a colour of its own, from dark to light. The kit has the same ones (kit.tone). */
+const scale = (stops: Array<[number, string]>): Pick<Recipe, 'r' | 'g' | 'b' | 'colour'> => {
+  const part = (c: number): Curve => stops.map(([at, tone]) => [at, Math.round((parseInt(tone.slice(1 + c * 2, 3 + c * 2), 16) / 255) * 1000) / 1000]);
+  return { r: part(0), g: part(1), b: part(2), colour: 0 };
+};
 
 export const LOOKS: Record<string, Recipe> = {
   warm: { name: 'Late sun', about: 'The hour before evening', r: [[0, 0.01], [0.25, 0.275], [0.5, 0.555], [0.75, 0.81], [1, 1]], g: [[0, 0], [0.25, 0.25], [0.5, 0.515], [0.75, 0.77], [1, 0.99]], b: [[0, 0.005], [0.25, 0.215], [0.5, 0.45], [0.75, 0.69], [1, 0.92]], colour: 1.08 },
@@ -104,6 +113,12 @@ export const LOOKS: Record<string, Recipe> = {
   night: { name: 'Night', about: 'Day turned to night', r: [[0, 0], [0.5, 0.215], [1, 0.7]], g: [[0, 0.005], [0.5, 0.275], [1, 0.79]], b: [[0, 0.04], [0.5, 0.385], [1, 0.92]], colour: 0.62 },
   noir: { name: 'Noir', about: 'Hard black and white', ...all([[0, 0], [0.22, 0.12], [0.7, 0.82], [1, 1]]), colour: 0 },
   archive: { name: 'Newsreel', about: 'Brown with age', r: [[0, 0.055], [0.5, 0.565], [1, 1]], g: [[0, 0.048], [0.5, 0.512], [1, 0.91]], b: [[0, 0.036], [0.5, 0.41], [1, 0.745]], colour: 0 },
+  ember: { name: 'Ember', about: 'Black, red and fire', ...scale([[0, '#050203'], [0.22, '#3a0508'], [0.45, '#b3160f'], [0.66, '#ff6418'], [0.84, '#ffbf52'], [1, '#fff6dc']]) },
+  gold: { name: 'Old gold', about: 'A print in one ink', ...scale([[0, '#120702'], [0.35, '#7c3206'], [0.62, '#f08a1d'], [0.85, '#ffcf7d'], [1, '#fff3d8']]) },
+  red: { name: 'Darkroom', about: 'Nothing but red', ...scale([[0, '#080002'], [0.4, '#8f0610'], [0.7, '#f0212b'], [0.9, '#ff8f86'], [1, '#ffeceb']]) },
+  blue: { name: 'Blueprint', about: 'Nothing but blue', ...scale([[0, '#040a16'], [0.4, '#17427f'], [0.7, '#5fa3e0'], [1, '#eef7ff']]) },
+  heat: { name: 'Heat', about: 'What is light is hot', ...scale([[0, '#05010f'], [0.16, '#1a0a6b'], [0.32, '#6a0fa0'], [0.47, '#c7186b'], [0.62, '#ff5a1c'], [0.8, '#ffc21f'], [1, '#fffbe0']]) },
+  negative: { name: 'Negative', about: 'Light and dark change places', ...scale([[0, '#f6f4ef'], [1, '#040404']]) },
 };
 
 const clamp = (value: number, low = 0, high = 1): number => Math.min(high, Math.max(low, value));

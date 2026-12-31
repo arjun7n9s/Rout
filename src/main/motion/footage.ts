@@ -2,7 +2,7 @@
 // another shape that follows the subject, a clean voice, and people lifted out of moving pictures.
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
-import type { Righted } from '../../shared/shot';
+import { gradeOf, LOOKS, type Righted } from '../../shared/shot';
 import { onBench } from './bench';
 import { FROM_JPEG, toJpeg } from './colour';
 import { probe, type Film, stamp } from './films';
@@ -47,7 +47,20 @@ export const GRADES: Record<string, { about: string; filter: string }> = {
   archive: { about: 'newsreel: brown, grain, dark corners', filter: "hue=s=0,curves=all='0/.05 .5/.54 1/.96',colorchannelmixer=rr=1.05:gg=.95:bb=.77,vignette=PI/5,format=yuv420p,noise=alls=13:allf=t" },
   vhs: { about: 'a worn tape', filter: 'eq=saturation=1.4:contrast=.95:brightness=.02,chromashift=cbh=7:crh=-7,gblur=sigma=1.1:steps=1:sigmaV=0,format=yuv420p,noise=alls=11:allf=t' },
   vivid: { about: 'clear and strong', filter: 'eq=contrast=1.1:saturation=1.28,unsharp=5:5:.5' },
+  ...oneScale(),
 };
+
+/** The looks that give every lightness a colour of its own, the same as on clips. */
+function oneScale(): Record<string, { about: string; filter: string }> {
+  return Object.fromEntries(
+    ['ember', 'gold', 'red', 'blue', 'heat', 'negative'].map((name) => {
+      const grade = gradeOf({ name });
+      const curve = (values: number[]): string => values.map((value, i) => `${Math.round((i / (values.length - 1)) * 1000) / 1000}/${Math.round(value * 1000) / 1000}`).join(' ');
+      const grey = Array(3).fill('.2126:.7152:.0722:0').join(':');
+      return [name, { about: LOOKS[name].about.toLowerCase(), filter: grade ? `format=gbrp,colorchannelmixer=${grey},curves=r='${curve(grade.r)}':g='${curve(grade.g)}':b='${curve(grade.b)}'` : 'null' }];
+    }),
+  );
+}
 
 const SHAPES: Record<string, [number, number]> = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] };
 /** More pictures than this to draw, or more frames to keep, and one would wait too long. */

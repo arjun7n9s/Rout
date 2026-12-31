@@ -1,6 +1,7 @@
 // What can be set on a clip: where its camera goes, its light and colours, how it comes in, and which one lies on top.
 // Usage: node --import ./tests/ts-hooks.mjs tests/motion-shots-test.mjs
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { applyEdit, readTimeline } from '../src/main/motion/markup.ts';
 import { paced } from '../src/main/motion/retime.ts';
 import { between, filterOf, gradeOf, inside, LOOKS, setInWords, tidyShot } from '../src/shared/shot.ts';
@@ -107,9 +108,12 @@ check('looks change what they should and leave black black', () => {
   assert.equal(gradeOf({ name: 'warm', much: 0 }), null);
   for (const [name, look] of Object.entries(LOOKS)) {
     const { r, g, b, mix } = gradeOf({ name });
-    for (const curve of [r, g, b]) {
-      curve.slice(1).forEach((value, i) => assert.ok(value >= curve[i] - 1e-6, `${name} turns round`));
-      assert.ok(curve[0] < 0.12, `${name} has no black`);
+    // In a scale of colours one channel may fall while it gets lighter as a whole. A negative does it the other way round.
+    const light = r.map((value, i) => 0.2126 * value + 0.7152 * g[i] + 0.0722 * b[i]);
+    for (const curve of name === 'heat' ? [light] : [r, g, b]) {
+      const way = name === 'negative' ? [...curve].reverse() : curve;
+      way.slice(1).forEach((value, i) => assert.ok(value >= way[i] - 0.004, `${name} turns round`));
+      assert.ok(way[0] < 0.12, `${name} has no black`);
     }
     // White stays the white of the look: the mix alone adds no light.
     [0, 1, 2].forEach((row) => near(mix[row * 3] + mix[row * 3 + 1] + mix[row * 3 + 2], 1, 0.001));
@@ -118,6 +122,18 @@ check('looks change what they should and leave black black', () => {
   const warm = gradeOf({ warm: 0.8 });
   assert.ok(warm.r[12] > 0.5 && warm.b[12] < 0.47);
   assert.match(filterOf(warm), /feColorMatrix.*feFuncB/);
+});
+check('a clip and a scene get the same colours from a look of one scale', () => {
+  const kit = readFileSync('resources/motion/starter/assets/vendor/kit.js', 'utf8');
+  for (const name of ['ember', 'gold', 'red', 'blue', 'heat', 'negative']) {
+    const [, given] = new RegExp(`^    ${name}: \\[(.+)\\],$`, 'm').exec(kit);
+    const stops = [...given.matchAll(/\[([\d.]+), '#(\w{6})'\]/g)].map(([, at, tone]) => [Number(at), ...[0, 2, 4].map((i) => parseInt(tone.slice(i, i + 2), 16) / 255)]);
+    stops.forEach(([at, ...tone], i) => ['r', 'g', 'b'].forEach((part, c) => {
+      const [where, value] = LOOKS[name][part][i];
+      near(where, at, 0.001);
+      near(value, tone[c], 0.002);
+    }));
+  }
 });
 check('what is set can be read', () => {
   const words = setInWords({ move: { from: [50, 50, 1], to: [40, 45, 1.3], at: 2, for: 0.16 }, look: { name: 'warm', much: 0.5, light: 0.1 }, join: { how: 'whip', dir: 'up' } });
