@@ -5,7 +5,7 @@ also: laptop opens, macbook reveal, device mockup, app on a laptop, screen turns
 feels: something begins
 use: the first time people see an app, a site or a tool on a real device
 not: when the interface itself is the point. Then go straight to the screen, full size
-how: dark studio, one light from behind. The lid opens round its hinge in 1.2 to 1.6 s, the screen comes on at once just before it stops, and its light falls on the keys. The camera comes round while it opens and ends square in front of the screen, so the next shot can go on inside it. A real screenshot or recording on the screen, never an empty one
+how: dark studio, one light from behind. The lid opens round its hinge in 1.2 to 1.6 s, the screen comes on at once just before it stops, and its light falls on the keys and on the wall behind. The camera comes round while it opens and ends square in front of the screen, so the next shot can go on inside it. A real screenshot or recording on the screen, never an empty one
 sound: a soft hinge, a low hum when the light comes on, the music starts there
 see: 0.4, 1.2, 1.8, 3.0, 4.3
 -->
@@ -27,6 +27,8 @@ see: 0.4, 1.2, 1.8, 3.0, 4.3
   // The lid and its screen are two parts and turn as one, round the edge they stand on.
   laptop.part(['lid', 'screen'], { hinge: 'bottom front' }).from(0.15, { rx: 104, seconds: 1.5, ease: 'power3.inOut' });
   laptop.to(1.3, { glow: 1, seconds: 0.2, ease: 'power1.out' });
+  // The room gets the colour of the screen.
+  studio.to(1.3, { wall: 1.3, seconds: 0.35, ease: 'power1.out' });
   studio.see(0.2, laptop, { fill: 0.6, turn: 20, tilt: 9, seconds: 2.7 });
   studio.see(2.8, laptop.part('screen'), { fill: 0.94, turn: 0, tilt: 13, blur: 4, seconds: 1.4, ease: 'power3.inOut' });
   window.__timelines['device-wakes'] = tl;

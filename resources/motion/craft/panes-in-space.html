@@ -21,7 +21,7 @@ see: 0.4, 1.4, 2.4, 3.4, 4.6
 (() => {
   const kit = window.kit(document);
   const tl = gsap.timeline({ paused: true });
-  const studio = kit.stage(tl, '#ps-studio', { look: 'dark', floor: 'gloss', turn: -26, tilt: 6, far: 4.2, x: -0.7, y: 0.72, blur: 52, hand: 1 });
+  const studio = kit.stage(tl, '#ps-studio', { look: 'dark', floor: 'gloss', turn: -26, tilt: 6, far: 4.2, x: -0.7, y: 0.72, blur: 52, hand: 1, wall: 1.6 });
   const chat = studio.card('stock/pane-chat.webp', { size: 1, x: -1.25, y: 0.2, z: 0.35, ry: 20, float: 1 });
   const code = studio.card('stock/pane-code.webp', { size: 1, x: 0.05, y: 0.24, z: -0.55, ry: 2, float: 1 });
   const plan = studio.card('stock/pane-plan.webp', { size: 1, x: 1.3, y: 0.2, z: 0.2, ry: -20, float: 1 });

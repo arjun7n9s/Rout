@@ -5,7 +5,7 @@ also: ui layers, exploded interface, parts come out of the screen, floating widg
 feels: rich, made with care, one wants to touch it
 use: the shot in which an app is supposed to be wanted: what it is made of, in one look, with the parts that matter nearest
 not: twice in a film. And not for reading: cut to the thing itself after it
-how: the real screen, whole and flat, stands in a dark studio for half a second. The camera starts to go round it, and while it does three parts come out of the glass towards us, each 0.3 s after the last, each at another depth and turned a little (0.9 s, fast first). They leave a dark place behind. Because the camera moves on, slowly now, near slides past far, and that is what makes it real. The focus goes from one part to the next. Two or three big words when it stands. Give the parts in percent of the screenshot (look with words says where they are), a little larger than what is in them
+how: the real screen, whole and flat, stands in a dark studio for half a second. The camera starts to go round it, and while it does three parts come out of the glass towards us, each 0.3 s after the last, each at another depth and turned a little (0.9 s, fast first). They leave a dark place behind, and the wall gets light, so that they stand off from it. Because the camera moves on, slowly now, near slides past far, and that is what makes it real. The focus goes from one part to the next. Two or three big words when it stands. Give the parts in percent of the screenshot (look with words says where they are), a little larger than what is in them
 sound: a deep soft pull, a tick for each part that comes out, then air
 see: 0.4, 1.1, 1.7, 2.6, 3.8, 4.7
 -->
@@ -30,6 +30,7 @@ see: 0.4, 1.1, 1.7, 2.6, 3.8, 4.7
   app.part('list').to(at.list, { z: 0.6, x: -0.02, y: -0.1, scale: 1.3, ry: -6, seconds: 0.9, ease: 'expo.out' });
   studio.to(0.3, { turn: 27, tilt: 7, far: 4.5, x: 0.02, seconds: 1.9, ease: 'power3.inOut' });
   studio.to(2.2, { turn: 13, far: 4.1, seconds: 2.8, ease: 'sine.inOut' });
+  studio.to(0.7, { wall: 1.2, seconds: 1.2, ease: 'power2.out' });
   studio.focus(0, app);
   studio.focus(1.2, app.part('money'), { seconds: 0.6 });
   studio.focus(2.9, app.part('list'), { seconds: 0.6 });
