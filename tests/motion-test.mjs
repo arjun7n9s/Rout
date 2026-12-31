@@ -2,7 +2,7 @@
 // and nothing is downloaded. Where Motion's tools are on this computer (an installed Rout's, or the folder in
 // ROUT_MOTION_TOOLS) the film is drawn, checked and written too.
 // Usage: node tests/motion-test.mjs [packaged]   packaged takes the build from `npm run dist`
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
 
@@ -167,6 +167,23 @@ try {
     check('a scene can start from a technique', /landing\.html is written and plays from 6 to/.test(begun) && !/Errors/.test(begun), begun.split('\n').slice(0, 2).join(' ').slice(0, 140));
     await app.evaluate("[...document.querySelectorAll('.m-you-foot button')].at(-1).click()");
     await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
+
+    // The studio: a model from a script, filmed, with a label on one of its parts.
+    const lamp = `foot = cyl(0.5, 0.08, segs=48, z0=0) | bevel(top_rim, 0.02, segs=2) | mat("iron", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.4)
+stem = cyl(0.03, 1.2, z0=0.08) | mat("iron", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.4)
+shade = revolve([(0.2,1.5),(0.55,1.0),(0.53,1.0),(0.18,1.5)], segs=48) | mat("linen", color=(0.9,0.85,0.75), roughness=0.9)`;
+    const model = await use('model', { name: 'lamp', script: lamp });
+    check('it builds a model from a script and knows its parts', existsSync(path.join(film.path, 'assets', 'lamp.glb')) && ['foot', 'stem', 'shade'].every((part) => model.includes(`${part} (`)), model.split('\n')[0].slice(0, 120));
+    const wrong = await use('model', { name: 'lamp', changes: [{ find: 'revolve(', with: 'spin(' }] });
+    check('a script that is wrong is explained', /line 3/.test(wrong), wrong.slice(0, 120));
+    const studio = `<template><style>#root { position: absolute; inset: 0; } #lit-name { color: #fff; font: 600 40px Inter; }</style><div id="root" data-composition-id="lit" data-width="1920" data-height="1080" data-duration="1"><div id="lit-studio" class="kit-shot kit-stage"></div><div id="lit-name">Shade</div></div>
+<script>(() => { const kit = window.kit(document); const tl = gsap.timeline({ paused: true }); const studio = kit.stage(tl, '#lit-studio', { look: 'lamp', turn: -20 }); const lamp = studio.model('assets/lamp.glb', { size: 1.4 }); lamp.to(0, { ry: 40, seconds: 1 }); studio.see(0, lamp, { fill: 0.7 }); studio.pin('#lit-name', lamp.part('PART'), { x: 0.6 }); window.__timelines['lit'] = tl; })();</script></template>`;
+    const drawn = await use('scene', { name: 'lit', html: studio.replace('PART', 'shade'), at: [0.2, 0.8] });
+    const takes = path.join(film.path, '.rout', 'takes');
+    const take = existsSync(takes) && readdirSync(takes).find((name) => name.startsWith('lit.'));
+    check('a studio is drawn, with a label that sticks to a part', /Nothing is broken/.test(drawn) && take && /class="kit-pins"[^>]+data-spots="\[\[\[0\.\d/.test(readFileSync(path.join(takes, take, 'scene.html'), 'utf8')), drawn.slice(0, 110));
+    const lost = await use('scene', { name: 'lit', html: studio.replace('PART', 'bulb') });
+    check('a part that is not there is named', /no part called bulb\. It has foot, shade, stem/.test(lost), lost.slice(0, 150));
   } else {
     console.log("SKIP  drawing, checking and writing: Motion's tools aren't here (set ROUT_MOTION_TOOLS)");
   }
