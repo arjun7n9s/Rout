@@ -1,13 +1,17 @@
 // Stands in for an agent in tests: speaks just enough ACP, starts the MCP servers it's given, and does what the prompt
-// says instead of thinking. "folder_context {}" calls that tool; the tool's answer is the agent's answer.
+// says instead of thinking. "folder_context {}" calls that tool; the tool's answer is the agent's answer. "write {}"
+// is the one tool of its own: it writes a file in its folder.
 import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const say = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
 
 /** A minimal MCP client for one stdio server. */
 function connect(server) {
-  const child = spawn(server.command, server.args, { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+  const env = { ...process.env, ...Object.fromEntries((server.env ?? []).map(({ name, value }) => [name, value])) };
+  const child = spawn(server.command, server.args, { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true, env });
   const waiting = new Map();
   let nextId = 1;
   createInterface({ input: child.stdout }).on('line', (line) => {
@@ -29,11 +33,13 @@ function connect(server) {
 }
 
 const servers = [];
+let folder = process.cwd();
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, method, params } = JSON.parse(line);
   if (method === 'initialize') {
     say({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false }, agentInfo: { name: 'test-agent', version: '1' } } });
   } else if (method === 'session/new') {
+    folder = params.cwd;
     servers.push(...params.mcpServers.map(connect));
     say({ id, result: { sessionId: 'test-session' } });
   } else if (method === 'session/prompt') {
@@ -42,6 +48,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     if (asked.startsWith('inspect:')) {
       // Echo the wire shape to the isolated test profile, not to another tool.
       answer = JSON.stringify(params.prompt);
+    } else if (asked.startsWith('write ')) {
+      const { path, text } = JSON.parse(asked.slice(6));
+      mkdirSync(dirname(join(folder, path)), { recursive: true });
+      writeFileSync(join(folder, path), text);
+      answer = `Wrote ${path}`;
     } else if (servers.length) {
       const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(asked);
       const offers = await Promise.all(servers.map((server) => server.request('tools/list', {}).then((list) => list.result.tools.map((item) => item.name))));

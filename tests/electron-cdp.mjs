@@ -189,5 +189,5 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
   await send('Page.enable');
   // Resolves when the app's process ends (after a graceful quit, for example).
   const exited = new Promise((resolve) => child.once('exit', resolve));
-  return { send, evaluate, waitFor, shot, close, exited, logs, consoleLines, userData, handedBack: guard.count };
+  return { port, send, evaluate, waitFor, shot, close, exited, logs, consoleLines, userData, handedBack: guard.count };
 }

@@ -1,0 +1,176 @@
+// Motion (src/main/motion): a film made in conversation and by hand. A stand-in plays the agent, so no account is touched,
+// and nothing is downloaded. Where Motion's tools are on this computer (an installed Rout's, or the folder in
+// ROUT_MOTION_TOOLS) the film is drawn, checked and written too.
+// Usage: node tests/motion-test.mjs
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { appRoot, checkDir, launchApp, sleep } from './electron-cdp.mjs';
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push(Boolean(ok));
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  · ${detail}` : ''}`);
+}
+
+mkdirSync(checkDir, { recursive: true });
+const work = mkdtempSync(path.join(checkDir, 'motion-'));
+mkdirSync(path.join(work, 'profile', 'motion'), { recursive: true });
+writeFileSync(path.join(work, 'profile', 'motion', 'settings.json'), JSON.stringify({ agent: 'kiro' }));
+const installed = path.join(process.env.APPDATA ?? '', 'Rout', 'motion', 'tools');
+process.env.ROUT_TEST_AGENT = path.join(appRoot, 'tests', 'fixtures', 'test-agent.mjs');
+process.env.ROUT_FILMS = path.join(work, 'films');
+process.env.ROUT_MOTION_TOOLS ||= existsSync(installed) ? installed : path.join(work, 'tools');
+
+const scene = (id, words, ground) => `<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: ${ground}; }
+  #${id}-title { position: absolute; left: 160px; top: 380px; margin: 0; font: 400 200px/1 var(--display); }
+</style>
+<div id="root" data-composition-id="${id}" data-width="1920" data-height="1080" data-duration="3">
+  <h1 id="${id}-title">${words}</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  kit.enter(tl, '#${id}-title', 0.1, 'rise');
+  window.__timelines['${id}'] = tl;
+})();
+</script>
+</template>
+`;
+
+const app = await launchApp({ port: 9391, profile: path.join(path.basename(work), 'profile'), fresh: false });
+const press = async (key, code, keyCode, modifiers = 0) => {
+  await app.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: keyCode, modifiers, ...(key === 'Enter' ? { text: '\r' } : {}) });
+  await app.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode, modifiers });
+};
+const CTRL = 2;
+const enter = () => press('Enter', 'Enter', 13);
+const mouse = (type, x, y, more = {}) => app.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more });
+const boxOf = (selector) => app.waitFor(`(() => { const box = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect(); return box && box.width ? { x: box.x, y: box.y, width: box.width, height: box.height } : null; })()`, 8000);
+const click = async (selector) => {
+  const box = await boxOf(selector);
+  await mouse('mousePressed', box.x + box.width / 2, box.y + box.height / 2);
+  await mouse('mouseReleased', box.x + box.width / 2, box.y + box.height / 2);
+};
+
+try {
+  await app.waitFor("document.querySelector('.app') !== null", 20000);
+  await press('4', 'Digit4', 52, CTRL);
+  await app.waitFor("document.activeElement?.id === 'm-new'", 10000);
+  check('Ctrl+4 opens Motion, ready to be typed in', true);
+
+  // The first message makes the film. The stand-in answers with the tools it was handed.
+  await app.send('Input.insertText', { text: 'tools' });
+  await enter();
+  const id = await app.waitFor("document.querySelector('.m-studio') && window.rout.motion.films().then((films) => films[0]?.id || null)", 20000);
+  const film = (await app.evaluate('window.rout.motion.films()'))[0];
+  const now = () => app.evaluate(`window.rout.motion.open('${id}')`);
+  const answered = (after) =>
+    app.waitFor(`window.rout.motion.open('${id}').then(({ items, director }) => (director.state === 'idle' && items.slice(${after}).findLast((item) => item.type === 'agent')?.text) || null)`, 90000, 100);
+  const tools = await answered(0);
+  const wanted = ['film', 'scene', 'look', 'check', 'pace', 'listen', 'watch', 'find', 'get', 'imagine', 'cutout', 'footage', 'capture', 'speak', 'sound', 'music', 'blender', 'timeline', 'render', 'storyboard', 'ask', 'remember', 'guide'];
+  check('the agent gets the tools to make it with', wanted.every((tool) => tools.split(' ').includes(tool)), tools);
+  check('the film is a folder of its own', existsSync(path.join(film.path, 'index.html')) && film.path.startsWith(process.env.ROUT_FILMS), film.path);
+
+  /** Says something in the chat like a person does, and gives back what the stand-in answers. */
+  const say = async (words) => {
+    const { items } = await now();
+    await app.evaluate("document.getElementById('m-say').focus()");
+    await app.send('Input.insertText', { text: words });
+    await enter();
+    return answered(items.length);
+  };
+  const use = (tool, args = {}) => say(`${tool} ${JSON.stringify(args)}`);
+  const page = () => readFileSync(path.join(film.path, 'index.html'), 'utf8');
+  const clip = async (name) => (await now()).film.timeline.clips.find((one) => one.id === name);
+
+  await use('write', { path: 'compositions/sea.html', text: scene('sea', 'The sea', '#06324a') });
+  await use('write', { path: 'compositions/moon.html', text: scene('moon', 'The moon', '#2a2438') });
+  await use('music', { mood: 'cinematic', seconds: 6, name: 'score' });
+  const outline = await use('timeline', {
+    edits: [
+      { op: 'add', src: 'compositions/sea.html', start: 0, duration: 3 },
+      { op: 'add', src: 'compositions/moon.html', start: 3, duration: 3 },
+      { op: 'add', src: 'assets/score.wav', start: 0, volume: 0.4 },
+    ],
+  });
+  check('it writes scenes, a score and a timeline', /sea/.test(outline) && /moon/.test(outline) && /score/.test(outline), outline.split('\n')[0]);
+  check('they show up in the window', await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000));
+
+  // By hand: drag the second scene along, then think better of it.
+  const box = await boxOf('.m-clip.scene:nth-of-type(2), .m-row-body .m-clip.scene + .m-clip.scene');
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await mouse('mousePressed', from.x, from.y);
+  for (let step = 1; step <= 6; step++) {
+    await mouse('mouseMoved', from.x + (box.width / 3) * (step / 6), from.y);
+  }
+  await mouse('mouseReleased', from.x + box.width / 3, from.y);
+  await sleep(900);
+  const moved = await clip('moon');
+  check('a clip can be dragged', moved.start > 3.6 && moved.start < 4.4, `moon now starts at ${moved.start}`);
+  const told = await say('inspect: and now?');
+  const heard = /By hand[^"\\]*/.exec(told)?.[0] ?? '';
+  check('the agent hears about what was done by hand', /moon/i.test(heard) && /moved/.test(heard), heard);
+  await app.evaluate('document.activeElement?.blur()');
+  await press('z', 'KeyZ', 90, CTRL);
+  await sleep(700);
+  check('Ctrl+Z takes it back', (await clip('moon')).start === 3, `moon starts at ${(await clip('moon')).start}`);
+
+  // A question with choices is answered by clicking one.
+  const asked = (await now()).items.length;
+  await use('ask', { question: 'Which way?', options: [{ label: 'Deeper' }, { label: 'Higher', detail: 'Up to the moon' }] });
+  await click('.m-options button:nth-child(2)');
+  const picked = await app.waitFor(`window.rout.motion.open('${id}').then(({ items }) => items.slice(${asked}).find((item) => item.type === 'choice')?.picked || null)`, 8000);
+  check('a choice is picked with a click', picked === '2');
+  await answered(asked + 3).catch(() => undefined);
+
+  const before = page();
+  await use('timeline', { edits: [{ op: 'remove', id: 'sea' }] });
+  check('the agent changes the film', !page().includes('compositions/sea.html'));
+  await app.evaluate("[...document.querySelectorAll('.m-you-foot button')].at(-1).click()");
+  await sleep(800);
+  check('a message can be taken back, with everything it did', page() === before);
+
+  const engine = await app.evaluate("window.rout.motion.stones().then((stones) => stones.filter((one) => one.needed).every((one) => one.state === 'ready'))");
+  if (engine) {
+    const length = await app.waitFor("document.querySelector('.m-frame.on .stage-player:not(.waiting)')?.duration || null", 12000);
+    check('the preview plays the film itself', Math.abs(length - 6) < 0.1, `${length} s`);
+    await click('.m-play');
+    await sleep(1500);
+    await click('.m-play');
+    const reached = await app.evaluate("document.querySelector('.stage-player').currentTime");
+    check('it runs and stops with the play button', reached > 0.8 && reached < 3, `at ${reached.toFixed(2)} s`);
+    const seen = await use('look', { at: [1, 4] });
+    const step = (await now()).items.findLast((item) => item.type === 'step' && item.tool === 'look');
+    check('the agent sees frames of it, and so does the person', step?.images?.length > 0 && existsSync(path.join(film.path, step.images[0])), seen.slice(0, 90));
+    const faults = await use('check');
+    check('it can be checked for faults', /no (errors|faults)|nothing|fine|0 /i.test(faults), faults.slice(0, 120));
+    await use('render', { quality: 'draft', name: 'cut' });
+    const movie = (await now()).items.findLast((item) => item.type === 'movie');
+    const file = movie && path.join(film.path, movie.file);
+    check('the video is written', file && existsSync(file) && statSync(file).size > 20_000 && Math.abs(movie.seconds - 6) < 0.2, movie ? `${movie.file}, ${movie.seconds} s` : 'no video');
+  } else {
+    console.log("SKIP  drawing, checking and writing: Motion's tools aren't here (set ROUT_MOTION_TOOLS)");
+  }
+
+  // Away and back again: the chat and the film are still there.
+  const last = (await now()).items.length;
+  await app.evaluate("window.dispatchEvent(new CustomEvent('rout:films'))");
+  await app.waitFor("document.querySelector('.m-home .m-card') !== null", 8000);
+  await click('.m-home .m-card');
+  await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 10000);
+  check('the film and its chat are kept', (await now()).items.length === last);
+
+  const errors = app.consoleLines.filter((line) => line.startsWith('[e'));
+  check('no errors in the window', errors.length === 0, errors.slice(0, 2).join(' | '));
+} catch (error) {
+  check('run', false, String(error?.stack ?? error));
+  await app.shot('motion-failed.png').catch(() => undefined);
+} finally {
+  await app.close();
+  rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  console.log(`\n${results.filter(Boolean).length}/${results.length} checks passed`);
+  process.exitCode = results.every(Boolean) ? 0 : 1;
+}
