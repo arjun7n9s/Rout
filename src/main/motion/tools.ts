@@ -946,7 +946,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'footage',
-      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs where it's fast and fills in frames where it's slow. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. part: cuts a piece out of a picture or a video, sharp as it is. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
+      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs like a shutter where it's fast, and where it's slow the pictures between two frames are drawn, so it flows even at 0.2. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. closer makes a second size out of the same shot: 1.3 to 2 times closer on the subject, which it follows, or on a point (on). From 4K it loses nothing, from 1080p keep it under 1.6. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. part: cuts a piece out of a picture or a video, sharp as it is. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
       {
         file: { type: 'string' },
         name: { type: 'string' },
@@ -961,6 +961,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         match: { type: 'string', description: 'A picture or video in the film to look like' },
         look: { type: 'string', enum: Object.keys(GRADES) },
         shape: { type: 'string', enum: ['wide', 'tall', 'square'] },
+        closer: { type: 'number' },
+        on: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'For closer: x and y of the middle, in percent. The subject if not given' },
         sound: { type: 'string', enum: ['keep', 'none', 'voice'] },
         still: { type: 'number', description: 'Only take the frame at this second, as a picture' },
         part: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'Only this part: x, y, width, height in percent, as look with words says it' },
@@ -1007,6 +1009,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           ...(text(args.match) ? { match: asset(args.match) } : {}),
           look: text(args.look) || undefined,
           shape: text(args.shape) || undefined,
+          closer: num(args.closer),
+          ...(Array.isArray(args.on) && args.on.length === 2 ? { on: [Number(args.on[0]) / 100, Number(args.on[1]) / 100] as [number, number] } : {}),
           sound: text(args.sound) || undefined,
         }, signal);
         if (from) {
