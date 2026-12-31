@@ -548,7 +548,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     try {
       const [own, model] = await Promise.all([paceOfFilm(film), paceOfReference(film).catch(() => null)]);
       const { stills } = await look(film, { range: [0, length], count: 16 });
-      return [...judge(own, model).notes, aboutMurk(stills)].filter(Boolean);
+      return [...judge(own, model).notes, aboutMurk(stills, true)].filter(Boolean);
     } catch (error) {
       console.error('Could not measure the film', error);
       return [];
