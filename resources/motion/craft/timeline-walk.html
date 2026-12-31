@@ -1,0 +1,51 @@
+<!--
+Walk along the years
+group: data
+also: timeline animation, history line, years scroll, chronology, roadmap
+feels: time passing, how it came to this
+use: three to six dates that lead to each other
+not: for a list of dates nobody needs
+how: one long line, the camera walks along it and stops at each station for 1 to 1.5 s. It leaves fast and brakes softly. The gaps are true to scale when that says something. The year is the biggest thing, its picture stands on the line, the years in between pass as thin marks
+sound: footsteps or ticks for the years that pass, a soft hit at each stop
+see: 0.8, 1.7, 2.1, 2.9, 3.6, 4.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #f1ede4; }
+  #walk-world { position: absolute; inset: 0; }
+  #walk-line { position: absolute; left: -2000px; top: 800px; width: 12000px; height: 5px; background: #1c1a16; }
+  #walk-marks { position: absolute; left: -2000px; top: 770px; width: 12000px; height: 32px; background: repeating-linear-gradient(90deg, #1c1a16 0 3px, transparent 3px 100px); opacity: .45; }
+  .walk-year { position: absolute; top: 830px; margin: 0; font: 400 210px/1 "League Gothic"; color: #1c1a16; }
+  .walk-print { position: absolute; bottom: 280px; height: 560px; box-shadow: 0 24px 50px rgba(40, 30, 10, .3); }
+  .walk-say { position: absolute; top: 560px; margin: 0; width: 520px; font: 500 54px/1.15 "Playfair Display"; color: #1c1a16; }
+</style>
+<div id="root" data-composition-id="timeline-walk" data-width="1920" data-height="1080" data-duration="5">
+  <div id="walk-world">
+    <div id="walk-marks"></div><div id="walk-line"></div>
+    <img class="walk-print" style="left:380px" src="stock/pour.webp"><p class="walk-year" style="left:380px">1974</p><p class="walk-say" style="left:1260px">one man, one kettle</p>
+    <img class="walk-print" style="left:2700px" src="stock/bar.webp"><p class="walk-year" style="left:2700px">1997</p><p class="walk-say" style="left:3740px">the whole street smells of it</p>
+    <img class="walk-print" style="left:5400px" src="stock/cup.webp"><p class="walk-year" style="left:5400px">2024</p><p class="walk-say" style="left:6280px">nobody looks up any more</p>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#walk-world', { x: 760, y: 560, zoom: 1.12 });
+  const stops = [[960, 0], [3200, 1.45], [5920, 3.0]];
+  const prints = document.querySelectorAll('.walk-print');
+  const years = document.querySelectorAll('.walk-year');
+  const lines = document.querySelectorAll('.walk-say');
+  stops.forEach(([x, leave], i) => {
+    const arrive = i ? leave + 0.85 : 0.3;
+    cam.to(leave, { x, y: 560, zoom: 1, seconds: i ? 0.95 : 1.1, ease: i ? 'power3.inOut' : 'power2.out' });
+    // Pictures rise out of the line shortly before the camera gets there.
+    tl.fromTo(prints[i], { clipPath: 'inset(100% 0% 0% 0%)', y: 80 }, { clipPath: 'inset(0% 0% 0% 0%)', y: 0, duration: 0.6, ease: 'expo.out' }, arrive - 0.3);
+    kit.enter(tl, years[i], arrive - 0.2, 'rise', { by: 'letters', each: 0.03 });
+    kit.enter(tl, lines[i], arrive, 'rise', { each: 0.05 });
+  });
+  window.__timelines['timeline-walk'] = tl;
+})();
+</script>
+</template>

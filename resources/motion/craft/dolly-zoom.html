@@ -1,0 +1,33 @@
+<!--
+Dolly zoom
+group: camera
+also: vertigo effect, zolly, hitchcock zoom, jaws shot, trombone shot
+feels: the ground goes away, a terrible realisation
+use: the one moment somebody understands what has happened
+not: ever twice
+how: the person keeps exactly the same size while the world behind grows or shrinks by 30 to 60 percent, 1.2 to 2.5 s, evenly, and no other move. Needs the person cut out and a background without them (or a painted one)
+sound: all sound goes away except one rising tone
+see: 0.3, 1.1, 1.6, 2.1, 2.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #dz-back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(3px) brightness(.8); }
+  #dz-face { position: absolute; left: 520px; bottom: 0; width: 1180px; }
+</style>
+<div id="root" data-composition-id="dolly-zoom" data-width="1920" data-height="1080" data-duration="3">
+  <img id="dz-back" src="stock/bar.webp">
+  <img id="dz-face" src="stock/woman-cut.webp">
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Same person, same size. Only the room comes closer.
+  tl.fromTo('#dz-back', { scale: 1.02, transformOrigin: '56% 38%' }, { scale: 1.75, duration: 2.1, ease: 'power1.inOut' }, 0.45);
+  tl.to('#dz-back', { filter: 'blur(9px) brightness(.55)', duration: 2.1, ease: 'power1.inOut' }, 0.45);
+  tl.fromTo('#dz-face', { scale: 1, transformOrigin: '50% 40%' }, { scale: 1.02, duration: 3, ease: 'none' }, 0);
+  window.__timelines['dolly-zoom'] = tl;
+})();
+</script>
+</template>

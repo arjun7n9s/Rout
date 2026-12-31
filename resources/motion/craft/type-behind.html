@@ -1,0 +1,34 @@
+<!--
+Words behind somebody
+group: type
+also: text behind subject, depth text, occluded title, layered title
+feels: poster, film title, big budget
+use: a title over footage or a photo with one clear figure
+not: when the figure hides more than a third of the word: it still has to be read
+how: the word is huge and stands between background and figure. The figure covers a letter or two, never the first. It comes up from behind the ground line, a little slower than you think. Same light and grain on both
+sound: a wide low swell
+see: 0.3, 0.5, 0.65, 0.9, 1.6, 3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #depth-shot { position: absolute; inset: 0; }
+  #depth-title { position: absolute; left: 0; right: 0; top: 300px; margin: 0; text-align: center; font: 400 480px/1 "League Gothic"; letter-spacing: .02em; color: #fffaf0; }
+</style>
+<div id="root" data-composition-id="type-behind" data-width="1920" data-height="1080" data-duration="3.2">
+  <div id="depth-shot" class="kit-shot"><img src="stock/hiker.webp"><img src="stock/hiker-depth.webp"></div>
+  <h1 id="depth-title">ABOVE IT ALL</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const view = kit.shot(tl, '#depth-shot', { zoom: 1.1, x: 50, y: 44, slide: -1.2, light: 0.5, contrast: 1.12, haze: 0.2, dust: 0.4 });
+  view.to(0, { slide: 1.4, zoom: 1.17, seconds: 3.2, ease: 'sine.inOut' });
+  // What is nearer than 0.55 stands in front of the word.
+  view.behind('#depth-title', 0.55);
+  tl.fromTo('#depth-title', { y: 420 }, { y: 0, duration: 1.2, ease: 'expo.out' }, 0.35);
+  window.__timelines['type-behind'] = tl;
+})();
+</script>
+</template>

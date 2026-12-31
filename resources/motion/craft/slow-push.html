@@ -1,0 +1,29 @@
+<!--
+Slow push
+group: camera
+also: push in, dolly in, creep in, ken burns, slow zoom
+feels: it matters now, pressure, intimacy
+use: a face while it understands something, a sentence that gets serious, the last ten seconds before the hit
+not: on every shot: then it says nothing. Not faster just because the shot is long
+how: 1.5 to 2.5 percent a second, straight or eased only at its start, still going when the cut comes. Under 1 percent nobody sees it. Aim at the eyes, not at the middle
+sound: the room gets quieter, a low tone comes up under the voice
+see: 0, 1, 2, 3, 3.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #push-shot { position: absolute; inset: 0; }
+</style>
+<div id="root" data-composition-id="slow-push" data-width="1920" data-height="1080" data-duration="4">
+  <div id="push-shot" class="kit-shot"><img src="stock/woman.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const face = kit.shot(tl, '#push-shot', { zoom: 1.04, x: 55, y: 44, dust: 0.1, haze: 0 });
+  face.to(0, { zoom: 1.32, x: 57, y: 34, seconds: 4, ease: 'power1.in' });
+  window.__timelines['slow-push'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,44 @@
+<!--
+Words that build the frame
+group: type
+also: kinetic typography, spoken word layout, lyric video, word blocks
+feels: a voice you can see, urgent, musical
+use: a strong sentence without a picture, lyrics, manifestos
+not: for facts that need a picture, or longer than eight seconds
+how: every word on its own spoken moment. The words that count are three to six times as big, the small ones tuck into the gaps, all edges line up. The camera moves to make room, nothing fades
+sound: the voice is enough. A low hit under the one big word
+see: 0.35, 0.7, 1.1, 1.35, 2.0, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #101010; }
+  #kin-world { position: absolute; inset: 0; }
+  #kin-world p { position: absolute; margin: 0; font: 400 100px/.86 "Archivo Black"; letter-spacing: -.04em; color: #f3efe6; white-space: nowrap; transform-origin: 0 100%; }
+</style>
+<div id="root" data-composition-id="word-by-word" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="kin-world">
+    <p class="kin" data-layout-allow-overflow style="left:200px;top:180px;font-size:120px">you don't</p>
+    <p class="kin" data-layout-allow-overflow style="left:192px;top:290px;font-size:330px">NEED</p>
+    <p class="kin" data-layout-allow-overflow style="left:1105px;top:500px;font-size:120px">another</p>
+    <p class="kin" data-layout-allow-overflow style="left:192px;top:590px;font-size:470px;color:#ff5a36">TOOL</p>
+    <p class="kin" data-layout-allow-overflow style="left:200px;top:1060px;font-size:180px">you need less.</p>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // The start of every group, taken from the voice.
+  const spoken = [0.2, 0.55, 0.95, 1.25, 2.2];
+  const cam = kit.camera(tl, '#kin-world', { x: 640, y: 400, zoom: 1.5 });
+  document.querySelectorAll('.kin').forEach((word, i) => {
+    tl.fromTo(word, { opacity: 0, scale: 0.7, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.18, ease: 'back.out(1.6)' }, spoken[i]);
+  });
+  cam.to(0.9, { x: 960, y: 520, zoom: 1.05, seconds: 0.55 });
+  cam.to(2.0, { x: 960, y: 760, zoom: 0.98, seconds: 0.6 });
+  tl.to('.kin:nth-child(-n+4)', { opacity: 0.16, duration: 0.25 }, 2.15);
+  window.__timelines['word-by-word'] = tl;
+})();
+</script>
+</template>

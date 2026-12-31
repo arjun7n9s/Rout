@@ -1,0 +1,33 @@
+<!--
+Zoom through
+group: joins
+also: push through, dive in, infinite zoom, zoom transition
+feels: falling into it, curiosity, one world inside another
+use: a detail that contains the next idea: an eye, a screen, a window, a dot on a map
+not: twice in one film, or into nothing in particular
+how: 0.5 to 0.7 s, growing by the same share every moment (never linear), the target stays where it is, the cut at the fastest point, the next shot arrives slightly too close and settles
+sound: a riser or a whoosh that drops in pitch, a soft thump on arrival
+see: 0.5, 1.12, 1.22, 1.3, 1.42, 2.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #zoom-a, #zoom-b { position: absolute; inset: 0; }
+  #zoom-a img, #zoom-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+</style>
+<div id="root" data-composition-id="zoom-through" data-width="1920" data-height="1080" data-duration="2.6">
+  <div id="zoom-a"><img src="stock/cup.webp"></div>
+  <div id="zoom-b"><img src="stock/peak.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Straight into the white leaf in the foam, out over the snow.
+  tl.fromTo('#zoom-a img', { scale: 1 }, { scale: 1.05, duration: 0.95, ease: 'none', transformOrigin: '47% 47%' }, 0);
+  kit.cut(tl, '#zoom-a', '#zoom-b', 0.95, 'zoom', { x: 900, y: 510, seconds: 0.62 });
+  tl.fromTo('#zoom-b img', { scale: 1 }, { scale: 1.05, duration: 1.1, ease: 'none' }, 1.5);
+  window.__timelines['zoom-through'] = tl;
+})();
+</script>
+</template>

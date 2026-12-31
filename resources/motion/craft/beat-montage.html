@@ -1,0 +1,48 @@
+<!--
+Montage on the beat
+group: energy
+also: music montage, fast cuts, beat sync edit, hype edit, sizzle reel, velocity edit
+feels: energy, so much of it
+use: an opening, a result, a year in ten seconds
+not: with every cut on every beat: then it's a metronome
+how: cut on the bar, then on the beat, then on half beats, then hold two beats on the best shot. Sizes alternate far, near, middle; directions go on. On each cut the shot is 8 percent larger and settles within 5 frames. The cut sits on the frame of the beat or one before, never after
+sound: the music, plus the real sound of two or three of the shots
+see: 0.3, 1.05, 1.6, 2.05, 2.55, 3.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .beat { position: absolute; inset: 0; overflow: hidden; }
+  .beat img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #beat-light { position: absolute; inset: 0; background: #fff; opacity: 0; }
+</style>
+<div id="root" data-composition-id="beat-montage" data-width="1920" data-height="1080" data-duration="4.2">
+  <div class="beat"><img src="stock/peak.webp"></div>
+  <div class="beat"><img src="stock/surfer.webp"></div>
+  <div class="beat"><img src="stock/pour.webp"></div>
+  <div class="beat"><img src="stock/park.webp"></div>
+  <div class="beat"><img src="stock/skater.webp" style="object-position:70% 30%"></div>
+  <div class="beat"><img src="stock/bar.webp"></div>
+  <div class="beat"><img src="stock/cup.webp"></div>
+  <div class="beat"><img src="stock/hiker.webp"></div>
+  <div id="beat-light"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // 120 beats a minute. Bars first, then beats, then halves, then a breath on the best one.
+  const beat = 60 / 120;
+  const cuts = [0, 2, 3, 4, 4.5, 5, 5.5, 6].map((n) => n * beat);
+  document.querySelectorAll('.beat').forEach((shot, i) => {
+    const [start, end] = [cuts[i], cuts[i + 1] ?? 4.2];
+    const picture = shot.firstElementChild;
+    tl.fromTo(shot, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, start);
+    tl.fromTo(picture, { scale: 1.2 }, { scale: 1.1, duration: 0.22, ease: 'power3.out' }, start);
+    tl.to(picture, { scale: 1.06, x: i % 2 ? -24 : 24, duration: Math.max(0.05, end - start - 0.22), ease: 'none' }, start + 0.22);
+  });
+  tl.fromTo('#beat-light', { opacity: 0.75 }, { opacity: 0, duration: 0.18, ease: 'power2.out', immediateRender: false }, cuts[7]);
+  window.__timelines['beat-montage'] = tl;
+})();
+</script>
+</template>

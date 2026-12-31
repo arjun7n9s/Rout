@@ -1,0 +1,32 @@
+<!--
+Light burn
+group: joins
+also: light leak transition, film burn, overexposed cut, sun flare cut
+feels: warm, memory, summer, the end of a reel
+use: travel, weddings, childhood, music; between shots that share warm light
+not: in technology or crime, or on every cut: twice a film
+how: 0.5 to 0.8 s, red outside, orange, then nearly white, screened over the picture, moving in from one side. The cut hides in the two brightest frames
+sound: a soft swell with tape noise, a projector's flutter
+see: 0.5, 1.0, 1.1, 1.18, 1.32, 2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #burn-a, #burn-b { position: absolute; inset: 0; }
+  #burn-a img, #burn-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+</style>
+<div id="root" data-composition-id="light-burn" data-width="1920" data-height="1080" data-duration="2.4">
+  <div id="burn-a"><img src="stock/hiker.webp"></div>
+  <div id="burn-b"><img src="stock/surfer.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#burn-a img', { scale: 1.02 }, { scale: 1.07, duration: 1.4, ease: 'none' }, 0);
+  tl.fromTo('#burn-b img', { scale: 1.09 }, { scale: 1.04, duration: 2.4, ease: 'none' }, 0);
+  kit.cut(tl, '#burn-a', '#burn-b', 0.85, 'burn', { seconds: 0.8 });
+  window.__timelines['light-burn'] = tl;
+})();
+</script>
+</template>

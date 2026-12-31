@@ -1,0 +1,53 @@
+<!--
+Worn tape
+group: old
+also: VHS effect, analog video, camcorder, 90s home video, tape look, retro
+feels: home video, the nineties, found footage
+use: memories, childhood, a flashback, fake archive
+not: over type that has to be read, or in the whole film
+how: 4:3 inside black, colours a few pixels off to the right, soft sideways but not up and down, lines, a band of noise that wanders up every few seconds, blacks lifted, a date in the corner. Small doses of each instead of a lot of one. The footage tool has look vhs for video
+sound: tape hiss, a click at the start, slightly wobbling music
+see: 0.1, 0.8, 1.5, 2.2, 3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #000; }
+  #tape { position: absolute; left: 240px; top: 0; width: 1440px; height: 1080px; overflow: hidden; filter: url(#tape-colour) contrast(.9) brightness(1.08) saturate(1.35); }
+  #tape img { width: 100%; height: 100%; object-fit: cover; filter: blur(1.6px); }
+  #tape-lines { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .16) 0 2px, transparent 2px 5px); }
+  #tape-noise { position: absolute; left: 0; right: 0; height: 120px; opacity: .75; mix-blend-mode: screen; background-size: 300px 60px; }
+  #tape-date { position: absolute; left: 70px; bottom: 80px; margin: 0; font: 700 62px/1.25 "Space Mono"; color: #f4f1e2; text-shadow: 4px 0 0 rgba(255, 60, 60, .55), -4px 0 0 rgba(60, 200, 255, .5); }
+</style>
+<div id="root" data-composition-id="vhs" data-width="1920" data-height="1080" data-duration="3.4">
+  <svg width="0" height="0" style="position:absolute"><filter id="tape-colour" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+    <feColorMatrix in="SourceGraphic" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="r"/><feOffset in="r" dx="7" result="r2"/>
+    <feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="g"/>
+    <feColorMatrix in="SourceGraphic" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="b"/><feOffset in="b" dx="-6" result="b2"/>
+    <feBlend in="r2" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b2" mode="screen"/></filter></svg>
+  <div id="tape">
+    <img src="stock/skater.webp">
+    <div id="tape-lines"></div>
+    <div id="tape-noise"></div>
+    <p id="tape-date">PLAY ▶<br>AUG 14 1996</p>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const noise = document.querySelector('#tape-noise');
+  noise.style.backgroundImage = kit.noise('0.012 0.9', 3.2, 4, 300);
+  const chance = kit.dice(6);
+  tl.fromTo('#tape img', { scale: 1.12, x: 0 }, { scale: 1.2, x: -30, duration: 3.4, ease: 'none' }, 0);
+  tl.fromTo(noise, { y: 1080 }, { y: -140, duration: 2.6, ease: 'none' }, 0.2);
+  for (let time = 0; time < 3.4; time += 1 / 12) {
+    tl.set(noise, { backgroundPosition: `${Math.round(chance() * 300)}px ${Math.round(chance() * 60)}px` }, time);
+    // The picture hangs a little loose.
+    tl.set('#tape', { y: Math.round((chance() - 0.5) * 3) }, time);
+  }
+  kit.glitch(tl, '#tape img', 0.05, { seconds: 0.25, power: 0.6 });
+  window.__timelines['vhs'] = tl;
+})();
+</script>
+</template>

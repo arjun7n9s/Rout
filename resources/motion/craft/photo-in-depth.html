@@ -1,0 +1,29 @@
+<!--
+Walk into a photo
+group: camera
+also: 2.5D parallax, depth parallax, camera projection, 3D photo
+feels: a still that is alive, presence, being there
+use: one strong photo has to carry three to six seconds: history, travel, a person in a place
+not: flat pictures without a near and a far, or far enough that edges stretch: 3 percent sideways is plenty
+how: near things pass faster than far ones. Slide 2 to 3 percent and push 6 to 12 at the same time, slow at both ends. Dust and a little haze between the layers do half of the work
+sound: the place itself: wind, a street, a room
+see: 0, 1, 2, 3, 3.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #walk-shot { position: absolute; inset: 0; }
+</style>
+<div id="root" data-composition-id="photo-in-depth" data-width="1920" data-height="1080" data-duration="4">
+  <div id="walk-shot" class="kit-shot"><img src="stock/hiker.webp"><img src="stock/hiker-depth.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const view = kit.shot(tl, '#walk-shot', { zoom: 1.08, x: 48, y: 46, slide: -2.6, haze: 0.5, dust: 0.7, glow: 0.5 });
+  view.to(0, { slide: 2.6, zoom: 1.2, x: 45, y: 45, seconds: 4, ease: 'sine.inOut' });
+  window.__timelines['photo-in-depth'] = tl;
+})();
+</script>
+</template>

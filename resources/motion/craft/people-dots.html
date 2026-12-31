@@ -1,0 +1,52 @@
+<!--
+Every dot is somebody
+group: data
+also: unit chart, isotype, one in ten, waffle chart, dot people, share of people
+feels: it could be me
+use: shares of people: one in five, 37 of 100
+not: for money or more than 200 units
+how: first all of them stand there, equal, half a second. Then the ones we mean step out of the grid and gather, 15 ms apart, and take the accent colour. The sentence says it as a count, not a percentage
+sound: many small ticks that become one sound
+see: 0.25, 0.7, 1.3, 1.55, 1.9, 3.3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #f2ede3; }
+  #dots-field i { position: absolute; width: 46px; height: 46px; border-radius: 50%; background: #1d1b17; }
+  #dots-say { position: absolute; left: 1180px; top: 330px; margin: 0; font: 700 128px/.98 "Inter"; letter-spacing: -.045em; color: #1d1b17; }
+  #dots-say b { color: #e2482d; }
+</style>
+<div id="root" data-composition-id="people-dots" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="dots-field"></div>
+  <h1 id="dots-say"><b>7 of 10</b><br>people keep<br>twenty tabs<br>open</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const field = document.querySelector('#dots-field');
+  const chance = kit.dice(9);
+  const [columns, rows, share] = [10, 10, 0.7];
+  const order = Array.from({ length: columns * rows }, (_, i) => i).sort(() => chance() - 0.5);
+  const chosen = new Set(order.slice(0, columns * rows * share));
+  let place = 0;
+  for (let i = 0; i < columns * rows; i++) {
+    const dot = document.createElement('i');
+    const [x, y] = [170 + (i % columns) * 88, 118 + Math.floor(i / columns) * 88];
+    field.append(dot);
+    gsap.set(dot, { x, y });
+    tl.fromTo(dot, { scale: 0 }, { scale: 1, duration: 0.25, ease: 'back.out(2)' }, 0.1 + chance() * 0.35);
+    if (chosen.has(i)) {
+      // They walk to new places in rows of their own, closer together and larger.
+      const own = place++;
+      tl.to(dot, { x: 180 + (own % 10) * 92, y: 214 + Math.floor(own / 10) * 92, scale: 1.5, backgroundColor: '#e2482d', duration: 0.6, ease: 'power3.inOut' }, 1.1 + own * 0.008);
+    } else {
+      tl.to(dot, { opacity: 0.1, y: y + (y > 500 ? 60 : -60), duration: 0.5, ease: 'power2.inOut' }, 1.1);
+    }
+  }
+  kit.enter(tl, '#dots-say', 1.5, 'rise', { each: 0.06 });
+  window.__timelines['people-dots'] = tl;
+})();
+</script>
+</template>

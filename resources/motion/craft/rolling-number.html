@@ -1,0 +1,53 @@
+<!--
+Rolling number
+group: type
+also: odometer, counter, number roll, count up, slot numbers, statistics, big number, revenue figure, users milestone
+feels: growing, how much, unbelievable
+use: the one figure the film is about
+not: for years, small numbers or three figures at once
+how: 1.2 to 1.8 s, wheels turn like a meter's: the last digit fastest, the first one lands last. Slow at the end. The unit is a quarter as tall. Hold the result for a second
+sound: ticks that slow down, a low hit on the last wheel
+see: 0.2, 0.45, 0.8, 1.3, 1.9, 2.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #f4f1ea; }
+  #roll { position: absolute; left: 170px; top: 270px; display: flex; font: 400 420px/1 "Archivo Black"; letter-spacing: -.04em; color: #14130f; }
+  .wheel { display: block; height: 1em; overflow: hidden; }
+  .wheel > span { display: block; }
+  .wheel i { display: block; height: 1em; font-style: normal; text-align: center; }
+  #roll-unit { position: absolute; left: 186px; top: 730px; margin: 0; font: 500 74px/1.2 "Inter"; color: #6d675b; }
+</style>
+<div id="root" data-composition-id="rolling-number" data-width="1920" data-height="1080" data-duration="3">
+  <div id="roll" data-layout-allow-overflow></div>
+  <p id="roll-unit">windows opened a day, by one person</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const figure = '1,284';
+  const box = document.querySelector('#roll');
+  const digits = [...figure];
+  digits.forEach((sign, i) => {
+    const wheel = document.createElement('span');
+    wheel.className = 'wheel';
+    wheel.setAttribute('data-layout-allow-overflow', '');
+    if (/\d/.test(sign)) {
+      // Later wheels turn more often. All of them end on their own digit.
+      const turns = i + 1;
+      const run = Array.from({ length: turns * 10 + Number(sign) + 1 }, (_, n) => `<i>${n % 10}</i>`).join('');
+      wheel.innerHTML = `<span>${run}</span>`;
+      box.append(wheel);
+      tl.fromTo(wheel.firstChild, { y: '0em' }, { y: `${-(turns * 10 + Number(sign))}em`, duration: 1.3 + (digits.length - i) * 0.12, ease: 'power3.out' }, 0.25);
+    } else {
+      wheel.innerHTML = `<i>${sign}</i>`;
+      box.append(wheel);
+    }
+  });
+  kit.enter(tl, '#roll-unit', 1.7, 'blur', { each: 0.05 });
+  window.__timelines['rolling-number'] = tl;
+})();
+</script>
+</template>

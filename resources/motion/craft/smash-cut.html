@@ -1,0 +1,44 @@
+<!--
+Smash cut
+group: joins
+also: hard contrast cut, stop-down, cut to black, cut to silence
+feels: a slap, a joke, the truth
+use: from loud to dead quiet, from many to one, from a plan to what really happened
+not: when both sides have the same energy: the contrast is the whole trick
+how: 3 to 6 shots of 3 to 5 frames that get shorter, then one still frame that holds for more than a second. No blend, no move
+sound: everything stops within one frame. Leave half a second of nothing before the next word
+see: 0.2, 0.7, 1.05, 1.15, 1.4, 2.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .smash { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #smash-quiet { position: absolute; inset: 0; background: #050506; }
+  #smash-line { position: absolute; left: 0; right: 0; top: 500px; margin: 0; text-align: center; font: 500 46px/1 "Inter"; color: #d9d6cf; }
+</style>
+<div id="root" data-composition-id="smash-cut" data-width="1920" data-height="1080" data-duration="3">
+  <img class="smash" src="stock/park.webp">
+  <img class="smash" src="stock/surfer.webp">
+  <img class="smash" src="stock/skater.webp">
+  <img class="smash" src="stock/pour.webp">
+  <img class="smash" src="stock/peak.webp">
+  <img class="smash" src="stock/bar.webp">
+  <div id="smash-quiet"><p id="smash-line">and then it was Monday.</p></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Faster and faster, each one a little closer than the last.
+  const starts = [0, 0.36, 0.62, 0.82, 0.98, 1.1];
+  const shots = document.querySelectorAll('.smash');
+  shots.forEach((shot, i) => {
+    tl.fromTo(shot, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, starts[i]);
+    tl.fromTo(shot, { scale: 1.1 + i * 0.06 }, { scale: 1.16 + i * 0.06, duration: 0.4, ease: 'none' }, starts[i]);
+  });
+  tl.fromTo('#smash-quiet', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, 1.2);
+  tl.fromTo('#smash-line', { opacity: 0 }, { opacity: 1, duration: 0.001 }, 1.75);
+  window.__timelines['smash-cut'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,54 @@
+<!--
+Bars that race
+group: data
+also: bar chart, ranking, comparison chart, infographic bars, bar growth, compare numbers, biggest, top list, market share
+feels: clear, a contest
+use: three to six amounts of the same kind, where one stands out
+not: for shares of a whole, or changes over many years
+how: sorted, one colour for all, the accent only on the one that matters. They start 60 ms apart from the baseline and take 0.9 s with a long tail, the figure rides on the end. The important one starts last and passes the others. Then hold for 1.5 s
+sound: a soft rising run, a hit when the big one lands
+see: 0.4, 0.65, 0.95, 1.3, 1.6, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #11151c; }
+  #bar-title { position: absolute; left: 150px; top: 92px; margin: 0; font: 700 66px/1.1 "Inter"; letter-spacing: -.025em; color: #eef2f7; }
+  .bar { position: absolute; left: 560px; height: 104px; width: 1px; border-radius: 0 14px 14px 0; background: #3b4656; transform-origin: 0 50%; }
+  .bar-name, .bar-value { position: absolute; margin: 0; font: 600 44px/104px "Inter"; color: #c4ccd8; white-space: nowrap; }
+  .bar-name { left: 150px; }
+  .bar-value { font-variant-numeric: tabular-nums; }
+</style>
+<div id="root" data-composition-id="bars" data-width="1920" data-height="1080" data-duration="3.6">
+  <h2 id="bar-title">Minutes lost to switching windows, per day</h2>
+  <div id="bar-field"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const rows = [['Writers', 38], ['Designers', 52], ['Students', 61], ['Developers', 97, true]];
+  const field = document.querySelector('#bar-field');
+  const most = Math.max(...rows.map(([, value]) => value));
+  kit.enter(tl, '#bar-title', 0.15, 'rise', { each: 0.03 });
+  rows.forEach(([name, value, hero], i) => {
+    const top = 290 + i * 172;
+    field.insertAdjacentHTML('beforeend', `<p class="bar-name" style="top:${top}px">${name}</p><i class="bar" style="top:${top}px"></i><p class="bar-value" style="top:${top}px"></p>`);
+    const [label, bar, figure] = [...field.children].slice(-3);
+    if (hero) {
+      bar.style.background = '#ffb02e';
+      label.style.color = figure.style.color = '#ffb02e';
+    }
+    const start = hero ? 1.15 : 0.45 + i * 0.07;
+    const long = (value / most) * 1040;
+    const grow = { duration: hero ? 1.05 : 0.9, ease: 'power4.out' };
+    kit.enter(tl, label, 0.35 + i * 0.05, 'blur');
+    tl.fromTo(bar, { width: 0 }, { width: long, ...grow }, start);
+    tl.fromTo(figure, { x: 584, opacity: 0 }, { x: 584 + long, ...grow }, start);
+    tl.to(figure, { opacity: 1, duration: 0.15 }, start);
+    kit.count(tl, figure, start, { to: value, seconds: grow.duration, ease: grow.ease });
+  });
+  window.__timelines['bars'] = tl;
+})();
+</script>
+</template>

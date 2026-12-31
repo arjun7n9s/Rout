@@ -1,0 +1,44 @@
+<!--
+A mark that builds itself
+group: shapes
+also: logo animation, logo sting, logo reveal, brand intro, outro, bumper
+feels: inevitable, one idea
+use: the end of a film, or a two-second opener
+not: as the first thing in a story, or with flares and particles that have nothing to do with the mark
+how: start from the finished mark and go back: which one shape is it made of? Build it from that in 0.8 to 1.2 s, parts 2 to 4 frames apart, one hit when it closes, 2 percent too large, settle, and then perfectly still for at least 1.2 s. The name comes last and quieter. Always the real file, never redrawn
+sound: two or three notes on the parts, the last one on the closing hit
+see: 0.35, 0.75, 0.95, 1.28, 1.7, 2.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #f6f3ec; }
+  #mark { position: absolute; left: 510px; top: 290px; width: 500px; height: 500px; overflow: visible; }
+  #mark-name { position: absolute; left: 1010px; top: 446px; margin: 0; font: 600 170px/1.1 "Outfit"; letter-spacing: -.045em; color: #17181c; }
+</style>
+<div id="root" data-composition-id="logo-build" data-width="1920" data-height="1080" data-duration="3.2">
+  <svg id="mark" viewBox="0 0 100 100"><circle class="mark-part" cx="28" cy="28" r="18" fill="#17181c"/><circle class="mark-part" cx="72" cy="28" r="18" fill="#17181c"/><circle class="mark-part" cx="28" cy="72" r="18" fill="#17181c"/><rect id="mark-last" class="mark-part" x="54" y="54" width="36" height="36" rx="18" fill="#ff4b2b"/></svg>
+  <h1 id="mark-name">quarto</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Everything is one dot. It splits, travels and closes the square. The last part is the one that's different.
+  const parts = [...document.querySelectorAll('.mark-part')];
+  const close = 1.25;
+  gsap.set(parts, { transformOrigin: '50% 50%' });
+  const middle = [[22, 22], [-22, 22], [22, -22], [-22, -22]];
+  parts.forEach((part, i) => {
+    tl.fromTo(part, { x: middle[i][0], y: middle[i][1], scale: 0 }, { scale: 1, duration: 0.35, ease: 'back.out(2)' }, 0.15);
+    tl.to(part, { x: 0, y: 0, duration: 0.5, ease: 'expo.inOut' }, 0.62 + i * 0.06);
+  });
+  tl.fromTo('#mark', { rotation: -90, x: 200 }, { rotation: 0, duration: 0.75, ease: 'expo.inOut' }, 0.5);
+  tl.to('#mark-last', { attr: { rx: 0 }, duration: 0.16, ease: 'power3.in' }, close - 0.12);
+  tl.to('#mark', { scale: 1.05, duration: 0.05, ease: 'none' }, close);
+  tl.to('#mark', { scale: 0.72, x: 0, duration: 0.6, ease: 'expo.inOut' }, close + 0.12);
+  kit.enter(tl, '#mark-name', close + 0.42, 'rise', { by: 'letters', each: 0.03, seconds: 0.55 });
+  window.__timelines['logo-build'] = tl;
+})();
+</script>
+</template>

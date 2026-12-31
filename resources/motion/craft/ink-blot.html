@@ -1,0 +1,33 @@
+<!--
+Ink blot
+group: joins
+also: ink wipe, paint transition, liquid matte, organic wipe
+feels: handmade, dreamlike, a memory soaking through
+use: into the past, a story's next chapter, films about writing, art, nature
+not: in a clean product film
+how: 0.6 to 0.9 s, several spots that start at different moments and grow into each other, the ink's colour a finger's width ahead of the picture
+sound: a wet soft swell, paper, no whoosh
+see: 0.5, 1.1, 1.25, 1.4, 1.55, 2.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #blot-a, #blot-b { position: absolute; inset: 0; }
+  #blot-a img, #blot-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #blot-b img { filter: sepia(.7) contrast(1.05); }
+</style>
+<div id="root" data-composition-id="ink-blot" data-width="1920" data-height="1080" data-duration="2.6">
+  <div id="blot-a"><img src="stock/pour.webp"></div>
+  <div id="blot-b"><img src="stock/woman.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#blot-a img', { scale: 1.02 }, { scale: 1.08, duration: 2, ease: 'none' }, 0);
+  tl.fromTo('#blot-b img', { scale: 1.1 }, { scale: 1.04, duration: 2.6, ease: 'none' }, 0);
+  kit.cut(tl, '#blot-a', '#blot-b', 0.8, 'blot', { x: 1160, y: 640, color: '#17100a', seconds: 0.85 });
+  window.__timelines['ink-blot'] = tl;
+})();
+</script>
+</template>

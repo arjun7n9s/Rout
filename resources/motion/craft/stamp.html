@@ -1,0 +1,42 @@
+<!--
+Stamp
+group: paper
+also: rubber stamp, approved, rejected, classified, seal
+feels: official, final, a verdict
+use: approved, rejected, sold, a date: the end of a sentence
+not: more than once in a film
+how: comes down from 1.8 times its size in 3 frames, stands still for one, the paper jumps a few pixels. Ink is uneven and multiplied on the paper, 8 to 14 degrees crooked
+sound: a dull wooden thud with a rattle
+see: 0.5, 0.84, 0.88, 0.95, 1.4, 2.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #38424a; }
+  #st-world { position: absolute; inset: 0; }
+  #st-page { position: absolute; left: 460px; top: 90px; width: 1000px; height: 1300px; rotate: 1.5deg; background: #f6f1e4; box-shadow: 0 30px 70px rgba(0, 0, 0, .45); }
+  #st-page p { margin: 0; padding: 90px 90px 0; font: 400 40px/1.7 "IBM Plex Mono"; color: #45413a; }
+  #st-ink { position: absolute; left: 560px; top: 420px; padding: 18px 46px 26px; border: 16px solid #c21f1f; border-radius: 20px; font: 400 230px/1 "League Gothic"; letter-spacing: .03em; color: #c21f1f; rotate: -11deg; mix-blend-mode: multiply; }
+</style>
+<div id="root" data-composition-id="stamp" data-width="1920" data-height="1080" data-duration="2.4">
+  <div id="st-world">
+    <div id="st-page"><p data-layout-allow-overlap>Application 4471<br><br>One more meeting about the last meeting, forty minutes, all hands, camera on.<br><br>Reason: we have always done it this way.</p></div>
+    <div id="st-ink" data-layout-allow-overlap>DENIED</div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const hit = 0.9;
+  kit.boil(tl, '#st-ink', { rough: 4, rate: 0, grain: 0.09 });
+  const cam = kit.camera(tl, '#st-world', { y: 560, zoom: 1.05 });
+  tl.fromTo('#st-ink', { scale: 1.8, opacity: 0 }, { scale: 1, opacity: 0.9, duration: 0.1, ease: 'power3.in' }, hit - 0.1);
+  tl.fromTo('#st-page', { y: 0 }, { y: 9, duration: 0.04, ease: 'none' }, hit);
+  tl.to('#st-page', { y: 0, duration: 0.25, ease: 'power2.out' }, hit + 0.04);
+  cam.shake(hit + 0.03, 12, 0.25);
+  cam.to(hit + 0.4, { x: 940, y: 540, zoom: 1.25, seconds: 1.1, ease: 'power2.inOut' });
+  window.__timelines['stamp'] = tl;
+})();
+</script>
+</template>

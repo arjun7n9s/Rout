@@ -1,0 +1,30 @@
+<!--
+Lines out of a slit
+group: type
+also: masked reveal, mask rise, text slide up, editorial title
+feels: calm, sure, expensive
+use: the workhorse for titles, quotes, chapter names
+not: for words that should hit
+how: each line comes up from behind its own lower edge, 0.6 to 0.8 s on a long tail, lines 80 to 120 ms apart, one side slightly turned. Then it stands still
+sound: a soft brush of air, or nothing
+see: 0.3, 0.42, 0.55, 0.75, 1.2, 2.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #ece6d9; }
+  #line-text { position: absolute; left: 180px; top: 250px; margin: 0; font: 500 210px/1.02 "Playfair Display"; letter-spacing: -.03em; color: #15130f; }
+  #line-text i { color: #b3331f; }
+</style>
+<div id="root" data-composition-id="line-reveal" data-width="1920" data-height="1080" data-duration="2.6">
+  <h1 id="line-text">The city<br>that forgot<br><i>to sleep</i></h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  kit.enter(tl, '#line-text', 0.25, 'rise', { each: 0.07, seconds: 0.75 });
+  window.__timelines['line-reveal'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,36 @@
+<!--
+Share in a ring
+group: data
+also: donut chart, percentage circle, progress ring, pie chart, percent of customers, how many of all
+feels: simple, exact
+use: one share of a whole
+not: to compare several: use bars
+how: one ring, thick as a fifth of its size, the rest hardly visible. It closes in 1 to 1.3 s, fast first, the figure in the middle counts with it and is the largest thing in the frame
+sound: a rising tone that stops with the ring
+see: 0.3, 0.6, 0.85, 1.2, 1.8, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #17102b; }
+  #ring-art { position: absolute; left: 460px; top: 40px; width: 1000px; height: 1000px; rotate: -90deg; }
+  #ring-art circle { fill: none; stroke-width: 96; }
+  #ring-figure { position: absolute; left: 0; right: 0; top: 388px; margin: 0; text-align: center; font: 700 290px/1 "Inter"; letter-spacing: -.07em; font-variant-numeric: tabular-nums; color: #fff; }
+</style>
+<div id="root" data-composition-id="share-ring" data-width="1920" data-height="1080" data-duration="2.8">
+  <svg id="ring-art" viewBox="0 0 1000 1000"><circle cx="500" cy="500" r="400" stroke="#2d2150"/><circle id="ring-share" cx="500" cy="500" r="400" stroke="#ff7ad1" stroke-linecap="round"/></svg>
+  <p id="ring-figure">0%</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const share = 0.68;
+  const round = 2 * Math.PI * 400;
+  tl.fromTo('#ring-art', { scale: 0.92, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.5, ease: 'expo.out' }, 0.1);
+  tl.fromTo('#ring-share', { strokeDasharray: `0.01 ${round}` }, { strokeDasharray: `${round * share} ${round}`, duration: 1.3, ease: 'power3.out' }, 0.45);
+  kit.count(tl, '#ring-figure', 0.45, { to: share * 100, seconds: 1.3, ease: 'power3.out', format: (value) => `${Math.round(value)}%` });
+  window.__timelines['share-ring'] = tl;
+})();
+</script>
+</template>

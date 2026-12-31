@@ -1,0 +1,39 @@
+<!--
+The screen as an object
+group: screens
+also: 3D device mockup, perspective screen, floating ui, isometric app, product hero shot
+feels: a thing you want, premium
+use: the first or the last shot of a product film, a screenshot that has to look like more
+not: when somebody has to read what's on it: then it stands straight
+how: starts turned 28 to 40 degrees and settles at 8 to 14 over 1.4 s, never flat. A light runs over the glass once while it turns, the shadow under it gets shorter as it comes down. One dark ground, one soft light behind it
+sound: a deep soft swell, a glassy shimmer with the light
+see: 0.05, 0.25, 0.6, 1.0, 1.4, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: radial-gradient(ellipse 60% 55% at 50% 44%, #3b4a7a, #0b0d16 78%); perspective: 2200px; }
+  .ui { position: absolute; border-radius: 22px; background: #ffffff; box-shadow: 0 0 0 1px rgba(18, 22, 33, .07), 0 40px 100px rgba(18, 22, 33, .22); overflow: hidden; }
+  .ui * { box-sizing: border-box; }
+  #tilt-body { position: absolute; left: 400px; top: 200px; width: 1120px; height: 680px; transform-style: preserve-3d; }
+  #tilt-body .ui { inset: 0; background: #0f1220; box-shadow: 0 0 0 3px #2c3350, 0 0 0 1px #8a97c9; }
+  #tilt-body img { width: 100%; height: 100%; object-fit: cover; }
+  #tilt-shine { position: absolute; inset: -20% -60%; background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, .34) 49%, rgba(255, 255, 255, .08) 53%, transparent 58%); }
+  #tilt-shade { position: absolute; left: 460px; top: 930px; width: 1000px; height: 70px; border-radius: 50%; background: #000; filter: blur(34px); opacity: .7; }
+</style>
+<div id="root" data-composition-id="tilted-screen" data-width="1920" data-height="1080" data-duration="3.4">
+  <div id="tilt-shade"></div>
+  <div id="tilt-body"><div class="ui"><img src="stock/peak.webp"><div id="tilt-shine"></div></div></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#tilt-body', { rotationY: -38, rotationX: 14, rotationZ: 3, z: -500, y: 90 }, { rotationY: -13, rotationX: 7, rotationZ: 1, z: 0, y: 0, duration: 1.7, ease: 'expo.out' }, 0);
+  tl.to('#tilt-body', { rotationY: -9, rotationX: 5, duration: 1.7, ease: 'sine.inOut' }, 1.7);
+  tl.fromTo('#tilt-shade', { scaleX: 0.7, opacity: 0.25 }, { scaleX: 1, opacity: 0.7, duration: 1.7, ease: 'expo.out' }, 0);
+  tl.fromTo('#tilt-shine', { xPercent: -45 }, { xPercent: 45, duration: 1.3, ease: 'power2.inOut' }, 0.35);
+  window.__timelines['tilted-screen'] = tl;
+})();
+</script>
+</template>

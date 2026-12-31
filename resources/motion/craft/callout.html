@@ -1,0 +1,46 @@
+<!--
+Callout line
+group: cards
+also: leader line, annotation, pointer label, hotspot, tracking label
+feels: precise, explained, that thing there
+use: naming a part of a picture, a machine, a map, a screen
+not: more than three at once, or lines that cross
+how: a dot lands on the thing, the line leaves it at an angle and turns once into the horizontal, 0.4 s, then the words slide out at its end. Line 3 to 4 pixels. The rest of the picture gets a little darker. On footage the dot follows the thing (track)
+sound: a tick for the dot, a thin draw for the line
+see: 0.4, 0.62, 0.85, 1.05, 1.3, 2.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #call-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #call-dim { position: absolute; inset: 0; background: radial-gradient(circle at 60% 41%, transparent 13%, rgba(4, 8, 14, .72) 30%); }
+  #call-art { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: visible; }
+  #call-art path { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .call-word { position: absolute; margin: 0; white-space: nowrap; color: #fff; }
+</style>
+<div id="root" data-composition-id="callout" data-width="1920" data-height="1080" data-duration="3.2">
+  <img id="call-shot" src="stock/pour.webp">
+  <div id="call-dim"></div>
+  <svg id="call-art" viewBox="0 0 1920 1080">
+    <circle id="call-dot" cx="1168" cy="430" r="13" fill="#fff"/>
+    <circle id="call-ring" cx="1168" cy="430" r="13" fill="none" stroke="#fff" stroke-width="3"/>
+    <path id="call-line" d="M1168 430 L1010 250 H470"/>
+  </svg>
+  <p class="call-word" id="call-name" style="left:470px;top:160px;font:700 64px/1.1 Inter;letter-spacing:-.02em">92 °C, not a degree more</p>
+  <p class="call-word" id="call-more" style="left:470px;top:272px;font:400 38px/1.3 Inter;opacity:.85">hotter water burns it bitter</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#call-shot', { scale: 1.02, transformOrigin: '60% 40%' }, { scale: 1.09, duration: 3.2, ease: 'none' }, 0);
+  tl.fromTo('#call-dim', { opacity: 0 }, { opacity: 1, duration: 0.4 }, 0.5);
+  tl.fromTo('#call-dot', { scale: 0, transformOrigin: '50% 50%' }, { scale: 1, duration: 0.3, ease: 'back.out(2.5)' }, 0.5);
+  tl.fromTo('#call-ring', { scale: 1, opacity: 1, transformOrigin: '50% 50%' }, { scale: 4.5, opacity: 0, duration: 0.7, ease: 'power2.out' }, 0.6);
+  kit.draw(tl, '#call-line', 0.68, { seconds: 0.45, ease: 'power3.inOut' });
+  kit.enter(tl, '#call-name', 0.98, 'rise', { each: 0.04, seconds: 0.5 });
+  kit.enter(tl, '#call-more', 1.2, 'rise', { each: 0.03, seconds: 0.5 });
+  window.__timelines['callout'] = tl;
+})();
+</script>
+</template>

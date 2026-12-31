@@ -1,0 +1,44 @@
+<!--
+Marker over the line that matters
+group: paper
+also: text highlighter, newspaper highlight, vox highlight, underline key phrase, document zoom
+feels: proof, look here, found it
+use: a quote in a document, an article, a contract, search results: always the real page, large
+not: more than one passage at a time
+how: the page lies a little crooked and out of focus except for one line. The camera goes to it in 0.7 s, then the marker runs over the words in 0.4 s, multiplied, so the letters stay black. 12 pictures a second makes it a hand
+sound: paper as the page lands, a felt pen's squeak
+see: 0.25, 0.7, 1.3, 1.9, 2.1, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #2c2620; }
+  #mark-world { position: absolute; inset: 0; }
+  #mark-page { position: absolute; left: 330px; top: -60px; width: 1260px; height: 1500px; rotate: -2.4deg; background: #f3ecdc; box-shadow: 0 6px 10px rgba(0, 0, 0, .3), 0 50px 90px rgba(0, 0, 0, .45); }
+  #mark-page h2 { position: absolute; left: 90px; top: 110px; margin: 0; width: 1080px; font: 700 96px/1.02 "Playfair Display"; letter-spacing: -.02em; color: #1b1814; }
+  #mark-page div { position: absolute; left: 90px; top: 380px; width: 1080px; columns: 2; column-gap: 60px; font: 400 31px/1.5 "EB Garamond"; color: #2c2822; text-align: justify; }
+  #mark-soft { position: absolute; inset: -20%; backdrop-filter: blur(5px); -webkit-mask-image: linear-gradient(#000 38%, transparent 47%, transparent 53%, #000 62%); mask-image: linear-gradient(#000 38%, transparent 47%, transparent 53%, #000 62%); }
+</style>
+<div id="root" data-composition-id="highlight" data-width="1920" data-height="1080" data-duration="3.4">
+  <div id="mark-world">
+    <div id="mark-page">
+      <h2>The harbour bell rang for nobody</h2>
+      <div>The night watch had gone home at ten, as it did every night that winter, and the lamps along the quay were out to save oil. What happened next was seen by one man only, and he was not asked until spring. <b id="mark-line">Nobody had checked the second door.</b> It was mentioned once, on the last page of the report, between the price of rope and the weather. The committee thanked the company for its help and closed the case before lunch. In the town they still leave a light in that window, although the building behind it has been empty for eighty years and the bell was sold for its bronze.</div>
+    </div>
+  </div>
+  <div id="mark-soft"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#mark-world', { x: 960, y: 620, zoom: 0.8 });
+  tl.fromTo('#mark-page', { y: 900, rotation: 9 }, { y: 0, rotation: 0, duration: 0.6, ease: 'power4.out' }, 0.1);
+  cam.at('#mark-line', 0.9, { zoom: 2.3, turn: 1.6, seconds: 0.8, ease: 'power3.inOut' });
+  tl.fromTo('#mark-soft', { opacity: 0 }, { opacity: 1, duration: 0.3 }, 1.4);
+  kit.marker(tl, '#mark-line', 1.75, { color: '#ffe03a', seconds: 0.5 });
+  cam.drift(1.8, 1.6, 0.05);
+  window.__timelines['highlight'] = tl;
+})();
+</script>
+</template>

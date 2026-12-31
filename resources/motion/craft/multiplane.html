@@ -1,0 +1,44 @@
+<!--
+Layers in depth
+group: camera
+also: multiplane camera, parallax layers, 2.5D scene, camera flight through layers, diorama
+feels: a small world you can fly into
+use: a scene made of cutouts, titles in space, travelling through an idea
+not: with layers so far apart that they tear, or all equally sharp
+how: 4 to 6 planes on one stage with perspective. The camera moves in depth, so near things grow and leave the frame while far ones hardly change. The nearest plane is dark and out of focus, the far ones pale and low in contrast. One thing always crosses the lens
+sound: air that opens, near things pass with a soft whoosh
+see: 0, 1, 1.8, 2.6, 3.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #0a1420; perspective: 1000px; }
+  #mp-stage { position: absolute; inset: 0; transform-style: preserve-3d; }
+  #mp-stage > * { position: absolute; }
+  #mp-sky { left: -2300px; top: -1290px; width: 6520px; height: 3660px; object-fit: cover; filter: brightness(.75) contrast(.85) blur(2px); }
+  #mp-title { left: -400px; right: -400px; top: 300px; margin: 0; text-align: center; font: 400 330px/1 "League Gothic"; letter-spacing: .05em; color: #fff; }
+  #mp-man { left: 1130px; top: 210px; width: 560px; }
+  #mp-near { left: -760px; top: 60px; height: 1500px; filter: brightness(.03) blur(12px); }
+</style>
+<div id="root" data-composition-id="multiplane" data-width="1920" data-height="1080" data-duration="4">
+  <div id="mp-stage">
+    <img id="mp-sky" src="stock/peak.webp">
+    <h1 id="mp-title">HIGHER</h1>
+    <img id="mp-man" src="stock/skater-cut.webp">
+    <img id="mp-near" src="stock/woman-cut.webp">
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Distance from the lens in pixels: far away is negative.
+  gsap.set('#mp-sky', { z: -1500 });
+  gsap.set('#mp-title', { z: -500 });
+  gsap.set('#mp-man', { z: -60 });
+  gsap.set('#mp-near', { z: 330 });
+  tl.fromTo('#mp-stage', { z: -420, x: -120, rotationY: 4 }, { z: 330, x: 110, rotationY: -5, duration: 4, ease: 'sine.inOut' }, 0);
+  window.__timelines['multiplane'] = tl;
+})();
+</script>
+</template>

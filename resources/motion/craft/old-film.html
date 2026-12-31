@@ -1,0 +1,51 @@
+<!--
+Old film
+group: old
+also: super 8, 16mm, 8mm, projector, vintage film, silent film, newsreel
+feels: long ago, tender, true
+use: archive, memories, love; to hold photos of different ages together
+not: with digital sharpness on top of it
+how: 16 to 18 pictures a second, the frame jumps 1 to 3 pixels, the light breathes by 5 to 8 percent, warm highlights and lifted blacks, one hair or scratch now and then, rounded dark corners, grain that belongs to the picture. The footage tool has look archive for video
+sound: a projector, low, and its start
+see: 0.3, 1, 1.7, 2.4, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #070504; }
+  #reel { position: absolute; left: 300px; top: 50px; width: 1320px; height: 980px; overflow: hidden; border-radius: 46px; }
+  #reel img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: sepia(.85) saturate(.8) contrast(.92) brightness(1.06); }
+  #reel-burn { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 48%, rgba(20, 8, 0, .8) 100%); }
+  #reel-dust { position: absolute; inset: 0; }
+  #reel-dust path { fill: none; stroke: #1a0f06; stroke-linecap: round; }
+</style>
+<div id="root" data-composition-id="old-film" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="reel">
+    <img src="stock/surfer.webp">
+    <svg id="reel-dust" viewBox="0 0 1320 980"></svg>
+    <div id="reel-burn"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const chance = kit.dice(23);
+  const film = kit.frames(tl, 18);
+  film.fromTo('#reel img', { scale: 1.05 }, { scale: 1.14, x: -20, duration: 3.6, ease: 'none' }, 0);
+  const dust = document.querySelector('#reel-dust');
+  for (let n = 0; n < 3.6 * 18; n++) {
+    const time = n / 18;
+    tl.set('#reel', { x: (chance() - 0.5) * 3, y: (chance() - 0.5) * 5 }, time);
+    tl.set('#reel img', { opacity: 0.93 + chance() * 0.07 }, time);
+    if (chance() < 0.4) {
+      const [x, y] = [chance() * 1320, chance() * 980];
+      dust.insertAdjacentHTML('beforeend', `<path d="M${x} ${y} q${(chance() - 0.5) * 90} ${(chance() - 0.5) * 90} ${(chance() - 0.5) * 130} ${(chance() - 0.5) * 60}" stroke-width="${1 + chance() * 4}" opacity="0"/>`);
+      tl.set(dust.lastChild, { opacity: 0.75 }, time).set(dust.lastChild, { opacity: 0 }, time + 1 / 18);
+    }
+  }
+  kit.grain(tl, '#reel', 3.6, { amount: 0.5 });
+  window.__timelines['old-film'] = tl;
+})();
+</script>
+</template>

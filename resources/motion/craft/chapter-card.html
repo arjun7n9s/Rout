@@ -1,0 +1,35 @@
+<!--
+Chapter card
+group: cards
+also: title card, section title, part one, intertitle, act break
+feels: a breath, order, now it starts
+use: two to five parts of a longer film
+not: in films under a minute
+how: 1.4 to 2 s. One huge figure or word cut off by the frame, one small line. Same place, same move, another colour each time. It cuts in hard and is already moving
+sound: the music stops or changes on the first frame, one low note
+see: 0.02, 0.2, 0.35, 0.6, 2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #e23d28; }
+  #ch-figure { position: absolute; left: 1010px; top: -240px; margin: 0; font: 400 1500px/1 "League Gothic"; color: #f7ecd8; }
+  #ch-line { position: absolute; left: 150px; top: 452px; margin: 0; width: 820px; font: 500 122px/1.02 "Playfair Display"; letter-spacing: -.03em; color: #f7ecd8; }
+  #ch-rule { position: absolute; left: 156px; top: 392px; width: 420px; height: 6px; background: #f7ecd8; transform-origin: 0 50%; }
+</style>
+<div id="root" data-composition-id="chapter-card" data-width="1920" data-height="1080" data-duration="2.4">
+  <h1 id="ch-figure" data-layout-allow-overflow>2</h1>
+  <i id="ch-rule"></i>
+  <p id="ch-line">The week nobody slept</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#ch-figure', { x: 90, scale: 1.06 }, { x: 0, scale: 1, duration: 2.4, ease: 'expo.out' }, 0);
+  tl.fromTo('#ch-rule', { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: 'expo.out' }, 0.1);
+  kit.enter(tl, '#ch-line', 0.18, 'rise', { each: 0.06, seconds: 0.6 });
+  window.__timelines['chapter-card'] = tl;
+})();
+</script>
+</template>

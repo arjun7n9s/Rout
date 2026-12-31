@@ -1,0 +1,45 @@
+<!--
+Impact frames
+group: energy
+also: anime impact frame, invert flash, hit stop, manga frame, high contrast flash
+feels: that was enormous
+use: the hardest hit of the film: a fall, a punch, the drop
+not: more than three times in a film, and never more than three flashes in a second (some people get seizures)
+how: at the contact: one frame hard black and white, one frame inverted, one frame with rays from the point of contact, then colour again, slightly closer. The motion stands still for those three frames
+sound: silence for the three frames, then the hit with a long tail
+see: 0.6, 0.92, 0.96, 1.0, 1.08, 1.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #hit-shot, #hit-ink, #hit-neg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #hit-ink { filter: grayscale(1) contrast(6) brightness(1.1); }
+  #hit-neg { filter: grayscale(1) contrast(6) brightness(1.1) invert(1); }
+  #hit-world { position: absolute; inset: 0; transform-origin: 65% 40%; }
+</style>
+<div id="root" data-composition-id="impact-frames" data-width="1920" data-height="1080" data-duration="2.2">
+  <div id="hit-world">
+    <img id="hit-shot" src="stock/skater.webp">
+    <img id="hit-ink" src="stock/skater.webp">
+    <img id="hit-neg" src="stock/skater.webp">
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const hit = 0.9;
+  const frame = 1 / 24;
+  const world = document.querySelector('#hit-world');
+  const rays = kit.burst(world, 'rays', { x: 1250, y: 420, size: 3000, color: '#000', points: 46 });
+  tl.fromTo(world, { scale: 1.02 }, { scale: 1.12, duration: hit, ease: 'power2.in' }, 0);
+  const only = (what, start, end) => tl.fromTo(what, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, start).to(what, { autoAlpha: 0, duration: 0.001 }, end);
+  only('#hit-ink', hit, hit + frame * 2);
+  only('#hit-neg', hit + frame * 2, hit + frame * 4);
+  only(rays, hit + frame * 1, hit + frame * 4);
+  tl.to(world, { scale: 1.32, duration: 0.05, ease: 'none' }, hit + frame * 4);
+  tl.to(world, { scale: 1.2, duration: 1, ease: 'power3.out' }, hit + frame * 4 + 0.05);
+  window.__timelines['impact-frames'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,54 @@
+<!--
+A conversation
+group: screens
+also: chat bubbles, text message animation, imessage, whatsapp, dm story
+feels: private, funny, happening now
+use: a story told in messages, a customer's words, a joke in three lines
+not: for more than five messages
+how: large: a bubble is a third of the frame's width at least. It pops from its own corner in 0.25 s, the others move up at the same moment. The three dots wait 0.6 to 1 s before the line that matters. Every message stands 0.4 s plus 0.25 s a word
+sound: one tone for sent, another for received, silence during the dots
+see: 0.4, 1.1, 1.3, 2.4, 3.1, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #0e1116; }
+  #chat-list { position: absolute; left: 300px; right: 300px; bottom: 190px; }
+  .chat { width: max-content; max-width: 1100px; margin: 26px 0 0; padding: 36px 56px 42px; border-radius: 74px; font: 500 84px/1.2 "Inter"; letter-spacing: -.01em; color: #fff; background: #262b34; border-bottom-left-radius: 14px; }
+  .chat.me { margin-left: auto; background: #1f7bff; border-radius: 58px; border-bottom-right-radius: 14px; }
+  #chat-dots { display: flex; gap: 20px; padding: 60px 56px; }
+  #chat-dots i { width: 28px; height: 28px; border-radius: 50%; background: #8b94a5; }
+</style>
+<div id="root" data-composition-id="chat" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="chat-list">
+    <p class="chat">did you finish the thing</p>
+    <p class="chat me">almost</p>
+    <div class="chat" id="chat-dots"><i></i><i></i><i></i></div>
+    <p class="chat" id="chat-last">you said that in 2023</p>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [one, two, dots, last] = document.querySelectorAll('.chat');
+  // Everything below the newest message waits outside its place, so the list grows upwards.
+  const room = (node) => node.offsetHeight + 26;
+  const list = document.querySelector('#chat-list');
+  const [b, d] = [two, last].map(room);
+  const at = [0.3, 1.2, 2.0, 3.0];
+  gsap.set(list, { y: b + d });
+  gsap.set(dots, { position: 'absolute', left: 0, bottom: 0 });
+  tl.to(list, { y: d, duration: 0.3, ease: 'power3.out' }, at[1]);
+  tl.to(list, { y: 0, duration: 0.3, ease: 'power3.out' }, at[2]);
+  for (const [node, time, side] of [[one, at[0], '0% 100%'], [two, at[1], '100% 100%'], [dots, at[2], '0% 100%'], [last, at[3], '0% 100%']]) {
+    tl.fromTo(node, { scale: 0.3, opacity: 0, transformOrigin: side }, { scale: 1, opacity: 1, duration: 0.28, ease: 'back.out(1.5)' }, time);
+  }
+  tl.to(dots, { autoAlpha: 0, duration: 0.001 }, at[3]);
+  dots.querySelectorAll('i').forEach((dot, i) => {
+    for (let wave = 0; wave < 2; wave++) tl.fromTo(dot, { y: 0 }, { y: -14, duration: 0.18, yoyo: true, repeat: 1, ease: 'sine.inOut', immediateRender: false }, at[2] + 0.15 + wave * 0.45 + i * 0.1);
+  });
+  window.__timelines['chat'] = tl;
+})();
+</script>
+</template>

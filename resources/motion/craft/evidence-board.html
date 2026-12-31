@@ -1,0 +1,58 @@
+<!--
+Evidence board
+group: paper
+also: detective board, red string, conspiracy wall, connections, investigation
+feels: it all hangs together, obsession
+use: who knows whom, how one thing led to another: three to six stations
+not: for a simple list
+how: one big board, one camera. A photo is pinned (3 frames), the string runs to the next one in 0.35 s and the camera follows it, arriving when the pin does. A handwritten word at each. At the end fall back and show everything
+sound: a pin into cork, string being pulled tight, a felt pen
+see: 0.6, 1.2, 1.7, 2.5, 3.2, 5
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #ev-world { position: absolute; inset: 0; }
+  #ev-board { position: absolute; left: -900px; top: -700px; width: 4600px; height: 2900px; }
+  .ev-print { width: 640px; height: 470px; }
+  .ev-word { position: absolute; margin: 0; font: 700 104px/1 "Caveat"; color: #1d1a16; white-space: nowrap; }
+  #ev-strings { position: absolute; left: 0; top: 0; width: 10px; height: 10px; overflow: visible; filter: drop-shadow(0 7px 4px rgba(0, 0, 0, .35)); }
+  #ev-strings path { fill: none; stroke: #c4161c; stroke-width: 9; stroke-linecap: round; }
+</style>
+<div id="root" data-composition-id="evidence-board" data-width="1920" data-height="1080" data-duration="5.2">
+  <div id="ev-world">
+    <div id="ev-board"></div>
+    <div class="kit-photo ev-print" style="left:180px;top:120px;rotate:-4deg"><img src="stock/bar.webp"></div>
+    <div class="kit-photo ev-print" style="left:1420px;top:520px;rotate:3deg"><img src="stock/pour.webp"></div>
+    <div class="kit-photo ev-print" style="left:500px;top:980px;rotate:-2deg"><img src="stock/surfer.webp"></div>
+    <svg id="ev-strings"><path d="M500 106 Q1080 420 1740 506"/><path d="M1740 506 Q1500 960 820 966"/></svg>
+    <p class="ev-word" data-layout-allow-overlap data-layout-allow-occlusion style="left:240px;top:700px;rotate:-5deg">friday, 9 pm</p>
+    <p class="ev-word" data-layout-allow-overlap data-layout-allow-occlusion style="left:1560px;top:1100px;rotate:4deg">who paid?</p>
+    <p class="ev-word" data-layout-allow-overlap data-layout-allow-occlusion style="left:1190px;top:1330px;rotate:-4deg">gone by monday</p>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = [0.2, 1.5, 2.8];
+  kit.board('#ev-board', 'cork');
+  const prints = [...document.querySelectorAll('.ev-print')];
+  const words = document.querySelectorAll('.ev-word');
+  const strings = document.querySelectorAll('#ev-strings path');
+  const cam = kit.camera(tl, '#ev-world', { x: 520, y: 430, zoom: 1.5, turn: -2 });
+  prints.forEach((print, i) => {
+    kit.put(tl, print, at[i] - 0.12, { from: 'front', seconds: 0.22 });
+    kit.pin(print, { size: 90 });
+    kit.enter(tl, words[i], at[i] + 0.45, 'type', { each: 0.04 });
+  });
+  // The string leaves first, the camera goes with it, and the next photo is there when they arrive.
+  kit.draw(tl, strings[0], at[1] - 0.55, { seconds: 0.55, ease: 'power2.inOut' });
+  cam.to(at[1] - 0.6, { x: 1740, y: 800, zoom: 1.45, turn: 2, seconds: 0.75 });
+  kit.draw(tl, strings[1], at[2] - 0.55, { seconds: 0.55, ease: 'power2.inOut' });
+  cam.to(at[2] - 0.6, { x: 880, y: 1250, zoom: 1.45, turn: -1, seconds: 0.75 });
+  cam.to(4.0, { x: 1130, y: 770, zoom: 0.68, turn: 0, seconds: 0.95 });
+  window.__timelines['evidence-board'] = tl;
+})();
+</script>
+</template>

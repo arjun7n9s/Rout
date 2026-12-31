@@ -1,0 +1,48 @@
+<!--
+Line burst
+group: shapes
+also: pop lines, shape burst, accent lines, comic pop, trim path burst, sparkle
+feels: pop, delight, there it is
+use: under a click, a landing, a logo's last hit, an icon that arrives
+not: on every arrival, or slower than 0.5 s
+how: 8 to 12 short strokes run outwards in 0.35 to 0.45 s: the front goes first, the tail follows 4 frames later, so each line is born, travels and disappears. A ring that gets thinner while it grows doubles it
+sound: a bright pop with nothing low in it
+see: 0.5, 0.62, 0.7, 0.82, 0.95, 1.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #ffde3b; }
+  #pop-heart { position: absolute; left: 710px; top: 290px; width: 500px; height: 500px; }
+  #pop-art { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: visible; }
+  #pop-art line { stroke: #14110a; stroke-width: 18; stroke-linecap: round; }
+</style>
+<div id="root" data-composition-id="line-burst" data-width="1920" data-height="1080" data-duration="2">
+  <svg id="pop-art" viewBox="0 0 1920 1080"><circle id="pop-ring" cx="960" cy="540" r="100" fill="none" stroke="#ff4d2e" stroke-width="90"/><g id="pop-lines"></g></svg>
+  <svg id="pop-heart" viewBox="0 0 100 100"><path fill="#ff4d2e" d="M50 88 C20 66 8 50 8 33 C8 20 18 11 30 11 C39 11 46 16 50 24 C54 16 61 11 70 11 C82 11 92 20 92 33 C92 50 80 66 50 88 Z"/></svg>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const hit = 0.6;
+  tl.fromTo('#pop-heart', { scale: 0, rotation: -25 }, { scale: 1, rotation: 0, duration: 0.42, ease: 'back.out(2.2)' }, hit - 0.12);
+  tl.fromTo('#pop-ring', { attr: { r: 90, 'stroke-width': 130 }, opacity: 1 }, { attr: { r: 430, 'stroke-width': 0 }, duration: 0.5, ease: 'expo.out' }, hit);
+  const lines = document.querySelector('#pop-lines');
+  const count = 12;
+  for (let i = 0; i < count; i++) {
+    const turn = (i / count) * Math.PI * 2 + 0.13;
+    const far = i % 2 ? 470 : 540;
+    const point = (r) => [960 + Math.cos(turn) * r, 540 + Math.sin(turn) * r];
+    lines.insertAdjacentHTML('beforeend', '<line/>');
+    const line = lines.lastChild;
+    const [near, end] = [point(290), point(far)];
+    // Front first, tail after.
+    tl.fromTo(line, { attr: { x1: near[0], y1: near[1], x2: near[0], y2: near[1] }, opacity: 0 }, { attr: { x2: end[0], y2: end[1] }, opacity: 1, duration: 0.3, ease: 'expo.out' }, hit + 0.06);
+    tl.to(line, { attr: { x1: end[0], y1: end[1] }, duration: 0.32, ease: 'power3.inOut' }, hit + 0.2);
+    tl.to(line, { opacity: 0, duration: 0.01 }, hit + 0.52);
+  }
+  window.__timelines['line-burst'] = tl;
+})();
+</script>
+</template>

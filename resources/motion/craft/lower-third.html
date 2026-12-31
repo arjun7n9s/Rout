@@ -1,0 +1,42 @@
+<!--
+Lower third
+group: cards
+also: name tag, speaker title, caption bar, name strap
+feels: official, who is that
+use: the first time somebody speaks, half a second after their first word
+not: over the mouth or hands, a second time in the same film, or with three lines
+how: name 5 to 6 percent of the frame's height, what they do half as tall. 7 percent away from the edges, on the side the person doesn't look at. In within 0.5 s, stays 3.5 to 5 s, out in half that time
+sound: nothing, or one soft tick
+see: 0.4, 0.62, 0.75, 0.95, 2.5, 3.95
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #lower-a { position: absolute; inset: 0; }
+  #lower-a img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
+  #lower-bar { position: absolute; left: 134px; bottom: 120px; width: 10px; height: 172px; background: #ff5a36; transform-origin: 50% 100%; }
+  #lower-name, #lower-what { position: absolute; left: 176px; margin: 0; white-space: nowrap; color: #fff; text-shadow: 0 2px 18px rgba(0, 0, 0, .6); }
+  #lower-name { bottom: 200px; font: 700 78px/1.1 "Inter"; letter-spacing: -.02em; }
+  #lower-what { bottom: 128px; font: 400 42px/1.2 "Inter"; opacity: .92; }
+</style>
+<div id="root" data-composition-id="lower-third" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="lower-a"><img src="stock/woman.webp"></div>
+  <i id="lower-bar"></i>
+  <p id="lower-name">Mara Lindqvist</p>
+  <p id="lower-what">built the first one in her kitchen</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#lower-a img', { scale: 1.02 }, { scale: 1.08, duration: 4.4, ease: 'none' }, 0);
+  // The line stands up first, then both texts come out from behind it.
+  tl.fromTo('#lower-bar', { scaleY: 0 }, { scaleY: 1, duration: 0.35, ease: 'expo.out' }, 0.5);
+  kit.enter(tl, '#lower-name', 0.62, 'rise', { each: 0.05, seconds: 0.5 });
+  kit.enter(tl, '#lower-what', 0.74, 'rise', { each: 0.03, seconds: 0.5 });
+  tl.to(['#lower-name', '#lower-what'], { x: -40, opacity: 0, duration: 0.2, ease: 'power2.in', stagger: 0.03 }, 3.8);
+  tl.to('#lower-bar', { scaleY: 0, duration: 0.22, ease: 'power2.in' }, 3.95);
+  window.__timelines['lower-third'] = tl;
+})();
+</script>
+</template>

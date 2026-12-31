@@ -1,0 +1,48 @@
+<!--
+Liquid shapes
+group: shapes
+also: gooey effect, metaballs, blob merge, liquid motion, morphing blobs
+feels: soft, playful, things come together
+use: two that become one, one that splits, a brand with round forms
+not: with small type, in serious or sad films
+how: round shapes behind one filter: 24 to 30 pixels of blur, then the edge is made hard again, so near shapes flow into each other. Move them with long soft eases and let them overshoot a little
+sound: a drop, a soft gulp when they touch
+see: 0.4, 0.8, 1.35, 1.55, 1.75, 2.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #ff6b4a; }
+  #goo { position: absolute; inset: 0; filter: url(#goo-filter); }
+  #goo i { position: absolute; left: 960px; top: 540px; border-radius: 50%; background: #fff4e6; }
+  #goo-word { position: absolute; left: 0; right: 0; top: 470px; margin: 0; text-align: center; font: 700 130px/1 "Outfit"; letter-spacing: -.03em; color: #c62f10; }
+</style>
+<div id="root" data-composition-id="liquid" data-width="1920" data-height="1080" data-duration="3">
+  <svg width="0" height="0" style="position:absolute"><filter id="goo-filter" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="26"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 26 -11"/></filter></svg>
+  <div id="goo" data-motion-blur="off"></div>
+  <h1 id="goo-word">together</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const chance = kit.dice(14);
+  const goo = document.querySelector('#goo');
+  const drops = [[-620, -260, 150], [560, -300, 190], [-480, 330, 210], [650, 250, 130], [0, -420, 120], [90, 420, 160], [-760, 40, 110]];
+  drops.forEach(([x, y, size], i) => {
+    const drop = document.createElement('i');
+    drop.style.cssText = `width:${size}px;height:${size}px;margin:${-size / 2}px`;
+    goo.append(drop);
+    tl.fromTo(drop, { x: x * 1.35, y: y * 1.35, scale: 0 }, { x, y, scale: 1, duration: 0.7, ease: 'back.out(1.6)' }, 0.05 + i * 0.05);
+    tl.to(drop, { x: (chance() - 0.5) * 240, y: (chance() - 0.5) * 60, duration: 0.75, ease: 'power3.in' }, 0.85 + i * 0.05);
+  });
+  // The last one is the body they all fall into.
+  const body = document.createElement('i');
+  body.style.cssText = 'width:760px;height:330px;margin:-165px -380px;border-radius:165px';
+  goo.append(body);
+  tl.fromTo(body, { scale: 0 }, { scale: 1, duration: 0.6, ease: 'back.out(1.8)' }, 1.45);
+  kit.enter(tl, '#goo-word', 1.75, 'blur', { by: 'letters', each: 0.02 });
+  window.__timelines['liquid'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,48 @@
+<!--
+Taken apart in the air
+group: screens
+also: exploded ui, layers in space, isometric layers, 3D stack, how it works layers
+feels: look how it is made, order under the hood
+use: explaining what an app, a product or an idea consists of: three to five layers
+not: for details, or with more than five layers
+how: everything lies together first, for half a second. The camera tilts to about 55 degrees, then the layers rise 170 to 220 pixels apart, bottom one first, 70 ms between them, each with its own shadow. A name flies in beside each. It closes again faster than it opened
+sound: a soft magnetic release for each layer, rising in pitch
+see: 0.3, 0.9, 1.3, 1.6, 2.4, 3.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #e6e9f2; perspective: 2600px; }
+  #exp-stack { position: absolute; left: 560px; top: 300px; width: 820px; height: 540px; transform-style: preserve-3d; }
+  #exp-stack > div { position: absolute; inset: 0; border-radius: 34px; box-shadow: 0 30px 60px rgba(30, 40, 80, .22); }
+  .exp-name { position: absolute; left: 1330px; margin: 0; font: 700 50px/1 "Inter"; letter-spacing: -.02em; color: #20263a; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="exploded-view" data-width="1920" data-height="1080" data-duration="4">
+  <div id="exp-stack">
+    <div style="background:#232a44"></div>
+    <div style="background:#5067ff"></div>
+    <div style="background:#9fd3ff"></div>
+    <div style="background:rgba(255,255,255,.94)"></div>
+  </div>
+  <p class="exp-name" style="top:246px">what you see</p>
+  <p class="exp-name" style="top:408px">what it knows</p>
+  <p class="exp-name" style="top:570px">what it does</p>
+  <p class="exp-name" style="top:732px">your files</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const layers = [...document.querySelectorAll('#exp-stack > div')];
+  const names = document.querySelectorAll('.exp-name');
+  tl.fromTo('#exp-stack', { rotationX: 0, rotationZ: 0, scale: 0.9 }, { rotationX: 57, rotationZ: -38, scale: 0.82, x: -250, y: -10, duration: 1.1, ease: 'power3.inOut' }, 0.4);
+  layers.forEach((layer, i) => {
+    tl.fromTo(layer, { z: i * 6 }, { z: (i - 1.4) * 180, duration: 0.95, ease: 'expo.out' }, 1.15 + i * 0.07);
+    kit.enter(tl, names[layers.length - 1 - i], 1.45 + i * 0.09, 'slide', { by: 'whole' });
+    tl.to(layer, { z: i * 6, duration: 0.45, ease: 'power3.in' }, 3.3);
+  });
+  tl.to(names, { opacity: 0, duration: 0.15 }, 3.3);
+  window.__timelines['exploded-view'] = tl;
+})();
+</script>
+</template>

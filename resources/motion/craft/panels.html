@@ -1,0 +1,32 @@
+<!--
+Panels
+group: joins
+also: split screen wipe, blinds, strips, shutter wipe
+feels: organised, graphic, magazine
+use: sports, fashion, product line-ups, a list that goes on; it likes a strict beat
+not: in a quiet or intimate film
+how: 5 strips, 0.55 to 0.7 s together, each one 40 to 60 ms after the last, fast out and a long settle
+sound: five quick ticks or cards being dealt, rising a little
+see: 0.5, 0.85, 0.95, 1.05, 1.2, 1.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #pane-a, #pane-b { position: absolute; inset: 0; }
+  #pane-a img, #pane-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+</style>
+<div id="root" data-composition-id="panels" data-width="1920" data-height="1080" data-duration="2.2">
+  <div id="pane-a"><img src="stock/surfer.webp"></div>
+  <div id="pane-b"><img src="stock/skater.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#pane-a img', { scale: 1.02 }, { scale: 1.07, duration: 1.6, ease: 'none' }, 0);
+  tl.fromTo('#pane-b img', { scale: 1.12 }, { scale: 1.02, duration: 1.4, ease: 'power3.out' }, 0.75);
+  kit.cut(tl, '#pane-a', '#pane-b', 0.75, 'panels', { seconds: 0.7 });
+  window.__timelines['panels'] = tl;
+})();
+</script>
+</template>

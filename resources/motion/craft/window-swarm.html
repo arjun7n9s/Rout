@@ -1,0 +1,53 @@
+<!--
+Too many windows
+group: screens
+also: desktop chaos, popups, tab overload, app clutter, notification storm
+feels: stress, too much, a familiar mess
+use: the problem in a product film; then sweep it all away in one move
+not: without the relief that follows
+how: the first ones come slowly (0.5 s apart), then faster and faster until they arrive every 2 frames. Each opens in 5 frames from 90 percent, slightly crooked positions, always partly over the last one. At the peak everything freezes for 6 frames, then collapses into one point in 0.4 s
+sound: system pops that become a rattle, silence, one deep soft click
+see: 0.5, 1.3, 1.9, 2.4, 2.75, 3.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: radial-gradient(ellipse at 50% 45%, #33405c, #10141d 75%); }
+  .win { position: absolute; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 30px 70px rgba(0, 0, 0, .5); }
+  .win > b { display: block; height: 44px; }
+  .win > i { position: absolute; left: 24px; height: 16px; border-radius: 8px; background: rgba(130, 140, 160, .5); }
+  #calm { position: absolute; left: 0; right: 0; top: 470px; margin: 0; text-align: center; font: 700 120px/1.1 "Inter"; letter-spacing: -.045em; color: #fff; }
+</style>
+<div id="root" data-composition-id="window-swarm" data-width="1920" data-height="1080" data-duration="4">
+  <div id="swarm"></div>
+  <h1 id="calm">One window.</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const swarm = document.querySelector('#swarm');
+  const chance = kit.dice(19);
+  const tones = [['#f6f7fa', '#e4e7ee'], ['#1a1e27', '#262c38'], ['#fff6e0', '#ffe2a0'], ['#e9f0ff', '#c4d6ff']];
+  const peak = 2.45;
+  let time = 0.25;
+  let gap = 0.42;
+  while (time < peak - 0.25) {
+    const [paper, bar] = tones[Math.floor(chance() * tones.length)];
+    const [width, height] = [480 + chance() * 460, 300 + chance() * 300];
+    const [x, y] = [60 + chance() * (1800 - width), 40 + chance() * (980 - height)];
+    const win = document.createElement('div');
+    win.className = 'win';
+    win.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px;background:${paper}`;
+    win.innerHTML = `<b style="background:${bar}"></b>${Array.from({ length: 4 }, (_, i) => `<i style="top:${80 + i * 42}px;width:${30 + chance() * 55}%"></i>`).join('')}`;
+    swarm.append(win);
+    tl.fromTo(win, { scale: 0.9, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.18, ease: 'expo.out' }, time);
+    tl.to(win, { x: 960 - x - width / 2, y: 540 - y - height / 2, scale: 0, duration: 0.42, ease: 'power4.in' }, peak + chance() * 0.08);
+    time += gap;
+    gap = Math.max(0.07, gap * 0.82);
+  }
+  kit.enter(tl, '#calm', peak + 0.62, 'blur', { each: 0.09 });
+  window.__timelines['window-swarm'] = tl;
+})();
+</script>
+</template>

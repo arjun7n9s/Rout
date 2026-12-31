@@ -1,0 +1,386 @@
+# Craft without a picture: how to cut, pace, tell, sound, colour and frame. One entry each, looked up with the tool craft.
+
+## radio-edit: Cut the voice first
+group: cutting
+also: rough cut, talking head edit, interview edit, remove silence, filler words, paper edit, tighten a video
+feels: clear, alive, respectful of time
+use: every film in which somebody talks. The voice is finished before the first picture is placed
+not: so tight that nobody breathes. A breath between two thoughts is part of the thought
+how: read the words, keep the sentences that carry the story, put the best one first. Drop ums, repeats and false starts. Leave 0.15 to 0.25 s between sentences in a short, 0.3 to 0.5 s in a calm film, 0.4 to 0.8 s before the line that counts. Start 50 ms before a word and end 80 ms after it. Every join gets a crossfade of 10 to 20 ms. Then listen with your eyes closed: if a join is heard, move it
+sound: room tone under the gaps, or they sound like holes
+
+## jump-cut: Jump cut
+group: cutting
+also: jumpcut, time jump, vlog cut, hide a cut
+feels: quick, honest, impatient
+use: to take time out of one shot. As a style it needs company: three or more in a row
+not: once, by accident, in a calm scene
+how: to hide it: change the size by 15 to 25 percent at the cut, or cover it with a cutaway for 1.5 to 3 s, or cut on a blink or the start of a gesture. To show it: keep the frame the same and let the person jump
+
+## j-cut: Hear it before you see it
+group: cutting
+also: j cut, sound bridge, audio lead, split edit
+feels: pulled forward, curious
+use: from scene to scene: the next place's sound or voice starts while we still see this one
+not: when the surprise is the point: then picture and sound cut together
+how: 6 to 15 frames in a dialogue, 0.5 to 2 s between scenes. The new sound comes up under the old one within the first third of that
+
+## l-cut: The voice goes on over the next picture
+group: cutting
+also: l cut, audio lag, split edit, reaction over voice
+feels: thoughtful, connected
+use: to see who listens, or what is being talked about, while the sentence finishes
+how: cut the picture on a word that names something, let the voice run 0.5 to 3 s longer. Most good dialogue cuts are J or L, few are straight
+
+## cut-on-action: Cut in the middle of a move
+group: cutting
+also: match on action, invisible cut, action cut
+feels: seamless
+use: from wide to close or from side to side while somebody sits down, turns, throws
+not: before the move starts or after it ends: the eye has time to notice then
+how: cut in its fastest third, in the new shot 2 to 4 frames of the move overlap, same direction, same speed, and the thing that moves is near the same place in the frame
+
+## cutaway: Cutaway
+group: cutting
+also: b-roll, insert, illustrate, cover shot
+feels: concrete
+use: when a word names something one can see, to hide a cut in the voice, to give the eye a rest from a face
+not: as wallpaper: hands on a keyboard for "technology"
+how: it starts on the noun or 2 to 4 frames before it and stays 1.5 to 4 s. Three in a row tell more than one: wide, detail, result. Show the odd detail, not the general idea
+
+## coverage: Wide, middle, close
+group: cutting
+also: shot sizes, 30 degree rule, scene coverage, shot list
+feels: being there
+use: any scene longer than four seconds
+how: wide says where, middle says who and what, close says what it means. Neighbours differ by at least one full size or 30 degrees, or it looks like a mistake. Save the closest shot for the most important moment and use it once. With painted shots ask for other cameras of the same moment, with a photo crop it, with footage pick takes
+
+## eye-trace: Where the eye is
+group: cutting
+also: eye trace, point of interest, focus continuity, readable fast cuts
+feels: easy to follow at any speed
+use: fast edits and film with much text
+how: what matters in the new shot lies where the eye already was, within a sixth of the frame's width. The eye needs about a fifth of a second to jump across the frame and one more to read: when it has to, hold 5 to 8 frames longer or let something move there. People, eyes, motion and brightness pull it, in that order
+
+## screen-direction: Left stays left
+group: cutting
+also: 180 degree rule, line of action, continuity
+feels: we know where we are
+use: two people who talk, a chase, a journey
+how: whoever looks right keeps looking right, a journey goes one way through the whole film (to the right reads as forward). Cross the line only with a move we see or a neutral shot from the front between
+not: broken without wanting it. Broken on purpose it says that something is lost
+
+## multicam: Switching cameras
+group: cutting
+also: podcast edit, interview two cameras, conversation edit
+feels: like sitting at the table
+use: conversations and podcasts
+not: on every sentence, or always to whoever speaks
+how: change at the start of a thought, not of a word. 4 to 12 s a shot, closer as it gets personal, wide when somebody laughs or the subject changes. A fifth of the time shows the one who listens
+
+## enter-late: In late, out early
+group: cutting
+also: trim the start, get to the point, tight scenes
+feels: smart, quick
+use: every single shot
+how: cut the first and the last second of each shot and look whether anything is missing. Usually nothing is. Somebody is already doing something when we arrive, and we leave before they are done
+
+## pace-curve: Fast against slow
+group: rhythm
+also: pacing, shot length, rhythm of cuts, editing tempo, boring middle
+feels: alive
+use: for the whole film, before details
+how: write the shot lengths in a row. If they are all alike it's boring at any speed. Short, short, long. The longest is about three times the shortest inside a scene, and the longest hold sits on what matters most. Shorten towards the climax, then stop. Usual averages: shorts and hype 0.8 to 2 s, launch films 2 to 4, essays 3 to 6, portraits 5 to 9
+
+## breath: The breath before the hit
+group: rhythm
+also: pause, silence before drop, anticipation, stop down
+feels: something is coming
+use: before the one thing the film is about, before a joke's last word
+how: 0.3 to 0.7 s of nearly nothing: picture still or black, music gone, one small sound at most. Then the hit on the frame. The same hit without the breath is half as big
+
+## reading-time: Long enough to read
+group: rhythm
+also: text duration, how long should text stay, title length, hold
+feels: calm, fair
+use: all words on screen
+how: 0.5 s plus 0.3 s for each word, at least 1 s, counted from the moment the last word stands still. A chart needs 1.5 to 3 s after its last move, a new face 1.5 s, a wide shot full of detail 3 s. If the voice says something else meanwhile, give it half as much again, or better: don't
+
+## three-and-one: Three quick, one long
+group: rhythm
+also: rule of three, build and release, montage pattern
+feels: satisfying
+use: lists, montages, jokes, features
+how: three shots of 0.3 to 0.6 s in the same way, then a fourth that breaks the pattern and stays three times as long. The fourth is the point
+
+## hook: The first two seconds
+group: story
+also: opening, first frame, scroll stopper, intro, retention
+feels: wait, what?
+use: every film that isn't watched in a cinema
+not: a logo, a hello, the topic as a title, a question everybody has heard
+how: frame one is already strange or already in the middle: a thing in the wrong place, a face at its worst moment, a claim one wants to argue with, the end first. Something moves within 0.3 s, the first word comes within 0.2. What it promises is kept in the film, and the title of the video says the same thing
+sound: starts at full life in the first frame
+
+## open-loop: A question that stays open
+group: story
+also: curiosity gap, tease, cliffhanger, retention, re-hook
+feels: I have to know
+use: films over 20 s
+how: raise the next question a second before you answer the last one. Never more than two open at once. Every one gets its answer, the biggest last. In long films renew the reason to stay about every 30 to 60 s, and place something really new at about three minutes
+
+## but-therefore: But and therefore
+group: story
+also: cause and effect, story structure, script, plot, conflict
+feels: it goes somewhere
+use: the list of shots, before anything is built
+how: put a word between every two shots. If "and then" fits, one of them can go or the order is free, which is the same. It has to be "but" or "so". A film of 30 s needs at least three buts
+
+## one-idea: One idea
+group: story
+also: message, premise, focus, simplify
+feels: strong
+use: before the first shot
+how: say the film in one sentence of at most twelve words with somebody in it who wants something. Every shot that doesn't help that sentence goes, also the prettiest. What is left over is another film
+
+## odd-detail: The odd detail
+group: story
+also: specific, concrete, show don't tell, visual metaphor
+feels: true
+use: whenever a shot says something general
+how: what could only be seen there and then? Not a tired man: the third cup on the keyboard. Not growth: chairs that don't fit into the room any more. One real number beats three adjectives. If a stock library has the picture under that word, look for another one
+
+## reversal: Not what it seemed
+group: story
+also: twist, misdirection, reveal, subverted expectation
+feels: surprise, a laugh
+use: once in a film, at about four fifths
+how: make sure they expect one thing: show it twice the normal way. The third time the frame is a bit wider, or the sound tells another story. The clue was in the picture from the start
+
+## rhyme: The end answers the start
+group: story
+also: bookend, callback, ending, circular story, last shot
+feels: complete
+use: the last shot
+how: the same frame, place, sound or sentence as in the beginning, with one thing changed. Then stop: no summary, no "thanks for watching". The last picture stands 1.5 to 2 s
+
+## hit-layers: A hit has four parts
+group: sound
+also: impact sound, boom, sound design, trailer hit
+feels: heavy
+use: landings, slams, the drop
+how: a crack (2 to 10 ms, 1 to 4 kHz) so a phone plays it too, a body (80 to 200 Hz), a sub (35 to 60 Hz, falls for 0.2 to 0.4 s) and a tail of 1 to 3 s. All on the same frame as the picture. Leave 60 to 250 ms of nothing before it. One big one for each great moment, not for each cut
+
+## whoosh-on-cut: The whoosh peaks on the cut
+group: sound
+also: swish, transition sound, air, woosh timing
+feels: quick
+use: moves that travel far or change the scene
+not: for text that fades in, or the same one five times
+how: it starts 0.2 to 0.5 s early and its loudest point is on the fastest frame. 0.25 to 0.8 s long. Give each its own pitch and let it move from the side the thing comes from. About 4 dB quieter than a hit
+
+## riser: Rise, silence, hit
+group: sound
+also: riser, build up, tension, uplifter, reverse cymbal
+feels: tension
+use: into a reveal, one or two in a film
+how: 1 to 4 s, one or two bars, pitch and brightness go up, not only the loudness. It stops 0.1 to 0.5 s before the hit. A riser without a hit is a broken promise
+
+## room-tone: The sound of the place
+group: sound
+also: ambience, atmosphere, background noise, foley
+feels: real
+use: under every scene that has a place, and under all cuts in a voice
+how: a quiet bed (18 to 24 dB below the voice) that changes with the place, half a second before the picture does. Two or three small real sounds of what we see (cloth, cup, step) do more than music
+
+## duck: Music makes room
+group: sound
+also: ducking, voice over music, mix levels, sidechain, loudness
+feels: effortless
+use: whenever somebody speaks
+how: music 10 to 14 dB down under words, 80 ms in, 0.4 to 0.6 s out, and up again in pauses longer than a second. Voice first, then everything else. The finished film sits at -14 LUFS with peaks under -1 dB. Listen once on phone speakers
+
+## music-shape: Cut the music like a scene
+group: sound
+also: music editing, song structure, end on a button, drop, choose music
+feels: made for each other
+use: all films with music
+how: chosen by tempo and by where its turns are, not only by mood. It starts late or is already running. Changes of scene on the first beat of a bar, big changes every 4 or 8 bars. Shorten it at bar lines. It ends on its own last note with the last picture, never with a fade because the film was over
+
+## under-water: The world goes dull
+group: sound
+also: low pass filter, muffled, inside the head, tinnitus, shock
+feels: shock, inside somebody's head
+use: a blow, bad news, being alone in a crowd
+how: everything above 400 Hz goes within 0.15 s, a heartbeat or a thin high tone stays, 1.5 to 3 s, then it all comes back at once on a cut
+
+## silence: Silence
+group: sound
+also: no music, dead air, quiet moment
+feels: truth, weight
+use: the most important sentence, the result, the grave
+how: take the music out a second before. Not digital nothing: keep the room. It works once or twice and only if it was loud before
+
+## value-first: Light and dark before colour
+group: colour
+also: contrast, muddy picture, values, notan, squint test, readability, compositing
+feels: strong, readable
+use: every frame
+how: look at it small and without colour. One clear light shape on dark or one dark shape on light, and the subject is the place of the greatest contrast. Real black and a real white exist somewhere. Less than a fifth of the frame lies in the murky greys between. The ground is calmer than the subject: less contrast, less detail, less colour
+
+## one-accent: One accent
+group: colour
+also: colour palette, 60-30-10, brand colour, colour scheme
+feels: designed
+use: the whole film
+how: 60 percent ground, 30 percent a second tone, 10 percent accent, and the accent is only on what matters in this second. If it is everywhere it says nothing. Neighbouring colours for calm, opposites for conflict
+
+## match-shots: Shots that belong together
+group: colour
+also: colour match, consistent look, shot matching, grade, colour correction
+feels: one film
+use: footage or photos from different places
+how: first correct, then look. For each: the darkest point to black, the lightest to the same white, then the middle, then warm or cold, then saturation. Match to one shot you like, faces before everything else. Only then one look over all of it, one grain on top. The tool footage does it with match
+
+## black-point: Clean blacks
+group: colour
+also: crushed blacks, lifted blacks, contrast, washed out
+feels: rich, or faded on purpose
+use: dark films, type on dark
+how: the ground is really dark (under 3 percent) and stays clean: no haze over all of it, no glow without a source. Lifted, bluish blacks say memory or fashion. Decide once for the film. Large dark gradients get grain, or they break into steps after upload
+
+## feel-colour: What colours say
+group: colour
+also: mood, colour psychology, atmosphere, temperature
+feels: by its nature
+use: choosing the look of a scene
+how: warm and low light: home, memory, evening. Cold and even: work, distance, truth. One warm lamp in a cold room: hope. Green and hard: sick, digital. Little colour: past, exhaustion. Full colour: childhood, advertising. A change of colour at the turn of the story is worth more than any single choice
+
+## one-subject: One thing in the frame
+group: frame
+also: composition, focus, hierarchy, clutter, visual hierarchy
+feels: sure
+use: every shot
+how: a stranger can say after half a second what it shows. It fills at least 40 percent of the height or it stands alone in emptiness. Everything else is darker, softer, smaller or gone
+
+## three-depths: Near, middle, far
+group: frame
+also: depth, foreground, layers, flat image, 3D feel
+feels: a room and not a page
+use: photos, painted shots, collages, landscapes
+how: something dark and out of focus at the edge in front, the subject in the middle, a pale and calm back. When the camera moves they move by their distance: far ones a fifth to two fifths of near ones
+
+## headroom: Room to look
+group: frame
+also: rule of thirds, lead room, nose room, framing people, headroom
+feels: comfortable, or not
+use: faces and things that move
+how: eyes on the upper third, room in the direction somebody looks or goes, little above the head. In the middle and symmetrical: power, ritual, comedy. Pressed against the edge they look at: trapped
+
+## small-in-big: Small in a large frame
+group: frame
+also: negative space, scale, loneliness, epic wide
+feels: lonely, or in awe
+use: after a loud part, at the end, for a decision
+how: the subject takes less than a tenth of the frame's height, off the middle, the rest is one calm area. Hold it 3 s or more
+
+## low-high: From below, from above
+group: frame
+also: camera angle, low angle, high angle, bird's eye, power
+feels: power, or helplessness
+use: to say who is stronger without a word
+how: from below somebody is large, from above small. From straight above: a pattern, fate. At eye level: we are equal. Change the angle when the power changes
+
+## motivated-light: Light has a source
+group: light
+also: lighting, key light, rim light, film noir, contrast ratio, 3 point lighting
+feels: real
+use: painted shots, 3D, relit photos
+how: name the lamp: window, screen, fire, street light. It gives the direction of all shadows. Fill at half its strength for friendly, an eighth for drama. A thin light from behind takes a dark subject off a dark ground. Light that changes tells time: a cloud, a passing car, a lamp going out
+
+## speed-ramp: Speed ramp
+group: footage
+also: slow motion, time remap, velocity, fast to slow, ramp on the beat
+feels: power, see this
+use: sport, travel, a jump, a door opening: fast to it, slow in it, fast out of it
+not: over somebody speaking, or with footage that is shaky or shot at 24 pictures a second and then slowed below half
+how: the tool footage, speed as points: [[0,1],[1.2,1],[1.5,5],[2.1,0.3],[3.2,0.3],[3.5,2]]. The glide takes 6 to 12 frames. The slow part begins 2 frames before the peak of the action, and that peak sits on a beat. Fast parts get blur, slow ones new frames in between
+sound: a whoosh into it, the low part of the scene's own sound in the slow part, everything back at the end
+
+## stick-to-it: A label that sticks to something
+group: footage
+also: motion tracking, tracked text, follow object, attach graphic, blur a face, screen replacement
+feels: precise, impossible
+use: names on moving things, arrows on a player, a blurred plate, a price on a product
+not: on things that turn away or are covered: it slides then
+how: the tool track with a point in the video gives the path, kit.follow puts any element on it. The label stands beside the thing, joined by a short line, not on it. Size changes only a little with distance
+
+## steady-reframe: Another shape, a calmer hand
+group: footage
+also: stabilise, vertical video, reframe, crop for reels, 16:9 to 9:16
+feels: made for this screen
+use: wide footage for phones, handheld shots between graphics
+how: the tool footage with shape (it follows the subject) and steady. A tall frame shows a third of a wide one: choose shots with one subject, split the rest into two halves on top of each other
+
+## lonely: Alone
+group: feeling
+also: loneliness, isolation, sadness, empty, lost
+feels: alone, sad, empty
+how: small in a large frame, much emptiness on the side they look at, cold and even light with one warm point far away, long shots that end a second late, room tone with much echo, no music or one instrument. Camera still, or it leaves very slowly
+with: small-in-big, slow-push, silence, black-point
+
+## dread: Dread
+group: feeling
+also: fear, horror, suspense, threat, creepy, tension
+feels: afraid, uneasy, tense
+how: something in the frame is too calm. A push that is almost too slow to notice, light from below or from one side at 8 to 1, what matters just outside or out of focus, a low tone that rises for longer than one can bear, and then nothing happens. The hit comes a second later
+with: slow-push, motivated-light, riser, lamp-on, breath
+
+## wonder: Wonder
+group: feeling
+also: awe, epic, beautiful, magical, space, nature
+feels: amazed, moved, small
+how: first close and dark, then very wide and light. The camera rises or falls back, the scale shows by one small person, light through haze, music that opens up exactly there, and 3 to 5 s without a word
+with: pull-back, photo-in-depth, small-in-big, type-behind
+
+## urgent: No time
+group: feeling
+also: urgency, stress, hurry, chase, deadline, countdown, chaos
+feels: rushed, stressed
+how: shots under a second that get shorter, handheld, everything in one direction, whips, a clock or a number that runs, pulse at 130 to 150, breath, sentences that overlap. One single long shot in the middle makes it worse
+with: beat-montage, whip-pan, window-swarm, handheld
+
+## joy: Joy
+group: feeling
+also: happy, fun, playful, celebration, cheerful, party
+feels: happy, light, playful
+how: warm and bright, clean colours, things that land with a small overshoot, cuts on the beat with a laugh between, faces, a rising line in the music. Things come from below. Imperfection helps: somebody misses the ball
+with: line-burst, liquid, beat-montage, panels
+
+## nostalgia: Long ago
+group: feeling
+also: memory, childhood, retro, flashback, past, tender
+feels: nostalgic, warm, longing
+how: lifted blacks, warm highlights, grain, 16 to 18 pictures a second, edges of paper or film, light that burns in, hands and small things rather than faces, a piano or tape with a little wobble, sentences in the past tense
+with: old-film, light-burn, ink-blot, vhs, timeline-walk
+
+## power: Power
+group: feeling
+also: strong, confident, bold, epic, launch, authority
+feels: strong, proud, unstoppable
+how: from below, symmetrical, few and heavy moves that stop dead, one colour and black, words of one syllable as large as the frame, drums with much room, silence between them
+with: slam, impact, low-high, hit-layers, type-portal
+
+## trust: You can trust this
+group: feeling
+also: calm, honest, premium, clean, professional, medical, finance
+feels: calm, safe, clear
+how: eye level, soft light from a window, few colours, moves that start gently and settle long, much space, real people and the real product, no effects one could name, a voice close to the microphone, numbers with their source
+with: line-reveal, lower-third, screen-zoom, share-ring
+
+## funny: Funny
+group: feeling
+also: humour, comedy, joke, absurd, meme, silly
+feels: amused
+how: timing before everything: the funny thing comes 2 to 5 frames later than expected and nobody in the film finds it funny. Hold still, show it plainly in the middle of the frame, cut away one beat too early. Music stops for it. The third time is different
+with: smash-cut, punch-in, freeze-name, reversal, stamp

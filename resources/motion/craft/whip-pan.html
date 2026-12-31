@@ -1,0 +1,33 @@
+<!--
+Whip pan
+group: joins
+also: swish pan, camera whip, swipe cut, fast pan
+feels: breathless, meanwhile somewhere else, energy
+use: a jump to another place that goes on with the same drive; two shots that both move the same way
+not: between calm shots, before something that has to be read at once, or more than three times in a film
+how: 8 to 12 frames, the cut in the fastest one, both sides in the same direction, the blur along the way and none left on landing
+sound: a whoosh whose loudest point is on the cut, starting 0.2 s before it
+see: 0.6, 1.06, 1.12, 1.16, 1.24, 1.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #whip-a, #whip-b { position: absolute; inset: 0; }
+  #whip-a img, #whip-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+</style>
+<div id="root" data-composition-id="whip-pan" data-width="1920" data-height="1080" data-duration="2.4">
+  <div id="whip-a"><img src="stock/skater.webp"></div>
+  <div id="whip-b"><img src="stock/surfer.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Both shots drift a little in the direction the whip will take, so it grows out of them.
+  tl.fromTo('#whip-a img', { scale: 1.12, x: 40 }, { x: -20, duration: 1.1, ease: 'power1.in' }, 0);
+  tl.fromTo('#whip-b img', { scale: 1.12, x: 30 }, { x: -30, duration: 1.4, ease: 'power2.out' }, 1);
+  kit.cut(tl, '#whip-a', '#whip-b', 0.95, 'whip', { dir: 'left', seconds: 0.36 });
+  window.__timelines['whip-pan'] = tl;
+})();
+</script>
+</template>

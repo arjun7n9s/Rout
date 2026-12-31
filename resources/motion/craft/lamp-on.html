@@ -1,0 +1,35 @@
+<!--
+Somebody turns on the light
+group: light
+also: light reveal, light switch, lighting change, lamp flicker, dark to light, spotlight on
+feels: reveal, now we see it, dread or relief
+use: to open a scene, to show what was there all the time, to change the mood without a cut. Works on any photo with a depth picture, and best with a shot painted in both lights
+not: evenly like a fade: light comes from somewhere
+how: start at 5 to 12 percent of the light. The lamp catches in 0.4 s with two or three misses and lights the near side of things first. Air gets visible in the beam. The camera is already moving when it happens
+sound: a switch, a tube's stutter, the room's hum
+see: 0.5, 1.0, 1.15, 1.6, 2.4, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #lamp-shot { position: absolute; inset: 0; }
+</style>
+<div id="root" data-composition-id="lamp-on" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="lamp-shot" class="kit-shot"><img src="stock/hiker.webp"><img src="stock/hiker-depth.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Night over the same photo, then a lamp that wasn't there.
+  const place = kit.shot(tl, '#lamp-shot', { zoom: 1.1, x: 40, y: 48, light: 0.05, warm: -0.9, colour: 0.7, haze: 0.5, dust: 0.6, glow: 0.2, grain: 0.5 });
+  place.to(0, { zoom: 1.3, x: 34, y: 46, seconds: 3.6, ease: 'sine.inOut' });
+  place.lamp(0, 'torch', { x: 12, y: 30, size: 34, color: '#ffb45e', power: 0 });
+  place.flicker(0.9, 'torch', { seconds: 0.55, low: 0, high: 1.5 });
+  place.beam(0.9, { x: -4, y: 12, angle: 24, wide: 26, color: '#ffbe73', power: 0 });
+  place.beam(1.4, { power: 0.55, seconds: 0.3 });
+  place.lamp(1.8, 'torch', { x: 34, seconds: 1.6, ease: 'sine.inOut' });
+  window.__timelines['lamp-on'] = tl;
+})();
+</script>
+</template>

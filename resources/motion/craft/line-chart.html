@@ -1,0 +1,76 @@
+<!--
+The line and the camera on it
+group: data
+also: line graph, growth chart, stock chart, trend, draw line, timeline graph, revenue growth, sales grew, users grow over years, went up, crash
+feels: suspense: where does it go
+use: one development over time with a turn in it
+not: with more than two lines, or without a turn
+how: the camera rides close behind the line's head, 2 times larger than the whole, slows down before the turn, waits a third of a second, then the line shoots up or falls and the camera falls back to show all of it. A dot with a glow leads
+sound: a tone that rises and falls with the line, silence at the turn
+see: 0.3, 1.1, 2.1, 2.7, 3.0, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #0b1210; }
+  #lc-world { position: absolute; inset: 0; }
+  #lc-art { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: visible; }
+  #lc-art line { stroke: #24332e; stroke-width: 2; }
+  #lc-art text { font: 500 30px "Inter"; fill: #6f8a80; }
+  #lc-line { fill: none; stroke: #4be3a1; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+  #lc-area { fill: url(#lc-fade); }
+</style>
+<div id="root" data-composition-id="line-chart" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="lc-world">
+    <svg id="lc-art" viewBox="0 0 1920 1080">
+      <defs>
+        <linearGradient id="lc-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4be3a1" stop-opacity=".34"/><stop offset="1" stop-color="#4be3a1" stop-opacity="0"/></linearGradient>
+        <clipPath id="lc-clip"><rect id="lc-seen" x="0" y="0" width="0" height="1080"/></clipPath>
+      </defs>
+      <g id="lc-grid"></g>
+      <g clip-path="url(#lc-clip)"><path id="lc-area"/></g>
+      <path id="lc-line"/>
+      <circle id="lc-glow" r="34" fill="#4be3a1" opacity=".25"/>
+      <circle id="lc-head" r="13" fill="#eafff6"/>
+    </svg>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const values = [22, 25, 21, 27, 26, 31, 29, 24, 18, 15, 38, 71, 92];
+  const years = values.map((_, i) => 2012 + i);
+  const at = (i) => [220 + i * 125, 900 - values[i] * 7.6];
+  const grid = document.querySelector('#lc-grid');
+  years.forEach((year, i) => i % 2 || grid.insertAdjacentHTML('beforeend', `<line x1="${at(i)[0]}" x2="${at(i)[0]}" y1="150" y2="900"/><text x="${at(i)[0]}" y="950" text-anchor="middle">${year}</text>`));
+  // A smooth line that still goes through every point.
+  const points = values.map((_, i) => at(i));
+  const d = points.reduce((path, [x, y], i) => (i ? `${path} C${points[i - 1][0] + 55} ${points[i - 1][1]} ${x - 55} ${y} ${x} ${y}` : `M${x} ${y}`), '');
+  const line = document.querySelector('#lc-line');
+  line.setAttribute('d', d);
+  document.querySelector('#lc-area').setAttribute('d', `${d} V900 H${points[0][0]} Z`);
+  const long = line.getTotalLength();
+  const turn = 0.56;
+  const run = { done: 0 };
+  const show = () => {
+    const { x, y } = line.getPointAtLength(long * run.done);
+    line.style.strokeDasharray = `${long * run.done} ${long}`;
+    document.querySelector('#lc-seen').setAttribute('width', x);
+    for (const dot of ['#lc-head', '#lc-glow']) {
+      document.querySelector(dot).setAttribute('cx', x);
+      document.querySelector(dot).setAttribute('cy', y);
+    }
+  };
+  tl.fromTo(run, { done: 0 }, { done: turn, duration: 1.7, ease: 'power2.inOut', onUpdate: show }, 0.2);
+  tl.to(run, { done: 1, duration: 0.8, ease: 'power3.in', onUpdate: show }, 2.25);
+  show();
+  const cam = kit.camera(tl, '#lc-world', { x: 480, y: 700, zoom: 1.95 });
+  const low = line.getPointAtLength(long * turn);
+  cam.to(0.2, { x: low.x, y: low.y - 60, zoom: 2.1, seconds: 1.75, ease: 'power2.inOut' });
+  cam.to(2.35, { x: 960, y: 540, zoom: 1, seconds: 0.95, ease: 'power3.inOut' });
+  cam.shake(3.06, 12, 0.3);
+  window.__timelines['line-chart'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,38 @@
+<!--
+Impact
+group: camera
+also: camera shake, hit, thud, landing, earthquake, bass drop
+feels: weight, danger, that hurt
+use: something heavy lands, a door slams, a number drops, the beat drops
+not: without a cause in the picture, or for longer than 0.4 s
+how: one or two frames nothing moves at all, then 15 to 30 pixels of kick that dies away within 8 frames. A light flash of one frame and a punch of 6 percent make it bigger. Text you have to read doesn't shake
+sound: crack, body and sub on the same frame, a tail of 1 to 2 s, and a tenth of a second of silence before it
+see: 0.6, 0.68, 0.73, 0.83, 0.92, 1.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #impact-world { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 60%, #2a2c33, #0c0d10 70%); }
+  #impact-word { position: absolute; left: 0; right: 0; top: 330px; margin: 0; text-align: center; font: 400 420px/1 "Archivo Black"; letter-spacing: -.05em; color: #f2eee4; }
+  #impact-light { position: absolute; inset: 0; background: #fff; opacity: 0; }
+</style>
+<div id="root" data-composition-id="impact" data-width="1920" data-height="1080" data-duration="2.2">
+  <div id="impact-world"><h1 id="impact-word">BANG</h1></div>
+  <div id="impact-light"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const hit = 0.72;
+  const cam = kit.camera(tl, '#impact-world');
+  tl.fromTo('#impact-word', { scale: 5, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.2, ease: 'power4.in' }, hit - 0.2);
+  // Two frames of standstill, then everything goes at once.
+  tl.fromTo('#impact-light', { opacity: 0.8 }, { opacity: 0, duration: 0.12, ease: 'power1.out', immediateRender: false }, hit);
+  cam.shake(hit + 0.07, 30, 0.38);
+  cam.to(hit + 0.07, { zoom: 1.06, seconds: 0.05, ease: 'none' });
+  cam.to(hit + 0.14, { zoom: 1, seconds: 0.6, ease: 'power3.out' });
+  window.__timelines['impact'] = tl;
+})();
+</script>
+</template>

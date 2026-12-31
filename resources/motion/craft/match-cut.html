@@ -1,0 +1,39 @@
+<!--
+Match cut
+group: joins
+also: graphic match, match on shape, form cut
+feels: clever, one thing is the other, a jump in time or meaning without a word
+use: two things that share a shape, a place in the frame or a movement: a cup and the moon, a wheel and a clock, a face then and now
+not: when they nearly match: a few percent off reads as a mistake. Make it exact or choose another cut
+how: a hard cut, no blend. The shape has the same middle and size in the last and the first frame, and the camera goes on with the same speed. Hold it half a second before and after
+sound: one sound runs over the cut, or the new place's sound starts exactly on it
+see: 0.2, 0.9, 1.47, 1.52, 1.8, 2.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #match-a, #match-b { position: absolute; inset: 0; overflow: hidden; }
+  #match-a img { position: absolute; left: 50%; top: 50%; width: 2060px; }
+  #match-b { background: #000; }
+  #match-b img { position: absolute; left: 50%; top: 50%; width: 1078px; }
+</style>
+<div id="root" data-composition-id="match-cut" data-width="1920" data-height="1080" data-duration="3">
+  <div id="match-a"><img src="stock/cup.webp"></div>
+  <div id="match-b"><img src="stock/moon.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cut = 1.5;
+  // The cup's middle sits at 49.1% / 49.7% of its photo, the moon's in the middle of its own: both are put on the frame's middle.
+  gsap.set('#match-a img', { xPercent: -49.1, yPercent: -49.7, transformOrigin: '49.1% 49.7%' });
+  gsap.set('#match-b img', { xPercent: -50, yPercent: -50 });
+  // One push that neither starts nor stops at the cut.
+  tl.fromTo('#match-a img', { scale: 0.94 }, { scale: 1, duration: cut, ease: 'none' }, 0);
+  tl.fromTo('#match-b img', { scale: 1 }, { scale: 1.06, duration: 1.5, ease: 'none' }, cut);
+  tl.fromTo('#match-b', { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, cut);
+  window.__timelines['match-cut'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,49 @@
+<!--
+Outline fills up
+group: type
+also: stroke to fill, line type, drawn letters, text trace
+feels: a plan becoming real, craft
+use: brand words, before and after, building something
+not: with thin or decorative faces
+how: the outline comes up letter by letter, 60 ms apart, and holds a moment. Then colour rises through it in 0.9 s like water, with a wave on top
+sound: a pencil line, then a filling swell
+see: 0.3, 0.6, 1.3, 1.6, 1.85, 2.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #12210f; }
+  #fill-art { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+  #fill-art text { font: 400 400px "Archivo Black"; letter-spacing: -.03em; }
+  .fill-line { fill: none; stroke: #c8f06a; stroke-width: 5; }
+  .fill-full { fill: #c8f06a; }
+</style>
+<div id="root" data-composition-id="outline-fill" data-width="1920" data-height="1080" data-duration="3">
+  <svg id="fill-art" viewBox="0 0 1920 1080">
+    <defs><clipPath id="fill-water"><path id="fill-wave" d="M-1920 40 q240 -70 480 0 t480 0 t480 0 t480 0 t480 0 t480 0 t480 0 t480 0 V1200 H-1920 Z"/></clipPath></defs>
+    <g id="fill-letters"></g>
+    <g clip-path="url(#fill-water)"><text class="fill-full" x="960" y="680" text-anchor="middle">GROW</text></g>
+  </svg>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // One text element for each letter, so that each gets its own pen.
+  const full = document.querySelector('.fill-full');
+  const group = document.querySelector('#fill-letters');
+  [...full.textContent].forEach((sign, i) => {
+    const letter = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    letter.setAttribute('class', 'fill-line');
+    letter.setAttribute('x', full.getStartPositionOfChar(i).x);
+    letter.setAttribute('y', 680);
+    letter.textContent = sign;
+    group.append(letter);
+    tl.fromTo(letter, { opacity: 0, y: 60 }, { opacity: 1, y: 0, duration: 0.5, ease: 'expo.out' }, 0.2 + i * 0.07);
+  });
+  // The wave travels sideways while the level goes up.
+  tl.fromTo('#fill-wave', { x: 0, y: 690 }, { x: 960, y: 300, duration: 1.1, ease: 'power1.inOut' }, 1.05);
+  window.__timelines['outline-fill'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,37 @@
+<!--
+Something passes the lens
+group: joins
+also: object wipe, invisible cut, foreground wipe, pass-by, body wipe
+feels: seamless, we were there, the world goes on
+use: from one place or time to another without a visible cut: a person, a pillar, a bus, a hand crosses close to the lens
+not: when the thing passing has nothing to do with either shot
+how: 0.5 to 0.8 s, the thing is huge, dark and out of focus, and covers the frame's full height. The next picture's edge rides in the middle of it
+sound: a soft whoosh, or the thing itself: a step, a car going by
+see: 0.5, 1.12, 1.22, 1.3, 1.45, 2.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #pass-a, #pass-b { position: absolute; inset: 0; }
+  #pass-a img, #pass-b img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #pass-body { position: absolute; left: 0; top: -330px; height: 1900px; filter: brightness(.05) blur(16px); }
+</style>
+<div id="root" data-composition-id="passer-by" data-width="1920" data-height="1080" data-duration="2.6">
+  <div id="pass-a"><img src="stock/bar.webp"></div>
+  <div id="pass-b"><img src="stock/park.webp"></div>
+  <img id="pass-body" src="stock/woman-cut.webp">
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  tl.fromTo('#pass-a img', { scale: 1.05, x: 0 }, { scale: 1.05, x: -34, duration: 2.6, ease: 'none' }, 0);
+  tl.fromTo('#pass-b img', { scale: 1.05, x: 20 }, { scale: 1.05, x: -14, duration: 2.6, ease: 'none' }, 0);
+  // The body walks through from right to left, and the new picture is uncovered behind its middle.
+  const walk = { from: 2050, to: -2300, middle: 1000 };
+  tl.fromTo('#pass-body', { x: walk.from }, { x: walk.to, duration: 0.8, ease: 'none' }, 0.9);
+  tl.fromTo('#pass-b', { clipPath: `inset(0px 0px 0px ${walk.from + walk.middle}px)` }, { clipPath: `inset(0px 0px 0px ${walk.to + walk.middle}px)`, duration: 0.8, ease: 'none' }, 0.9);
+  window.__timelines['passer-by'] = tl;
+})();
+</script>
+</template>

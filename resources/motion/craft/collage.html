@@ -1,0 +1,54 @@
+<!--
+Collage
+group: paper
+also: mixed media, cutout animation, paper collage, scrapbook, vox collage, torn paper
+feels: handmade, witty, essayistic
+use: history, ideas, people without footage; when pictures of very different kinds have to live together
+not: with clean product shots, or without one ground and one palette that hold it together
+how: one paper ground, two printed colours, photos as hard black and white with a rough white edge, torn strips, tape. Everything is put down by hand at 12 pictures a second, 3 to 5 frames each, 80 ms apart, each with a short dark and a long soft shadow. Edges boil 6 times a second, the camera moves smoothly over it
+sound: paper slaps, tape being torn, a pencil
+see: 0.35, 0.6, 0.9, 1.2, 1.5, 3.3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #e9dfca; }
+  #col-world { position: absolute; inset: 0; }
+  #col-world > * { position: absolute; margin: 0; }
+  #col-disc { left: 760px; top: 120px; width: 820px; height: 820px; border-radius: 50%; background: #e4502e; }
+  #col-photo { left: 700px; top: 170px; width: 990px; filter: grayscale(1) contrast(1.5) brightness(1.08) drop-shadow(9px 0 0 #fffdf6) drop-shadow(-9px 0 0 #fffdf6) drop-shadow(0 -9px 0 #fffdf6) drop-shadow(0 14px 12px rgba(0, 0, 0, .35)); }
+  #col-strip { left: 70px; top: 610px; width: 1010px; height: 250px; }
+  #col-strip h1 { position: absolute; left: 60px; top: 48px; margin: 0; font: 400 164px/1 "League Gothic"; letter-spacing: .01em; color: #17130d; white-space: nowrap; }
+  #col-tape { left: 150px; top: 520px; font: 700 44px/1 "Space Mono"; rotate: -5deg; }
+  #col-moon { left: 190px; top: 90px; width: 330px; filter: grayscale(1) contrast(1.4) drop-shadow(0 12px 10px rgba(0, 0, 0, .35)); clip-path: circle(47% at 50% 50%); }
+</style>
+<div id="root" data-composition-id="collage" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="col-world">
+    <div id="col-disc"></div>
+    <img id="col-moon" src="stock/moon.webp">
+    <img id="col-photo" src="stock/woman-cut.webp">
+    <div id="col-strip" class="col-hand"><h1>THE NIGHT EDITOR</h1></div>
+    <div id="col-tape" class="kit-tape">berlin, 1927</div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // The things are put down by hand, so they play at 12 pictures a second. The camera doesn't.
+  const hand = kit.frames(tl, 12);
+  kit.paper('#col-strip', { tear: 'top right bottom left', color: '#fbf6e8', rough: 10 });
+  kit.tape('#col-tape');
+  tl.fromTo('#col-disc', { scale: 0 }, { scale: 1, duration: 0.4, ease: 'expo.out' }, 0.15);
+  kit.put(hand, '#col-photo', 0.45, { from: 'below', tilt: -2, seconds: 0.45 });
+  kit.put(hand, '#col-moon', 0.75, { from: 'left', tilt: 8, seconds: 0.4 });
+  kit.put(hand, '#col-strip', 1.05, { from: 'above', tilt: -2.5, seconds: 0.35 });
+  kit.put(hand, '#col-tape', 1.35, { from: 'front', tilt: 0, seconds: 0.25 });
+  kit.boil(tl, '#col-disc', { rough: 9, rate: 6, grain: 0.012 });
+  const cam = kit.camera(tl, '#col-world', { x: 900, y: 520, zoom: 1.12 });
+  cam.to(0, { x: 980, y: 545, zoom: 1, seconds: 3.6, ease: 'power2.out' });
+  kit.grain(tl, '#root', 3.6, { amount: 0.3 });
+  window.__timelines['collage'] = tl;
+})();
+</script>
+</template>

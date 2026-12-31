@@ -1,0 +1,60 @@
+<!--
+Into the screen, onto the click
+group: screens
+also: screen recording zoom, ui zoom, demo zoom, screen studio, focus on button, product demo
+feels: follow me, it's easy
+use: showing what an app does: one action for each shot
+not: in and out for every click. Go in, do two or three things there, and leave with a cut
+how: show the whole window for half a second, start to zoom 0.3 s before the pointer arrives, 0.7 to 0.9 s to about 2 times. The pointer goes in a slight arc and slows down, waits 5 frames, clicks, and the result gets a full second. Nothing on screen under 30 pixels that has to be read
+sound: one soft click on the frame the button goes down, a gentle tone for the result
+see: 0.3, 1.1, 1.6, 1.8, 2.3, 4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: linear-gradient(120deg, #cfe0ff, #f4e6ff); }
+  #scr-world { position: absolute; inset: 0; }
+  .ui { position: absolute; border-radius: 22px; background: #ffffff; box-shadow: 0 0 0 1px rgba(18, 22, 33, .07), 0 40px 100px rgba(18, 22, 33, .22); overflow: hidden; }
+  .ui * { box-sizing: border-box; }
+  #scr-app { left: 260px; top: 130px; width: 1400px; height: 820px; font: 500 26px/1.4 Inter; color: #1a2030; }
+  #scr-side { position: absolute; left: 0; top: 0; bottom: 0; width: 300px; padding: 36px 28px; background: #f5f7fb; color: #7a8398; }
+  #scr-side p { margin: 0 0 22px; }
+  #scr-side p:nth-child(2) { color: #1a2030; font-weight: 700; }
+  #scr-app h3 { position: absolute; left: 360px; top: 40px; margin: 0; font: 700 44px/1.2 Inter; letter-spacing: -.02em; }
+  .scr-row { position: absolute; left: 360px; width: 980px; height: 96px; padding: 30px 30px; border-radius: 16px; background: #f5f7fb; }
+  .scr-row b { position: absolute; right: 30px; color: #667085; font-weight: 500; }
+  #scr-send { position: absolute; left: 1080px; top: 660px; width: 260px; height: 92px; border-radius: 18px; background: #3557ff; color: #fff; font: 700 32px/92px Inter; text-align: center; }
+  #scr-done { position: absolute; left: 1080px; top: 660px; width: 260px; height: 92px; border-radius: 18px; background: #0f8a45; color: #fff; font: 700 32px/92px Inter; text-align: center; }
+</style>
+<div id="root" data-composition-id="screen-zoom" data-width="1920" data-height="1080" data-duration="4.2">
+  <div id="scr-world">
+    <div id="scr-app" class="ui">
+      <div id="scr-side"><p>Inbox</p><p>Invoices</p><p>Clients</p><p>Reports</p></div>
+      <h3>March, ready to send</h3>
+      <div class="scr-row" style="top:140px">Studio Lindqvist<b>€ 2,400</b></div>
+      <div class="scr-row" style="top:256px">Harbour Coffee<b>€ 860</b></div>
+      <div class="scr-row" style="top:372px">Night Bus Records<b>€ 1,150</b></div>
+      <div class="scr-row" style="top:488px">M. Okafor<b>€ 320</b></div>
+      <div id="scr-send" data-layout-allow-occlusion data-layout-allow-overlap>Send all</div>
+      <div id="scr-done" data-layout-allow-overlap>4 sent ✓</div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { zoom: 0.7, click: 1.75 };
+  const cam = kit.camera(tl, '#scr-world', { zoom: 1 });
+  const mouse = kit.cursor(tl, '#scr-world', { x: 760, y: 900, size: 44, color: '#10131c' });
+  tl.fromTo('#scr-app', { y: 60, scale: 0.97 }, { y: 0, scale: 1, duration: 0.7, ease: 'expo.out' }, 0);
+  cam.at('#scr-send', at.zoom, { zoom: 2.1, seconds: 0.85, ease: 'power3.inOut' });
+  mouse.to(at.zoom + 0.15, 1470, 838, { seconds: 0.75 });
+  mouse.click(at.click, '#scr-send');
+  tl.fromTo('#scr-done', { autoAlpha: 0, scale: 0.9 }, { autoAlpha: 1, scale: 1, duration: 0.3, ease: 'back.out(1.8)' }, at.click + 0.2);
+  tl.fromTo('.scr-row b', { color: '#667085' }, { color: '#0c7d3d', duration: 0.25, stagger: 0.07 }, at.click + 0.25);
+  cam.to(at.click + 1.1, { x: 960, y: 540, zoom: 1.08, seconds: 0.8, ease: 'power3.inOut' });
+  window.__timelines['screen-zoom'] = tl;
+})();
+</script>
+</template>

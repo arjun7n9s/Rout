@@ -1,0 +1,42 @@
+<!--
+It was a picture all along
+group: joins
+also: pull-back reveal, frame in frame, zoom out reveal, nested scenes
+feels: surprise, perspective, this is only one of many
+use: to end a story inside a bigger one: the scene turns out to be a photo on a wall, a page, a screen
+not: without a reason for the bigger world
+how: the scene fills the frame, holds, then the camera falls back in 0.9 to 1.3 s with even growth, turned 2 to 4 degrees at the end, and lands off the middle. What surrounds it was there from the start
+sound: the scene's sound gets small and thin, the new room opens up around it, a pin or a page
+see: 0.6, 1.5, 1.75, 1.95, 2.2, 2.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #pull-world { position: absolute; inset: 0; }
+  #pull-board { position: absolute; left: -1500px; top: -1100px; width: 5200px; height: 3400px; }
+  #pull-main { left: -18px; top: -18px; width: 1956px; height: 1172px; }
+  .pull-print { position: absolute; width: 1050px; height: 800px; }
+</style>
+<div id="root" data-composition-id="pull-back" data-width="1920" data-height="1080" data-duration="3">
+  <div id="pull-world">
+    <div id="pull-board"></div>
+    <div class="kit-photo pull-print" style="left:2160px;top:-420px;rotate:5deg"><img src="stock/peak.webp"></div>
+    <div class="kit-photo pull-print" style="left:2230px;top:620px;rotate:-3deg"><img src="stock/pour.webp"></div>
+    <div class="kit-photo pull-print" style="left:-1240px;top:180px;rotate:-6deg"><img src="stock/surfer.webp"></div>
+    <div id="pull-main" class="kit-photo"><img src="stock/hiker.webp"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  kit.board('#pull-board', 'cork');
+  kit.pin('#pull-main', { size: 120 });
+  const cam = kit.camera(tl, '#pull-world', { x: 960, y: 540, zoom: 1.03 });
+  cam.to(0, { zoom: 1, seconds: 1.2, ease: 'none' });
+  cam.to(1.2, { x: 1240, y: 640, zoom: 0.46, turn: -3, seconds: 1.15, ease: 'power3.inOut' });
+  cam.drift(2.3, 0.7, 0.02);
+  window.__timelines['pull-back'] = tl;
+})();
+</script>
+</template>

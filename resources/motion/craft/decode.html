@@ -1,0 +1,43 @@
+<!--
+Decoded
+group: type
+also: scramble text, decode, matrix text, cipher reveal, random letters
+feels: found out, secret, computed
+use: names, codes, places in technology, science and crime
+not: twice in a film
+how: every letter runs through 5 to 8 wrong ones, a new one every 2 frames, and they lock from the left 40 ms apart. A typeface where all letters are equally wide, or it jumps
+sound: fine ticking that gets denser and stops dead
+see: 0.25, 0.5, 0.75, 0.95, 1.2, 2.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #07090d; }
+  #code-word { position: absolute; left: 0; right: 0; top: 440px; margin: 0; text-align: center; font: 700 190px/1 "Space Mono"; letter-spacing: -.02em; color: #eaf2ff; white-space: pre; }
+  #code-word .wrong { color: #3f6bff; }
+</style>
+<div id="root" data-composition-id="decode" data-width="1920" data-height="1080" data-duration="2.6">
+  <h1 id="code-word">OPERATION ICE</h1>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const signs = 'ABCDEFGHKLMNPRSTUVXYZ0123456789#/<>';
+  const chance = kit.dice(31);
+  kit.split('#code-word', 'letters').forEach((letter, i) => {
+    const right = letter.textContent;
+    const wrong = Array.from({ length: 40 }, () => signs[Math.floor(chance() * signs.length)]);
+    const lock = 0.6 + i * 0.055;
+    const run = { n: 0 };
+    tl.fromTo(letter, { opacity: 0 }, { opacity: 1, duration: 0.001 }, 0.2 + i * 0.015);
+    tl.fromTo(run, { n: 0 }, { n: 1, duration: lock, ease: 'none', onUpdate: () => {
+      const done = run.n >= 1;
+      letter.textContent = done ? right : wrong[Math.floor(run.n * lock * 15)];
+      letter.classList.toggle('wrong', !done);
+    } }, 0);
+  });
+  window.__timelines['decode'] = tl;
+})();
+</script>
+</template>

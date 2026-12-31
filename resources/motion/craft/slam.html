@@ -1,0 +1,38 @@
+<!--
+Slam
+group: type
+also: text slam, stomp, impact title, punch text, big bold type
+feels: loud, no doubt, a headline
+use: one to three words on the hardest beats: numbers, names, no
+not: for sentences, or twice in a row with the same size
+how: from 2.5 times its size in 5 frames, getting faster, dead stop on the beat, then the frame shakes, not the word. Fill 60 to 90 percent of the width
+sound: a hit with body and sub exactly on the landing frame
+see: 0.42, 0.47, 0.53, 0.93, 1.03, 2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #root { background: #d8ff3e; }
+  #slam-world { position: absolute; inset: 0; }
+  #slam-world h1 { position: absolute; left: 90px; margin: 0; font: 400 350px/.86 "Archivo Black"; letter-spacing: -.06em; color: #0c0d0a; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="slam" data-width="1920" data-height="1080" data-duration="2.4">
+  <div id="slam-world">
+    <h1 id="slam-one" style="top:180px">NO MORE</h1>
+    <h1 id="slam-two" style="top:560px">TABS.</h1>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { one: 0.5, two: 1.0 };
+  const cam = kit.camera(tl, '#slam-world');
+  for (const [what, hit] of [['#slam-one', at.one], ['#slam-two', at.two]]) {
+    kit.enter(tl, what, hit - 0.17, 'slam', { by: 'whole', seconds: 0.17 });
+    cam.shake(hit, 26, 0.3);
+  }
+  window.__timelines['slam'] = tl;
+})();
+</script>
+</template>

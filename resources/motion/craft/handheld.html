@@ -1,0 +1,29 @@
+<!--
+Handheld
+group: camera
+also: documentary camera, camera breathing, wiggle, vérité
+feels: somebody is there, true, uneasy
+use: stills and flat scenes that feel dead, documentary, tension
+not: on type, charts and screens, or strong enough to notice
+how: less than half a percent of the frame, slow (one sway in 3 to 4 seconds) with a finer one on top, and never the same twice. If you can see it as an effect, halve it
+sound: cloth, breath, the room
+see: 0, 1, 2, 3, 3.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  #hand-shot { position: absolute; inset: 0; }
+</style>
+<div id="root" data-composition-id="handheld" data-width="1920" data-height="1080" data-duration="4">
+  <div id="hand-shot" class="kit-shot"><img src="stock/bar.webp"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const room = kit.shot(tl, '#hand-shot', { zoom: 1.12, hand: 1, haze: 0.35, dust: 0.35 });
+  room.to(0, { zoom: 1.17, x: 46, seconds: 4, ease: 'none' });
+  window.__timelines['handheld'] = tl;
+})();
+</script>
+</template>
