@@ -31,7 +31,7 @@ export interface Treatment {
   /** So many times closer, on the subject or on a point given as shares of the width and height. */
   closer?: number;
   on?: [number, number];
-  /** Leave the sound out, or clean up a voice. */
+  /** Leave the sound out (none), clean up a voice (voice), or keep nothing else (only). */
   sound?: string;
   /** One of many for a first cut: written by the graphics card where it can, and not looked at twice. */
   quick?: boolean;
@@ -230,10 +230,12 @@ function quickest(): Promise<string[]> {
 }
 
 export async function treat(film: Film, path: string, out: string, how: Treatment, signal?: AbortSignal): Promise<{ seconds: number; notes: string[] }> {
-  const info = await probe(path);
-  if (!info?.duration) {
-    throw new Error('That file has no moving picture or sound.');
+  const whole = await probe(path);
+  if (!whole?.duration || (how.sound === 'only' && !whole.sound)) {
+    throw new Error(how.sound === 'only' ? 'That clip is silent.' : 'That file has no moving picture or sound.');
   }
+  // Only what is heard: then it's a sound file like any other.
+  const info = how.sound === 'only' ? { ...whole, width: 0, height: 0 } : whole;
   const from = Math.max(0, how.from ?? 0);
   const to = Math.min(info.duration, how.to ?? info.duration);
   const length = to - from;

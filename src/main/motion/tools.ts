@@ -948,7 +948,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'footage',
-      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs like a shutter where it's fast, and where it's slow the pictures between two frames are drawn, so it flows even at 0.2. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. closer makes a second size out of the same shot: 1.3 to 2 times closer on the subject, which it follows, or on a point (on). From 4K it loses nothing, from 1080p keep it under 1.6. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it. still: takes one frame out as a picture. part: cuts a piece out of a picture or a video, sharp as it is. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
+      `Gets a video ready for the timeline and saves it as a new file: a stretch of it, its speed, a look, another shape. speed: one number, or a ramp as [second of the source, speed] points like [[0,1],[2,1],[2.5,6],[3.4,0.3]]: it glides between them, blurs like a shutter where it's fast, and where it's slow the pictures between two frames are drawn, so it flows even at 0.2. hold freezes a moment. steady takes the shake out. balance sets blacks, whites and a colour cast right; match gives it the levels and colours of another picture or video of the film, so that shots from different places belong together: do one of them first, then a look over all of them. shape reframes it and follows the subject. closer makes a second size out of the same shot: 1.3 to 2 times closer on the subject, which it follows, or on a point (on). From 4K it loses nothing, from 1080p keep it under 1.6. look: ${Object.entries(GRADES).map(([name, { about }]) => `${name} (${about})`).join('; ')}. sound: voice cleans up speech, none drops it, only takes the sound of a stretch out as a file of its own (the wind of one shot under the next three, a wave heard before it's seen). still: takes one frame out as a picture. part: cuts a piece out of a picture or a video, sharp as it is. A plain trim or one constant speed doesn't need this: use timeline (from, duration, rate).`,
       {
         file: { type: 'string' },
         name: { type: 'string' },
@@ -965,7 +965,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         shape: { type: 'string', enum: ['wide', 'tall', 'square'] },
         closer: { type: 'number' },
         on: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'For closer: x and y of the middle, in percent. The subject if not given' },
-        sound: { type: 'string', enum: ['keep', 'none', 'voice'] },
+        sound: { type: 'string', enum: ['keep', 'none', 'voice', 'only'] },
         still: { type: 'number', description: 'Only take the frame at this second, as a picture' },
         part: { type: 'array', items: { type: 'number' }, minItems: 4, maxItems: 4, description: 'Only this part: x, y, width, height in percent, as look with words says it' },
       },
@@ -996,7 +996,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await ffmpeg(['-i', path, '-vf', piece, '-c:v', 'libx264', '-crf', '14', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-c:a', 'copy', cut], { timeout: 180_000, signal });
           path = cut;
         }
-        const kind = assetKind(path);
+        const kind = text(args.sound) === 'only' ? 'audio' : assetKind(path);
         const rel = film.freeName(`${stem}${kind === 'audio' ? '.wav' : '.mp4'}`);
         const hold = args.hold as { at: number; seconds: number } | undefined;
         const how = {

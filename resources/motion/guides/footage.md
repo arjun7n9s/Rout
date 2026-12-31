@@ -9,7 +9,7 @@ A trip, a match, a wedding, a day. `rushes` with `cut` lays a first cut on the t
 - **Ask something.** What does one want to know after the first shot, and which shot answers it? Setting out, getting there, what went wrong, the best minute, going home. The order they were filmed in is where you start, not a law.
 - **Change size.** After a wide shot a close one, after a still one something that moves. Three landscapes in a row are a calendar. When there are no close ones, make them: the same clip, 1.6 times as large, on the hand, the bird, the wheel.
 - **Give the best moment its time.** One shot of the film may stay three times as long as the others, or slow down. Everything before it gets shorter on the way there.
-- **Let it sound.** A wave, a laugh, an engine: two or three of them come up through the music just before one sees them (`mix`).
+- **Let it sound.** A place is heard before it's believed. Take one long, good stretch of wind or water out of a clip (`footage` with sound only) and lay it under several shots, so that cuts don't chop the air into pieces. On top of it two or three things from the pictures themselves, loud: a wave, wings, an oar, a laugh, each a little before one sees it (`mix`).
 - **Few words.** A place and a date, once, small. Or a sentence somebody says in it, heard over other pictures.
 
 ## Somebody talks
