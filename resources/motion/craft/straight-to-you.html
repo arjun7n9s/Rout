@@ -1,0 +1,72 @@
+<!--
+Straight to you
+group: style
+also: creator ad, talking head ad, course ad, personal brand video, youtube intro, reels talking, iman gadzhi style, hormozi edit, call to action video
+feels: direct, sure, expensive
+use: somebody who talks to the camera and wants something: ads for courses, apps and services, channel openings; 20 to 60 s
+not: without a good take of the person: everything hangs on that
+how: the person is home, in a room of one colour, and we go out from there for every thought and come back. The voice is written along: small words, and one big one in each sentence. No picture stays longer than its sentence
+cut: 0.8, 1.6
+pace: 1 to 1.5 s a shot, at the person up to 4 s, cut hard on the first word of a sentence. One surprise every 5 s (a frame full of type, a picture in blocks)
+type: a bold grotesque in small letters, white, 45 px, and the one that counts at 200. Always the same place next to the head; in the pictures it lies on walls, tables, screens and in the sky
+colours: the room in one colour (red), the person natural. A second flat colour for the frames full of type (blue). The pictures in between are dark and natural
+pictures: short scenes of people doing it, darkened by a stop; well known shapes (brain, eye, money); one black and white shot of somebody alone in a crowd
+order: the promise in the first two seconds, to the camera; the claim as giant type; three pictures of it; what goes wrong for the others; back to the person; what to do now, to the camera
+sound: a close voice, no reverb. Music low and simple, a hit under the big word, a click for the blocks, nothing under the last sentence
+with: big-and-small, one-colour-room, wall-to-wall, in-the-room, in-blocks, round-the-thing, faces-count, the-one, radio-edit
+see: 0.5, 1.0, 1.5, 1.85, 2.6, 3.9, 4.9
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
+  .sy { position: absolute; inset: 0; overflow: hidden; }
+  .sy > img { position: absolute; }
+  .sy-room { left: 0; top: -150px; width: 1920px; height: 1310px; }
+  .sy-who { left: 1052px; top: 134px; width: 392px; filter: brightness(1.1) contrast(1.1); }
+  .sy-talk { position: absolute; left: 40px; top: 0; width: 960px; height: 1080px; font: 700 50px/1 Inter; color: #fff; }
+  #sy-blue { background: radial-gradient(ellipse at 82% 8%, #79b4f2, transparent 52%), #0f4cb8; }
+  .sy-word { font: 400 200px/1 "Archivo Black"; color: #fff; letter-spacing: -.02em; }
+  #sy-night > img { width: 100%; height: 100%; object-fit: cover; filter: brightness(.5) contrast(1.2) saturate(.7); }
+  #sy-sky { position: absolute; width: 1000px; height: 340px; overflow: hidden; }
+  #sy-sky span { display: block; font: 700 300px/1.02 Inter; letter-spacing: -.055em; color: #ffe4c0; }
+</style>
+<div id="root" data-composition-id="straight-to-you" data-width="1920" data-height="1080" data-duration="5.3">
+  <div class="sy" id="sy-1"><img class="sy-room" src="stock/skater.webp" alt=""><img class="sy-who" src="stock/skater-cut.webp" alt=""><div class="sy-talk"></div></div>
+  <div class="sy" id="sy-blue"><h1 class="sy-word" data-layout-allow-overflow>JUST</h1><h1 class="sy-word" data-layout-allow-overflow>GO</h1></div>
+  <div class="sy" id="sy-night"><img src="stock/hiker.webp" alt=""><div id="sy-sky"><span data-layout-allow-overflow>alone</span></div></div>
+  <div class="sy" id="sy-2"><img class="sy-room" src="stock/skater.webp" alt=""><img class="sy-who" src="stock/skater-cut.webp" alt=""><div class="sy-talk"></div></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  kit.tone('.sy-room', ['#0a0002', '#5a0010', '#c4062a', '#ff3b52', '#ffb3b3'], { contrast: 0.6, light: -0.35 });
+  show('#sy-1', 0);
+  tl.fromTo('#sy-1', { scale: 1.02 }, { scale: 1.06, duration: 1.3, ease: 'none' }, 0);
+  kit.speak(tl, '#sy-1 .sy-talk', [[['you', 0.1], ['do', 0.25], ['not', 0.4], ['need', 0.6, 'big'], ['a', 0.85], ['plan', 0.95]]], { size: 50, until: 1.3 });
+  show('#sy-blue', 1.3);
+  kit.fit('.sy-word', { x: 60, y: 64 });
+  [[0, 1.3], [1, 1.62]].forEach(([i, at]) => {
+    const word = document.querySelectorAll('.sy-word')[i];
+    tl.fromTo(word, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, at);
+    tl.fromTo(word, { y: 430 }, { y: 0, duration: 0.19, ease: 'power4.out' }, at);
+    if (!i) tl.to(word, { autoAlpha: 0, duration: 0.001 }, 1.62);
+  });
+  kit.cut(tl, '#sy-blue', '#sy-night', 2.15, 'blocks', { seconds: 0.36 });
+  last = '#sy-night';
+  tl.fromTo('#sy-night > img', { scale: 1.1 }, { scale: 1.03, duration: 1.4, ease: 'power2.out' }, 2.15);
+  kit.onto('#sy-sky', '#sy-night > img', [[43, 15], [95, 15], [95, 43], [43, 43]], 'lighter', { much: 0.58, soft: 1 });
+  tl.fromTo('#sy-sky span', { yPercent: 105 }, { yPercent: 0, duration: 0.5, ease: 'expo.out' }, 2.65);
+  show('#sy-2', 3.5);
+  tl.fromTo('#sy-2', { scale: 1.12, transformOrigin: '64% 40%' }, { scale: 1.17, transformOrigin: '64% 40%', duration: 1.8, ease: 'none' }, 3.5);
+  kit.speak(tl, '#sy-2 .sy-talk', [[['I', 3.6], ['will', 3.7], ['show', 3.85], ['you', 3.98]], [['tap', 4.35, 'big'], ['the', 4.6], ['link', 4.7]]], { size: 50, x: 58, until: 5.3 });
+  window.__timelines['straight-to-you'] = tl;
+})();
+</script>
+</template>
