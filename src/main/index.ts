@@ -1,6 +1,6 @@
 // Rout main process: window, IPC wiring and lifecycle.
 import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { loadWindowBounds, registerStoreIpc, saveWindowBounds } from './store';
 import { registerFolderIpc } from './folders';
@@ -23,8 +23,10 @@ import { BENCH_FLAG, startBench } from './motion/bench-main';
 // Motion's workbench is this same program, started a second time to run models on the graphics card.
 const bench = process.argv.includes(BENCH_FLAG);
 
-if (process.env.ROUT_USER_DATA) {
-  app.setPath('userData', process.env.ROUT_USER_DATA);
+// Rout.exe --profile=D:\somewhere runs next to the usual one, with settings, films list and tools of its own.
+const profile = process.env.ROUT_USER_DATA || app.commandLine.getSwitchValue('profile');
+if (profile) {
+  app.setPath('userData', resolve(profile));
 }
 if (process.env.ROUT_DEBUG_PORT) {
   app.commandLine.appendSwitch('remote-debugging-port', process.env.ROUT_DEBUG_PORT);
