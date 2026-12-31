@@ -77,7 +77,7 @@ export interface ThingSpec {
 /** Everything the studio needs to know about one moment. */
 export interface Moment {
   camera: { x: number; y: number; z: number; tx: number; ty: number; tz: number; lens: number; roll: number; focus: number; blur: number };
-  light: { key: number; rim: number; fill: number; warm: number; turn: number; exposure: number; contrast: number; bloom: number; grain: number; edge: number };
+  light: { key: number; rim: number; fill: number; wall: number; warm: number; turn: number; exposure: number; contrast: number; bloom: number; grain: number; edge: number };
   things: ThingNow[];
 }
 
@@ -90,6 +90,8 @@ export interface Studio {
   floor: string;
   /** A colour, or null for see-through. */
   back: string | null;
+  /** The colour of the light on the wall. Without one it is that of the screens. */
+  tone?: string | null;
   at: (time: number) => Moment;
 }
 
@@ -822,6 +824,8 @@ export async function open(studio: Studio): Promise<Drawn> {
   const mirror = gloss ? new WebGLRenderTarget(16, 16, { type: HalfFloatType }) : null;
   // Behind things the back is a little lighter, as if a lamp stood there. The ground takes that over where it ends.
   const haze = { value: new Color(0, 0, 0) };
+  // A lamp on the wall also falls on the ground in front of it.
+  const spill = { value: 0 };
   const aspect = { value: 16 / 9 };
   // What reaches the ground where nothing stands in the way. Less than that is a shadow.
   const open = { value: new Color(1, 1, 1) };
@@ -839,12 +843,13 @@ export async function open(studio: Studio): Promise<Drawn> {
         open,
         reach,
         haze,
+        spill,
         aspect,
         shade: { value: rig.shade },
       });
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 seenAt; varying vec3 floorAt;').replace('#include <project_vertex>', '#include <project_vertex>\nseenAt = gl_Position; floorAt = (modelMatrix * vec4(transformed, 1.)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec4 seenAt; varying vec3 floorAt; uniform sampler2D mirror; uniform float kind, shade, aspect; uniform vec3 sheet, pool, open, reach, haze;')
+        .replace('#include <common>', '#include <common>\nvarying vec4 seenAt; varying vec3 floorAt; uniform sampler2D mirror; uniform float kind, shade, aspect, spill; uniform vec3 sheet, pool, open, reach, haze;')
         .replace('#include <lights_fragment_maps>', '')
         .replace(
           '#include <opaque_fragment>',
@@ -859,7 +864,7 @@ export async function open(studio: Studio): Promise<Drawn> {
             vec3 hue = open / max(open.r, max(open.g, open.b));
             float close = exp(-away * away * .09);
             vec2 p = seenAt.xy / seenAt.w * .5 * vec2(aspect, 1.) - vec2(0., .06);
-            vec3 ground = sheet * mix(vec3(1.), min(much, vec3(1.6)), shade) + pool * much * hue * close + haze * exp(-dot(p, p) * 3.2) * (1. - close);
+            vec3 ground = sheet * mix(vec3(1.), min(much, vec3(1.6)), shade) + pool * much * hue * close + haze * exp(-dot(p, p) * 3.2) * mix(1. - close, min(1., dot(much, vec3(.3, .6, .1))), spill);
             if (kind > 1.5) {
               vec4 other = texture2D(mirror, seenAt.xy / seenAt.w * .5 + .5);
               float flatly = 1. - max(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)), 0.);
@@ -978,6 +983,25 @@ export async function open(studio: Studio): Promise<Drawn> {
     camera.updateMatrixWorld(true);
   };
 
+  /** The colour a lamp on the wall has: the one it was given, or that of what is on the screens, as bright as a colour gets. */
+  const wallTone = (): Color => {
+    const made = new Color(0, 0, 0);
+    if (studio.tone) {
+      made.set(studio.tone);
+    } else {
+      for (const mesh of things.flatMap(({ holder, faces }) => (holder.visible ? [...faces.values()] : []))) {
+        const { panel, cut: piece } = mesh.userData as { panel?: Panel; cut?: boolean };
+        const { emissiveMap, emissiveIntensity } = [mesh.material].flat()[0] as MeshPhysicalMaterial;
+        if (panel && !piece && (panel.tint || emissiveMap)) {
+          made.add((panel.tint ?? tintOf(emissiveMap as Texture)).clone().multiplyScalar(emissiveIntensity));
+        }
+      }
+    }
+    const most = Math.max(made.r, made.g, made.b);
+    // A little stronger than on the screen: seen as a glow, a colour gets paler.
+    return most > 1e-4 ? made.setRGB((made.r / most) ** 1.5, (made.g / most) ** 1.5, (made.b / most) ** 1.5) : made.set('#aab4c8');
+  };
+
   /** Screens as lamps: each picture taken has the light come from another point of them. */
   const shine = (a: number, b: number): void => {
     const panels = things.flatMap(({ holder, faces }) => [...faces.values()].filter((mesh) => mesh.userData.panel && !mesh.userData.cut && holder.visible).map((mesh) => ({ mesh })));
@@ -1043,6 +1067,7 @@ export async function open(studio: Studio): Promise<Drawn> {
       wipe();
       let now = studio.at(time);
       aspect.value = width / height;
+      spill.value = 0;
       haze.value.copy(back).lerp(new Color('#ffffff'), 0.06).multiplyScalar(0.55 * now.light.fill * (look === 'soft' || look === 'sun' ? 0.2 : 1));
       for (let i = 0; i < count; i++) {
         const chance = (base: number): number => (count === 1 ? 0.5 : spread(i, base));
@@ -1050,6 +1075,10 @@ export async function open(studio: Studio): Promise<Drawn> {
         now = studio.at(Math.max(0, time + (chance(2) - 0.5) * shutter));
         put(now);
         const { camera: lens, light } = now;
+        if (i === 0 && light.wall > 0) {
+          haze.value.add(wallTone().multiplyScalar(0.12 * light.wall));
+          spill.value = 0.55 * Math.min(1, light.wall);
+        }
         frame(lens, width / height, count === 1 ? [0, 0] : disk(chance(3), chance(5)));
         camera.setViewOffset(width, height, chance(7) - 0.5, chance(11) - 0.5, width, height);
         camera.updateProjectionMatrix();

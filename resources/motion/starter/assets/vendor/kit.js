@@ -1020,15 +1020,15 @@
      *   studio.focus(2, pane, { seconds: 0.7 });            studio.pin('#label', laptop.part('screen'), { y: 0.4 });
      * look: 'soft' 'dark' 'lamp' 'sun' 'neon'. floor: 'matte' 'gloss' 'none'. back: a colour, or null for see-through.
      * The camera goes round x, y, z: turn, tilt, far, lens, roll, blur, hand. The light: key, rim, fill, warm, lamp (goes round),
-     * exposure, contrast, bloom, grain, edge. A thing: x, y, z, rx, ry, rz, scale, glow, apart, float.
+     * wall (a lamp on the wall behind, in the colour of the screens or of tone: '#ff9a4d'), exposure, contrast, bloom, grain, edge. A thing: x, y, z, rx, ry, rz, scale, glow, apart, float.
      */
-    stage(tl, what, { look = 'soft', floor = 'matte', back, step = 'still', ...given } = {}) {
+    stage(tl, what, { look = 'soft', floor = 'matte', back, tone, step = 'still', ...given } = {}) {
       const box = one(what);
       const seconds = Number(box.closest('[data-composition-id]')?.dataset.duration ?? 10);
       const grounds = { soft: '#eceff3', dark: '#0b0c10', lamp: '#0d0a08', sun: '#e9b872', neon: '#08070d' };
       if (!grounds[look]) throw new Error(`There is no look called ${look}. It is ${Object.keys(grounds).join(', ')}.`);
       const day = look === 'soft' || look === 'sun';
-      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: 1, rim: 1, fill: 1, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35 }, given);
+      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: 1, rim: 1, fill: 1, wall: 0, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35 }, given);
       const [things, focuses, pins] = [[], [], []];
       const radians = (degrees) => (degrees * Math.PI) / 180;
       const placing = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1 };
@@ -1067,7 +1067,7 @@
         const focus = aim.reduce((sum, value, i) => sum + ((value - eye[i]) / far) * (sharp[i] - eye[i]), 0);
         return {
           camera: { x: eye[0], y: eye[1], z: eye[2], tx: aim[0], ty: aim[1], tz: aim[2], lens: now.lens, roll: now.roll, blur: now.blur, focus: Math.max(0.05, focus) },
-          light: { key: now.key, rim: now.rim, fill: now.fill, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge },
+          light: { key: now.key, rim: now.rim, fill: now.fill, wall: now.wall, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge },
           things: things.map((thing) => ({
             pose: poseOf(thing, t),
             apart: thing.own.value('apart', t),
@@ -1238,7 +1238,7 @@
         await null;
         const { open } = await import(new URL('assets/vendor/stage.js', document.baseURI).href);
         const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src }) => ({ thing, part, src })));
-        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, at });
+        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, tone, at });
         things.forEach(({ name, parts, screens, spec }, i) => {
           for (const part of [...[...parts.values()].flatMap((one) => one.names), ...(spec.kind === 'model' ? screens.map((one) => one.part) : [])]) {
             if (!opened.parts[i].includes(part) && !/^\d+$/.test(part)) throw new Error(`${name} has no part called ${part}. It has ${opened.parts[i].join(', ')}.`);
