@@ -10,6 +10,7 @@ Not a list of features. One person's one problem, one move of the product, one r
 
 ## Moves that do it
 In `craft`: screen-zoom (into the click), tilted-screen (the screen as an object), exploded-view (what it's made of), window-swarm (the mess before), search and chat, before-after, share-ring and bars, logo-build for the end. Start scenes from them.
+In a studio (guide 3d): device-wakes with their own recording on the screen, panes-in-space for several windows, taken-apart, light-cuts on the beat, logo-in-metal for the last second. One or two of these in a film, for the moments when the thing should be wanted. In between the interface itself, full size: that is what they came for.
 
 ## The shape
 Hook (the pain or the result, 0 to 3 s), the name (as big type, not a logo on a plain ground), three to five moves of the product, each with its own picture and at most four words, the "oh", the way to get it (address or command, held 2 s).

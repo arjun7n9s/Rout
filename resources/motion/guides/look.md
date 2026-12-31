@@ -20,7 +20,7 @@ Write these as variables into index.html's `:root` and keep to them:
 - **A made world**: painted shots in one look, with poses, lights and angles (guide shots).
 - **Their footage**, tight, with one or two things drawn on it that stick to what moves (guide footage).
 - **Print**: photos from anywhere in two inks (technique print-dots).
-- **3D**: one object, well lit, turning into place (guide 3d).
+- **Three dimensions**: one thing in a studio, well lit: it turns into place, opens, comes apart, or the camera glides along it (guide 3d).
 
 ## In every frame
 - **Light and dark first.** Look at it small and without colour (`look` tells you the numbers): one light shape on dark or one dark on light, and the subject is where the contrast is strongest. Less than a fifth of the frame in murky greys. The ground is calmer than the subject: less contrast, less detail, less colour.
