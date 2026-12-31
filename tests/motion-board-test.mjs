@@ -33,6 +33,8 @@ const film = [
   shot(10.4, 12.8, 'Two ways, split down the middle, his face on the line', 'panels', { peak: true }),
   shot(12.8, 15, 'The altitude reaches zero. Dust.', 'rolling-number'),
 ];
+['detail', 'medium', 'close', 'detail', 'wide', 'close', 'medium'].forEach((size, i) => (film[i].size = size));
+const dropped = ['The keyboard tells it', 'A mother at the radio', 'What if it had said nothing'];
 const about = (plan) => objections(plan, null, families);
 
 check('it knows a picture from something made', () => {
@@ -47,11 +49,28 @@ check('photos with words on them are called a slide show', () => {
   assert.match(said, /peak/);
 });
 check('a film with an idea, a thread and a peak passes', () => {
-  assert.deepEqual(about({ shots: film, idea: 'The computer that landed on the Moon was drowning, and said so', thread: 'The altitude number that falls from 12 000 metres to zero' }), []);
+  assert.deepEqual(about({ shots: film, idea: 'The computer that landed on the Moon was drowning, and said so', thread: 'The altitude number that falls from 12 000 metres to zero', dropped }), []);
 });
 check('a thread nobody sees is noticed', () => {
   const said = about({ shots: film, idea: 'x y z', thread: 'a candle that burns down' }).join(' ');
   assert.match(said, /candle/);
+});
+check('the first idea that came is questioned', () => {
+  assert.match(about({ shots: film, idea: 'x y z', thread: 'the altitude' }).join(' '), /drop/);
+});
+check('shots that are all equally near are noticed', () => {
+  const flat = film.map((one) => ({ ...one, size: 'wide' }));
+  const said = about({ shots: flat, idea: 'x', thread: 'the altitude', dropped }).join(' ');
+  assert.match(said, /7 of 7 shots are wide/);
+  assert.match(said, /all the way in/);
+  assert.match(said, /three shots in a row are wide/);
+});
+check('a silent film has to say it in the frame', () => {
+  const silent = film.map(({ words: _words, ...one }) => ({ ...one, technique: 'panels' }));
+  assert.match(about({ shots: silent, idea: 'x', thread: 'the altitude', dropped }).join(' '), /sound off/);
+  assert.ok(!/sound off/.test(about({ shots: silent, idea: 'x', thread: 'the altitude', dropped, spoken: true }).join(' ')));
+  const written = silent.map((one, i) => (i % 2 ? { ...one, see: `${one.see}, and “1202” over it` } : one));
+  assert.ok(!/sound off/.test(about({ shots: written, idea: 'x', thread: 'the altitude', dropped }).join(' ')));
 });
 check('small films and single shots are left in peace', () => {
   assert.ok(!about({ shots: [shot(0, 2, 'A cup on a table', 'slow-push'), shot(2, 4, 'Coffee runs into it', 'rack-focus')] }).some((line) => /idea|thread|peak|slide show/.test(line)));

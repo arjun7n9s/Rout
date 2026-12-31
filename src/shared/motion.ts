@@ -183,6 +183,8 @@ export interface BoardShot {
   see: string;
   words?: string;
   arrives?: string;
+  /** How near it is: where we are, one thing and what's around it, one thing, a part of it. */
+  size?: 'wide' | 'medium' | 'close' | 'detail';
   /** What does it, by its name in Rout's techniques. */
   technique?: string;
   sound?: string;

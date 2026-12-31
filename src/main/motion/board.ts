@@ -15,6 +15,10 @@ export interface Plan {
   idea?: string;
   /** What runs through all of it and changes. */
   thread?: string;
+  /** The ideas that weren't good enough. The first one that comes is the one everybody has. */
+  dropped?: string[];
+  /** Whether somebody speaks in it. */
+  spoken?: boolean;
 }
 
 const clock = (value: number): string => String(Math.round(value * 100) / 100);
@@ -25,7 +29,28 @@ export function shows(shot: BoardShot, families: Map<string, string>): boolean {
   return Boolean(shot.technique && (MADE.has(shot.technique) || MAKES.has(families.get(shot.technique) ?? '')));
 }
 
-export function objections({ shots, idea, thread }: Plan, pace: number | null, families: Map<string, string>): string[] {
+/** Shots in a row that are equally near, and films that never come close. Cutting from near to far is half of what makes a cut a cut. */
+function distances(shots: BoardShot[], nth: (shot: BoardShot) => string): string[] {
+  const sized = shots.filter((shot) => shot.size);
+  if (sized.length < shots.length * 0.7) {
+    return ['How near is each shot (size)? wide shows where we are, medium one thing and what is around it, close one thing that fills the frame, detail a part of it: an eye, one button, three words.'];
+  }
+  const weak: string[] = [];
+  const wide = sized.filter((shot) => shot.size === 'wide');
+  if (wide.length > sized.length * 0.4) {
+    weak.push(`${wide.length} of ${shots.length} shots are wide. Most people see this on a phone, where a whole window, desk or room is a pattern. Wide says where we are, two or three times in a film. Tell the rest close and in details.`);
+  }
+  if (!sized.some((shot) => shot.size === 'detail')) {
+    weak.push('No shot goes all the way in. What is the smallest thing that says it all here? Show it as large as the frame, once at least (detail).');
+  }
+  const run = shots.findIndex((shot, i) => shot.size && shot.size === shots[i + 1]?.size && shot.size === shots[i + 2]?.size);
+  if (run >= 0) {
+    weak.push(`From ${nth(shots[run])} on, three shots in a row are ${shots[run].size}. Jump: from the whole to a detail, from a detail to the whole.`);
+  }
+  return weak;
+}
+
+export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, pace: number | null, families: Map<string, string>): string[] {
   const weak: string[] = [];
   const end = Math.max(...shots.map((shot) => shot.to));
   const nth = (shot: BoardShot): string => `shot ${shots.indexOf(shot) + 1} (${clock(shot.from)}–${clock(shot.to)} s)`;
@@ -36,6 +61,9 @@ export function objections({ shots, idea, thread }: Plan, pace: number | null, f
   const whole = end >= 12 && shots.length >= 5;
   if (whole && !idea) {
     weak.push('What is the idea? One sentence (idea) that makes somebody say "wait, what?", not the topic. Without it this is a list of shots.');
+  }
+  if (whole && idea && dropped.length < 3) {
+    weak.push('Which ideas did you drop (dropped)? At least three, one line each, as different as they can be: a thing, a person, a joke, a rule turned round. If the one you kept was the first that came, it is the one everybody has. Look again.');
   }
   if (whole && !thread) {
     weak.push('What runs through all of it and changes (thread)? A height that falls, a pile that grows, a light that moves on, an object that comes back in another state. It is on screen or in the ear from the first shots to the last, and it holds the film together.');
@@ -49,6 +77,14 @@ export function objections({ shots, idea, thread }: Plan, pace: number | null, f
   const peak = shots.filter((shot) => shot.peak);
   if (whole && (!peak.length || peak.length > 2)) {
     weak.push(peak.length ? 'Not every shot can be the peak. Keep one, two at most.' : 'Which shot will they tell a friend about? Mark it (peak), make it bigger than the rest, and give it half of the work.');
+  }
+  if (whole) {
+    weak.push(...distances(shots, nth));
+  }
+  // Nobody speaks, and most have the sound off anyway: then the frame has to say it.
+  const written = shots.filter((shot) => /[“"‘][^”"’]{2,}[”"’]/.test(shot.see) || families.get(shot.technique ?? '') === 'type');
+  if (whole && !spoken && !shots.some((shot) => shot.words) && written.length < 3) {
+    weak.push('Nobody speaks, and hardly anything is written. What does somebody with the sound off take from it? Say it in three to six short lines of big type, two or three words each, in a place of their own: write them into see, in quotes.');
   }
   // A photo with a word on it is a slide, however good the photo is.
   const made = shots.filter((shot) => shows(shot, families));
