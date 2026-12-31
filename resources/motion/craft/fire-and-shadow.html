@@ -1,0 +1,81 @@
+<!--
+Fire and shadow
+group: style
+also: gradient map edit, red and orange edit, silhouette edit, music video look, thermal, abstract short, poetic edit, highs and lows
+feels: hot, dark, larger than life
+use: music, poems, trailers, a mood about rise and fall, power, loss; 10 to 25 s
+not: for faces one has to recognise, or for information
+how: everything goes through one scale of colours: black, deep red, orange, pale yellow. People and birds are silhouettes. After that any source fits next to any other, and the light itself becomes the story
+cut: 0.25, 1
+pace: the first 4 s frantic, 0.2 to 0.4 s a shot; then three or four long ones of 2 to 3 s; one burst again before the end
+type: a heavy serif, narrow, standing on the horizon behind the figures, in a colour from the middle of the scale. Besides that only tiny print of one width at the lower edge, on every frame, and a sign in the corner
+colours: ember for all of it. Every tenth frame its negative. Black is really black
+pictures: silhouettes on a ridge, birds, waves, fire, a stage, a crowd, the sun, a hand. Archive film, stock and cutouts next to each other
+order: a figure and the first word; a burst of shapes; the figure is pulled out to the edge of the frame; many of it round a sun; the long wide shot; the sun goes down and its mirror picture stays
+sound: a drone, drums without a melody, one voice far away, a hit of light with thunder in it
+with: one-scale, pixel-stretch, many-of-it, heat-glow, house-type, negative-beat, silence
+see: 0.5, 1.05, 1.5, 2.3, 3.1, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #050203; }
+  .fs { position: absolute; inset: 0; overflow: hidden; background: #050203; }
+  .fs > img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  .fs h1 { position: absolute; left: 0; right: 0; margin: 0; text-align: center; font: 900 400px/1 "Playfair Display"; letter-spacing: -.06em; }
+  #fs-1 h1 { left: 905px; right: auto; top: 270px; color: #c93612; mix-blend-mode: multiply; }
+  #fs-3 { background: linear-gradient(#ffbf52, #ff6418 58%, #b3160f); }
+  #fs-3 > img { left: 1090px; top: 180px; width: 560px; height: auto; filter: brightness(0); }
+  #fs-4 { background: #b3160f; }
+  #fs-sun { position: absolute; left: 740px; top: 320px; width: 440px; height: 440px; border-radius: 50%; background: #ffd98a; }
+  #fs-bird { position: absolute; left: 850px; top: 430px; width: 220px; filter: brightness(0); }
+  #fs-sky { position: absolute; left: 0; right: 0; top: 0; height: 568px; overflow: hidden; }
+  #fs-low { position: absolute; left: 610px; top: 190px; width: 700px; height: 700px; border-radius: 50%; background: linear-gradient(#fff0c4 0 34%, #ffb04a 44%, #ff6418 54%); }
+  #fs-glass { position: absolute; left: 610px; top: 568px; width: 700px; height: 322px; background: linear-gradient(#ff7a22aa, transparent 70%); clip-path: ellipse(50% 62% at 50% 0); filter: blur(9px); }
+  #fs-line { position: absolute; left: 0; right: 0; top: 567px; height: 3px; background: #ffbf52; }
+  #fs-one { position: absolute; left: 912px; top: 452px; width: 92px; filter: brightness(0); }
+  #fs-small { position: absolute; left: 0; right: 0; bottom: 48px; text-align: center; font: 500 20px/1 "IBM Plex Mono"; letter-spacing: .18em; color: #ffd9a0; }
+</style>
+<div id="root" data-composition-id="fire-and-shadow" data-width="1920" data-height="1080" data-duration="5.6">
+  <div class="fs" id="fs-1"><img src="stock/icarus.webp" alt="" style="object-position:50% 25%"><h1>rise</h1></div>
+  <div class="fs" id="fs-2"><img src="stock/launch.webp" alt="" style="object-position:50% 40%"></div>
+  <div class="fs" id="fs-3"><img src="stock/skater-cut.webp" alt=""></div>
+  <div class="fs" id="fs-4"><div id="fs-sun"></div><img id="fs-bird" src="stock/skater-cut.webp" alt="" style="width:220px;height:auto"></div>
+  <div class="fs" id="fs-5"><img src="stock/surfer.webp" alt=""></div>
+  <div class="fs" id="fs-6"><div id="fs-sky"><div id="fs-low"></div></div><div id="fs-glass"></div><div id="fs-line"></div><img id="fs-one" src="stock/skater-cut.webp" alt="" style="width:92px;height:auto"></div>
+  <div id="fs-small">ACT ONE &nbsp; THE SAME LIGHT TWICE</div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  kit.tone('#fs-1 > img, #fs-2 > img, #fs-5 > img', 'ember', { contrast: 0.8 });
+  show('#fs-1', 0);
+  tl.fromTo('#fs-1 > img', { scale: 1.12 }, { scale: 1.02, duration: 1, ease: 'none' }, 0);
+  tl.fromTo('#fs-1 h1', { y: 190 }, { y: 0, duration: 0.6, ease: 'expo.out' }, 0.1);
+  show('#fs-2', 0.9);
+  tl.fromTo('#fs-2 > img', { scale: 1.02 }, { scale: 1.18, duration: 0.45, ease: 'power1.in' }, 0.9);
+  kit.flash(tl, '#fs-2', 1.05);
+  show('#fs-3', 1.3);
+  tl.fromTo('#fs-3 > img', { x: 90 }, { x: -20, duration: 0.7, ease: 'power2.out' }, 1.3);
+  kit.stretch(tl, '#fs-3 > img', 1.4, { side: 'left', line: 30, seconds: 0.2, hold: 0.34, back: 0 });
+  show('#fs-4', 1.95);
+  const ring = kit.many('#fs-bird', 9, { ring: 410 });
+  tl.fromTo(ring, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001, stagger: 0.05 }, 1.98);
+  tl.fromTo(ring[0].parentNode.parentNode, { rotation: -20 }, { rotation: 14, duration: 0.95, ease: 'none' }, 1.95);
+  show('#fs-5', 2.85);
+  tl.fromTo('#fs-5 > img', { scale: 1.18 }, { scale: 1.04, duration: 1.1, ease: 'power2.out' }, 2.85);
+  show('#fs-6', 3.85);
+  tl.fromTo('#fs-low', { y: -130 }, { y: 40, duration: 1.75, ease: 'sine.out' }, 3.85);
+  tl.fromTo('#fs-glass', { opacity: 0.35, scaleX: 0.86 }, { opacity: 1, scaleX: 1, duration: 1.75, ease: 'sine.out' }, 3.85);
+  tl.fromTo('#fs-6', { scale: 1.12 }, { scale: 1, duration: 1.75, ease: 'power1.out' }, 3.85);
+  kit.grain(tl, '#root', 5.6, { amount: 0.3 });
+  window.__timelines['fire-and-shadow'] = tl;
+})();
+</script>
+</template>
