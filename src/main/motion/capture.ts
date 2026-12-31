@@ -1,7 +1,7 @@
 // Taking pictures of web pages for a film: a still, one element, the whole page, or a smooth scroll as footage (walk.ts films
 // one while it's used). The page
 // opens in a hidden window with nobody signed in, so nothing of the person's shows up in a film by accident.
-import { BrowserWindow, session } from 'electron';
+import { BrowserWindow, session, type NativeImage } from 'electron';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -52,8 +52,13 @@ export interface Opened {
   title: string;
   /** How long the whole page is. */
   long: number;
+  /** What is seen of the page now, just as it paints it. A screenshot leaves out what is drawn on a canvas. */
+  paint: (mark?: [number, number, number]) => Promise<NativeImage>;
   close: () => void;
 }
+
+/** So many pixels of the page lie below what is filmed. Whoever films it writes there which frame it is. */
+export const STRIP = 2;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -64,13 +69,39 @@ export async function open(shot: Shot, signal?: AbortSignal, before = ''): Promi
   }
   const width = Math.min(2560, Math.max(320, Math.round(shot.width ?? 1440)));
   const height = Math.min(2560, Math.max(320, Math.round(shot.height ?? 900)));
+  // What is used gets zoomed into later, so it's filmed as sharp as it goes.
+  const scale = width <= 1000 || before ? 2 : 1.5;
   const own = session.fromPartition(`rout-capture-${randomUUID()}`);
   own.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
   own.on('will-download', (event) => event.preventDefault());
-  const window = new BrowserWindow({ show: false, width, height, useContentSize: true, webPreferences: { offscreen: true, session: own, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  const window = new BrowserWindow({ show: false, frame: false, width, height: height + STRIP, useContentSize: true, webPreferences: { offscreen: { deviceScaleFactor: scale }, session: own, sandbox: true, contextIsolation: true, backgroundThrottling: false } });
   const page = window.webContents;
   page.setAudioMuted(true);
   page.setWindowOpenHandler(() => ({ action: 'deny' }));
+  let onPaint: ((image: NativeImage) => void) | null = null;
+  page.on('paint', (_event, _dirty, image) => onPaint?.(image));
+  const paint = (mark?: [number, number, number]): Promise<NativeImage> =>
+    new Promise((resolve, reject) => {
+      const late = setTimeout(() => {
+        onPaint = null;
+        reject(new Error('The page stopped painting.'));
+      }, 6000);
+      let tries = 0;
+      onPaint = (image) => {
+        if (mark && tries++ < 12) {
+          const [blue, green, red] = image.crop({ x: Math.round(8 * scale), y: Math.round((height + STRIP / 2) * scale), width: 1, height: 1 }).toBitmap();
+          if ([red, green, blue].some((value, i) => Math.abs(value - mark[i]) > 7)) {
+            setTimeout(() => page.invalidate(), 4);
+            return;
+          }
+        }
+        clearTimeout(late);
+        onPaint = null;
+        // The window is a little larger than the page.
+        resolve(image.crop({ x: 0, y: 0, width: Math.round(width * scale), height: Math.round(height * scale) }));
+      };
+      page.invalidate();
+    });
   const close = (): void => {
     if (page.debugger.isAttached()) {
       page.debugger.detach();
@@ -83,9 +114,7 @@ export async function open(shot: Shot, signal?: AbortSignal, before = ''): Promi
     await window.loadURL('about:blank');
     page.debugger.attach('1.3');
     const send = (method: string, params: object = {}): Promise<Record<string, unknown>> => page.debugger.sendCommand(method, params) as Promise<Record<string, unknown>>;
-    // What is used gets zoomed into later, so it's filmed as sharp as it goes.
-    const scale = width <= 1000 || before ? 2 : 1.5;
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: width < 700 });
+    await send('Emulation.setDeviceMetricsOverride', { width, height: height + (before ? STRIP : 0), deviceScaleFactor: scale, mobile: width < 700 });
     if (shot.dark) {
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     }
@@ -110,7 +139,7 @@ export async function open(shot: Shot, signal?: AbortSignal, before = ''): Promi
     if (signal?.aborted) {
       throw new Error('Stopped.');
     }
-    return { contents: page, send, width, height, scale, title: about.title, long: about.height, close };
+    return { contents: page, send, width, height, scale, title: about.title, long: about.height, paint, close };
   } catch (error) {
     close();
     throw error;
@@ -118,7 +147,7 @@ export async function open(shot: Shot, signal?: AbortSignal, before = ''): Promi
 }
 
 export async function capture(film: Film, shot: Shot, signal?: AbortSignal): Promise<{ rel: string; title: string; width: number; height: number }> {
-  const { contents: page, send, width, height, scale, title, long, close } = await open(shot, signal);
+  const { contents: page, send, width, height, scale, title, long, paint, close } = await open(shot, signal);
   try {
     await mkdir(film.path('assets'), { recursive: true });
     if (shot.scroll) {
@@ -140,10 +169,10 @@ export async function capture(film: Film, shot: Shot, signal?: AbortSignal): Pro
     } else if (shot.full) {
       clip = { x: 0, y: 0, width, height: Math.min(long, 12_000), scale: 1 };
     }
-    const taken = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: Boolean(clip), ...(clip ? { clip } : {}) });
+    const taken = clip ? Buffer.from(String((await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip })).data), 'base64') : (await paint()).toPNG();
     const rel = film.freeName(`${shot.name}.png`);
     await mkdir(dirname(film.path(rel)), { recursive: true });
-    await writeFile(film.path(rel), Buffer.from(String(taken.data), 'base64'));
+    await writeFile(film.path(rel), taken);
     return { rel, title, width: Math.round((clip?.width ?? width) * scale), height: Math.round((clip?.height ?? height) * scale) };
   } finally {
     close();
@@ -156,8 +185,9 @@ export interface Reel {
   stop: () => void;
 }
 
-/** Pictures (jpeg) in, a film out. */
-export function strip(out: string, fps: number): Reel {
+/** Pictures in, a film out. raw: they come as they are painted, four bytes for each pixel, and this large. */
+export function strip(out: string, fps: number, raw?: { width: number; height: number }): Reel {
+  const input = raw ? ['-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${raw.width}x${raw.height}`] : ['-f', 'image2pipe', '-c:v', 'mjpeg'];
   let words = '';
   const begun = (async () => {
     const program = await locate('ffmpeg');
@@ -165,7 +195,7 @@ export function strip(out: string, fps: number): Reel {
       throw new Error('FFmpeg is missing.');
     }
     await mkdir(dirname(out), { recursive: true });
-    const child = spawn(program, ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(fps), '-i', '-', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-c:v', 'libx264', '-crf', '17', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart', out], {
+    const child = spawn(program, ['-v', 'error', '-y', ...input, '-r', String(fps), '-i', '-', '-vf', `pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=in_range=pc:out_range=tv${raw ? '' : ':in_color_matrix=bt601'}:out_color_matrix=bt709`, '-c:v', 'libx264', '-crf', '17', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', out], {
       windowsHide: hideChildConsole(),
       stdio: ['pipe', 'ignore', 'pipe'],
     });
