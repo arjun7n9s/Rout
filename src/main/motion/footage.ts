@@ -4,7 +4,7 @@ import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { onBench } from './bench';
 import { probe, type Film } from './films';
-import { ffmpeg, locate, run } from './programs';
+import { bytes, ffmpeg, locate, run } from './programs';
 import { retimed } from './retime';
 
 export interface Treatment {
@@ -18,6 +18,10 @@ export interface Treatment {
   /** Stand still on this moment for so long. */
   hold?: { at: number; seconds: number };
   steady?: boolean;
+  /** Set its darkest and lightest points and take out a colour cast, before any look. */
+  balance?: boolean;
+  /** A picture or a video it should look like: the same blacks, whites, middle and amount of colour. */
+  match?: string;
   look?: string;
   shape?: string;
   /** Leave the sound out, or clean up a voice. */
@@ -49,6 +53,72 @@ function pieces(points: Array<[number, number]>, variable: string): string {
       return `gte(${variable},${round(fromX)})*${last ? '1' : `lt(${variable},${round(x)})`}*(${round(fromY)}+(${variable}-${round(fromX)})*${round((y - fromY) / Math.max(1e-6, x - fromX), 6)})`;
     })
     .join('+');
+}
+
+interface Levels {
+  /** For red, green and blue: how dark the darkest is, where the middle lies, how light the lightest is. 0 to 1. */
+  low: number[];
+  mid: number[];
+  high: number[];
+  colour: number;
+}
+
+/** What scopes would show, from a few small frames. */
+async function levels(path: string, from: number, seconds: number, signal?: AbortSignal): Promise<Levels> {
+  const program = await locate('ffmpeg');
+  if (!program) {
+    throw new Error('FFmpeg is missing.');
+  }
+  const still = seconds < 0.2;
+  const data = await bytes(program, ['-v', 'error', '-nostdin', ...(still ? [] : ['-ss', String(from), '-t', String(seconds)]), '-i', path, '-an', '-vf', `${still ? '' : `fps=${Math.min(10, 12 / seconds)},`}scale=160:90,format=rgb24`, ...(still ? ['-frames:v', '1'] : []), '-f', 'rawvideo', '-'], signal);
+  if (data.length < 160 * 90 * 3) {
+    throw new Error('No picture came out of that file.');
+  }
+  const counts = [0, 1, 2].map(() => new Uint32Array(256));
+  let colour = 0;
+  for (let i = 0; i + 2 < data.length; i += 3) {
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    counts[0][r]++;
+    counts[1][g]++;
+    counts[2][b]++;
+    colour += Math.max(r, g, b) - Math.min(r, g, b);
+  }
+  const total = Math.floor(data.length / 3);
+  const point = (share: number): number[] =>
+    counts.map((row) => {
+      let sum = 0;
+      return row.findIndex((count) => (sum += count) >= total * share) / 255;
+    });
+  return { low: point(0.012), mid: point(0.5), high: point(0.988), colour: colour / total / 255 };
+}
+
+const between = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
+
+/** A curve for each colour that takes a picture's levels to others, and how much colour to add or take. */
+function toLevels(is: Levels, wanted: Levels, strength = 0.9): string {
+  const curves = ['r', 'g', 'b'].map((name, c) => {
+    const goal = (from: number, to: number): number => from + (to - from) * strength;
+    const [x0, x1, x2] = [is.low[c], between(is.mid[c], is.low[c] + 0.03, 0.94), between(is.high[c], 0.12, 1)];
+    const y0 = goal(x0, wanted.low[c]);
+    const y2 = Math.max(y0 + 0.1, goal(x2, wanted.high[c]));
+    // The middle may only move so far, or faces turn to wax.
+    const y1 = between(goal(x1, wanted.mid[c]), y0 + (y2 - y0) * 0.06, y0 + (y2 - y0) * 0.94);
+    const points = [[0, Math.max(0, y0 - x0 * ((y1 - y0) / Math.max(0.02, x1 - x0)))], [x0, y0], [x1, y1], [Math.max(x1 + 0.03, x2), y2], [1, Math.max(y2, Math.min(1, y2 + (1 - x2) * 0.6))]];
+    const rising = points.filter(([x], i) => !i || x > points[i - 1][0] + 0.008);
+    return `${name}='${rising.map(([x, y]) => `${round(x)}/${round(between(y, 0, 1))}`).join(' ')}'`;
+  });
+  return `curves=interp=pchip:${curves.join(':')},eq=saturation=${round(between(wanted.colour / Math.max(0.01, is.colour), 0.6, 1.55), 3)}`;
+}
+
+/** What it should be by itself: real blacks, clean whites, and no more of a cast than the light had. */
+function balanced(is: Levels): Levels {
+  const mean = is.mid.reduce((sum, value) => sum + value, 0) / 3;
+  return {
+    low: is.low.map((value) => value - between(value - 0.015, -0.02, 0.12)),
+    mid: is.mid.map((value) => value + (mean - value) * 0.62 + between(0.4 - mean, -0.05, 0.08)),
+    high: is.high.map((value) => value + between(0.955 - value, -0.06, 0.34)),
+    colour: between(is.colour, 0.1, 0.34),
+  };
 }
 
 /** Where the subject is over time, as shares of the width and height. */
@@ -148,6 +218,12 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
     }
     if (how.mirror) {
       chain.push('hflip');
+    }
+    if (how.balance || how.match) {
+      const is = await levels(path, from, length, signal);
+      const model = how.match ? await probe(how.match) : null;
+      chain.push(toLevels(is, how.match ? await levels(how.match, 0, model?.duration ?? 0, signal) : balanced(is)));
+      notes.push(how.match ? 'Its blacks, whites and colours are those of the other one now.' : 'Blacks, whites and colour cast are set right.');
     }
     if (how.look) {
       const grade = GRADES[how.look];
