@@ -1,52 +1,93 @@
 <!--
 Too many windows
 group: screens
-also: desktop chaos, popups, tab overload, app clutter, notification storm
+also: desktop chaos, popups, tab overload, app clutter, notification storm, overwhelmed, information overload, too many apps
 feels: stress, too much, a familiar mess
 use: the problem in a product film; then sweep it all away in one move
-not: without the relief that follows
-how: the first ones come slowly (0.5 s apart), then faster and faster until they arrive every 2 frames. Each opens in 5 frames from 90 percent, slightly crooked positions, always partly over the last one. At the peak everything freezes for 6 frames, then collapses into one point in 0.4 s
+not: without the relief that follows. And not made of the product's own screens: the mess has to look like everybody else's desktop, cold and grey, or nobody feels the difference when your colours arrive
+how: the first ones come slowly (half a second apart), so that one can read a line in each, then faster and faster until they come every 2 frames. Each stands there within 4 frames, never fades, always lies partly over the last one. They cover the whole frame, edge to edge, larger than one would think. The number over them counts along. At the peak everything freezes and goes pale like a program that has stopped answering, for 10 frames. Then black, and nothing
 sound: system pops that become a rattle, silence, one deep soft click
-see: 0.5, 1.3, 1.9, 2.4, 2.75, 3.8
+see: 0.55, 1.5, 2.3, 2.95, 3.3, 4.1
 -->
 <template>
 <style>
-  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
-  #root { background: radial-gradient(ellipse at 50% 45%, #33405c, #10141d 75%); }
-  .win { position: absolute; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 30px 70px rgba(0, 0, 0, .5); }
-  .win > b { display: block; height: 44px; }
-  .win > i { position: absolute; left: 24px; height: 16px; border-radius: 8px; background: rgba(130, 140, 160, .5); }
-  #calm { position: absolute; left: 0; right: 0; top: 470px; margin: 0; text-align: center; font: 700 120px/1.1 "Inter"; letter-spacing: -.045em; color: #fff; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  #ws-desk { position: absolute; inset: 0; background: linear-gradient(160deg, #a9b3bb, #76828d); }
+  .ws { position: absolute; overflow: hidden; border-radius: 10px; background: #f6f7f8; box-shadow: 0 0 0 1px rgba(20, 24, 30, .4), 0 22px 60px rgba(10, 14, 20, .38); color: #23272d; font: 500 25px/1.34 Inter; white-space: nowrap; }
+  .ws > b { display: flex; align-items: center; gap: 13px; height: 54px; padding: 0 20px 0 18px; background: #dfe3e7; font: 600 22px/1 Inter; }
+  .ws > b > i { width: 26px; height: 26px; border-radius: 7px; background: var(--tint, #7d8894); }
+  .ws > b > u { margin-left: auto; letter-spacing: 14px; text-decoration: none; color: #59616b; }
+  .ws > div { padding: 18px 22px; }
+  .ws s { text-decoration: none; color: #7b848e; }
+  .ws hr { border: 0; height: 1px; margin: 13px 0; background: #d5dade; }
+  .ws em { display: block; width: fit-content; margin: 0 0 12px; padding: 10px 18px; border-radius: 18px; background: #dfe3e7; font-style: normal; }
+  .ws em.me { margin-left: auto; background: #5d7a99; color: #fff; }
+  .ws.dark { background: #1d2126; color: #c9d0d7; }
+  .ws.dark > b { background: #2b3138; color: #c9d0d7; }
+  .ws table { width: 100%; border-collapse: collapse; font-size: 22px; }
+  .ws td { border: 1px solid #cfd5da; padding: 7px 12px; text-align: right; }
+  .ws button { margin: 22px 14px 0 0; padding: 12px 34px; border: 1px solid #98a1aa; border-radius: 6px; background: #e8ebee; font: 600 24px/1 Inter; color: #23272d; }
+  .ws .bar { height: 16px; margin-top: 20px; border-radius: 8px; background: linear-gradient(90deg, #5d7a99 38%, #cfd5da 38%); }
+  #ws-count { position: absolute; left: 0; width: 1920px; top: 250px; text-align: center; font: 800 560px/1 Inter; letter-spacing: -.07em; font-variant-numeric: tabular-nums; color: #fff; mix-blend-mode: difference; }
+  #ws-pale { position: absolute; inset: 0; background: #eef1f3; }
+  #ws-line { position: absolute; left: 0; width: 1920px; top: 476px; margin: 0; text-align: center; font: 700 116px/1.1 Inter; letter-spacing: -.05em; color: #fff; }
 </style>
-<div id="root" data-composition-id="window-swarm" data-width="1920" data-height="1080" data-duration="4">
-  <div id="swarm"></div>
-  <h1 id="calm">One window.</h1>
+<div id="root" data-composition-id="window-swarm" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="ws-desk"><div id="ws-all" data-layout-ignore></div><div id="ws-pale"></div></div>
+  <div id="ws-count" data-layout-ignore>1</div>
+  <h1 id="ws-line">There is another way.</h1>
 </div>
 <script>
 (() => {
   const kit = window.kit(document);
   const tl = gsap.timeline({ paused: true });
-  const swarm = document.querySelector('#swarm');
-  const chance = kit.dice(19);
-  const tones = [['#f6f7fa', '#e4e7ee'], ['#1a1e27', '#262c38'], ['#fff6e0', '#ffe2a0'], ['#e9f0ff', '#c4d6ff']];
-  const peak = 2.45;
-  let time = 0.25;
-  let gap = 0.42;
-  while (time < peak - 0.25) {
-    const [paper, bar] = tones[Math.floor(chance() * tones.length)];
-    const [width, height] = [480 + chance() * 460, 300 + chance() * 300];
-    const [x, y] = [60 + chance() * (1800 - width), 40 + chance() * (980 - height)];
-    const win = document.createElement('div');
-    win.className = 'win';
-    win.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px;background:${paper}`;
-    win.innerHTML = `<b style="background:${bar}"></b>${Array.from({ length: 4 }, (_, i) => `<i style="top:${80 + i * 42}px;width:${30 + chance() * 55}%"></i>`).join('')}`;
-    swarm.append(win);
-    tl.fromTo(win, { scale: 0.9, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.18, ease: 'expo.out' }, time);
-    tl.to(win, { x: 960 - x - width / 2, y: 540 - y - height / 2, scale: 0, duration: 0.42, ease: 'power4.in' }, peak + chance() * 0.08);
+  // Nobody's windows and everybody's: what one has open on a Monday.
+  const cells = (rows) => `<table>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</table>`;
+  const kinds = [
+    ['Inbox (2,341)', '#8a6d6d', 640, 430, '<b>Marta</b>  Re: Re: Re: final<hr><b>Jon</b>  <s>which one is the latest?</s><hr><b>Billing</b>  Your trial ends today<hr><b>Marta</b>  <s>sorry, ignore that one</s><hr><b>Calendar</b>  Moved to 9:00'],
+    ['Team chat', '#75628c', 520, 460, '<em>did you see my message?</em><em class="me">which one</em><em>the one in the other chat</em><em class="me">which other chat</em><em>ping</em>'],
+    ['notes_final_v7', '#8c8262', 600, 360, 'to do<hr>find the file<br><s>find the other file</s><br>ask who has the file'],
+    ['Terminal', '#59616b', 700, 380, 'error: port 3000 is in use<br><s>by what? by you.</s><br>&gt; try again<br>error: port 3000 is in use<br>&gt; _', 'dark'],
+    ['Budget (copy 3)', '#5f8068', 660, 400, cells([['', 'Mar', 'Apr', 'May'], ['Tools', '412', '498', '655'], ['Tools', '#REF!', '498', '#REF!'], ['Other tools', '88', '91', '140'], ['Total', '?', '?', '?']])],
+    ['31 tabs', '#5d7a99', 760, 440, '<s>how to focus × | how to foc × | how t × | how × | ho ×</s><hr><span style="font:700 40px/1.3 Inter">How to get organised</span><br>12 tools you need to install first'],
+    ['Session expired', '#a05a55', 560, 260, 'You were signed out. Sign in again.<br><button>Later</button><button>Sign in</button>'],
+    ['Updating', '#5d7a99', 540, 210, 'Update 3 of 41. Do not turn off.<div class="bar"></div>'],
+  ];
+  const open = ([title, tint, width, height, inside, dark = ''], x, y) => {
+    const node = document.createElement('div');
+    node.className = `ws ${dark}`;
+    node.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px;width:${width}px;height:${height}px;--tint:${tint}`;
+    node.innerHTML = `<b><i></i>${title}<u>–□×</u></b><div>${inside}</div>`;
+    return node;
+  };
+  const all = document.querySelector('#ws-all');
+  const chance = kit.dice(23);
+  const peak = 3.05;
+  const total = 40;
+  const spots = [[180, 150], [760, 90], [520, 480], [1080, 420], [120, 560], [1180, 40], [820, 640], [20, 20]];
+  let time = 0.12;
+  let gap = 0.5;
+  const arrivals = [];
+  while (time < peak) {
+    arrivals.push(time);
     time += gap;
-    gap = Math.max(0.07, gap * 0.82);
+    gap = Math.max(0.042, gap * 0.79);
   }
-  kit.enter(tl, '#calm', peak + 0.62, 'blur', { each: 0.09 });
+  arrivals.forEach((when, n) => {
+    const kind = kinds[n % kinds.length];
+    // The first ones where one looks, the others wherever there is still a bit of desk.
+    const [x, y] = spots[n] ?? [((n * 0.618) % 1) * 2100 - 380, ((n * 0.382 + chance() * 0.2) % 1) * 1120 - 200];
+    const node = open(kind, x, y);
+    all.append(node);
+    tl.fromTo(node, { scale: 0.94, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.13, ease: 'expo.out' }, when);
+    tl.set('#ws-count', { textContent: n + 1 + Math.round((total - arrivals.length) * (n / (arrivals.length - 1)) ** 2) }, when);
+  });
+  kit.camera(tl, '#ws-desk').to(0.6, { zoom: 1.12, seconds: peak - 0.6, ease: 'power2.in' });
+  tl.fromTo('#ws-pale', { opacity: 0 }, { opacity: 0.62, duration: 0.12, ease: 'none' }, peak + 0.1);
+  tl.to(['#ws-desk', '#ws-count'], { autoAlpha: 0, duration: 0.001 }, peak + 0.5);
+  tl.set('#ws-line', { autoAlpha: 0 }, 0);
+  tl.set('#ws-line', { autoAlpha: 1 }, peak + 0.75);
+  kit.enter(tl, '#ws-line', peak + 0.75, 'blur', { each: 0.07 });
   window.__timelines['window-swarm'] = tl;
 })();
 </script>

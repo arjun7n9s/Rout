@@ -1,0 +1,63 @@
+<!--
+The window that leaves itself behind
+group: screens
+also: error message trail, windows xp glitch, dragging ghost, not responding, frozen computer, copies of itself, popup spam, computer crash
+feels: absurd, funny, too much
+use: a mess everybody knows, in two seconds: too many tools, nothing works, the same thing again and again. For the start of a product film, or a joke
+not: for something serious, and not with somebody's real product in it
+how: one small window sits in the middle. A pointer takes it by its title and pulls, and it leaves a copy of itself behind at every step, until the screen is full of it. 110 copies on one long loop, slow at first, wild at the end. The copies don't move, only new ones come. No blur on it: this is a computer. When it is full, everything stands still for 8 frames, then it is gone in one cut
+sound: the system's error sound, again on every tenth copy, faster and faster until it is a tone. Then silence
+see: 0.4, 0.95, 1.5, 2.1, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #2f6f86; }
+  .wt-box { position: absolute; width: 620px; height: 286px; margin: -143px 0 0 -310px; background: #ecebe6; box-shadow: 0 0 0 2px #1c1e22, inset 0 0 0 3px #fff; font: 500 30px/1.35 Inter; color: #1b1c1f; }
+  .wt-box b { display: flex; justify-content: space-between; align-items: center; height: 58px; padding: 0 12px 0 20px; background: #1d3f8f; color: #fff; font: 600 28px/1 Inter; }
+  .wt-box b i { display: grid; place-items: center; width: 40px; height: 36px; background: #d9d8d3; color: #1b1c1f; font: 700 26px/1 Inter; box-shadow: inset 0 0 0 2px #fff; }
+  .wt-box p { display: flex; gap: 24px; align-items: center; margin: 26px 28px 0; }
+  .wt-box p i { flex: none; display: grid; place-items: center; width: 66px; height: 66px; border-radius: 50%; background: #c9252d; color: #fff; font: 800 42px/1 Inter; }
+  .wt-box u { position: absolute; right: 28px; bottom: 24px; width: 150px; height: 54px; display: grid; place-items: center; background: #d9d8d3; box-shadow: 0 0 0 2px #1c1e22, inset 0 0 0 3px #fff; text-decoration: none; }
+</style>
+<div id="root" data-composition-id="window-trails" data-width="1920" data-height="1080" data-duration="3" data-motion-blur="off">
+  <div id="wt-all" data-layout-ignore></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const all = document.querySelector('#wt-all');
+  const face = '<b>Tool 7<i>×</i></b><p><i>!</i>This window is not responding. Neither are the others.</p><u>OK</u>';
+  const copies = 110;
+  const start = 0.6;
+  const long = 1.9;
+  // One long loop that gets wider and faster.
+  const way = (k) => {
+    const turn = k * Math.PI * 5.4 - 0.4;
+    const wide = Math.min(1, 0.12 + k * 1.3);
+    return [960 + Math.sin(turn) * 720 * wide, 540 + Math.sin(turn * 1.37 + 0.6) * 360 * wide];
+  };
+  const [firstX, firstY] = way(0);
+  let last = null;
+  for (let n = 0; n < copies; n++) {
+    const k = n / (copies - 1);
+    const box = document.createElement('div');
+    box.className = 'wt-box';
+    const [x, y] = way(k);
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    box.innerHTML = face;
+    all.append(box);
+    if (n) tl.fromTo(box, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, start + long * k ** 0.62);
+    last = box;
+  }
+  const hand = { k: 0 };
+  const mouse = kit.cursor(tl, '#root', { x: firstX + 120, y: firstY - 114, size: 58 });
+  tl.fromTo(hand, { k: 0 }, { k: 1, duration: long, ease: 'none', onUpdate: () => {
+    const [x, y] = way(hand.k ** (1 / 0.62));
+    mouse.node.style.transform = `translate(${x + 108}px, ${y - 120}px)`;
+  } }, start);
+  window.__timelines['window-trails'] = tl;
+})();
+</script>
+</template>
