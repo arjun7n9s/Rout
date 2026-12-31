@@ -15,15 +15,15 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "dev": "node scripts/stage.mjs && electron-vite dev",
+    "build": "electron-vite build && node scripts/stage.mjs",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node tests/smoke.mjs",
     "native:test": "node scripts/native.mjs test",
     "native:build": "node scripts/native.mjs build",
     "native:shell": "node scripts/native.mjs shell",
-    "dist": "electron-vite build && electron-builder --win"
+    "dist": "npm run build && electron-builder --win"
   },
   "dependencies": {
     "@ghostery/adblocker-electron": "^2.20.3",
