@@ -4,10 +4,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, TimelineEdit } from '../../shared/motion';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Technique, TimelineEdit } from '../../shared/motion';
 import type { AgentId } from '../../shared/types';
 import { LAUNCH } from '../agents';
 import { restBench } from './bench';
+import { asScene, fitting, GROUPS, techniques, unlearn } from './craft';
 import { Director } from './director';
 import { engineReady, look, shrink, type Quality } from './engine';
 import { Films, type Film } from './films';
@@ -184,6 +185,23 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
   });
   handle('stop-export', (id: string) => exporting.get(id)?.abort());
 
+  handle('techniques', async (): Promise<{ groups: Record<string, string>; list: Technique[] }> => ({ groups: GROUPS, list: await techniques() }));
+  handle('fitting', async (words: string): Promise<string[]> => (await fitting(words, { count: 40 })).map(({ one }) => one.id));
+  handle('unlearn', (id: string) => unlearn(id));
+  /** By hand: a technique's scene goes into the film as it is, to be changed there. */
+  handle('place-technique', async (id: string, technique: string, start: number) => {
+    const film = films.must(id);
+    let name = technique;
+    for (let n = 2; existsSync(film.path(`compositions/${name}.html`)); n++) {
+      name = `${technique}-${n}`;
+    }
+    const { html } = await asScene(film, technique, name);
+    const src = `compositions/${name}.html`;
+    await mkdir(film.path('compositions'), { recursive: true });
+    await writeFile(film.path(src), html);
+    const duration = Number(/data-duration="([\d.]+)"/.exec(html)?.[1]) || 3;
+    await film.edit([{ op: 'add', src, start, duration }], 'you', `put ${name} at ${start.toFixed(2)} s`);
+  });
   handle('stones', (): Promise<Stone[]> => stones());
   handle('get-stone', (id: string) => getStone(id));
   handle('stop-stone', (id: string) => stopStone(id));

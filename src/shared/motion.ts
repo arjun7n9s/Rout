@@ -29,6 +29,32 @@ export interface FilmTimeline {
   clips: FilmClip[];
 }
 
+/** Something Rout knows how to do, or a rule of the craft. */
+export interface Technique {
+  /** Its name in one word: whip-pan. */
+  id: string;
+  title: string;
+  /** Which family it belongs to: joins, camera, type, … */
+  group: string;
+  /** What else it's called, and what people say when they mean it. */
+  also: string;
+  feels: string;
+  use: string;
+  not: string;
+  /** Its numbers. */
+  how: string;
+  sound: string;
+  /** Others it goes well with. */
+  with: string[];
+  /** Moments of its scene that show it, in seconds. */
+  see: number[];
+  seconds?: number;
+  /** There is a scene that does it. */
+  moves: boolean;
+  /** Learned from this person's films and tutorials. */
+  own: boolean;
+}
+
 export type AssetKind = 'image' | 'video' | 'audio' | 'font' | 'other';
 
 export interface FilmAsset {
@@ -111,6 +137,8 @@ export interface BoardShot {
   see: string;
   words?: string;
   arrives?: string;
+  /** What does it, by its name in Rout's techniques. */
+  technique?: string;
   sound?: string;
   /** Names of the pictures it needs: they show up on the board as soon as they're in the film. */
   pictures?: string[];

@@ -14,7 +14,7 @@ export const motionResources = (): string => (app.isPackaged ? join(process.reso
 const GSAP = { url: 'https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js', sha256: '3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b' };
 
 /** The animation library films are written with. Its licence is free but its own, so it comes from its makers, once. */
-async function gsap(): Promise<string> {
+export async function gsap(): Promise<string> {
   const path = join(toolsHome(), 'lib', 'gsap-3.15.1.min.js');
   if (!existsSync(path)) {
     await download(GSAP, path);

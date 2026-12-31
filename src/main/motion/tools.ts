@@ -7,6 +7,7 @@ import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import type { BoardShot, MotionOption, TimelineEdit } from '../../shared/motion';
 import { onBench } from './bench';
 import { capture } from './capture';
+import { answerTo, asScene, drawn, everything, fitting, GROUPS, learn } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
 import { check, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
 import { assetKind, motionResources, probe, type Film } from './films';
@@ -357,12 +358,13 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       {
         name: { type: 'string', description: 'One word. The scene is compositions/<name>.html, and its data-composition-id is the same word' },
         html: { type: 'string' },
+        from: { type: 'string', description: 'Start from one of Rout\'s techniques instead of html: its name in craft, like whip-pan. Give your words, pictures and times as changes in the same call' },
         changes: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, with: { type: 'string' } }, required: ['find', 'with'] } },
         start: { type: 'number' },
         duration: { type: 'number' },
         at: { type: 'array', items: { type: 'number' }, maxItems: 12, description: 'Moments you want to see, in the scene\'s own seconds. Six across it if not given' },
       },
-      (args) => `${text(args.html) ? 'Building' : 'Changing'} the scene ${basename(text(args.name), '.html')}`,
+      (args) => `${text(args.html) || text(args.from) ? 'Building' : 'Changing'} the scene ${basename(text(args.name), '.html')}`,
       async (args, signal) => {
         const name = basename(text(args.name), '.html');
         if (!/^[a-z][\w-]*$/i.test(name)) {
@@ -370,8 +372,13 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const src = `compositions/${name}.html`;
         let html = typeof args.html === 'string' ? args.html : '';
+        let examples: string[] = [];
         if (!html.trim()) {
-          html = await readFile(film.path(src), 'utf8').catch(() => '');
+          if (text(args.from)) {
+            ({ html, examples } = await asScene(film, text(args.from).toLowerCase(), name));
+          } else {
+            html = await readFile(film.path(src), 'utf8').catch(() => '');
+          }
           if (!html) {
             throw new Error(`There is no scene called "${name}" to change. Give its html.`);
           }
@@ -403,6 +410,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           );
         }
         const clip = film.timeline?.clips.find((one) => one.src === src);
+        const left = examples.filter((rel) => html.includes(rel));
         return film.alone(src, async (page, seconds) => {
           const at = Array.isArray(args.at) && args.at.length ? args.at.map((time) => Math.min(Math.max(0, Number(time) || 0), seconds - 0.02)) : [0.08, 0.25, 0.42, 0.6, 0.78, 0.95].map((share) => share * seconds);
           const made = await look(film, { at, page }, signal);
@@ -419,8 +427,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             `${src} is written${clip ? ` and plays from ${round(clip.start)} to ${round(clip.start + clip.duration)} s of the film` : ', off the timeline'}. By itself at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}:`,
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
+            left.length ? `It still shows example pictures: ${left.join(', ')}. Put yours in their place with changes.` : '',
           ];
-          return { text: words.filter(Boolean).join('\n'), images, say: { title: `${text(args.html) ? 'Built' : 'Changed'} the scene ${name}`, ...(errors.length ? { detail: `${plural(errors.length, 'fault')} to fix` } : {}) } };
+          return { text: words.filter(Boolean).join('\n'), images, say: { title: `${text(args.html) || text(args.from) ? 'Built' : 'Changed'} the scene ${name}`, ...(errors.length ? { detail: `${plural(errors.length, 'fault')} to fix` } : {}) } };
         });
       },
       { needs: ['name'] },
@@ -1152,7 +1161,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           maxItems: 60,
           items: {
             type: 'object',
-            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, words: { type: 'string' }, arrives: { type: 'string' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } } },
+            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } } },
             required: ['from', 'to', 'see'],
           },
         },
@@ -1165,14 +1174,24 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           see: text(shot.see).slice(0, 300),
           ...(text(shot.words) ? { words: text(shot.words).slice(0, 300) } : {}),
           ...(text(shot.arrives) ? { arrives: text(shot.arrives).slice(0, 120) } : {}),
+          ...(text(shot.technique) ? { technique: text(shot.technique).slice(0, 40) } : {}),
           ...(text(shot.sound) ? { sound: text(shot.sound).slice(0, 120) } : {}),
           ...(Array.isArray(shot.pictures) && shot.pictures.length ? { pictures: shot.pictures.map((name) => text(name).replace(/\.[a-z0-9]+$/i, '')).filter(Boolean).slice(0, 6) } : {}),
         }));
         stage.board(shots);
         const model = await paceOfReference(film).catch(() => null);
         const weak = objections(shots, model?.middle ?? null);
+        // What there is for the shots that don't say yet how they are done.
+        const ideas: string[] = [];
+        for (const [i, shot] of shots.entries()) {
+          const found = shot.technique ? [] : (await fitting(`${shot.see} ${shot.arrives ?? ''}`, { count: 3 })).filter(({ one, fit }) => fit > 9 && one.group !== 'feeling');
+          if (found.length) {
+            ideas.push(`- shot ${i + 1}: ${found.map(({ one }) => one.id).join(', ')}`);
+          }
+        }
+        const more = ideas.length ? `\n\nTechniques worth a look for shots that don't name one (craft shows them, scene with from uses them):\n${ideas.slice(0, 14).join('\n')}` : '';
         return {
-          text: weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene.',
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene.') + more,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : undefined },
         };
       },
@@ -1225,6 +1244,46 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       { needs: ['what', 'where'] },
     ),
 
+    tool(
+      'craft',
+      '',
+      {
+        ask: { type: 'string', description: 'In English: what one should see, do or feel. "hide a cut", "he feels alone", "show growth over years", "logo at the end"' },
+        name: { type: 'array', items: { type: 'string' }, maxItems: 4, description: 'One or several by name: everything about them, the scene that does it, and pictures of it' },
+        group: { type: 'string', enum: Object.keys(GROUPS) },
+        keep: {
+          type: 'object',
+          description: 'Teach Rout a technique for all films to come: a finished scene of this film that does it well, on neutral content, and what one has to know. Do this when the person shows you how something is done or says they want it again, after it works',
+          properties: { scene: { type: 'string', description: 'compositions/….html' }, id: { type: 'string' }, title: { type: 'string' }, group: { type: 'string' }, also: { type: 'string', description: 'What people call it' }, feels: { type: 'string' }, use: { type: 'string' }, not: { type: 'string' }, how: { type: 'string', description: 'Its numbers' }, sound: { type: 'string' }, see: { type: 'array', items: { type: 'number' }, description: 'Five moments that show it' } },
+          required: ['scene', 'id', 'title', 'group', 'use', 'how', 'see'],
+        },
+      },
+      (args) => (args.keep ? 'Learning a technique' : text(args.ask) ? `Looking for a way: ${text(args.ask).slice(0, 80)}` : 'Looking up a technique'),
+      async (args, signal) => {
+        const keep = args.keep as Record<string, unknown> | undefined;
+        if (keep) {
+          const id = text(keep.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          const src = film.rel(film.path(text(keep.scene)));
+          if (!id) {
+            throw new Error('It needs a name of one or two words, like paper-fold.');
+          }
+          const { errors } = await film.alone(src, (page) => check(film, signal, { src, page }));
+          if (errors.length) {
+            throw new Error(`First mend the scene: ${errors.slice(0, 4).join(' ')}`);
+          }
+          const line = (name: string): string => text(keep[name]);
+          const made = await learn(film, src, { id, title: line('title'), group: line('group'), also: line('also'), feels: line('feels'), use: line('use'), not: line('not'), how: line('how'), sound: line('sound'), see: Array.isArray(keep.see) ? keep.see.map(Number).filter(Number.isFinite) : [] });
+          const out = shown('learned');
+          const strip = await drawn([made], out, signal).catch(() => null);
+          return { text: `Kept as "${id}". It is found with craft from now on, in every film.`, images: strip ? [strip] : undefined, say: { title: `Learned: ${made.title}`, detail: made.use.slice(0, 200) } };
+        }
+        const { text: words, draw } = await answerTo({ ask: text(args.ask), names: Array.isArray(args.name) ? args.name.map(text) : text(args.name) ? [text(args.name)] : [], group: text(args.group) || undefined });
+        const strip = draw.length ? await drawn(draw, shown('craft'), signal).catch(() => null) : null;
+        return { text: words, images: strip ? [strip] : undefined, say: { title: draw.length ? `Looked at ${draw.map((one) => one.title.toLowerCase()).slice(0, 3).join(', ')}` : 'Looked up the craft' } };
+      },
+      { looks: true },
+    ),
+
     {
       name: 'guide',
       about: '',
@@ -1261,6 +1320,10 @@ async function guide(topic: string): Promise<string> {
 /** The guide tool's description names what there is, so an agent knows what it can ask for. */
 export async function describeGuides(tools: Tool[]): Promise<void> {
   const [topics, styles] = await Promise.all([guideTopics(), styleNames()]);
+  const craft = tools.find((one) => one.name === 'craft');
+  if (craft) {
+    craft.about = `What is known about editing and motion graphics, technique by technique: when it fits, when not, its numbers, its sound, and for most of them a scene that does it, which scene (from) puts straight into the film. Look here before you build a move from nothing, and whenever you don't know how to make somebody feel something. ${await everything()}.`;
+  }
   const tool = tools.find((one) => one.name === 'guide');
   if (tool) {
     tool.about = `How good films are made, short and concrete. Read the one that fits before you start on something new. ${topics.map((one) => `${one.name}: ${one.about}`).join('; ')}.${styles.length ? ` Styles learned from films this person showed: ${styles.map((one) => `style:${one}`).join(', ')}.` : ''}`;

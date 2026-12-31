@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CRAFT_HOST, posterOf, previewPage, roomRoot } from './craft';
 import { fontPack } from './engine';
 import { motionResources, type Films } from './films';
 import { peaks } from './hear';
@@ -60,11 +61,14 @@ export function serveFilms(films: Films): void {
     const missing = () => new Response('Not found', { status: 404, headers });
     try {
       const url = new URL(request.url);
+      let rel = decodeURIComponent(url.pathname.replace(/^\/+/, '')) || 'index.html';
+      if (url.hostname === CRAFT_HOST) {
+        return (await ofCraft(rel, url, headers)) ?? missing();
+      }
       const root = films.rootOf(url.hostname);
       if (!root) {
         return missing();
       }
-      let rel = decodeURIComponent(url.pathname.replace(/^\/+/, '')) || 'index.html';
       if (rel.startsWith('__rout/')) {
         return await ownFile(rel.slice(7), url, films, headers);
       }
@@ -99,6 +103,27 @@ export function serveFilms(films: Films): void {
   });
 }
 
+/** Rout's techniques, playing: a page for each, and the few files they all use. */
+async function ofCraft(rel: string, url: URL, headers: Record<string, string>): Promise<Response | null> {
+  if (rel === '__rout/technique') {
+    const html = await previewPage(url.searchParams.get('id') ?? '');
+    return html ? new Response(readable(dressed(html, fontStyles(html))), { headers: { ...headers, 'Content-Type': TYPES['.html'], 'Content-Security-Policy': POLICY } }) : null;
+  }
+  if (rel === '__rout/poster') {
+    const picture = await posterOf(url.searchParams.get('id') ?? '');
+    return picture ? new Response(new Uint8Array(picture), { headers: { ...headers, 'Content-Type': 'image/webp', 'Cache-Control': 'max-age=600' } }) : null;
+  }
+  const font = /^__rout\/fonts\/([a-z0-9-]+\/[a-z0-9]+\.woff2)$/.exec(rel);
+  const pack = fontPack();
+  const path = font && pack ? join(pack, font[1]) : /^(stock|assets)\/[\w./-]+$/.test(rel) && !rel.includes('..') ? join(roomRoot(), rel) : null;
+  if (!path || !existsSync(path)) {
+    return null;
+  }
+  const file = await net.fetch(pathToFileURL(path).toString());
+  const type = font ? 'font/woff2' : (TYPES[extname(path).toLowerCase()] ?? file.headers.get('Content-Type') ?? 'application/octet-stream');
+  return new Response(file.body, { status: file.status, headers: { ...headers, 'Content-Type': type } });
+}
+
 async function sceneWords(root: string, sources: string[]): Promise<string> {
   const pages = sources.filter((src) => /\.html?$/i.test(src)).map((src) => readFile(join(root, src), 'utf8').catch(() => ''));
   return (await Promise.all(pages)).join('\n');
@@ -111,7 +136,11 @@ function readable(html: string): string {
 
 /** Adds what the preview needs in front of a film's own scripts: the player's half, fonts, and pointing at things. */
 function dress(html: string, fonts: string): string {
-  const extras = `<style>${fonts}</style><script src="/__rout/runtime.js"></script><script src="/__rout/preview.js"></script>`;
+  return dressed(html, fonts, '<script src="/__rout/runtime.js"></script><script src="/__rout/preview.js"></script>');
+}
+
+function dressed(html: string, fonts: string, more = ''): string {
+  const extras = `<style>${fonts}</style>${more}`;
   const head = /<head[^>]*>/i.exec(html);
   const at = head ? head.index + head[0].length : (/<html[^>]*>/i.exec(html)?.[0].length ?? 0);
   return html.slice(0, at) + extras + html.slice(at);
