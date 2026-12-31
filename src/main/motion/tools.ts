@@ -58,6 +58,7 @@ export interface Stage {
 const round = (value: number, places = 2): number => Math.round(value * 10 ** places) / 10 ** places;
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 const num = (value: unknown): number | undefined => (value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) ? undefined : Number(value));
+const pair = (value: unknown): [number, number] | undefined => (Array.isArray(value) && value.length === 2 ? [Number(value[0]) || 0, Number(value[1]) || 0] : undefined);
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 export const tasteFile = (): string => join(app.getPath('userData'), 'motion', 'taste.md');
@@ -1037,9 +1038,11 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           items: {
             type: 'object',
             properties: {
-              do: { type: 'string', enum: ['click', 'type', 'press', 'hover', 'scroll', 'wait'] },
+              do: { type: 'string', enum: ['click', 'type', 'press', 'hover', 'drag', 'scroll', 'wait'] },
               on: { type: 'string', description: 'What it is done to: the words one reads on it, or a selector' },
-              text: { type: 'string', description: 'What is typed, or for press: enter, tab, escape, down …' },
+              at: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'Instead of on, where there are no words (a drawing, a map): across and down in percent of what is seen' },
+              to: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: 'drag: where to, in percent' },
+              text: { type: 'string', description: 'What is typed, or for press: enter, tab, escape, down, ctrl+k …' },
               by: { type: 'number', description: 'scroll: how far, in pixels' },
               seconds: { type: 'number' },
             },
@@ -1052,7 +1055,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       async (args, signal) => {
         const url = text(args.url);
         if (Array.isArray(args.steps) && args.steps.length) {
-          const steps = args.steps.map((step: Record<string, unknown>): Step => ({ do: text(step.do) as Step['do'], on: text(step.on) || undefined, text: typeof step.text === 'string' ? step.text : undefined, by: num(step.by), seconds: num(step.seconds) }));
+          const steps = args.steps.map((step: Record<string, unknown>): Step => ({ do: text(step.do) as Step['do'], on: text(step.on) || undefined, at: pair(step.at), to: pair(step.to), text: typeof step.text === 'string' ? step.text : undefined, by: num(step.by), seconds: num(step.seconds) }));
           const made = await walk(film, { url, name: text(args.name) || 'walk', width: num(args.width), height: num(args.height), dark: Boolean(args.dark), wait: num(args.wait), fps: num(args.fps), steps }, signal);
           const out = shown('page');
           const moments = made.done.length ? made.done.slice(0, 7).map(({ at }) => Math.min(made.seconds - 0.05, at + 0.35)) : [0.2];

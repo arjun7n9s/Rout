@@ -1,17 +1,21 @@
 // A web app, filmed while it's used. Rout opens the page, moves the pointer, clicks and types like a person does, and takes
 // every single frame with the page's clock stopped in between: it's as smooth as the app was meant to be, however long a frame
 // takes to draw. What was done when, and where on the picture, goes to the camera (kit.tour).
-import { nativeImage } from 'electron';
-import { open, strip, type Opened, type Shot } from './capture';
+import type { NativeImage } from 'electron';
+import { open, strip, STRIP, type Opened, type Shot } from './capture';
 import type { Film } from './films';
 
-export type Deed = 'click' | 'type' | 'press' | 'hover' | 'scroll' | 'wait';
+export type Deed = 'click' | 'type' | 'press' | 'hover' | 'drag' | 'scroll' | 'wait';
 
 export interface Step {
   do: Deed;
   /** What it's done to: words one can read on the page, or a selector. */
   on?: string;
-  /** What is typed, or the key that is pressed. */
+  /** For places without words, on a map or a drawing: across and down, in percent of what is seen. */
+  at?: [number, number];
+  /** Where a drag ends, in percent too. */
+  to?: [number, number];
+  /** What is typed, or the key that is pressed: enter, ctrl+k. */
   text?: string;
   /** How far to scroll, in pixels of the page. */
   by?: number;
@@ -107,7 +111,7 @@ const CLOCK = `(() => {
   window.__rout = {
     hold() { now = time(); held = true; move(false); },
     // A page that was opened by a click has a clock of its own: it's stopped with the first frame of it.
-    step(by) { if (!held) this.hold(); now += by; due(now); draw(); move(true); return new Promise((done) => real.frame(() => done(true))); },
+    step(by) { if (!held) this.hold(); now += by; due(now); draw(); move(true); return new Promise((done) => real.frame(() => real.frame(() => done(true)))); },
     /** The thing somebody means: by selector, by exactly these words, or the smallest thing that has them in it. */
     find(on) {
       let node = null;
@@ -136,16 +140,24 @@ const CLOCK = `(() => {
       if (page.scrollHeight > innerHeight + 4) return page;
       return every(document).filter((one) => one.scrollHeight > one.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(one).overflowY) && seen(one)).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0] ?? page;
     },
-    pointer(x, y, press) {
-      let node = document.getElementById('__rout-pointer');
-      if (!node) {
-        node = document.createElement('div');
-        node.id = '__rout-pointer';
-        node.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transform-origin:4px 3px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))';
-        node.innerHTML = '<svg width="30" height="30" viewBox="0 0 24 24"><path d="M5 2.6 L5 19.4 L9.6 15.2 L12.5 21.6 L15.4 20.3 L12.6 14.1 L18.7 13.7 Z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-        document.documentElement.append(node);
+    /** The pointer, over everything a page can put on top of itself, and a mark in the strip below the picture that says which frame this is. */
+    pointer(x, y, press, frame) {
+      let top = document.getElementById('__rout-top');
+      if (!top) {
+        top = document.createElement('div');
+        top.id = '__rout-top';
+        top.popover = 'manual';
+        top.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden;pointer-events:none;z-index:2147483647';
+        top.innerHTML = '<div style="position:absolute;left:0;top:0;transform-origin:4px 3px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M5 2.6 L5 19.4 L9.6 15.2 L12.5 21.6 L15.4 20.3 L12.6 14.1 L18.7 13.7 Z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg></div><i style="position:absolute;left:0;bottom:0;width:24px;height:' + ${STRIP} + 'px"></i>';
+        document.documentElement.append(top);
       }
-      node.style.transform = 'translate(' + (x - 6) + 'px,' + (y - 3) + 'px) scale(' + press + ')';
+      const others = document.querySelectorAll(':modal, :popover-open').length;
+      if (!top.matches(':popover-open') || top.others !== others) {
+        try { top.hidePopover(); top.showPopover(); } catch { /* It lies on top as well as it can. */ }
+        top.others = document.querySelectorAll(':modal, :popover-open').length;
+      }
+      top.firstChild.style.transform = 'translate(' + (x - 6) + 'px,' + (y - 3) + 'px) scale(' + press + ')';
+      top.lastChild.style.background = 'rgb(' + ((frame & 15) * 16 + 8) + ',' + (((frame >> 4) & 15) * 16 + 8) + ',120)';
     },
   };
 })();`;
@@ -161,6 +173,21 @@ const KEYS: Record<string, { key: string; code: string; keyCode: number; text?: 
   right: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
   space: { key: ' ', code: 'Space', keyCode: 32, text: ' ' },
 };
+const HELD: Record<string, number> = { alt: 1, ctrl: 2, control: 2, meta: 4, cmd: 4, shift: 8 };
+
+/** A key by name, alone or with others held down: enter, ctrl+k, shift+tab. */
+export function keyOf(said: string): { key: string; code: string; keyCode: number; text?: string; modifiers: number } | null {
+  const parts = said.toLowerCase().trim().split(/\s*\+\s*/).filter(Boolean);
+  const name = (parts.pop() ?? '').replace(/^arrow/, '');
+  if (parts.some((part) => !(part in HELD))) {
+    return null;
+  }
+  const modifiers = parts.reduce((sum, part) => sum | HELD[part], 0);
+  const known = KEYS[name] ?? (/^[a-z0-9/]$/.test(name) ? { key: name, code: /\d/.test(name) ? `Digit${name}` : name === '/' ? 'Slash' : `Key${name.toUpperCase()}`, keyCode: name === '/' ? 191 : name.toUpperCase().charCodeAt(0), text: name } : null);
+  // With ctrl held down a letter is a command and writes nothing.
+  return known && { ...known, ...(modifiers & ~8 ? { text: undefined } : {}), modifiers };
+}
+
 const MOST_SECONDS = 40;
 const ease = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -209,10 +236,10 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
   const { width, height, scale, send } = page;
   const fps = shot.fps === 60 ? 60 : 30;
   const rel = film.freeName(`${shot.name}.mp4`);
-  const reel = strip(film.path(rel), fps);
+  const reel = strip(film.path(rel), fps, { width: Math.round(width * scale), height: Math.round(height * scale) });
   const done: Done[] = [];
   let frames = 0;
-  let latest: Buffer | null = null;
+  let latest: NativeImage | null = null;
   let last: Box = { x: 0, y: 0, width, height };
   let [x, y, press] = [width * 0.62, height * 0.78, 1];
   const seconds = (): number => Math.round((frames / fps) * 100) / 100;
@@ -226,10 +253,10 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
     if (frames / fps > MOST_SECONDS) {
       throw new Error(`That is longer than ${MOST_SECONDS} seconds. Film it in parts.`);
     }
-    await inPage(`__rout.pointer(${x.toFixed(1)}, ${y.toFixed(1)}, ${press.toFixed(3)}); __rout.step(${1000 / fps})`);
-    const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true });
-    latest = Buffer.from(String(data), 'base64');
-    await reel.add(latest);
+    await inPage(`__rout.pointer(${x.toFixed(1)}, ${y.toFixed(1)}, ${press.toFixed(3)}, ${frames}); __rout.step(${1000 / fps})`);
+    // What was painted a moment ago can still be on its way. The mark tells.
+    latest = await page.paint([(frames & 15) * 16 + 8, ((frames >> 4) & 15) * 16 + 8, 120]);
+    await reel.add(latest.toBitmap());
     frames++;
   };
   const rest = async (long: number): Promise<void> => {
@@ -238,11 +265,11 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
     }
   };
   /** Rests after something was done, and notes where the page answered. */
-  const answer = async (long: number, before: Buffer | null): Promise<void> => {
+  const answer = async (long: number, before: NativeImage | null): Promise<void> => {
     const at = seconds();
     await rest(long);
     if (before && latest) {
-      const [one, two] = [before, latest].map((picture) => nativeImage.createFromBuffer(picture).resize({ width: GRID, quality: 'better' }).toBitmap());
+      const [one, two] = [before, latest].map((picture) => picture.resize({ width: GRID, quality: 'better' }).toBitmap());
       const where = one.length === two.length ? changedIn(one, two, GRID) : null;
       if (where) {
         done.push({ at: Math.round((at + Math.min(0.3, long / 2)) * 100) / 100, do: 'shows', what: '', part: where });
@@ -250,10 +277,10 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
     }
   };
   const mouse = (type: string, more: object = {}): Promise<unknown> => send('Input.dispatchMouseEvent', { type, x, y, ...more });
-  const go = async (toX: number, toY: number): Promise<void> => {
+  const go = async (toX: number, toY: number, more: object = {}, long?: number): Promise<void> => {
     const [fromX, fromY] = [x, y];
     const way = Math.hypot(toX - fromX, toY - fromY);
-    const count = Math.max(3, Math.round(Math.min(0.85, 0.3 + way / 2400) * fps));
+    const count = Math.max(3, Math.round((long ?? Math.min(0.85, 0.3 + way / 2400)) * fps));
     // Hands move in arcs.
     const bend = way * 0.07 * (toX > fromX ? 1 : -1);
     for (let n = 1; n <= count && way > 2; n++) {
@@ -261,7 +288,7 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
       const arc = Math.sin(t * Math.PI) * bend;
       x = fromX + (toX - fromX) * t + ((toY - fromY) / way) * arc;
       y = fromY + (toY - fromY) * t - ((toX - fromX) / way) * arc;
-      await mouse('mouseMoved');
+      await mouse('mouseMoved', more);
       await take();
     }
   };
@@ -294,11 +321,19 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
     return box;
   };
 
+  /** A place without words. What is around it counts as the thing. */
+  const spot = async ([across, down]: [number, number]): Promise<Box> => {
+    const [toX, toY] = [(across * width) / 100, (down * height) / 100];
+    await go(toX, toY);
+    last = { x: toX - width * 0.06, y: toY - height * 0.06, width: width * 0.12, height: height * 0.12 };
+    return last;
+  };
+
   try {
     await inPage('__rout.hold()');
     await rest(0.5);
     for (const step of shot.steps) {
-      const what = step.on ?? step.text ?? '';
+      const what = step.on ?? '';
       if (step.do === 'wait') {
         await rest(Math.min(8, step.seconds ?? 1));
         continue;
@@ -312,12 +347,12 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
         continue;
       }
       if (step.do === 'press') {
-        const key = KEYS[(step.text ?? 'enter').toLowerCase().replace(/^arrow/, '')];
+        const key = keyOf(step.text ?? 'enter');
         if (!key) {
-          throw new Error(`press knows ${Object.keys(KEYS).join(', ')}.`);
+          throw new Error(`press knows letters, ${Object.keys(KEYS).join(', ')}, and ctrl, shift, alt with them (ctrl+k).`);
         }
         const box = (await inPage<Box | null>('__rout.again()')) ?? last;
-        done.push({ at: seconds(), do: 'press', what: key.key, part: part(box) });
+        done.push({ at: seconds(), do: 'press', what: step.text ?? 'enter', part: part(box) });
         const before = latest;
         const { keyCode, ...named } = key;
         await send('Input.dispatchKeyEvent', { type: 'keyDown', ...named, windowsVirtualKeyCode: keyCode });
@@ -327,8 +362,24 @@ export async function walk(film: Film, shot: Shot & { steps: Step[]; fps?: numbe
         await answer(step.seconds ?? 0.8, before);
         continue;
       }
-      if (what && step.on) {
-        const box = await reach(step.on);
+      if (step.do === 'drag') {
+        const from = step.on ? await reach(step.on) : await spot(step.at ?? [50, 50]);
+        const [toX, toY] = step.to ?? [60, 60];
+        const begun = seconds();
+        const before = latest;
+        await mouse('mousePressed', { button: 'left', clickCount: 1 });
+        press = 0.84;
+        await go((toX * width) / 100, (toY * height) / 100, { button: 'left', buttons: 1 }, step.seconds ?? 0.9);
+        const all: Box = { x: Math.min(from.x, x), y: Math.min(from.y, y), width: Math.abs(x - from.x - from.width / 2) + from.width / 2, height: Math.abs(y - from.y - from.height / 2) + from.height / 2 };
+        done.push({ at: begun, do: 'drag', what, part: part(all) });
+        await mouse('mouseReleased', { button: 'left', clickCount: 1 });
+        press = 1;
+        await quiet();
+        await answer(0.5, before);
+        continue;
+      }
+      if (step.on || step.at) {
+        const box = step.on ? await reach(step.on) : await spot(step.at as [number, number]);
         if (step.do === 'hover') {
           done.push({ at: seconds(), do: 'hover', what, part: part(box) });
           await rest(step.seconds ?? 0.6);
