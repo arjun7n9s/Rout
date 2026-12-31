@@ -3,9 +3,10 @@
 import { mkdir, readdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { onBench } from './bench';
-import { probe, type Film } from './films';
+import { probe, type Film, stamp } from './films';
 import { bytes, ffmpeg, locate, run } from './programs';
 import { retimed } from './retime';
+import { Plain } from './sift';
 
 export interface Treatment {
   /** Seconds of the source. */
@@ -63,6 +64,8 @@ export interface Levels {
   mid: number[];
   high: number[];
   colour: number;
+  /** The mean of what has hardly a colour: that should be grey, and shows what cast the light has. */
+  grey?: number[] | null;
 }
 
 /** What scopes would show, from a few small frames. */
@@ -78,8 +81,10 @@ async function levels(path: string, from: number, seconds: number, signal?: Abor
   }
   const counts = [0, 1, 2].map(() => new Uint32Array(256));
   let colour = 0;
+  const plain = new Plain();
   for (let i = 0; i + 2 < data.length; i += 3) {
     const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    plain.take(r, g, b);
     counts[0][r]++;
     counts[1][g]++;
     counts[2][b]++;
@@ -91,7 +96,7 @@ async function levels(path: string, from: number, seconds: number, signal?: Abor
       let sum = 0;
       return row.findIndex((count) => (sum += count) >= total * share) / 255;
     });
-  return { low: point(0.012), mid: point(0.5), high: point(0.988), colour: colour / total / 255 };
+  return { low: point(0.012), mid: point(0.5), high: point(0.988), colour: colour / total / 255, grey: plain.mean() };
 }
 
 const between = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
@@ -112,15 +117,32 @@ function toLevels(is: Levels, wanted: Levels, strength = 0.9): string {
   return `curves=interp=pchip:${curves.join(':')},eq=saturation=${round(between(wanted.colour / Math.max(0.01, is.colour), 0.6, 1.55), 3)}`;
 }
 
-/** What it should be by itself: real blacks, clean whites, and no more of a cast than the light had. */
-function balanced(is: Levels): Levels {
-  const mean = is.mid.reduce((sum, value) => sum + value, 0) / 3;
-  return {
-    low: is.low.map((value) => value - between(value - 0.015, -0.02, 0.12)),
-    mid: is.mid.map((value) => value + (mean - value) * 0.62 + between(0.4 - mean, -0.05, 0.08)),
-    high: is.high.map((value) => value + between(0.955 - value, -0.06, 0.34)),
-    colour: between(is.colour, 0.1, 0.34),
-  };
+/**
+ * What a colourist does before anything else: black where it's darkest, white where it's lightest, a little more light in the
+ * middle when that is dark. One curve for all colours, so that the sea stays blue. A cast is only taken out as far as it shows
+ * in what should be grey.
+ */
+export function setRight({ low, mid, high, colour, grey }: Levels): string {
+  const [x0, x2] = [between(Math.min(...low), 0, 0.16), between(Math.max(...high), 0.4, 1)];
+  const y0 = x0 > 0.02 ? x0 * 0.3 + 0.006 : x0;
+  // Fog may stay fog: it gets a third more contrast at most.
+  const gain = Math.min(1.34, (Math.max(x2, 0.955) - y0) / Math.max(0.2, x2 - x0));
+  const y2 = Math.min(0.975, y0 + (x2 - x0) * gain);
+  const middle = between(mid[0] * 0.2126 + mid[1] * 0.7152 + mid[2] * 0.0722, x0 + 0.05, x2 - 0.05);
+  const straight = y0 + (middle - x0) * ((y2 - y0) / (x2 - x0));
+  const y1 = between(straight + between((0.42 - straight) * 0.4, -0.035, 0.065), y0 + 0.02, y2 - 0.02);
+  const points = [[0, 0], ...(x0 > 0.02 ? [[x0, y0]] : []), [middle, y1], [Math.max(middle + 0.04, x2), y2], [1, 1]].filter(([x], i, all) => !i || x > all[i - 1][0] + 0.008);
+  const curve = points.map(([x, y]) => `${round(x)}/${round(between(y, 0, 1))}`).join(' ');
+  const steps = [`curves=interp=pchip:all='${curve}'`];
+  if (grey) {
+    const even = grey.reduce((sum, value) => sum + value, 0) / 3;
+    const gains = grey.map((value) => 1 + between(even / Math.max(0.05, value) - 1, -0.09, 0.09) * 0.55);
+    if (gains.some((value) => Math.abs(value - 1) > 0.008)) {
+      steps.unshift(`colorchannelmixer=rr=${round(gains[0])}:gg=${round(gains[1])}:bb=${round(gains[2])}`);
+    }
+  }
+  const more = colour < 0.12 ? 1.12 : colour > 0.42 ? 0.93 : 1.03;
+  return `${steps.join(',')},eq=saturation=${more}`;
 }
 
 /** Where the subject is over time, as shares of the width and height. */
@@ -198,7 +220,7 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
   const notes: string[] = [];
   const chain: string[] = ['setpts=PTS-STARTPTS'];
   const sound: string[] = ['asetpts=PTS-STARTPTS'];
-  const work = film.own('cache', `treat-${Date.now().toString(36)}`);
+  const work = film.own('cache', `treat-${stamp()}`);
   await mkdir(work, { recursive: true });
   const input = ['-ss', String(from), '-t', String(length), '-i', path];
   let seconds = length;
@@ -247,7 +269,7 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
     if (how.balance || how.match) {
       const is = typeof how.balance === 'object' ? how.balance : await levels(path, from, length, signal);
       const model = how.match ? await probe(how.match) : null;
-      chain.push(toLevels(is, how.match ? await levels(how.match, 0, model?.duration ?? 0, signal) : balanced(is)));
+      chain.push(how.match ? toLevels(is, await levels(how.match, 0, model?.duration ?? 0, signal)) : setRight(is));
       notes.push(how.match ? 'Its blacks, whites and colours are those of the other one now.' : 'Blacks, whites and colour cast are set right.');
     }
     if (how.look) {
@@ -304,9 +326,13 @@ export async function treat(film: Film, path: string, out: string, how: Treatmen
     }
     chain.push('fps=30', 'pad=ceil(iw/2)*2:ceil(ih/2)*2');
     await mkdir(dirname(out), { recursive: true });
-    const written = how.quick ? await quickest() : ['-c:v', 'libx264', '-crf', /noise/.test(chain.join()) ? '24' : '17', '-preset', 'fast'];
-    const video = info.width ? ['-vf', chain.join(','), ...written, '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart'] : ['-vn'];
-    await ffmpeg([...input, ...video, ...(quiet ? ['-an'] : ['-af', sound.join(','), '-c:a', info.width ? 'aac' : 'pcm_s16le', '-ar', '48000']), ...(how.hold ? [] : ['-t', String(round(seconds, 3))]), out], { cwd: work, signal, timeout: 1_800_000 });
+    const write = (way: string[]) => {
+      const video = info.width ? ['-vf', chain.join(','), ...way, '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart'] : ['-vn'];
+      return ffmpeg([...input, ...video, ...(quiet ? ['-an'] : ['-af', sound.join(','), '-c:a', info.width ? 'aac' : 'pcm_s16le', '-ar', '48000']), ...(how.hold ? [] : ['-t', String(round(seconds, 3))]), out], { cwd: work, signal, timeout: 1_800_000 });
+    };
+    const careful = ['-c:v', 'libx264', '-crf', /noise/.test(chain.join()) ? '24' : '17', '-preset', how.quick ? 'veryfast' : 'fast'];
+    // The graphics card writes a few videos at a time and turns the next one down.
+    await (how.quick ? write(await quickest()).catch((error: Error) => (signal?.aborted ? Promise.reject(error) : write(careful))) : write(careful));
     return { seconds: (await probe(out))?.duration ?? seconds, notes };
   } finally {
     await rm(work, { recursive: true, force: true }).catch(() => undefined);
@@ -323,7 +349,7 @@ export async function liftMoving(film: Film, path: string, out: string, from: nu
   if (length <= 0 || length > 8) {
     throw new Error('People can be lifted out of up to 8 seconds at a time. Give from and to.');
   }
-  const work = film.own('cache', `lift-${Date.now().toString(36)}`);
+  const work = film.own('cache', `lift-${stamp()}`);
   await mkdir(work, { recursive: true });
   try {
     await ffmpeg(['-ss', String(from), '-t', String(length), '-i', path, '-vf', "fps=30,scale='min(1920,iw)':-2", '-q:v', '2', join(work, 'f%05d.jpg')], { signal, timeout: 300_000 });
