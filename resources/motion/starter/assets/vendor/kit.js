@@ -667,6 +667,7 @@
       const plan = { x, y, zoom };
       const far = [];
       const cam = {
+        home: { x, y, zoom },
         /** Layers outside the world that move less the further away they are: data-depth 0 stands still, 1 moves with it. */
         behind(what) {
           far.push(...all(what).map((layer) => ({ layer, depth: Number(layer.dataset.depth ?? 0.3) })));
@@ -729,6 +730,52 @@
         },
       };
       return cam;
+    },
+
+    /**
+     * The camera of a good screen recording: it goes in shortly before something is clicked or typed, stays as long as it goes
+     * on around there, moves over when the next thing is near in time, and steps back when nothing happens and at the end.
+     *   kit.tour(tl, cam, '#take', [[1.1, 'click', [89, 5.1, 7.7, 4.1]], …], { start: 0 })
+     * steps are what capture says about the recording: when, what, and which part of the picture in percent. start: when the
+     * recording begins in this scene. rate: how fast it runs. near: how much of its width is seen from close up, in percent.
+     */
+    tour(tl, cam, what, steps, { start = 0, rate = 1, near = 44, seconds = 0.8, end } = {}) {
+      const picture = one(what);
+      const ratio = picture.offsetWidth / picture.offsetHeight / (1920 / 1080);
+      const early = seconds * 0.95;
+      const views = [];
+      steps.forEach(([when, how, [x, y, width, height]], i) => {
+        const at = start + when / rate;
+        const last = views.at(-1);
+        const next = steps[i + 1] ? start + steps[i + 1][0] / rate : Infinity;
+        const [middleX, middleY] = [x + width / 2, y + height / 2];
+        const wide = Math.max(near, width * (how === 'shows' ? 1.12 : 1.5), (height * 1.12) / ratio);
+        // What changed is worth a look when there is time for one before the next thing is done.
+        if (how === 'shows' && next - early < at + 0.7) return;
+        // Scrolling, and anything as large as the window, is seen from where the camera started.
+        const whole = how === 'scroll' || wide > 84;
+        const high = wide * ratio;
+        const part = whole ? null : [Math.max(0, Math.min(100 - wide, middleX - wide / 2)), Math.max(0, Math.min(Math.max(0, 100 - high), middleY - high / 2)), wide, high];
+        // Still in the picture: the camera has no reason to move.
+        const inside = last && (whole ? !last.part : last.part && last.part[2] <= wide * 1.05 && [[middleX, 0], [middleY, 1]].every(([at, k]) => at > last.part[k] + last.part[k + 2] * 0.12 && at < last.part[k] + last.part[k + 2] * 0.88));
+        if (inside && at - last.until < 3) {
+          last.until = at;
+        } else {
+          views.push({ at, until: at, part, calm: how === 'shows' });
+        }
+      });
+      const home = (at) => cam.to(at, { ...cam.home, seconds: seconds * 1.1, ease: 'power3.inOut' });
+      views.forEach(({ at, until, part, calm }, i) => {
+        // It is there when the thing is done. To what comes of it, it goes along.
+        const go = Math.max(start, (views[i - 1]?.until ?? -9) + 0.2, at - (calm ? 0.1 : early));
+        if (part) cam.at(picture, go, { part, fill: 1, seconds, ease: 'power3.inOut' });
+        else if (i) home(go);
+        const next = views[i + 1];
+        // Long enough to see it, then back to the whole.
+        const back = Math.max(go + seconds, until) + 1.2;
+        if (part && (!next ? end === undefined || back + seconds <= end : next.part && next.at - early - back > seconds)) home(back);
+      });
+      return (views.at(-1)?.until ?? start) + 1.3 + seconds;
     },
 
     /** Layers slide by their distance: data-depth 0 is far away, 1 is right in front. */

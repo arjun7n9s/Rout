@@ -75,6 +75,7 @@ Space
 - `kit.parallax(tl, '.layer', at, seconds, { x })` layers by `data-depth`. For a camera through a still photo: `depth`, then `kit.shot`. `kit.floor(host, 'checker' | 'grid')`.
 - `kit.punch(tl, what, at, { zoom, x, y, how })` a step closer on footage.
 - `kit.cut(tl, '#one', '#two', at, how, { dir, x, y, color, seconds })` whip, zoom, iris, push, flash, blot (ink), burn (light eats the film), panels, glitch, slash (a blade cuts the picture in two, { x, y, turn }): between two layers of one scene. `kit.glitch(tl, what, at)` for a hit in between.
+- `kit.tour(tl, cam, '#take', steps, { start, rate, near })` the camera of a good screen recording, by itself: in shortly before a click, along to what comes of it, back when nothing happens. steps are what `capture` with steps says about its film. The recording lies in the world of `cam`, in a frame of its own, with the pointer in it already.
 - `kit.place(node, '#root')` where something lies: x, y, width, height. `kit.part('#app img', [21, 16, 24, 8], '#root')` where a part of a picture does.
 - `kit.grain(tl, '#root', seconds)` last, over everything. Class `kit-vignette`.
 
