@@ -66,6 +66,8 @@ export interface ThingSpec {
   axis: string;
   /** How a model is turned before it is put down, in degrees: something that lies can stand this way. */
   set: [number, number, number];
+  /** A card that lies on the ground, its picture up. */
+  flat: boolean;
 }
 
 /** Everything the studio needs to know about one moment. */
@@ -194,7 +196,9 @@ function machine(): WebGLRenderer {
 function pictureOf(src: string): Promise<Texture> {
   let made = textures.get(src);
   if (!made) {
-    made = new TextureLoader().loadAsync(url(src)).then((texture) => {
+    made = new TextureLoader().loadAsync(url(src)).catch(() => {
+      throw new Error(`${src} can't be opened as a picture.`);
+    }).then((texture) => {
       texture.colorSpace = SRGBColorSpace;
       texture.minFilter = LinearMipmapLinearFilter;
       texture.magFilter = LinearFilter;
@@ -486,9 +490,13 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     const mesh = new Mesh(body, [screenOf(texture, spec.gloss), lit(new MeshStandardMaterial({ color: '#8d949e', roughness: 0.3, metalness: 0.9 }))]);
     mesh.castShadow = true;
     mesh.userData.panel = { middle: new Vector3(), right: new Vector3(width, 0, 0), up: new Vector3(0, height, 0), front: new Vector3(0, 0, 1) } satisfies Panel;
+    if (spec.flat) {
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = spec.thick;
+    }
     holder.add(mesh);
     faces.set('card', mesh);
-    return done(height / 2);
+    return done(spec.flat ? 0 : height / 2);
   }
   if (spec.kind === 'solid') {
     const { ink, width, height } = await inkOf(spec);

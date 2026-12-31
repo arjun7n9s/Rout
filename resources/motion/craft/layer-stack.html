@@ -26,11 +26,11 @@ see: 0.4, 1.2, 2.0, 3.0, 4.2
   const tl = gsap.timeline({ paused: true });
   const studio = kit.stage(tl, '#ls-studio', { look: 'soft', turn: 38, tilt: 27, far: 14, x: 0.35, y: 0.62, lens: 120, blur: 0 });
   // Lying flat, on top of each other.
-  const layers = ['stock/pane-chat.webp', 'stock/pane-code.webp', 'stock/pane-plan.webp'].map((picture, i) => studio.card(picture, { size: 1.7, y: 0.04 - 0.92 + (2 - i) * 0.03, rx: -90, thick: 0.03 }));
+  const layers = ['stock/pane-chat.webp', 'stock/pane-code.webp', 'stock/pane-plan.webp'].map((picture, i) => studio.card(picture, { size: 1.7, y: (2 - i) * 0.035, flat: true, thick: 0.03 }));
   [1.35, 0.68, 0].forEach((high, i) => {
     const at = 0.6 + i * 0.55;
-    layers[i].to(at, { y: 0.06 - 0.92 + high, seconds: 0.9, ease: 'back.out(1.3)' });
-    studio.pin(`#ls-${i + 1}`, layers[i], { x: 1.25, y: 0.92 });
+    layers[i].to(at, { y: 0.02 + high, seconds: 0.9, ease: 'back.out(1.3)' });
+    studio.pin(`#ls-${i + 1}`, layers[i], { x: 0.85, z: -0.92, dx: 215 });
     kit.enter(tl, `#ls-${i + 1}`, at + 0.25, 'rise', { by: 'words', seconds: 0.4 });
   });
   // The one that is spoken about stays bright.

@@ -756,7 +756,7 @@ async function model({ home, stage, code, src, out }) {
   }
   const { open } = await import(beside(stage));
   const still = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1, glow: 1 };
-  const spec = { kind: 'model', src: beside(src), words: '', font: '', size: 1, round: 0, thick: 0, gloss: 0.4, deep: 0, bevel: 0, stuff: '', color: '', axis: '', set: [0, 0, 0] };
+  const spec = { kind: 'model', src: beside(src), words: '', font: '', size: 1, round: 0, thick: 0, gloss: 0.4, deep: 0, bevel: 0, stuff: '', color: '', axis: '', set: [0, 0, 0], flat: false };
   const light = { key: 1, rim: 1, fill: 1, warm: 0, turn: 0, exposure: 1, contrast: 1.06, bloom: 0, grain: 0, edge: 0 };
   let camera = {};
   const studio = await open({ things: [spec], pictures: [], look: 'soft', floor: 'matte', back: '#e4e7ec', at: () => ({ camera, light: { ...light, turn: camera.turn }, things: [{ pose: still, parts: [], screens: [], apart: 0, hidden: false }] }) });
