@@ -1,0 +1,79 @@
+<!--
+An old voice, then you
+group: style
+also: manifesto teaser, steve jobs voice, launch teaser, motivational teaser, accelerator video, brand anthem, archive voice over
+feels: goose bumps, history calls
+use: teasers and openings for programmes, schools, products, seasons: something larger that we are asked to join; 20 to 50 s
+not: without the rights to the voice, or with a text everybody has heard already
+how: somebody from long ago speaks out of an old set in a dark room, and the film believes them. First everything is black and white and far away. In the middle comes white light and one typed sentence, and after that it's here, now, in full warm colour, and it's about us
+cut: 0.4, 1.1
+pace: the opening 6 pictures in one second. The voice in one still shot of 3 to 4 s. Portraits half a second each. The second half 0.6 s a shot, then the longest quiet shot at the end
+type: one word at a time, 30 px, at the lower edge under the picture; one sentence in capitals with a soft light on black; one typed on a pale screen
+colours: hard black and white in the first half, warm and strong in the second (reds, wood, evening). Every portrait starts burnt out for one picture. Black bars above and below
+pictures: an old television, machines, sketches, formulas, eyes, launches; portraits of those who did it; then real people of today at work, filmed by hand
+order: six flashes; the set in the dark room, the voice; pictures it talks about; the sentence on black; faces; white; the typed line; people of today; the name on a thin arc of light; one quiet place
+sound: the voice as it was recorded, hum, a low string, one hit on the white; after it drums and real sounds; at the end only wind
+with: tv-in-the-room, negative-beat, typewriter, old-film, handheld, one-scale, breath, rhyme
+see: 0.15, 1.0, 1.9, 2.7, 3.3, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  .ov { position: absolute; left: 0; right: 0; top: 132px; bottom: 132px; overflow: hidden; background: #000; }
+  .ov > img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  .ov.grey > img { filter: grayscale(1) contrast(1.4) brightness(.8); }
+  #ov-room { position: absolute; left: 0; top: -312px; width: 1920px; height: 1440px; }
+  #ov-room img { position: absolute; width: 1920px; height: 1440px; }
+  #ov-dim { filter: brightness(.3) contrast(1.2) saturate(.3); }
+  #ov-glass { position: absolute; width: 940px; height: 720px; border-radius: 76px / 64px; overflow: hidden; }
+  #ov-glass img { width: 100%; height: 100%; object-fit: cover; object-position: 42% 40%; filter: grayscale(1) contrast(1.3) brightness(1.15) blur(1.2px); }
+  #ov-words { position: absolute; left: 0; right: 0; bottom: 150px; height: 50px; font: 500 34px/1 Inter; color: #fff; }
+  #ov-line h1 { position: absolute; left: 0; right: 0; top: 372px; margin: 0; text-align: center; font: 700 60px/1 Inter; letter-spacing: .01em; color: #fff; text-shadow: 0 0 26px rgba(200, 220, 255, .8); }
+  #ov-white { background: linear-gradient(120deg, #c6d2e8, #97a8c6); }
+  #ov-white p { position: absolute; left: 560px; top: 380px; margin: 0; font: 400 44px/1 "Space Mono"; color: #14161c; }
+</style>
+<div id="root" data-composition-id="old-voice" data-width="1920" data-height="1080" data-duration="5.5">
+  <div class="ov grey" id="ov-a"><img src="stock/icarus.webp" alt=""></div>
+  <div class="ov grey" id="ov-b"><img src="stock/liftoff.webp" alt="" style="object-position:50% 70%"></div>
+  <div class="ov grey" id="ov-c"><img src="stock/eye.webp" alt=""></div>
+  <div class="ov" id="ov-set"><div id="ov-room"><img id="ov-dim" src="stock/tv.webp" alt=""><div id="ov-glass"><img src="stock/worker.webp" alt=""></div></div></div>
+  <div class="ov" id="ov-line"><h1>EVERYTHING AROUND YOU</h1></div>
+  <div class="ov" id="ov-white"><p>was made by somebody</p></div>
+  <div class="ov" id="ov-now1"><img src="stock/surfer.webp" alt=""></div>
+  <div class="ov" id="ov-now2"><img src="stock/pour.webp" alt=""></div>
+  <div class="ov" id="ov-now3"><img src="stock/hiker.webp" alt=""></div>
+  <div id="ov-words"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  [['#ov-a', 0], ['#ov-b', 0.18], ['#ov-c', 0.36]].forEach(([id, at]) => {
+    show(id, at);
+    kit.flash(tl, `${id} > img`, at, 'burn', { frames: 1 });
+  });
+  show('#ov-set', 0.54);
+  kit.onto('#ov-glass', '#ov-dim', [[17.6, 18.6], [67.6, 19.8], [67.8, 70.2], [18.4, 70.4]]);
+  kit.flash(tl, '#ov-set', 0.54, 'burn', { frames: 2 });
+  tl.fromTo('#ov-room', { scale: 0.8, transformOrigin: '43% 46%' }, { scale: 0.9, transformOrigin: '43% 46%', duration: 1.4, ease: 'none' }, 0.54);
+  kit.speak(tl, '#ov-words', [[['look', 0.8]], [['around', 1.1]], [['you', 1.5]], [['', 1.94]], [['now', 3.55]], [['it', 4.05]], [['is', 4.25]], [['you', 4.5]]], { size: 34, rise: 0, until: 5.1 });
+  show('#ov-line', 1.95);
+  kit.enter(tl, '#ov-line h1', 2.0, 'blur', { each: 0.1 });
+  show('#ov-white', 2.75);
+  tl.fromTo('#ov-white', { filter: 'brightness(2.4)' }, { filter: 'brightness(1)', duration: 0.35, ease: 'power2.out' }, 2.75);
+  kit.enter(tl, '#ov-white p', 2.85, 'type', { each: 0.026 });
+  [['#ov-now1', 3.5, 1.12, 1.03], ['#ov-now2', 4.0, 1.02, 1.1], ['#ov-now3', 4.45, 1.1, 1.02]].forEach(([id, at, from, to]) => {
+    show(id, at);
+    tl.fromTo(`${id} > img`, { scale: from }, { scale: to, duration: 1, ease: 'power1.out' }, at);
+  });
+  kit.grain(tl, '#root', 5.5, { amount: 0.24 });
+  window.__timelines['old-voice'] = tl;
+})();
+</script>
+</template>
