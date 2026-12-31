@@ -24,6 +24,12 @@
     return { x, y, width: node.offsetWidth, height: node.offsetHeight };
   };
 
+  /**
+   * Has GSAP read an element's transform now. The first time it touches one it folds CSS translate, rotate and scale into its
+   * own, wherever they are at that moment: what moves with those needs it done before.
+   */
+  const apart = (node) => (gsap.getProperty(node, 'x'), node);
+
   /** Noise as a picture: paper fibres, film grain. */
   const noise = (frequency, contrast, seed, size = 420) => `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${contrast} 0 0 0 ${-contrast * 0.42}"/></filter><rect width="${size}" height="${size}" filter="url(#n)"/></svg>`,
@@ -685,6 +691,7 @@
         /** Somebody holds it for a while. power 1 is as still as anybody can, 3 is felt. how: 'still', 'walk', 'run', 'ride'. */
         hold(at, seconds, { power = 2, how = 'still' } = {}) {
           const state = { t: 0 };
+          apart(mount);
           tl.fromTo(state, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: () => {
             const [aside, up, over] = held(how, state.t);
             const much = power * Math.max(0, Math.min(1, state.t / 0.5, (seconds - state.t) / 0.4));
@@ -1079,7 +1086,7 @@
         /** An element of the page sticks to a thing or a part. x, y, z in metres from there, dx and dy in pixels. near: 1 grows with it. */
         pin(label, { on }, { x = 0, y = 0, z = 0, dx = 0, dy = 0, near = 0 } = {}) {
           const nodes = all(label);
-          nodes.forEach((node) => Object.assign(node.style, { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0' }));
+          nodes.forEach((node) => Object.assign(apart(node).style, { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0' }));
           pins.push({ nodes, on, point: [x, y, z], dx, dy, near });
           return nodes;
         },
@@ -1446,13 +1453,13 @@
       const chance = dice(seed * 23);
       all(what).forEach((node) => {
         // On its own properties, so whatever else moves the thing isn't disturbed.
-        const [left = '0px', top = '0px'] = (getComputedStyle(node).translate || 'none').replace('none', '').split(' ').filter(Boolean);
+        apart(node);
         const [late, long] = [chance() * Math.PI * 2, every * (0.85 + chance() * 0.3)];
         const state = { t: 0 };
         tl.fromTo(state, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: () => {
           const wave = (state.t / long) * Math.PI * 2;
           const grow = Math.min(1, state.t / 0.6, (seconds - state.t) / 0.4);
-          node.style.translate = `${left} calc(${top} + ${px(Math.sin(wave + late) * y * grow)}px)`;
+          node.style.translate = `0 ${px(Math.sin(wave + late) * y * grow)}px`;
           node.style.rotate = `${Math.round(Math.sin(wave * 0.8 + late * 1.7) * turn * grow * 100) / 100}deg`;
         } }, at);
       });
