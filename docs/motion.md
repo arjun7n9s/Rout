@@ -24,6 +24,7 @@ Every message has a "Go back to before this". Rout remembers what you like when 
 
 Pick a clip and there's a panel for it. Everything in it shows in the picture while you drag, and is in the finished file as you saw it.
 
+- **Moment.** All of the raw clip as a strip, with a window over the part that's seen. Drag it, or jump to where something happens. Or put another raw clip in its place: the cut, the camera and the look stay.
 - **Camera.** Two frames on the picture: what it sees at the start, and at the end. Or take a push, a pan, a punch-in right where you are. It finds what the shot is about and goes there.
 - **Look.** Eight looks on your own picture, light, contrast, colour and warmth, and "Set right", which measures the clip and fixes blacks, whites and a colour cast. One click gives all clips the same.
 - **Speed.** A curve you bend. Play it before it's made. "The cuts stay" means a clip shows more or less of what was filmed and stays as long as it is, so everything after it stays on its beat. In slow parts the pictures between two frames are drawn, so half a second of a wave lasts three and still flows. Fast parts blur the way a shutter would do it.
@@ -32,6 +33,8 @@ Pick a clip and there's a panel for it. Everything in it shows in the picture wh
 ![The panel for a clip: joins, camera, looks](motion-shot.webp)
 
 Nothing is lost by trying. A clip is always made anew from the file you filmed.
+
+The quick way through a pile of shots is on the keyboard: `S` splits at the playhead, `Q` and `W` cut away what's before or after it and close the gap, `Shift+Delete` takes a clip out and closes it too. Without a clip picked they mean the one under the playhead.
 
 ## A pile of raw clips
 
