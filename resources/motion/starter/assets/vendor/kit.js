@@ -1256,6 +1256,52 @@
       return mouse;
     },
 
+    /**
+     * Sticks something to a thing in a video, along the path the track tool found: kit.follow(tl, '#label', 'car', { on: '#clip' }).
+     * on: the <video> it moves in. x and y put it beside the thing, in pixels. near: how much it grows when the thing comes
+     * closer (0 not at all, 1 as much as the thing: for something that lies on it). turn: it turns with it.
+     */
+    follow(tl, what, name, { on = 'video', x = 0, y = 0, near = 0.3, turn = false } = {}) {
+      const track = window.routTracks?.[name];
+      if (!track) throw new Error(`There is no track called ${name}. The track tool makes it.`);
+      const clip = one(on);
+      const home = all(what)[0].offsetParent ?? page.querySelector('[data-composition-id]');
+      const box = place(clip, home);
+      const [width, height] = track.shape;
+      const fit = getComputedStyle(clip).objectFit;
+      const scale = (fit === 'cover' ? Math.max : Math.min)(box.width / width, box.height / height);
+      const [wide, high] = fit === 'fill' ? [box.width, box.height] : [width * scale, height * scale];
+      const [left, top] = [box.x + (box.width - wide) / 2, box.y + (box.height - high) / 2];
+      const start = Number(clip.dataset.start ?? 0);
+      const rate = Number(clip.dataset.playbackRate ?? 1);
+      const seconds = Number(clip.dataset.duration ?? page.querySelector('[data-composition-id]').dataset.duration - start);
+      const source = (n) => Number(clip.dataset.mediaStart ?? 0) + (n / 30) * rate;
+      // Read between its pictures, so that slow motion doesn't step.
+      const read = (row, n) => {
+        const at = Math.min(row.length - 1.001, Math.max(0, (source(n) - track.from) * track.fps));
+        const i = Math.floor(at);
+        return row[i] + (row[i + 1] - row[i]) * (at - i);
+      };
+      const frames = Array.from({ length: Math.max(2, Math.round(seconds * 30) + 1) }, (_, n) => n);
+      const keys = {
+        x: frames.map((n) => px(left + (read(track.x, n) / 100) * wide + x)),
+        y: frames.map((n) => px(top + (read(track.y, n) / 100) * high + y)),
+        scale: frames.map((n) => Math.round(read(track.size, n) ** near * 1000) / 1000),
+        ...(turn ? { rotation: frames.map((n) => px(read(track.turn, n))) } : {}),
+      };
+      for (const node of all(what)) {
+        Object.assign(node.style, { left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0' });
+        gsap.set(node, { xPercent: -50, yPercent: -50, x: keys.x[0], y: keys.y[0], scale: keys.scale[0] });
+        tl.to(node, { keyframes: { ...keys, easeEach: 'none' }, duration: seconds, ease: 'none' }, start);
+        // Where the thing isn't to be seen, nothing sticks to it.
+        for (const [from, to] of track.lost) {
+          const [a, b] = [start + (from - source(0)) / rate, start + (to - source(0)) / rate];
+          if (b > start && a < start + seconds) tl.set(node, { visibility: 'hidden' }, Math.max(start, a)).set(node, { visibility: 'visible' }, b + 0.03);
+        }
+      }
+      return start + seconds;
+    },
+
     /** Puts a screenshot or anything else into a browser window. */
     window(what, { url = '', dark = false } = {}) {
       const node = one(what);

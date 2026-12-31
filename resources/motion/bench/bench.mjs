@@ -772,7 +772,17 @@ async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title,
       }
       if (image) {
         const scale = (contain || cell.checker ? Math.min : Math.max)(w / image.width, h / image.height);
-        g.drawImage(image, x + (w - image.width * scale) / 2, y + (h - image.height * scale) / 2, image.width * scale, image.height * scale);
+        const [left, high] = [x + (w - image.width * scale) / 2, y + (h - image.height * scale) / 2];
+        g.drawImage(image, left, high, image.width * scale, image.height * scale);
+        if (cell.box) {
+          // Left, top, width and height in percent of the picture.
+          const [bx, by, bw, bh] = cell.box.map((value, i) => ((value / 100) * (i % 2 ? image.height : image.width)) * scale);
+          for (const [size, color] of [[5, '#000'], [2.5, '#ff2f6d']]) {
+            g.lineWidth = size;
+            g.strokeStyle = color;
+            g.strokeRect(left + bx, high + by, bw, bh);
+          }
+        }
       }
       g.restore();
       g.fillStyle = '#e8eaf0';
