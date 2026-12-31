@@ -1,6 +1,7 @@
 // Reads and edits the timeline inside a film's HTML. A film is an ordinary page that people, agents and this file all
 // change, so an edit touches only the characters it has to: the rest keeps its formatting, comments and quirks.
 import type { ClipKind, FilmClip, FilmTimeline, TimelineEdit } from '../../shared/motion';
+import { curveOf, readPlan, shifted, tidy, worked, type Span } from './mix';
 
 interface Attr {
   name: string;
@@ -177,6 +178,14 @@ function clipTags(tags: Tag[], root: Tag): Tag[] {
   return found;
 }
 
+/** What the mixing desk does with a clip, and what is heard of it. */
+function soundOf(tag: Tag): Partial<FilmClip> {
+  const mix = readPlan(attr(tag, 'data-rout-mix'));
+  const curve = curveOf(attr(tag, 'data-automation'));
+  const [fadeIn, fadeOut] = ['data-fade-in', 'data-fade-out'].map((name) => number(attr(tag, name), 0));
+  return { ...(mix ? { mix } : {}), ...(curve.length ? { curve } : {}), ...(fadeIn > 0 ? { fadeIn } : {}), ...(fadeOut > 0 ? { fadeOut } : {}) };
+}
+
 /** Seconds of a file the page doesn't give a length for: a scene's own length, a song's. */
 export type LengthOf = (src: string, kind: ClipKind) => number | null;
 
@@ -208,6 +217,7 @@ export function readTimeline(html: string, lengthOf: LengthOf = () => null): Fil
       from,
       rate,
       volume: tag.name === 'video' && attr(tag, 'data-has-audio') !== 'true' ? 0 : number(attr(tag, 'data-volume'), 1),
+      ...(kind === 'audio' || kind === 'video' ? soundOf(tag) : {}),
       hidden: attr(tag, 'data-hidden') !== null && attr(tag, 'data-hidden') !== 'false',
       movable: attr(tag, 'id') !== null && kind !== 'graphic' && !animated,
     };
@@ -338,6 +348,60 @@ function addClip(html: string, edit: Extract<TimelineEdit, { op: 'add' }>, lengt
   return `${before}\n  ${markup}\n${html.slice(root.close)}`;
 }
 
+/** What the desk was told to do with a clip, after its beginning moved or its end did. */
+function planned(clip: FilmClip, by: number, length: number): Record<string, string | null> {
+  const plan = clip.mix && shifted(clip.mix, by, length);
+  return clip.mix ? { 'data-rout-mix': plan ? JSON.stringify(plan) : null, ...(plan ? {} : { 'data-automation': null, 'data-fx-chain': null }) } : {};
+}
+
+/** Works out again what every sound with a plan does. Who speaks when may have changed, and the music makes room for that. */
+export function remix(html: string, lengthOf: LengthOf, speech: (src: string) => Span[]): string {
+  const clips = readTimeline(html, lengthOf)?.clips ?? [];
+  const spoken = clips
+    .filter((clip) => clip.src && !clip.hidden && clip.volume > 0 && (clip.kind === 'audio' || clip.kind === 'video') && (clip.mix?.role ?? 'voice') === 'voice')
+    .flatMap((clip) =>
+      speech(clip.src as string).flatMap(([start, end]): Span[] => {
+        const [from, to] = [Math.max(start, clip.from), Math.min(end, clip.from + clip.duration * clip.rate)];
+        return to > from ? [[clip.start + (from - clip.from) / clip.rate, clip.start + (to - clip.from) / clip.rate]] : [];
+      }),
+    );
+  return clips.reduce((page, clip) => {
+    if (!clip.mix) {
+      return page;
+    }
+    const near = spoken.filter(([start, end]) => end > clip.start && start < clip.start + clip.duration).map(([start, end]): Span => [start - clip.start, end - clip.start]);
+    const { automation, chain } = worked(clip.mix, clip.duration, near);
+    return setAttrs(page, find(page, clip.id), { 'data-automation': automation, 'data-fx-chain': chain });
+  }, html);
+}
+
+/** A page with the sound of a film and no picture, to write it by itself. `heard` picks who is in it. */
+export function onlySound(html: string, heard: (clip: FilmClip) => boolean): string {
+  const root = rootOf(parse(html));
+  const film = readTimeline(html);
+  if (!root || !film) {
+    throw new Error('index.html has no film in it.');
+  }
+  const name = attr(root, 'data-composition-id') ?? 'main';
+  const KEPT = ['data-track-index', 'data-media-start', 'data-playback-rate', 'data-volume', 'data-fade-in', 'data-fade-out', 'data-automation', 'data-fx-chain', 'loop'];
+  const clips = film.clips.filter((clip) => (clip.kind === 'audio' || clip.kind === 'video') && clip.src && !clip.hidden && clip.volume > 0 && heard(clip));
+  const lines = clips.map((clip) => {
+    const tag = find(html, clip.id);
+    const kept = KEPT.flatMap((key) => {
+      const value = attr(tag, key);
+      return value === null ? [] : [value === '' ? key : `${key}="${encode(value)}"`];
+    });
+    return `  <audio id="${encode(clip.id)}" src="${encode(clip.src as string)}" data-start="${seconds(clip.start)}" data-duration="${seconds(clip.duration)}" ${kept.join(' ')}></audio>`;
+  });
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><script src="assets/vendor/gsap.min.js"></script></head><body>
+<div id="root" data-composition-id="${encode(name)}" data-start="0" data-duration="${film.duration}" data-width="64" data-height="36">
+${lines.join('\n')}
+</div>
+<script>window.__timelines = window.__timelines || {}; window.__timelines[${JSON.stringify(name)}] = gsap.timeline({ paused: true });</script>
+</body></html>`;
+}
+
 const contentEnd = (film: FilmTimeline | null): number => Math.max(0, ...(film?.clips ?? []).map((clip) => clip.start + clip.duration));
 
 /** One change to the timeline. Throws, in words for a person, when it can't be made. */
@@ -380,7 +444,7 @@ export function applyEdit(html: string, edit: TimelineEdit, lengthOf: LengthOf =
         throw new Error(`"${clip.name}" has nothing before that point.`);
       }
       const moved = Math.abs(from - clip.from) > 0.0005 && clip.kind !== 'image';
-      next = setAttrs(html, tag, { 'data-start': seconds(start), 'data-duration': seconds(duration), ...(moved ? { [inPoint]: seconds(from) } : {}) });
+      next = setAttrs(html, tag, { 'data-start': seconds(start), 'data-duration': seconds(duration), ...(moved ? { [inPoint]: seconds(from) } : {}), ...planned(clip, start - clip.start, duration) });
     } else if (edit.op === 'split') {
       const first = edit.at - clip.start;
       if (clip.kind === 'scene') {
@@ -394,12 +458,17 @@ export function applyEdit(html: string, edit: TimelineEdit, lengthOf: LengthOf =
         'data-start': seconds(edit.at),
         'data-duration': seconds(clip.duration - first),
         ...(clip.kind === 'image' ? {} : { [inPoint]: seconds(clip.from + first * clip.rate) }),
+        ...planned(clip, first, clip.duration - first),
+        'data-fade-in': null,
       });
       const indent = /[^\n]*$/.exec(html.slice(0, tag.start))?.[0].match(/^\s*/)?.[0] ?? '';
-      next = setAttrs(`${html.slice(0, tag.end)}\n${indent}${second}${html.slice(tag.end)}`, tag, { 'data-duration': seconds(first) });
+      next = setAttrs(`${html.slice(0, tag.end)}\n${indent}${second}${html.slice(tag.end)}`, tag, { 'data-duration': seconds(first), ...planned(clip, 0, first), 'data-fade-out': null });
     } else if (edit.op === 'remove') {
       const line = /\n[ \t]*$/.exec(html.slice(0, tag.start));
       next = html.slice(0, line ? line.index : tag.start) + html.slice(tag.end);
+    } else if (edit.op === 'sound') {
+      const plan = edit.plan && tidy(edit.plan);
+      next = setAttrs(html, tag, { 'data-rout-mix': plan ? JSON.stringify(plan) : null, ...(plan ? {} : { 'data-automation': null, 'data-fx-chain': null }) });
     } else {
       next = setAttrs(html, tag, {
         ...(edit.volume !== undefined ? { 'data-volume': String(Math.round(Math.min(3.98, Math.max(0, edit.volume)) * 100) / 100) } : {}),

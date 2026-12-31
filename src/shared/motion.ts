@@ -3,6 +3,47 @@ import type { AgentId } from './types';
 
 export type ClipKind = 'scene' | 'graphic' | 'video' | 'image' | 'audio';
 
+/** What happens to a sound, the way a person says it. The curves and effects that do it are worked out from this. */
+export interface SoundPlan {
+  /** The part it plays. Only a voice makes others step back. */
+  role?: 'voice' | 'music' | 'effect' | 'place';
+  /** What it goes through before it's heard: phone, hall, next room… */
+  like?: string;
+  /** How much of that, 0 to 1. */
+  amount?: number;
+  /** How far it steps back while somebody speaks, in dB. */
+  room?: number;
+  moves?: SoundMove[];
+}
+
+/** What a sound can go through before it's heard, and what that's called in the window. */
+export const SOUNDS_LIKE = {
+  phone: 'On the phone',
+  radio: 'Over the radio',
+  old: 'Old record',
+  small: 'Phone speaker',
+  'next room': 'Next room',
+  underwater: 'Underwater',
+  room: 'In a room',
+  hall: 'In a hall',
+  church: 'In a church',
+  echo: 'Echo',
+  megaphone: 'Megaphone',
+  robot: 'Robot',
+  deep: 'Deep voice',
+  tiny: 'Tiny voice',
+  close: 'Close to the mic',
+} as const;
+
+export interface SoundMove {
+  /** Seconds after the clip's start. */
+  at: number;
+  do: 'gone' | 'dip' | 'swell' | 'fade' | 'muffle' | 'open' | 'thin' | 'echo' | 'space' | 'stop';
+  for?: number;
+  /** In dB, for dip and swell. */
+  by?: number;
+}
+
 /** One thing on the timeline: an element of the film's index.html that has a time. Times are seconds. */
 export interface FilmClip {
   id: string;
@@ -17,6 +58,11 @@ export interface FilmClip {
   from: number;
   rate: number;
   volume: number;
+  mix?: SoundPlan;
+  /** Its volume over time, as seconds after its start and a factor. */
+  curve?: Array<[number, number]>;
+  fadeIn?: number;
+  fadeOut?: number;
   hidden: boolean;
   /** False for graphics the film's own script animates: moving those means moving their animation too. */
   movable: boolean;
@@ -200,6 +246,7 @@ export type TimelineEdit =
   | { op: 'move'; id: string; start?: number; lane?: number }
   | { op: 'trim'; id: string; start?: number; duration?: number }
   | { op: 'set'; id: string; volume?: number; rate?: number; hidden?: boolean; name?: string; fadeIn?: number; fadeOut?: number }
+  | { op: 'sound'; id: string; plan: SoundPlan | null }
   | { op: 'remove'; id: string }
   | { op: 'split'; id: string; at: number }
   | { op: 'add'; src: string; start: number; duration?: number; lane?: number; id?: string; volume?: number; from?: number }

@@ -5,8 +5,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
-import type { AssetKind, FilmAsset, FilmState, FilmSummary, FilmTimeline, FilmView, MotionEvent, TimelineEdit } from '../../shared/motion';
-import { applyEdit, attr, kindOfFile, onlyScene, parse, readTimeline, rootOf, setText } from './markup';
+import type { AssetKind, FilmAsset, FilmClip, FilmState, FilmSummary, FilmTimeline, FilmView, MotionEvent, SoundPlan, TimelineEdit } from '../../shared/motion';
+import { applyEdit, attr, kindOfFile, onlyScene, onlySound, parse, readTimeline, remix, rootOf, setText } from './markup';
+import type { Span } from './mix';
 import { download, locate, run, toolsHome } from './programs';
 
 export const motionResources = (): string => (app.isPackaged ? join(process.resourcesPath, 'motion') : join(app.getAppPath(), 'resources', 'motion'));
@@ -108,6 +109,14 @@ function posterOf(root: string, id: string): string | null {
   }
 }
 
+/** What Rout knows about a sound of the film: the part it plays, and when somebody speaks in it. */
+export interface KnownSound {
+  role?: SoundPlan['role'];
+  speech?: Span[];
+  /** The size of the file this was true for. */
+  bytes?: number;
+}
+
 export class Film {
   readonly id: string;
   readonly root: string;
@@ -129,6 +138,7 @@ export class Film {
   private line: Promise<unknown> = Promise.resolve();
   private readonly lengths = new Map<string, number | null>();
   private readonly sounding = new Set<string>();
+  private sounds: Record<string, KnownSound> = {};
 
   constructor(root: string, private readonly emit: (event: MotionEvent) => void) {
     this.root = resolve(root);
@@ -182,6 +192,7 @@ export class Film {
     await this.freshKit().catch((error) => console.error('Could not look after the kit', error));
     const saved = await this.readOwn<{ name?: string }>('film.json');
     this.name = saved?.name || this.name;
+    this.sounds = (await this.readOwn<Record<string, KnownSound>>('sounds.json')) ?? {};
     const log = await this.readOwn<{ moments: Moment[]; now: number }>('history/log.json');
     if (log && Array.isArray(log.moments)) {
       this.moments = log.moments;
@@ -448,6 +459,35 @@ export class Film {
     });
   }
 
+  /** What is known about a sound of the film, as long as its file is the same. */
+  knownSound(src: string): KnownSound {
+    const rel = decodeURIComponent(src);
+    const known = this.sounds[rel];
+    try {
+      return known && (known.bytes === undefined || known.bytes === statSync(this.path(rel)).size) ? known : {};
+    } catch {
+      return {};
+    }
+  }
+
+  async learnSound(src: string, more: KnownSound): Promise<void> {
+    const rel = decodeURIComponent(src);
+    const info = await stat(this.path(rel)).catch(() => null);
+    this.sounds[rel] = { ...this.knownSound(rel), ...more, ...(info ? { bytes: info.size } : {}) };
+    await this.writeOwn('sounds.json', this.sounds);
+  }
+
+  /** The film's page with nothing but its sound, or with the part of it that `heard` picks. */
+  async soundPage<T>(heard: (clip: FilmClip) => boolean, work: (page: string) => Promise<T>): Promise<T> {
+    const page = `.alone-sound-${Date.now().toString(36)}.html`;
+    await writeFile(this.path(page), onlySound(await readFile(join(this.root, 'index.html'), 'utf8'), heard));
+    try {
+      return await work(page);
+    } finally {
+      await rm(this.path(page), { force: true });
+    }
+  }
+
   /** Changes the timeline. All of it or nothing. */
   edit(edits: TimelineEdit[], by: 'you' | 'agent', label: string): Promise<void> {
     return this.queue(async () => {
@@ -461,7 +501,9 @@ export class Film {
           await this.measure(edit.src);
         }
       }
-      const after = edits.reduce((html, edit) => applyEdit(html, edit, (src) => this.lengths.get(src) ?? null, (src) => this.sounding.has(src)), before);
+      const lengthOf = (src: string): number | null => this.lengths.get(src) ?? null;
+      const changed = edits.reduce((html, edit) => applyEdit(html, edit, lengthOf, (src) => this.sounding.has(src)), before);
+      const after = remix(changed, lengthOf, (src) => this.knownSound(src).speech ?? []);
       if (after === before) {
         return;
       }
