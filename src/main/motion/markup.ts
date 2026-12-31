@@ -607,7 +607,8 @@ export function applyEdit(html: string, edit: TimelineEdit, lengthOf: LengthOf =
         [inPoint]: seconds(edit.from),
         'data-playback-rate': null,
         ...(edit.duration ? { 'data-duration': seconds(edit.duration), ...planned(clip, 0, edit.duration) } : {}),
-        ...(tag.name === 'video' && !sounds(edit.src) ? { 'data-has-audio': null, 'data-volume': null, muted: '' } : {}),
+        // What had a sound of its own keeps how loud it was, for a file that has one again.
+        ...(tag.name === 'video' ? (sounds(edit.src) ? { 'data-has-audio': 'true', muted: null } : { 'data-has-audio': null, muted: '' }) : {}),
       });
     } else if (edit.op === 'sound') {
       const plan = edit.plan && tidy(edit.plan);

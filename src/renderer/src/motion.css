@@ -506,6 +506,19 @@
 .m-try button:hover .ic { transform: scale(1.06); }
 .m-try button.going .ic { opacity: 0; }
 .m-try button.going:hover .ic { opacity: 1; }
+.m-try.loading { display: grid; place-items: center; }
+.m-when { position: absolute; left: 9px; bottom: 8px; display: inline-flex; align-items: center; gap: 7px; padding: 2px 8px; border-radius: 7px; background: rgba(6, 12, 10, .72); color: #fff; font: 600 11px var(--mono); }
+.m-raw { position: relative; flex: none; display: flex; height: 52px; border-radius: 10px; cursor: ew-resize; touch-action: none; user-select: none; }
+.m-raw img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; pointer-events: none; opacity: .55; }
+.m-raw img:first-of-type { border-radius: 10px 0 0 10px; } .m-raw img:last-of-type { border-radius: 0 10px 10px 0; }
+.m-raw i { position: absolute; top: -3px; bottom: -3px; min-width: 7px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 24%, transparent); box-shadow: inset 0 0 0 2px var(--accent), 0 4px 16px rgba(0, 0, 0, .45); cursor: grab; }
+.m-raws { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.m-raws button { position: relative; overflow: hidden; border-radius: 8px; }
+.m-raws img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.m-raws button::after { content: ""; position: absolute; inset: 0; border-radius: 8px; box-shadow: inset 0 0 0 1px rgba(var(--edge), .14); }
+.m-raws button:hover::after { box-shadow: inset 0 0 0 1px rgba(var(--edge), .45); }
+.m-raws button.on::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.m-raws span { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 6px 4px; overflow: hidden; background: linear-gradient(transparent, rgba(0, 0, 0, .72)); color: #fff; font-size: 10px; font-weight: 600; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .m-speed { flex: none; width: calc(100% - 30px); height: 150px; margin: 0 0 0 30px; overflow: visible; }
 .m-speed line { stroke: rgba(var(--edge), .12); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .m-speed line.one { stroke: rgba(var(--edge), .3); stroke-dasharray: 3 4; }

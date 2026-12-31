@@ -21,7 +21,7 @@ const HANDLE = 1;
 
 /** What cameras and phones put before a name somebody gave a clip later: P1012036-, IMG_2034 , 20260612_143022_. */
 const COUNTED = /^(?:[a-z]{1,5}[-_ ]?)?\d{3,}(?:[-_ ]?\d+)*[-_. ]+(?=.*[a-z]{3})/i;
-const called = (rel: string): string => pretty(basename(rel, extname(rel)).replace(COUNTED, ''));
+export const called = (rel: string): string => pretty(basename(rel, extname(rel)).replace(COUNTED, ''));
 
 /** Does something for each, a few at a time. */
 async function each<T, R>(list: T[], most: number, work: (one: T, i: number) => Promise<R>): Promise<R[]> {

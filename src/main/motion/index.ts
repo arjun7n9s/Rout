@@ -15,7 +15,7 @@ import { Director } from './director';
 import { engineReady, look, shrink, type Quality } from './engine';
 import { Filming, subjects } from './filming';
 import { Films, type Film } from './films';
-import { asFilmed, respeed, rightOf, speedsOf, subjectOf } from './hands';
+import { asFilmed, filmedOf, rawsOf, remoment, respeed, rightOf, speedsOf, subjectOf } from './hands';
 import { handOff } from './handoff';
 import { writeFilm } from './master';
 import { roughCut } from './rushes';
@@ -186,20 +186,25 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
   handle('right-of', (id: string, clip: string): Promise<Righted> => rightOf(films.must(id), clip));
   handle('subject-of', (id: string, clip: string) => subjectOf(films.must(id), clip));
   handle('speeds-of', (id: string, clip: string) => speedsOf(films.must(id), clip));
+  handle('filmed-of', (id: string, clip: string, src?: string) => filmedOf(films.must(id), clip, src));
+  handle('raws-of', (id: string) => rawsOf(films.must(id)));
+  /** A clip is made again once at a time: whoever changes their mind doesn't wait for the last idea. */
   const running = new Map<string, AbortController>();
-  handle('respeed', async (id: string, clip: string, wish: Speeds): Promise<string> => {
+  const again = async <T>(id: string, clip: string, work: (film: Film, signal: AbortSignal) => Promise<T>): Promise<T> => {
     const key = `${id}/${clip}`;
     running.get(key)?.abort();
     const stop = new AbortController();
     running.set(key, stop);
     try {
-      return await respeed(films.must(id), clip, wish, stop.signal);
+      return await work(films.must(id), stop.signal);
     } finally {
       if (running.get(key) === stop) {
         running.delete(key);
       }
     }
-  });
+  };
+  handle('respeed', (id: string, clip: string, wish: Speeds): Promise<string> => again(id, clip, (film, signal) => respeed(film, clip, wish, signal)));
+  handle('remoment', (id: string, clip: string, moment: { src: string; from: number }): Promise<void> => again(id, clip, (film, signal) => remoment(film, clip, moment, signal)));
   handle('stop-respeed', (id: string, clip: string) => running.get(`${id}/${clip}`)?.abort());
 
   /** One film is written once at a time, and can be stopped. */

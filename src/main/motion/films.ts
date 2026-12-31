@@ -576,7 +576,7 @@ export class Film {
       const index = join(this.root, 'index.html');
       const before = await readFile(index, 'utf8');
       for (const edit of edits) {
-        if (edit.op === 'add') {
+        if (edit.op === 'add' || edit.op === 'swap') {
           if (!existsSync(this.path(edit.src))) {
             throw new Error(`There is no ${edit.src} in this film.`);
           }

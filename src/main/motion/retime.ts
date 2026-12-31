@@ -1,4 +1,6 @@
 // The arithmetic of time: how many frames a second, and speed ramps.
+import type { Speeds } from '../../shared/motion';
+import { speedAt } from '../../shared/shot';
 
 const RATES = [24, 25, 30, 50, 60];
 
@@ -116,3 +118,32 @@ export function moments(curve: Array<[number, number]>, { rate, own, last, fine 
 
 /** How many of them no camera saw. */
 export const toDraw = (plan: number[][]): number => plan.flat().filter((moment) => moment % 1 > 0.04 && moment % 1 < 0.96).length;
+
+export interface Stretch {
+  /** Which part of the source is seen, how long it's then, and the speed at moments of the source. */
+  from: number;
+  to: number;
+  seconds: number;
+  speed: Array<[number, number]>;
+}
+
+/**
+ * How much of the source it takes to run a clip at these speeds. keep: it stays as long as it is, so every cut stays where it
+ * is, and shows more or less of what was filmed. Without, the same stretch is shown in more or less time.
+ */
+export function paced({ points, keep }: Speeds, seen: { from: number; to: number; seconds: number; whole: number }): Stretch {
+  const sorted = [...points].sort((a, b) => a[0] - b[0]).map(([share, speed]): [number, number] => [Math.min(1, Math.max(0, share)), Math.min(10, Math.max(0.1, speed))]);
+  const steps = 48;
+  const speeds = Array.from({ length: steps + 1 }, (_, i) => speedAt(sorted, i / steps));
+  const mean = speeds.slice(1).reduce((sum, speed, i) => sum + (speed + speeds[i]) / 2, 0) / steps;
+  let seconds = keep ? seen.seconds : (seen.to - seen.from) / mean;
+  seconds = Math.min(seconds, seen.whole / mean);
+  const takes = seconds * mean;
+  const from = Math.max(0, Math.min(seen.from, seen.whole - takes));
+  let gone = 0;
+  const speed = speeds.map((value, i): [number, number] => {
+    gone += i ? ((value + speeds[i - 1]) / 2 / steps) * seconds : 0;
+    return [from + gone, value];
+  });
+  return { from, to: from + takes, seconds, speed };
+}

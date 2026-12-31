@@ -2,13 +2,15 @@
 // measured, and running it at other speeds. The last makes a new piece out of what was filmed. That stays as it is.
 import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import type { FilmClip, Paced, Speeds, TimelineEdit } from '../../shared/motion';
-import { speedAt, type Righted } from '../../shared/shot';
+import type { Filmed, FilmClip, Paced, Speeds, TimelineEdit } from '../../shared/motion';
+import type { Righted } from '../../shared/shot';
 import { onBench } from './bench';
 import { look } from './engine';
 import { probe, stamp, type Film, type Recipe } from './films';
 import { levels, righted, treat, type Treatment } from './footage';
-import { retimed } from './retime';
+import { paced, retimed } from './retime';
+import { called, goThrough, rawIn } from './rushes';
+import { bestIn } from './sift';
 import { framesAt } from './study';
 
 function clipOf(film: Film, id: string): FilmClip & { src: string } {
@@ -19,10 +21,12 @@ function clipOf(film: Film, id: string): FilmClip & { src: string } {
   return clip as FilmClip & { src: string };
 }
 
+const addressIn = (film: Film) => (path: string): string => `rout-film://${film.id}/${film.rel(path).split('/').map(encodeURIComponent).join('/')}`;
+
 /** The clip as it was filmed, at shares of its time: without the camera and the look it was given here. */
 export async function asFilmed(film: Film, id: string, shares: number[]): Promise<string[]> {
   const clip = clipOf(film, id);
-  const address = (path: string): string => `rout-film://${film.id}/${film.rel(path).split('/').map(encodeURIComponent).join('/')}`;
+  const address = addressIn(film);
   if (clip.kind === 'image') {
     return shares.map(() => address(film.path(clip.src)));
   }
@@ -92,40 +96,11 @@ export async function remember(film: Film, rel: string, path: string, { from = 0
   await film.keepRecipe(rel, { src, from, to: end, how, speeds: { points, keep: true, curve } });
 }
 
-export interface Stretch {
-  /** Which part of the source is seen, how long it's then, and the speed at moments of the source. */
-  from: number;
-  to: number;
-  seconds: number;
-  speed: Array<[number, number]>;
-}
-
-/**
- * How much of the source it takes to run a clip at these speeds. keep: it stays as long as it is, so every cut stays where it
- * is, and shows more or less of what was filmed. Without, the same stretch is shown in more or less time.
- */
-export function paced({ points, keep }: Speeds, seen: { from: number; to: number; seconds: number; whole: number }): Stretch {
-  const sorted = [...points].sort((a, b) => a[0] - b[0]).map(([share, speed]): [number, number] => [Math.min(1, Math.max(0, share)), Math.min(10, Math.max(0.1, speed))]);
-  const steps = 48;
-  const speeds = Array.from({ length: steps + 1 }, (_, i) => speedAt(sorted, i / steps));
-  const mean = speeds.slice(1).reduce((sum, speed, i) => sum + (speed + speeds[i]) / 2, 0) / steps;
-  let seconds = keep ? seen.seconds : (seen.to - seen.from) / mean;
-  seconds = Math.min(seconds, seen.whole / mean);
-  const takes = seconds * mean;
-  const from = Math.max(0, Math.min(seen.from, seen.whole - takes));
-  let gone = 0;
-  const speed = speeds.map((value, i): [number, number] => {
-    gone += i ? ((value + speeds[i - 1]) / 2 / steps) * seconds : 0;
-    return [from + gone, value];
-  });
-  return { from, to: from + takes, seconds, speed };
-}
-
 /** Seconds of a piece that aren't seen, at both ends, to pull its edges out by hand. */
 const HANDLE = 1;
 
-/** Runs a clip at other speeds. What it was made of is made again from what was filmed, so nothing gets worse by trying. */
-export async function respeed(film: Film, id: string, wish: Speeds, signal?: AbortSignal, by: 'you' | 'agent' = 'you'): Promise<string> {
+/** Runs a clip at other speeds. What it was made of is made again from what was filmed, so nothing gets worse by trying. moment: from there on, or out of another file. */
+export async function respeed(film: Film, id: string, wish: Speeds, signal?: AbortSignal, by: 'you' | 'agent' = 'you', moment?: { src: string; from: number }): Promise<string> {
   if (!Array.isArray(wish.points) || !wish.points.length || wish.points.some((one) => !Array.isArray(one) || !one.every((value) => Number.isFinite(value)))) {
     throw new Error('Speeds are [share of its time, speed] points, like [[0,1],[0.5,0.3],[1,1]].');
   }
@@ -134,12 +109,14 @@ export async function respeed(film: Film, id: string, wish: Speeds, signal?: Abo
     throw new Error('Only footage can run at other speeds.');
   }
   const recipe = await film.recipe(clip.src);
-  const src = recipe?.src ?? clip.src;
+  const src = moment?.src ?? recipe?.src ?? clip.src;
   const info = await probe(film.path(src));
   if (!info?.duration) {
     throw new Error('What was filmed is gone.');
   }
-  const seen = { from: sourceAt(recipe, clip.from), to: sourceAt(recipe, clip.from + clip.duration * clip.rate), seconds: clip.duration, whole: info.duration };
+  const used = sourceAt(recipe, clip.from + clip.duration * clip.rate) - sourceAt(recipe, clip.from);
+  const begins = moment?.from ?? sourceAt(recipe, clip.from);
+  const seen = { from: begins, to: begins + used, seconds: clip.duration, whole: info.duration };
   const { from, to, seconds, speed } = paced(wish, seen);
   const [first, last] = [speed[0][1], speed[speed.length - 1][1]];
   const start = Math.max(0, from - HANDLE * first);
@@ -184,4 +161,68 @@ export async function speedsOf(film: Film, id: string): Promise<Paced> {
     used: sourceAt(recipe, clip.from + clip.duration * clip.rate) - sourceAt(recipe, clip.from),
     whole: info?.duration ?? 0,
   };
+}
+
+/** All that was filmed for a clip, or another file of the film, from beginning to end. */
+export async function filmedOf(film: Film, id: string, other?: string): Promise<Filmed> {
+  const clip = clipOf(film, id);
+  const recipe = await film.recipe(clip.src);
+  const own = recipe?.src ?? clip.src;
+  const src = other ?? own;
+  const info = await probe(film.path(src));
+  if (clip.kind !== 'video' || !info?.duration) {
+    throw new Error('Only footage has other moments.');
+  }
+  const used = Math.min(info.duration, sourceAt(recipe, clip.from + clip.duration * clip.rate) - sourceAt(recipe, clip.from));
+  const [frames, gone] = await Promise.all([
+    framesAt(film.path(src), Array.from({ length: 10 }, (_, i) => ((i + 0.5) / 10) * info.duration), film.own('cache', 'frames'), 200),
+    goThrough(film, [src]).catch(() => []),
+  ]);
+  const best = gone.flatMap(({ survey }) => bestIn(survey, used, { most: 5, apart: 0.4 })).filter(({ score }) => score > 0.3).map(({ from }) => from);
+  return { src, whole: info.duration, from: src === own ? sourceAt(recipe, clip.from) : Math.min(best[0] ?? 0, info.duration - used), used, pictures: frames.map(addressIn(film)), best };
+}
+
+/** The raw footage of the film, with a picture of each. */
+export async function rawsOf(film: Film): Promise<Array<{ src: string; name: string; picture: string }>> {
+  return Promise.all(
+    rawIn(film).slice(0, 80).map(async (src) => {
+      const info = await probe(film.path(src));
+      const [picture] = await framesAt(film.path(src), [(info?.duration ?? 1) * 0.4], film.own('cache', 'frames'), 200);
+      return { src, name: called(src), picture: addressIn(film)(picture) };
+    }),
+  );
+}
+
+/** Shows another moment in a clip, or another file: the cut, the camera and the look stay. */
+export async function remoment(film: Film, id: string, moment: { src: string; from: number }, signal?: AbortSignal): Promise<void> {
+  const clip = clipOf(film, id);
+  const recipe = await film.recipe(clip.src);
+  if (recipe?.speeds) {
+    await respeed(film, id, recipe.speeds, signal, 'you', moment);
+    return;
+  }
+  const info = await probe(film.path(moment.src));
+  if (!info?.duration) {
+    throw new Error('That file is gone.');
+  }
+  const used = Math.min(info.duration, clip.duration * clip.rate);
+  const from = Math.min(info.duration - used, Math.max(0, moment.from));
+  const round = (value: number): number => Math.round(value * 1000) / 1000;
+  const another = moment.src !== (recipe?.src ?? clip.src);
+  const more: TimelineEdit[] = another ? [{ op: 'set', id, name: called(moment.src) }] : [];
+  const label = another ? `put ${called(moment.src)} in the place of ${clip.name}` : `chose another moment of ${clip.name}`;
+  if (!recipe) {
+    await film.edit([{ op: 'swap', id, src: moment.src, from: round(from), duration: round(used / clip.rate) }, ...more], 'you', label);
+    return;
+  }
+  const [start, end] = [Math.max(0, from - HANDLE), Math.min(info.duration, from + used + HANDLE)];
+  const { width = 1920, height = 1080 } = film.timeline ?? {};
+  const shaky = another ? ((await goThrough(film, [moment.src]).catch(() => []))[0]?.survey.shaky ?? 0) > 1.1 : recipe.how.steady;
+  const shape = Math.abs(info.width / info.height - width / height) > 0.03 || info.width > 2200 ? (width === height ? 'square' : width > height ? 'wide' : 'tall') : undefined;
+  const how = { ...recipe.how, steady: shaky, shape, ...(recipe.how.balance ? { balance: await levels(film.path(moment.src), from, used, signal) } : {}) };
+  const piece = `assets/cut/${stamp()}-${called(moment.src).replace(/[^\w-]+/g, '-').toLowerCase().slice(0, 40)}.mp4`;
+  await mkdir(dirname(film.path(piece)), { recursive: true });
+  await treat(film, film.path(moment.src), film.path(piece), { ...how, from: start, to: end, quick: true }, signal);
+  await film.keepRecipe(piece, { src: moment.src, from: start, to: end, how });
+  await film.edit([{ op: 'swap', id, src: piece, from: round(from - start), duration: round(used / clip.rate) }, ...more], 'you', label);
 }

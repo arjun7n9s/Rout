@@ -8,7 +8,7 @@ import { clock } from './clock';
 
 export type SideTab = 'chat' | 'media' | 'moves' | 'tools' | 'shot';
 /** What the panel for one clip is open at. */
-export type ShotPart = 'camera' | 'look' | 'speed' | 'join';
+export type ShotPart = 'moment' | 'camera' | 'look' | 'speed' | 'join';
 
 export interface Shape {
   id: 'wide' | 'tall' | 'square';
@@ -84,6 +84,7 @@ interface MotionStore {
   /** Opens the panel for a clip. */
   shape: (clip: string, part: ShotPart) => void;
   respeed: (clip: string, wish: Speeds) => Promise<void>;
+  remoment: (clip: string, moment: { src: string; from: number }) => Promise<void>;
   setTarget: (target: ViewTarget | null) => void;
   select: (id: string | null) => void;
   setDraft: (draft: string) => void;
@@ -251,6 +252,24 @@ export const useMotion = create<MotionStore>()((set, get) => {
       }
     }
     return paths;
+  };
+
+  /** A clip gets another file, which takes a moment. The timeline shows it. */
+  const remake = async (clip: string, work: (film: string) => Promise<void>): Promise<void> => {
+    const { film } = get();
+    if (!film) {
+      return;
+    }
+    set((s) => ({ remaking: withIt(s.remaking, clip) }));
+    try {
+      await work(film.id);
+    } catch (error) {
+      if (!/stopped/i.test(String(error))) {
+        complain(error);
+      }
+    } finally {
+      set((s) => ({ remaking: without(s.remaking, clip) }));
+    }
   };
 
   return {
@@ -442,22 +461,8 @@ export const useMotion = create<MotionStore>()((set, get) => {
       }
       set({ selected: id, side: 'shot', shotPart });
     },
-    respeed: async (clip, wish) => {
-      const { film } = get();
-      if (!film) {
-        return;
-      }
-      set((s) => ({ remaking: withIt(s.remaking, clip) }));
-      try {
-        useStore.getState().showToast(await motion().respeed(film.id, clip, wish));
-      } catch (error) {
-        if (!/stopped/i.test(String(error))) {
-          complain(error);
-        }
-      } finally {
-        set((s) => ({ remaking: without(s.remaking, clip) }));
-      }
-    },
+    respeed: (clip, wish) => remake(clip, async (film) => useStore.getState().showToast(await motion().respeed(film, clip, wish))),
+    remoment: (clip, moment) => remake(clip, (film) => motion().remoment(film, clip, moment)),
     setTarget: (target) => set({ target }),
     select: (selected) => set({ selected }),
     setDraft: (draft) => set({ draft }),

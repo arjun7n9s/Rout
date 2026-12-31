@@ -1,8 +1,8 @@
 // What can be set on a clip: where its camera goes, its light and colours, how it comes in, and which one lies on top.
 // Usage: node --import ./tests/ts-hooks.mjs tests/motion-shots-test.mjs
 import assert from 'node:assert/strict';
-import { paced } from '../src/main/motion/hands.ts';
 import { applyEdit, readTimeline } from '../src/main/motion/markup.ts';
+import { paced } from '../src/main/motion/retime.ts';
 import { between, filterOf, gradeOf, inside, LOOKS, setInWords, tidyShot } from '../src/shared/shot.ts';
 
 let passed = 0;

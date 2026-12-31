@@ -283,6 +283,17 @@ export interface Paced extends Speeds {
   whole: number;
 }
 
+/** All that was filmed for a clip: pictures from beginning to end, where something happens in it, and the part that is seen. */
+export interface Filmed {
+  src: string;
+  whole: number;
+  from: number;
+  used: number;
+  pictures: string[];
+  /** The seconds where the best moments begin. */
+  best: number[];
+}
+
 /** What a first cut out of raw footage should be like. */
 export interface FirstCut {
   seconds: number;

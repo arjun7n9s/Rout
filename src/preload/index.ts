@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, FirstCut, MotionEvent, MotionItem, Paced, Speeds, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
+import type { DirectorInfo, Filmed, FilmState, FilmSummary, FilmView, FirstCut, MotionEvent, MotionItem, Paced, Speeds, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
 import type { Righted } from '../shared/shot';
 import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
@@ -122,6 +122,11 @@ const api = {
     /** Runs a clip at other speeds. Gives back what happened, in a few words. */
     respeed: (id: string, clip: string, wish: Speeds) => motion<string>('respeed', id, clip, wish),
     stopRespeed: (id: string, clip: string) => motion<void>('stop-respeed', id, clip),
+    /** All that was filmed for a clip, or for another file in its place. */
+    filmedOf: (id: string, clip: string, src?: string) => motion<Filmed>('filmed-of', id, clip, src),
+    rawsOf: (id: string) => motion<Array<{ src: string; name: string; picture: string }>>('raws-of', id),
+    /** Shows another moment of it, or of another file, in the same place. */
+    remoment: (id: string, clip: string, moment: { src: string; from: number }) => motion<void>('remoment', id, clip, moment),
     editText: (id: string, file: string, element: string, text: string) => motion<boolean>('edit-text', id, file, element, text),
     step: (id: string, direction: -1 | 1) => motion<string | null>('step', id, direction),
     bring: (id: string, paths: string[]) => motion<string[]>('bring', id, paths),

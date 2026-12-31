@@ -1,7 +1,7 @@
 // One clip, close up: where its camera goes, its light and colours, how fast it runs, and how it comes in. What is
 // dragged shows in the picture at once, and letting go keeps it.
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import type { FilmClip, FilmState, Paced } from '@shared/motion';
+import type { Filmed, FilmClip, FilmState, Paced } from '@shared/motion';
 import { EASES, filterOf, gradeOf, inside, JOINS, LOOKS, speedAt, type CameraMove, type Framing, type JoinKind, type Look, type Side } from '@shared/shot';
 import { Ic, type IconName } from '../../icons';
 import { clock } from '../../motion/clock';
@@ -10,6 +10,7 @@ import { complainInMotion, filmFile, useMotion, type ShotPart } from '../../moti
 import { Picker } from './Prompt';
 
 const PARTS: Array<{ id: ShotPart; name: string }> = [
+  { id: 'moment', name: 'Moment' },
   { id: 'camera', name: 'Camera' },
   { id: 'look', name: 'Look' },
   { id: 'speed', name: 'Speed' },
@@ -42,6 +43,127 @@ function useAsFilmed(film: FilmState, clip: FilmClip | null, shares: number[]): 
     };
   }, [key]);
   return list;
+}
+
+const raws = new Map<string, Promise<Array<{ src: string; name: string; picture: string }>>>();
+const minutes = (time: number): string => `${Math.floor(time / 60)}:${(time % 60).toFixed(1).padStart(4, '0')}`;
+
+/** Which seconds of the footage are seen. The cut stays, and so do the camera and the look. */
+function Moment({ film, clip }: { film: FilmState; clip: FilmClip }) {
+  const { remoment } = useMotion.getState();
+  const busy = useMotion((s) => s.remaking.includes(clip.id));
+  const [is, setIs] = useState<Filmed | null>(null);
+  const [from, setFrom] = useState(0);
+  const [others, setOthers] = useState<Array<{ src: string; name: string; picture: string }>>([]);
+  const strip = useRef<HTMLDivElement>(null);
+  const screen = useRef<HTMLVideoElement>(null);
+  const footage = clip.kind === 'video';
+  const show = (src?: string): Promise<Filmed> =>
+    window.rout.motion.filmedOf(film.id, clip.id, src).then((found) => {
+      setIs(found);
+      setFrom(found.from);
+      return found;
+    });
+  useEffect(() => {
+    if (footage) {
+      show().catch(() => setIs(null));
+    }
+  }, [film.id, clip.id, clip.src, clip.from, clip.duration]);
+  const count = film.assets.filter(({ kind, path }) => kind === 'video' && !path.startsWith('assets/cut/')).length;
+  useEffect(() => {
+    if (!footage) {
+      return;
+    }
+    const key = `${film.id}|${count}`;
+    const asked = raws.get(key) ?? window.rout.motion.rawsOf(film.id);
+    raws.set(key, asked);
+    asked.then(setOthers).catch(() => raws.delete(key));
+  }, [film.id, count, footage]);
+  // The picture follows the window. A video element only goes to the next place once it has been at the last one.
+  useEffect(() => {
+    const video = screen.current;
+    if (video && Math.abs(video.currentTime - from) > 0.02) {
+      video.currentTime = from;
+    }
+  }, [from, is?.src]);
+
+  if (!footage) {
+    return <p className="m-hint">Footage has other moments to choose from. This is {clip.kind === 'image' ? 'a picture' : 'a scene'}.</p>;
+  }
+  if (!is) {
+    return <div className="m-try loading" style={{ aspectRatio: `${film.timeline?.width ?? 16} / ${film.timeline?.height ?? 9}` }}><span className="m-spin" /></div>;
+  }
+  const last = Math.max(0, is.whole - is.used);
+  const put = (at: number) => {
+    const to = Math.min(last, Math.max(0, at));
+    setFrom(to);
+    void remoment(clip.id, { src: is.src, from: to });
+  };
+  const grab = (event: ReactPointerEvent) => {
+    event.preventDefault();
+    const area = strip.current?.getBoundingClientRect();
+    if (!area) {
+      return;
+    }
+    const second = (x: number): number => ((x - area.left) / area.width) * is.whole;
+    const inWindow = second(event.clientX) >= from && second(event.clientX) <= from + is.used;
+    // Taken where it's held, or its middle comes to the pointer.
+    const held = inWindow ? second(event.clientX) - from : is.used / 2;
+    let now = Math.min(last, Math.max(0, second(event.clientX) - held));
+    setFrom(now);
+    const drag = (moved: PointerEvent) => {
+      now = Math.min(last, Math.max(0, second(moved.clientX) - held));
+      setFrom(now);
+    };
+    const drop = () => {
+      window.removeEventListener('pointermove', drag);
+      window.removeEventListener('pointerup', drop);
+      if (Math.abs(now - is.from) > 0.02) {
+        void remoment(clip.id, { src: is.src, from: now });
+      }
+    };
+    window.addEventListener('pointermove', drag);
+    window.addEventListener('pointerup', drop);
+  };
+  return (
+    <>
+      <div className="m-try" style={{ aspectRatio: `${film.timeline?.width ?? 16} / ${film.timeline?.height ?? 9}` }}>
+        <video ref={screen} key={is.src} src={filmFile(film, is.src)} muted preload="auto" onLoadedMetadata={(event) => (event.currentTarget.currentTime = from)} />
+        <span className="m-when">{busy ? <span className="m-spin" /> : null}{minutes(from)}</span>
+      </div>
+      <div className="m-raw" ref={strip} onPointerDown={grab} title="Drag the window to what should be seen">
+        {is.pictures.map((picture) => (
+          <img key={picture} src={picture} alt="" draggable={false} />
+        ))}
+        <i style={{ left: `${(from / is.whole) * 100}%`, width: `${(is.used / is.whole) * 100}%` }} />
+      </div>
+      {is.best.length ? (
+        <div className="m-shot-line">
+          <span className="m-dim">Where something happens</span>
+          <div className="m-ways">
+            {[...is.best].sort((a, b) => a - b).map((at) => (
+              <button key={at} className={Math.abs(at - from) < 0.06 ? 'on' : ''} onClick={() => put(at)}>
+                {minutes(at)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {others.length > 1 ? (
+        <>
+          <span className="m-dim">Or another clip in its place</span>
+          <div className="m-raws">
+            {others.map((one) => (
+              <button key={one.src} className={one.src === is.src ? 'on' : ''} title={one.name} disabled={busy} onClick={() => one.src !== is.src && void show(one.src).then((found) => remoment(clip.id, { src: found.src, from: found.from }))}>
+                <img src={one.picture} alt="" draggable={false} />
+                <span>{one.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+    </>
+  );
 }
 
 const STILL: CameraMove = { from: [50, 50, 1], to: [50, 50, 1] };
@@ -555,7 +677,7 @@ export function Shot({ film }: { film: FilmState }) {
           </button>
         ))}
       </div>
-      {part === 'camera' ? <Camera film={film} clip={clip} /> : part === 'look' ? <Colours film={film} clip={clip} /> : part === 'speed' ? <Speed film={film} clip={clip} /> : <Joining film={film} clip={clip} />}
+      {part === 'moment' ? <Moment film={film} clip={clip} /> : part === 'camera' ? <Camera film={film} clip={clip} /> : part === 'look' ? <Colours film={film} clip={clip} /> : part === 'speed' ? <Speed film={film} clip={clip} /> : <Joining film={film} clip={clip} />}
     </div>
   );
 }
