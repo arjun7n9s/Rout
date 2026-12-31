@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Film</title>
+<link rel="stylesheet" href="assets/vendor/kit.css">
+<style>
+  /* The film's look, in one place. Scenes use these, so changing one changes all of them. */
+  :root {
+    --ground: #101114;
+    --ink: #f5f3ee;
+    --accent: #ffd92e;
+    --display: "Archivo Black", sans-serif;
+    --text: "Inter", sans-serif;
+  }
+  html, body { margin: 0; background: #000; }
+  #root { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--text); }
+</style>
+<script src="assets/vendor/gsap.min.js"></script>
+<script src="assets/vendor/kit.js"></script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080">
+</div>
+<script>
+  window.__timelines = window.__timelines || {};
+  window.__timelines.main = gsap.timeline({ paused: true });
+</script>
+</body>
+</html>
