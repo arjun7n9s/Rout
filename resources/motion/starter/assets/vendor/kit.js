@@ -2487,10 +2487,11 @@
     /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
-     * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
+     * angle turn, and the picture falls apart in two halves), 'blocks' (kit.tiles: columns, rows, first), 'column' (everything in it
+     * is inside out), 'negative' (one beat), and the quiet ones: 'dissolve', 'dip' (through black), 'focus' (out of one, into the next).
      * far: how far each of the two has to go to be out of the picture, when that isn't its width (kit.shots knows).
      */
-    cut(tl, out, into, at, how = 'whip', { dir = 'left', width = shape()[0], height = shape()[1], x = width / 2, y = height / 2, color = '#fff', seconds, turn = -24, far } = {}) {
+    cut(tl, out, into, at, how = 'whip', { dir = 'left', width = shape()[0], height = shape()[1], x = width / 2, y = height / 2, color = '#fff', seconds, turn = -24, far, columns, rows, first } = {}) {
       const [a, b] = [one(out), one(into)];
       const side = dir === 'left' || dir === 'right';
       const sign = dir === 'left' || dir === 'up' ? -1 : 1;
@@ -2664,6 +2665,52 @@
         tl.fromTo(light, { clipPath: 'inset(-90px 100% -90px 0%)' }, { clipPath: 'inset(-90px 0% -90px 0%)', duration: cut, ease: 'power2.in' }, at);
         tl.fromTo(light, { opacity: 1 }, { opacity: 0, duration: fall, ease: 'power2.out', immediateRender: false }, at + cut);
         tl.fromTo(blade, { opacity: 0 }, { opacity: 1, duration: 0.001 }, at);
+        return at + time;
+      }
+      if (how === 'blocks') {
+        const time = seconds ?? 0.5;
+        kit.tiles(tl, b, at, { seconds: time, columns, rows, first });
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'focus') {
+        // The lens lets go of one and finds the other. A little closer while it's soft, or the edges of the frame go dark.
+        const time = seconds ?? 0.6;
+        const turn = at + time * 0.42;
+        tl.fromTo(a, { scale: 1, filter: tinted(a, 'blur(0px)') }, { scale: 1.07, filter: tinted(a, 'blur(22px)'), duration: time * 0.48, ease: 'power2.in', immediateRender: false }, at);
+        tl.fromTo(b, { autoAlpha: 0 }, { autoAlpha: 1, duration: time * 0.12, ease: 'none' }, turn - time * 0.06);
+        tl.fromTo(b, { scale: 1.09, filter: tinted(b, 'blur(28px)') }, { scale: 1, filter: tinted(b, 'blur(0px)'), duration: time * 0.6, ease: 'power3.out' }, turn - time * 0.06);
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, turn + time * 0.06);
+        return at + time;
+      }
+      if (how === 'column') {
+        // A column goes across. In it everything is inside out, behind it is the next picture.
+        const time = seconds ?? 0.6;
+        const thick = 0.26;
+        const rod = sheet('backdrop-filter:invert(1) grayscale(1) contrast(1.3)');
+        rod.dataset.motionBlur = 'off';
+        b.after(rod);
+        const band = (from, to) => {
+          const [near, away] = [from, 1 - to].map((share) => `${(Math.min(1, Math.max(0, share)) * 100).toFixed(2)}%`);
+          return { left: `inset(0 ${near} 0 ${away})`, right: `inset(0 ${away} 0 ${near})`, up: `inset(${away} 0 ${near} 0)`, down: `inset(${near} 0 ${away} 0)` }[dir];
+        };
+        const run = { k: 0 };
+        tl.fromTo(run, { k: 0 }, { k: 1, duration: time, ease: 'power2.inOut', onUpdate: () => {
+          const lead = run.k * (1 + thick);
+          rod.style.clipPath = band(lead - thick, lead);
+          b.style.clipPath = run.k >= 1 ? 'none' : band(0, lead - thick / 2);
+          rod.style.visibility = run.k > 0 && run.k < 1 ? 'visible' : 'hidden';
+        } }, show(at));
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'negative') {
+        // One beat inside out: the last pictures of the one and the first of the other.
+        const time = seconds ?? 0.2;
+        const half = Math.max(1, Math.round(time * 15));
+        kit.flash(tl, a, at, 'negative', { frames: half });
+        kit.flash(tl, b, show(at + time / 2), 'negative', { frames: half });
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time / 2);
         return at + time;
       }
       if (how === 'dissolve') {
