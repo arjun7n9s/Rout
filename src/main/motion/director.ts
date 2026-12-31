@@ -266,7 +266,8 @@ export class Director {
     }
     // An agent that knows this film from before a new version of Rout has to hear how things are done now.
     const told = createHash('sha1').update(brief.split('## Here and now')[0]).digest('hex').slice(0, 12);
-    this.briefed = Boolean(systemPrompt) || (!this.fresh && this.kept.briefs?.[agent] === told);
+    this.behind = !this.fresh && this.kept.briefs?.[agent] !== told;
+    this.briefed = Boolean(systemPrompt) || (!this.fresh && !this.behind);
     this.kept.briefs = { ...this.kept.briefs, [agent]: told };
     this.showOptions(options);
     // A film is worth a harder think than a chat. The person can always choose otherwise.
@@ -282,6 +283,7 @@ export class Director {
     }
   }
   private briefed = false;
+  private behind = false;
 
   private showOptions(options: SessionConfigOption[] | null | undefined): void {
     this.info.options = (options ?? []).flatMap((option) => {
@@ -395,8 +397,12 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const { film } = this;
     const blocks: ContentBlock[] = [];
     const about: string[] = [];
+    if (opening && this.behind) {
+      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand, like figures that move their heads and hands.');
+      this.behind = false;
+    }
     if (opening && !this.briefed) {
-      about.push(`${this.fresh ? '' : 'Rout, its tools, its guides and the kit are newer than when you last worked on this film. This takes the place of what you were told at the start; read guide format again before you write a scene, there are things in it you would otherwise build by hand.\n\n'}${await this.brief()}`);
+      about.push(await this.brief());
       this.briefed = true;
     }
     if (opening && this.fresh) {
