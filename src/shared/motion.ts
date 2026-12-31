@@ -170,7 +170,7 @@ export type MotionItem =
       images?: string[];
     }
   | { id: string; at: number; type: 'plan'; entries: Array<{ text: string; state: string }> }
-  | { id: string; at: number; type: 'board'; shots: BoardShot[] }
+  | { id: string; at: number; type: 'board'; shots: BoardShot[]; idea?: string; thread?: string }
   | { id: string; at: number; type: 'choice'; question: string; options: MotionOption[]; picked?: string }
   | { id: string; at: number; type: 'permission'; title: string; detail?: string; options: Array<{ id: string; name: string; kind: string }>; picked?: string }
   | { id: string; at: number; type: 'note'; text: string; tone: 'info' | 'good' | 'bad' }
@@ -188,6 +188,8 @@ export interface BoardShot {
   sound?: string;
   /** Names of the pictures it needs: they show up on the board as soon as they're in the film. */
   pictures?: string[];
+  /** The shot the film is made for. */
+  peak?: boolean;
 }
 
 export interface MotionOption {

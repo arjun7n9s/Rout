@@ -4,10 +4,28 @@ import type { BoardShot } from '../../shared/motion';
 
 const FLAT = /^(big |large |bold |the |a |an |animated |kinetic )*(title|text|headline|typography|type|words?|caption|logo|icons?|background|gradient|shapes?|card|cards|slide|bullet)/i;
 const DULL = /fade|slides? (in|up)|appears?|comes? in|shows? up/i;
+/** Families of techniques that make something to look at. The others move a camera over a picture, or cut. */
+const MAKES = new Set(['type', 'paper', 'data', 'screens', 'shapes', 'light', 'old', 'energy', 'time']);
+const MADE = new Set(['before-after', 'callout', 'panels', 'type-portal', 'multiplane', 'stick-to-it']);
+const LOOSE = new Set('the and that with from into over this one its his her their what which through whole film every shot runs until then all along same comes back again always never more less goes down each'.split(' '));
+
+export interface Plan {
+  shots: BoardShot[];
+  /** What makes this film unlike any other about the same thing. */
+  idea?: string;
+  /** What runs through all of it and changes. */
+  thread?: string;
+}
 
 const clock = (value: number): string => String(Math.round(value * 100) / 100);
+const stems = (text: string): string[] => (text.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []).filter((word) => !LOOSE.has(word)).map((word) => word.slice(0, 5));
 
-export function objections(shots: BoardShot[], pace: number | null): string[] {
+/** Does this shot show something made for the film, or a picture with a move on it? */
+export function shows(shot: BoardShot, families: Map<string, string>): boolean {
+  return Boolean(shot.technique && (MADE.has(shot.technique) || MAKES.has(families.get(shot.technique) ?? '')));
+}
+
+export function objections({ shots, idea, thread }: Plan, pace: number | null, families: Map<string, string>): string[] {
   const weak: string[] = [];
   const end = Math.max(...shots.map((shot) => shot.to));
   const nth = (shot: BoardShot): string => `shot ${shots.indexOf(shot) + 1} (${clock(shot.from)}–${clock(shot.to)} s)`;
@@ -15,12 +33,34 @@ export function objections(shots: BoardShot[], pace: number | null): string[] {
   if (upside.length) {
     return [`These end before they start: ${upside.map(nth).join(', ')}.`];
   }
+  const whole = end >= 12 && shots.length >= 5;
+  if (whole && !idea) {
+    weak.push('What is the idea? One sentence (idea) that makes somebody say "wait, what?", not the topic. Without it this is a list of shots.');
+  }
+  if (whole && !thread) {
+    weak.push('What runs through all of it and changes (thread)? A height that falls, a pile that grows, a light that moves on, an object that comes back in another state. It is on screen or in the ear from the first shots to the last, and it holds the film together.');
+  } else if (whole && thread) {
+    const wanted = new Set(stems(thread));
+    const seen = shots.filter((shot) => stems(`${shot.see} ${shot.sound ?? ''} ${shot.arrives ?? ''}`).some((word) => wanted.has(word)));
+    if (seen.length < Math.max(3, shots.length / 4)) {
+      weak.push(`The thread ("${thread}") is in ${seen.length} of ${shots.length} shots. Say in see where it is and how far it has got, from the first shots to the last.`);
+    }
+  }
+  const peak = shots.filter((shot) => shot.peak);
+  if (whole && (!peak.length || peak.length > 2)) {
+    weak.push(peak.length ? 'Not every shot can be the peak. Keep one, two at most.' : 'Which shot will they tell a friend about? Mark it (peak), make it bigger than the rest, and give it half of the work.');
+  }
+  // A photo with a word on it is a slide, however good the photo is.
+  const made = shots.filter((shot) => shows(shot, families));
+  if (whole && made.length < shots.length * 0.34) {
+    weak.push(`Only ${made.length} of ${shots.length} shots show something: drawn, counted, compared, built, taken apart. The others are a picture with a move and maybe a word on it, and that is a slide show with good photos. Where does the voice explain what nobody sees? Show it happening there. At least every third shot.`);
+  }
   const gap = shots.slice(1).find((shot, i) => shot.from - shots[i].to > 0.3);
   if (gap) {
     weak.push(`Nothing is planned just before ${nth(gap)}.`);
   }
   const most = pace ? Math.max(1.8, pace * 1.9) : 2.8;
-  const long = shots.filter((shot) => shot.to - shot.from > most && shot.to < end - 0.1);
+  const long = shots.filter((shot) => shot.to - shot.from > most && shot.to < end - 0.1 && !shot.peak);
   if (long.length) {
     weak.push(`Too long for one picture: ${long.slice(0, 6).map(nth).join(', ')}. ${pace ? `In the reference something new comes every ${pace} s. ` : ''}Split them: a second picture, a closer look, something that joins.`);
   }
@@ -34,10 +74,10 @@ export function objections(shots: BoardShot[], pace: number | null): string[] {
   }
   // Something new to look at: a picture, or a technique that makes one out of type, data, a screen, a place.
   const pictures = new Set(shots.flatMap((shot) => shot.pictures ?? []).map((name) => name.toLowerCase()));
-  const made = new Set(shots.flatMap((shot) => (shot.technique && !shot.pictures?.length ? [shot.technique] : [])));
+  const without = new Set(shots.flatMap((shot) => (shot.technique && !shot.pictures?.length ? [shot.technique] : [])));
   const wanted = Math.max(3, Math.round(end / 2.8));
-  if (pictures.size + made.size < wanted) {
-    weak.push(`There are only ${pictures.size + made.size} different things to look at; ${clock(end)} seconds carry about ${wanted}. Use what is there first: their footage, their screens, real photos, old film, a map, the numbers. Paint what can't be found.`);
+  if (pictures.size + without.size < wanted) {
+    weak.push(`There are only ${pictures.size + without.size} different things to look at; ${clock(end)} seconds carry about ${wanted}. Use what is there first: their footage, their screens, real photos, old film, a map, the numbers. Paint what can't be found.`);
   }
   const bare = shots.filter((shot) => !shot.pictures?.length && !shot.technique);
   if (bare.length > shots.length / 3) {
@@ -57,9 +97,16 @@ export function objections(shots: BoardShot[], pace: number | null): string[] {
   if (dull.length > 1) {
     weak.push(`${dull.slice(0, 5).map(nth).join(', ')} fade, slide or just appear. Let something bring them: a hit, a hand, the camera, the thing before.`);
   }
-  const silent = shots.filter((shot) => shot.sound).length;
-  if (silent < shots.length / 3) {
+  const heard = shots.filter((shot) => shot.sound);
+  if (heard.length < shots.length / 3) {
     weak.push('Most shots have no sound of their own. What would you hear if it were real?');
+  } else if (whole && heard.length > 6) {
+    const kinds = new Map<string, number>();
+    heard.forEach(({ sound = '' }) => kinds.set(sound.toLowerCase().trim(), (kinds.get(sound.toLowerCase().trim()) ?? 0) + 1));
+    const [most, times] = [...kinds].sort((a, b) => b[1] - a[1])[0];
+    if (times > heard.length / 2) {
+      weak.push(`"${most}" is the sound of ${times} shots. That is the background. What does each of them sound like, and where does the music do something: gone, dull, stopped, back (mix)?`);
+    }
   }
   return weak;
 }

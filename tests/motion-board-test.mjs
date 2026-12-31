@@ -1,0 +1,62 @@
+// What Rout says about a storyboard: a slide show with good photos is noticed, a film that shows things passes.
+// Usage: node --import ./tests/ts-hooks.mjs tests/motion-board-test.mjs
+import assert from 'node:assert/strict';
+import { objections, shows } from '../src/main/motion/board.ts';
+import { fitting, techniques } from '../src/main/motion/craft.ts';
+
+let passed = 0;
+function check(name, run) {
+  run();
+  passed++;
+  console.log(`PASS  ${name}`);
+}
+const families = new Map((await techniques()).map((one) => [one.id, one.group]));
+const shot = (from, to, see, technique, more = {}) => ({ from, to, see, technique, pictures: [`p${from}`], sound: `sound ${from}`, arrives: `way ${from}`, ...more });
+
+// A real first try: every shot a photo from the archive with a word beside it.
+const slides = [
+  shot(0, 1.5, 'The astronaut in the cockpit, archival detail', 'punch-in'),
+  shot(1.5, 3.7, 'The lander above the surface, photographed from orbit', 'slow-push'),
+  shot(3.7, 5.6, 'The Moon in the window', 'cut-on-action'),
+  shot(5.6, 7.5, 'The computer display on a photograph', 'punch-in'),
+  shot(7.5, 9.5, 'Keypad framed by the alarm code', 'slam'),
+  shot(9.5, 12.3, 'The astronaut again', 'cutaway'),
+  shot(12.3, 15, 'The radar dish', 'match-cut'),
+  shot(15, 17.7, 'Instruments fill the frame as the task queue builds', 'slow-push', { words: 'Jobs pile up faster than the machine can clear them.' }),
+];
+const film = [
+  shot(0, 1.4, 'An altitude number falls fast in the dark, 12 000 metres', 'rolling-number'),
+  shot(1.4, 3.6, 'Through the window the Moon, the altitude small in the corner, 9 000', 'handheld'),
+  shot(3.6, 6, 'Job cards rain onto one slot until it is buried, the altitude keeps falling', 'window-swarm', { words: 'Jobs pile up faster than the machine can clear them.' }),
+  shot(6, 8, 'A red number stamps itself over everything', 'stamp'),
+  shot(8, 10.4, 'The room in Houston, everybody still', 'slow-push'),
+  shot(10.4, 12.8, 'Two ways, split down the middle, his face on the line', 'panels', { peak: true }),
+  shot(12.8, 15, 'The altitude reaches zero. Dust.', 'rolling-number'),
+];
+const about = (plan) => objections(plan, null, families);
+
+check('it knows a picture from something made', () => {
+  assert.equal(shows(slides[0], families), false);
+  assert.equal(shows(film[2], families), true);
+});
+check('photos with words on them are called a slide show', () => {
+  const said = about({ shots: slides }).join(' ');
+  assert.match(said, /slide show/);
+  assert.match(said, /idea/);
+  assert.match(said, /thread/);
+  assert.match(said, /peak/);
+});
+check('a film with an idea, a thread and a peak passes', () => {
+  assert.deepEqual(about({ shots: film, idea: 'The computer that landed on the Moon was drowning, and said so', thread: 'The altitude number that falls from 12 000 metres to zero' }), []);
+});
+check('a thread nobody sees is noticed', () => {
+  const said = about({ shots: film, idea: 'x y z', thread: 'a candle that burns down' }).join(' ');
+  assert.match(said, /candle/);
+});
+check('small films and single shots are left in peace', () => {
+  assert.ok(!about({ shots: [shot(0, 2, 'A cup on a table', 'slow-push'), shot(2, 4, 'Coffee runs into it', 'rack-focus')] }).some((line) => /idea|thread|peak|slide show/.test(line)));
+});
+const found = (await fitting('Jobs pile up faster than the machine can clear them', { count: 3 })).map(({ one }) => one.id);
+check('for a sentence nobody can photograph there is a way to show it', () => assert.ok(found.includes('too-much'), found.join(', ')));
+
+console.log(`\n${passed} checks passed`);
