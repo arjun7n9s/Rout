@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import type { FilmClip, SoundPlan, TimelineEdit } from '../../shared/motion';
 import { soundClips, writeSound } from './engine';
 import { type Film, probe } from './films';
-import { beatsOf, earsFor, loudness, samples, sensible, transcribe } from './hear';
+import { beatsOf, earsFor, loudness, mixdown, samples, sensible, shares, transcribe } from './hear';
 import { type Span, tapeStop, valueAt } from './mix';
 import { bytes, ffmpeg, locate } from './programs';
 import { wav } from './synth';
@@ -157,6 +157,9 @@ export async function clarity(film: Film, all: Seat[], signal?: AbortSignal): Pr
     return samples(out, RATE);
   };
   const [speaks, others] = [await narrow(voice), await narrow(rest)];
+  // As loud as they are among each other, not as each is by itself.
+  const mix = await mixdown(film, film.own('cache', 'mix.wav'), signal);
+  const [ours, theirs] = mix ? shares([await samples(voice, RATE), await samples(rest, RATE)], await samples(mix, RATE)) : [1, 1];
   const power = (wave: Float32Array, start: number, end: number): number => {
     let sum = 0;
     const [from, to] = [Math.max(0, Math.floor(start * RATE)), Math.min(wave.length, Math.ceil(end * RATE))];
@@ -181,7 +184,7 @@ export async function clarity(film: Film, all: Seat[], signal?: AbortSignal): Pr
       const pieces = Math.max(1, Math.round((end - start) / 1.5));
       return Array.from({ length: pieces }, (_, i): Span => [start + ((end - start) * i) / pieces, start + ((end - start) * (i + 1)) / pieces]);
     })
-    .map(([start, end]) => ({ start: round(start, 2), end: round(end, 2), over: round(db(power(speaks, start, end)) - db(power(others, start, end))) }));
+    .map(([start, end]) => ({ start: round(start, 2), end: round(end, 2), over: round(db(power(speaks, start, end) * ours) - db(power(others, start, end) * theirs)) }));
 }
 
 /** The moment a sound is stopped like a tape, as a clip of its own: the last beat, slowing down. */
