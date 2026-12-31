@@ -1,0 +1,243 @@
+// Getting footage ready before it goes on the timeline: speed that changes along the way, holds, steadier hands, a look,
+// another shape that follows the subject, a clean voice, and people lifted out of moving pictures.
+import { mkdir, readdir, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { onBench } from './bench';
+import { probe, type Film } from './films';
+import { ffmpeg, locate, run } from './programs';
+import { retimed } from './retime';
+
+export interface Treatment {
+  /** Seconds of the source. */
+  from?: number;
+  to?: number;
+  /** One speed, or [second of the source, speed] points with a glide between them. */
+  speed?: number | Array<[number, number]>;
+  reverse?: boolean;
+  mirror?: boolean;
+  /** Stand still on this moment for so long. */
+  hold?: { at: number; seconds: number };
+  steady?: boolean;
+  look?: string;
+  shape?: string;
+  /** Leave the sound out, or clean up a voice. */
+  sound?: string;
+}
+
+/** What a colourist would do first. Written for ffmpeg. */
+export const GRADES: Record<string, { about: string; filter: string }> = {
+  warm: { about: 'late sun', filter: 'colorbalance=rs=.03:bs=-.05:rm=.04:gm=.01:bm=-.04:rh=.05:gh=.02:bh=-.07,eq=contrast=1.06:saturation=1.08' },
+  cinema: { about: 'teal shadows, warm skin', filter: "curves=r='0/0 .28/.2 .7/.75 1/1':g='0/.01 .3/.3 1/.99':b='0/.07 .3/.35 .72/.64 1/.92',eq=contrast=1.05:saturation=1.05" },
+  night: { about: 'day turned to night', filter: "curves=all='0/0 .5/.3 1/.82',colorbalance=rs=-.06:bs=.12:rm=-.07:bm=.1:rh=-.04:bh=.06,eq=saturation=.72" },
+  noir: { about: 'hard black and white', filter: "hue=s=0,curves=all='0/0 .22/.12 .7/.82 1/1'" },
+  faded: { about: 'an old print', filter: "curves=all='0/.1 .5/.51 1/.93',eq=saturation=.72,colorbalance=rs=.04:bs=.03:rh=.04:bh=-.05" },
+  archive: { about: 'newsreel: brown, grain, dark corners', filter: "hue=s=0,curves=all='0/.05 .5/.54 1/.96',colorchannelmixer=rr=1.05:gg=.95:bb=.77,vignette=PI/5,format=yuv420p,noise=alls=13:allf=t" },
+  vhs: { about: 'a worn tape', filter: 'eq=saturation=1.4:contrast=.95:brightness=.02,chromashift=cbh=7:crh=-7,gblur=sigma=1.1:steps=1:sigmaV=0,format=yuv420p,noise=alls=11:allf=t' },
+  vivid: { about: 'clear and strong', filter: 'eq=contrast=1.1:saturation=1.28,unsharp=5:5:.5' },
+};
+
+const SHAPES: Record<string, [number, number]> = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] };
+const round = (value: number, places = 4): number => Math.round(value * 10 ** places) / 10 ** places;
+
+/** A curve given as points, as a sum of straight pieces ffmpeg can work out for every frame. */
+function pieces(points: Array<[number, number]>, variable: string): string {
+  return points
+    .slice(1)
+    .map(([x, y], i) => {
+      const [fromX, fromY] = points[i];
+      const last = i === points.length - 2;
+      return `gte(${variable},${round(fromX)})*${last ? '1' : `lt(${variable},${round(x)})`}*(${round(fromY)}+(${variable}-${round(fromX)})*${round((y - fromY) / Math.max(1e-6, x - fromX), 6)})`;
+    })
+    .join('+');
+}
+
+/** Where the subject is over time, as shares of the width and height. */
+async function follow(path: string, from: number, seconds: number, folder: string, crop = 'null', signal?: AbortSignal): Promise<Array<[number, number, number]>> {
+  const count = Math.min(28, Math.max(3, Math.round(seconds * 2)));
+  await mkdir(folder, { recursive: true });
+  await ffmpeg(['-ss', String(from), '-t', String(seconds), '-i', path, '-vf', `${crop},fps=${count / seconds},scale=640:-2`, '-q:v', '3', join(folder, 'w%03d.jpg')], { signal, timeout: 300_000 });
+  const names = (await readdir(folder)).filter((name) => /^w\d+\.jpg$/.test(name)).sort();
+  const places: Array<[number, number, number]> = [];
+  for (const [i, name] of names.entries()) {
+    if (signal?.aborted) {
+      throw new Error('Stopped.');
+    }
+    const place = await onBench<{ x: number; y: number } | null>('where', { src: join(folder, name) });
+    const last = places.at(-1);
+    places.push([((i + 0.5) / names.length) * seconds, place?.x ?? last?.[1] ?? 0.5, place?.y ?? last?.[2] ?? 0.45]);
+  }
+  // A camera operator doesn't twitch.
+  return places.map(([time], i) => {
+    const near = places.slice(Math.max(0, i - 2), i + 3);
+    const mean = (n: 1 | 2): number => near.reduce((sum, one) => sum + one[n], 0) / near.length;
+    return [time, mean(1), mean(2)];
+  });
+}
+
+/** Old films come with black bars inside the picture. The picture without them, or null when there are none. */
+async function withoutBars(path: string, from: number, seconds: number, width: number, height: number, signal?: AbortSignal): Promise<{ crop: string; width: number; height: number } | null> {
+  const program = await locate('ffmpeg');
+  if (!program) {
+    return null;
+  }
+  const { stderr } = await run(program, ['-hide_banner', '-nostdin', '-ss', String(from + seconds * 0.1), '-t', String(Math.min(8, seconds * 0.8)), '-i', path, '-an', '-vf', 'fps=4,cropdetect=limit=26:round=2:reset=0', '-f', 'null', '-'], { timeout: 60_000, signal });
+  const last = [...stderr.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)].at(-1);
+  if (!last) {
+    return null;
+  }
+  const [wide, high, x, y] = last.slice(1).map(Number);
+  // Less than a bar is only a dark edge; more than half would be a dark picture.
+  const gone = 1 - (wide * high) / (width * height);
+  return gone > 0.05 && gone < 0.5 ? { crop: `crop=${wide - 4}:${high - 4}:${x + 2}:${y + 2}`, width: wide - 4, height: high - 4 } : null;
+}
+
+export async function treat(film: Film, path: string, out: string, how: Treatment, signal?: AbortSignal): Promise<{ seconds: number; notes: string[] }> {
+  const info = await probe(path);
+  if (!info?.duration) {
+    throw new Error('That file has no moving picture or sound.');
+  }
+  const from = Math.max(0, how.from ?? 0);
+  const to = Math.min(info.duration, how.to ?? info.duration);
+  const length = to - from;
+  if (length < 0.05) {
+    throw new Error(`It is ${round(info.duration, 2)} s long: from has to be before to, inside it.`);
+  }
+  const notes: string[] = [];
+  const chain: string[] = ['setpts=PTS-STARTPTS'];
+  const sound: string[] = ['asetpts=PTS-STARTPTS'];
+  const work = film.own('cache', `treat-${Date.now().toString(36)}`);
+  await mkdir(work, { recursive: true });
+  const input = ['-ss', String(from), '-t', String(length), '-i', path];
+  let seconds = length;
+  let quiet = !info.sound || how.sound === 'none';
+  try {
+    let picture = { width: info.width, height: info.height };
+    const bars = info.width ? await withoutBars(path, from, length, info.width, info.height, signal) : null;
+    if (bars) {
+      chain.push(bars.crop);
+      picture = bars;
+      notes.push('Its black bars are cut off.');
+    }
+    if (how.steady) {
+      // The careful way takes two passes and isn't in every ffmpeg.
+      const program = await locate('ffmpeg');
+      const careful = program && /vidstabdetect/.test((await run(program, ['-hide_banner', '-filters'], { timeout: 20_000 })).stdout);
+      if (careful) {
+        await ffmpeg([...input, '-an', '-vf', `${bars ? `${bars.crop},` : ''}vidstabdetect=shakiness=7:accuracy=13:result=moves.trf`, '-f', 'null', '-'], { cwd: work, signal, timeout: 1_800_000 });
+        chain.push('vidstabtransform=input=moves.trf:smoothing=24:optzoom=1:interpol=bicubic', 'unsharp=5:5:.35');
+      } else {
+        chain.push('deshake=rx=32:ry=32');
+      }
+    }
+    if (how.shape && SHAPES[how.shape] && info.width) {
+      const [width, height] = SHAPES[how.shape];
+      const scale = Math.max(width / picture.width, height / picture.height);
+      const [wide, high] = [picture.width * scale, picture.height * scale];
+      const places = wide - width > 8 || high - height > 8 ? await follow(path, from, length, work, bars?.crop, signal) : [];
+      chain.push(`scale=${Math.ceil(wide / 2) * 2}:${Math.ceil(high / 2) * 2}:flags=lanczos`);
+      if (places.length) {
+        const track = (n: 1 | 2, size: number, frame: number): Array<[number, number]> => {
+          const at = places.map((place): [number, number] => [place[0], Math.min(size - frame, Math.max(0, place[n] * size - frame / 2))]);
+          return [[0, at[0][1]], ...at, [length + 1, (at.at(-1) as [number, number])[1]]];
+        };
+        chain.push(`crop=${width}:${height}:x='${pieces(track(1, wide, width), 't')}':y='${pieces(track(2, high, height), 't')}'`);
+        notes.push('The frame follows the subject.');
+      } else {
+        chain.push(`crop=${width}:${height}`);
+      }
+    }
+    if (how.mirror) {
+      chain.push('hflip');
+    }
+    if (how.look) {
+      const grade = GRADES[how.look];
+      if (!grade) {
+        throw new Error(`Looks: ${Object.keys(GRADES).join(', ')}.`);
+      }
+      chain.push(grade.filter);
+    }
+    if (how.reverse) {
+      if (length > 20) {
+        throw new Error('Backwards works for up to 20 seconds. Give from and to.');
+      }
+      chain.push('reverse', 'setpts=PTS-STARTPTS');
+      sound.push('areverse');
+    }
+    if (typeof how.speed === 'number' && Math.abs(how.speed - 1) > 0.001) {
+      const speed = Math.min(16, Math.max(0.1, how.speed));
+      if (speed < 0.6 && length <= 15) {
+        chain.push('minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1');
+      }
+      chain.push(`setpts=PTS/${speed}`);
+      seconds = length / speed;
+      for (let left = speed; Math.abs(left - 1) > 0.001; ) {
+        const part = Math.min(2, Math.max(0.5, left));
+        sound.push(`atempo=${part}`);
+        left /= part;
+      }
+    } else if (Array.isArray(how.speed) && how.speed.length) {
+      const points = how.speed.map(([time, speed]): [number, number] => [Number(time) - from, Number(speed)]).sort((a, b) => a[0] - b[0]);
+      if (points.some(([time, speed]) => !Number.isFinite(time) || !(speed > 0))) {
+        throw new Error('speed is one number, or a list of [second of the source, speed], like [[0,1],[2,1],[2.6,6],[4,0.3]].');
+      }
+      if (Math.min(...points.map(([, speed]) => speed)) < 0.6 && length <= 15) {
+        // Frames between frames, so slow motion flows.
+        chain.push('minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1');
+      }
+      const curve = retimed(points, length);
+      seconds = (curve.at(-1) as [number, number])[1];
+      // Several moments of the fast parts in one frame: what a shutter does.
+      chain.push(`setpts='(${pieces(curve, 'T')})/TB'`, 'fps=120', "tmix=frames=4:weights='1 1 1 1'");
+      quiet = true;
+      notes.push(`Moments of the source land at ${points.filter(([time]) => time >= 0 && time <= length).map(([time]) => `${round(time + from, 2)} → ${round((curve.findLast(([at]) => at <= time + 1e-6) ?? [0, 0])[1], 2)} s`).join(', ')}.${info.sound ? ' It is silent now: a voice can\'t follow a ramp.' : ''}`);
+    }
+    if (how.hold && Number.isFinite(how.hold.at) && how.hold.seconds > 0) {
+      const at = Math.max(0, how.hold.at - from);
+      const stay = Math.min(30, how.hold.seconds);
+      chain.push('fps=30', `loop=loop=${Math.round(stay * 30)}:size=1:start=${Math.round(at * 30)}`, 'setpts=N/30/TB');
+      seconds += stay;
+      quiet = true;
+    }
+    if (how.sound === 'voice' && !quiet) {
+      sound.push('highpass=f=80', 'afftdn=nf=-26', 'equalizer=f=250:t=q:w=1:g=-2', 'equalizer=f=3600:t=q:w=1.1:g=2.5', 'acompressor=threshold=-20dB:ratio=2.6:attack=8:release=130', 'loudnorm=I=-16:TP=-1.5:LRA=9');
+    }
+    chain.push('fps=30', 'pad=ceil(iw/2)*2:ceil(ih/2)*2');
+    await mkdir(dirname(out), { recursive: true });
+    const video = info.width ? ['-vf', chain.join(','), '-c:v', 'libx264', '-crf', /noise/.test(chain.join()) ? '24' : '17', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-movflags', '+faststart'] : ['-vn'];
+    await ffmpeg([...input, ...video, ...(quiet ? ['-an'] : ['-af', sound.join(','), '-c:a', info.width ? 'aac' : 'pcm_s16le', '-ar', '48000']), ...(how.hold ? [] : ['-t', String(round(seconds, 3))]), out], { cwd: work, signal, timeout: 1_800_000 });
+    return { seconds: (await probe(out))?.duration ?? seconds, notes };
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/** Lifts whoever is in a clip off the background, frame by frame. A transparent video. */
+export async function liftMoving(film: Film, path: string, out: string, from: number, to: number, signal?: AbortSignal): Promise<{ frames: number; width: number; height: number }> {
+  const info = await probe(path);
+  if (!info?.width || !info.duration) {
+    throw new Error('That file has no moving picture.');
+  }
+  const length = Math.min(info.duration, to) - from;
+  if (length <= 0 || length > 8) {
+    throw new Error('People can be lifted out of up to 8 seconds at a time. Give from and to.');
+  }
+  const work = film.own('cache', `lift-${Date.now().toString(36)}`);
+  await mkdir(work, { recursive: true });
+  try {
+    await ffmpeg(['-ss', String(from), '-t', String(length), '-i', path, '-vf', "fps=30,scale='min(1920,iw)':-2", '-q:v', '2', join(work, 'f%05d.jpg')], { signal, timeout: 300_000 });
+    const names = (await readdir(work)).filter((name) => /^f\d+\.jpg$/.test(name)).sort();
+    let [width, height] = [0, 0];
+    for (const name of names) {
+      if (signal?.aborted) {
+        throw new Error('Stopped.');
+      }
+      const made = await onBench<{ width: number; height: number }>('cutout', { src: join(work, name), out: join(work, name.replace(/^f(\d+)\.jpg$/, 'c$1.webp')), trim: false, empty: true });
+      [width, height] = [made.width, made.height];
+    }
+    await mkdir(dirname(out), { recursive: true });
+    await ffmpeg(['-framerate', '30', '-i', join(work, 'c%05d.webp'), '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-crf', '20', '-b:v', '0', '-g', '15', '-row-mt', '1', out], { signal, timeout: 1_800_000 });
+    return { frames: names.length, width, height };
+  } finally {
+    await rm(work, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
