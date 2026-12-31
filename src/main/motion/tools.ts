@@ -4,12 +4,13 @@ import { app } from 'electron';
 import { existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import type { BoardShot, MotionOption, TimelineEdit } from '../../shared/motion';
+import type { BoardShot, MotionOption, SoundMove, SoundPlan, TimelineEdit } from '../../shared/motion';
 import { onBench } from './bench';
 import { capture } from './capture';
 import { answerTo, asScene, drawn, everything, fitting, GROUPS, learn } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
-import { check, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
+import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from './desk';
+import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
 import { assetKind, motionResources, probe, type Film } from './films';
 import { GRADES, liftMoving, treat } from './footage';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
@@ -17,6 +18,7 @@ import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile
 import { wordsIn } from './markup';
 import { writeFilm } from './master';
 import type { Reply, Tool } from './mcp';
+import { MOVES, planInWords, ROLES, type Span, THROUGH } from './mix';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
 import { record, type Take } from './record';
@@ -82,7 +84,7 @@ export async function outline(film: Film): Promise<string> {
       lines.push(`\n${title}`);
       for (const clip of clips) {
         const words = clip.kind === 'scene' && clip.src ? wordsIn(await readFile(film.path(clip.src), 'utf8').catch(() => ''), 110) : '';
-        const extra = [clip.from ? `from ${clip.from} s in` : '', clip.rate !== 1 ? `speed ${clip.rate}` : '', clip.kind === 'audio' || (clip.kind === 'video' && clip.volume) ? `volume ${clip.volume}` : '', clip.hidden ? 'hidden' : ''].filter(Boolean).join(', ');
+        const extra = [clip.from ? `from ${clip.from} s in` : '', clip.rate !== 1 ? `speed ${clip.rate}` : '', clip.kind === 'audio' || (clip.kind === 'video' && clip.volume) ? `volume ${clip.volume}` : '', clip.mix ? planInWords(clip.mix, clip.start) : '', clip.hidden ? 'hidden' : ''].filter(Boolean).join(', ');
         lines.push(`  ${clip.start.toFixed(2)}–${(clip.start + clip.duration).toFixed(2)}  ${clip.id}  ${clip.src ?? '(in index.html)'}  lane ${clip.lane}${extra ? `  ${extra}` : ''}${words ? `  “${words}”` : ''}`);
       }
     };
@@ -124,6 +126,17 @@ export async function tasteOf(film: Film): Promise<string> {
   const [always, here] = await Promise.all([read(tasteFile()), read(film.own('taste.md'))]);
   return [always && `What this person likes, in every film:\n${always}`, here && `For this film:\n${here}`].filter(Boolean).join('\n\n');
 }
+
+/** Where somebody speaks, from words with their times: gaps shorter than a breath don't count. */
+const spansOf = (list: Array<{ start: number; end: number }>): Span[] =>
+  list.reduce<Span[]>((spans, { start, end }) => {
+    const last = spans.at(-1);
+    if (last && start - last[1] < 0.35) {
+      last[1] = Math.max(last[1], end);
+      return spans;
+    }
+    return [...spans, [start, end]];
+  }, []);
 
 /** Backdrops that can be taken away exactly, and what in a picture they'd be mixed up with. */
 const BACKDROPS: Array<[string, RegExp]> = [
@@ -905,6 +918,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const kind = assetKind(path);
         const rel = film.freeName(`${text(args.name) || `${basename(path, extname(path))}-talk`}${kind === 'audio' ? '.wav' : '.mp4'}`);
         const made = await talk(film, path, film.path(rel), { drop: list(args.drop), order: list(args.order), gap: num(args.gap), tidy: !args.keep_ums, language }, signal);
+        await film.learnSound(rel, { role: 'voice', speech: spansOf(made.words) });
         const { fillers, repeats, pauses } = made.said;
         const out = made.joins.length ? [plural(fillers, 'um'), plural(repeats, 'repeated word'), plural(pauses, 'long pause')].join(', ') : 'nothing';
         return {
@@ -1008,6 +1022,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await film.credit(rel, 'Spoken for this film by a voice from the ChatGPT plan of its maker', '');
           const heard = earsFor(language) ? alignTo(words, await transcribe(film.path(rel), cache, language, signal).catch(() => [] as Word[])) : [];
           const length = (await probe(film.path(rel)))?.duration ?? 0;
+          await film.learnSound(rel, { role: 'voice', speech: heard.length ? spansOf(heard) : [[0, length]] });
           return {
             text: `${rel} is ${round(length)} s long.\n${heard.length ? `Every word with its start:\n${wordTimes(heard)}` : 'Rout couldn\'t write down when each word comes: Ears for this language isn\'t here (Tools panel in Motion).'}\n\nPut it on the timeline with timeline (op add, src ${rel}, start …).`,
             say: { title: `Recorded ${round(length)} s of narration`, detail: words.slice(0, 240) },
@@ -1025,6 +1040,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         await ffmpeg(['-i', raw, '-af', 'highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.5,equalizer=f=3400:t=q:w=1.1:g=2.2,equalizer=f=9500:t=q:w=0.8:g=2,acompressor=threshold=-20dB:ratio=2.6:attack=8:release=120,loudnorm=I=-16:TP=-1.5:LRA=9', '-ar', '48000', film.path(rel)], { signal });
         await rm(raw, { force: true });
         const heard = earsFor('en') ? alignTo(text(args.text), await transcribe(film.path(rel), cache, 'en', signal).catch(() => [] as Word[])) : [];
+        await film.learnSound(rel, { role: 'voice', speech: spansOf(heard.length ? heard : made.lines) });
         const times = heard.length ? `Every word with its start:\n${wordTimes(heard)}` : `Lines:\n${made.lines.map((line) => `${line.start.toFixed(2)}–${line.end.toFixed(2)}  ${line.text}`).join('\n')}`;
         return {
           text: `${rel} is ${round(made.seconds)} s long.${made.unknown.length ? ` Not in the dictionary, said as spelled: ${made.unknown.join(', ')}. If a word matters, spell it by sound.` : ''}\n${times}\n\nPut it on the timeline with timeline (op add, src ${rel}, start …).`,
@@ -1067,6 +1083,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           throw new Error('Say which kind of sound, or describe it with brief.');
         }
         const lands = made.lands ?? 0;
+        await film.learnSound(rel, { role: made.seconds > 6 && /air|static/.test(kind) ? 'place' : 'effect', speech: [] });
         const at = Array.isArray(args.at) ? args.at.map(Number).filter(Number.isFinite) : [];
         if (at.length) {
           await film.edit(
@@ -1103,11 +1120,12 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const rel = film.freeName(`${text(args.name) || 'music'}.wav`);
           const path = film.path(rel);
           await inStudio({ kind: 'music', brief: text(args.brief), seconds }, path, signal);
+          await film.learnSound(rel, { role: 'music', speech: [] });
           await film.credit(rel, 'Recorded for this film with the ChatGPT plan of its maker', '');
           const [level, beat, info] = await Promise.all([loudness(path), beatsOf(path, cache), probe(path)]);
           const hits = beat.hits.toSorted((a, b) => b.strength - a.strength).slice(0, 16).sort((a, b) => a.time - b.time);
           return {
-            text: `${rel}: ${round(info?.duration ?? seconds)} s, ${level.lufs ?? '?'} LUFS${beat.bpm ? `, ${beat.bpm} bpm. Beats at ${beat.beats.slice(0, 80).map((time) => time.toFixed(2)).join(' ')}` : ', no steady beat'}.${hits.length ? `\nStrongest hits: ${hits.map((hit) => hit.time.toFixed(2)).join(' ')}` : ''}${level.silences.length ? `\nSilent: ${level.silences.slice(0, 12).map(([start, end]) => `${start}–${end}`).join(', ')}` : ''}\nThe studio keeps the order of what you asked for, not the second. See where its turns really are and move the cuts there, or cut the track so that they fit. Under a voice give it volume 0.12 to 0.2, alone 0.6 to 0.8. Listen to it (listen, with hear if you can) before you call it good.`,
+            text: `${rel}: ${round(info?.duration ?? seconds)} s, ${level.lufs ?? '?'} LUFS${beat.bpm ? `, ${beat.bpm} bpm. Beats at ${beat.beats.slice(0, 80).map((time) => time.toFixed(2)).join(' ')}` : ', no steady beat'}.${hits.length ? `\nStrongest hits: ${hits.map((hit) => hit.time.toFixed(2)).join(' ')}` : ''}${level.silences.length ? `\nSilent: ${level.silences.slice(0, 12).map(([start, end]) => `${start}–${end}`).join(', ')}` : ''}\nThe studio keeps the order of what you asked for, not the second. See where its turns really are and move the cuts there, or cut the track so that they fit. Listen to it (listen, with hear if you can) before you call it good; mix gives it its level and has it step back under the voice.`,
             say: { title: `Recorded ${round(info?.duration ?? seconds, 1)} s of music`, detail: `${beat.bpm ? `${beat.bpm} bpm · ` : ''}${text(args.brief).slice(0, 200)}` },
           };
         }
@@ -1115,15 +1133,103 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           ? await playScore(args.score as unknown as Score, num(args.seconds))
           : await makeTrack({ style: text(args.style) || 'documentary', seconds, bpm: num(args.bpm), energy: args.energy as Array<[number, number]> | undefined, moments: args.moments as number[] | undefined, seed: num(args.variation) ?? 1 });
         const rel = await save(made.wav, `${text(args.name) || 'music'}.wav`);
+        await film.learnSound(rel, { role: 'music', speech: [] });
         const score = (args.score as Score | undefined) ?? made.score;
         const notes = rel.replace(/\.wav$/, '.score.json');
         await writeFile(film.path(notes), JSON.stringify(score, null, 1));
         const missed = (made.missed ?? []).map(({ moment, bar }) => (Math.abs(moment - bar) < 0.02 ? `${moment} s is on a bar` : `${moment} s got the bar at ${bar} s: move that cut there`));
         return {
-          text: `${rel}: ${round(made.seconds)} s at ${made.bpm} bpm.${missed.length ? ` ${missed.join('; ')}.` : ''}\nBars start at ${(made.bars ?? []).slice(0, 80).map((time) => time.toFixed(2)).join(' ')}. A beat is ${round(60 / (made.bpm ?? 100), 3)} s.\nIts score is in ${notes}.\nUnder a voice give it volume 0.12 to 0.2, alone 0.6 to 0.8.`,
+          text: `${rel}: ${round(made.seconds)} s at ${made.bpm} bpm.${missed.length ? ` ${missed.join('; ')}.` : ''}\nBars start at ${(made.bars ?? []).slice(0, 80).map((time) => time.toFixed(2)).join(' ')}. A beat is ${round(60 / (made.bpm ?? 100), 3)} s.\nIts score is in ${notes}.\nmix gives it its level and has it step back under the voice.`,
           say: { title: `Wrote ${round(made.seconds, 1)} s of music`, detail: `${text(args.style) || 'own score'} · ${made.bpm} bpm` },
         };
       },
+    ),
+
+    tool(
+      'mix',
+      `The mixing desk. Without anything it gives every sound its level (voices even, music under them that steps back by itself while somebody speaks and comes up in the pauses, places far behind, no hit too hot) and measures whether every line can be understood. Do that once all sounds are on the timeline, and again at the end. sounds does things to single ones, by id, or to all "music", "voice", "effect" or "place". like, what it goes through before it's heard: ${Object.entries(THROUGH).map(([name, { about }]) => `${name} (${about})`).join('; ')}. moves, at seconds of the film: ${Object.entries(MOVES).map(([name, about]) => `${name} (${about})`).join('; ')}. This is where sound tells the story: the music goes dull when he hears the news and opens on the cut, everything is gone before the punchline, a memory speaks from a church. What you set stays on the clip, moves with it, and makes room by itself again when a voice is moved.`,
+      {
+        sounds: {
+          type: 'array',
+          maxItems: 24,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: 'string', description: 'A clip on the timeline, or music, voice, effect, place for all of them' },
+              like: { type: 'string', enum: [...Object.keys(THROUGH), 'none'] },
+              amount: { type: 'number', description: 'How much of it, 0 to 1. For rooms, echo, next room, deep and tiny' },
+              room: { type: 'number', description: 'How far it steps back while somebody speaks, in dB. 12 for music if not given, 0 for not at all' },
+              volume: { type: 'number' },
+              role: { type: 'string', enum: [...ROLES], description: 'If Rout took it for something else' },
+              moves: {
+                type: 'array',
+                maxItems: 24,
+                description: 'All its moves; an empty list takes them away',
+                items: { type: 'object', properties: { at: { type: 'number', description: 'Second of the film' }, do: { type: 'string', enum: Object.keys(MOVES) }, for: { type: 'number', description: 'How long, in seconds' }, by: { type: 'number', description: 'dB, for dip and swell' } }, required: ['at', 'do'] },
+              },
+            },
+            required: ['id'],
+          },
+        },
+        balance: { type: 'boolean', description: 'Set all levels as well, when sounds is given' },
+      },
+      (args) => (Array.isArray(args.sounds) && args.sounds.length ? `At the mixing desk: ${(args.sounds as Array<Record<string, unknown>>).map((one) => text(one.id)).join(', ')}` : 'Mixing the sound'),
+      async (args, signal) => {
+        if (!soundClips(film).length) {
+          return { text: 'The film is silent: there is no sound on the timeline yet.', say: { title: 'The film is silent' } };
+        }
+        const wishes = (Array.isArray(args.sounds) ? args.sounds : []) as Array<Record<string, unknown>>;
+        const did: string[] = [];
+        for (const wish of wishes) {
+          const id = text(wish.id);
+          const all = await seats(film, signal);
+          const chosen = all.filter(({ clip, role }) => clip.id === id || role === id);
+          if (!chosen.length) {
+            throw new Error(`No sound is called "${id}". There are:\n${seatsInWords(all)}`);
+          }
+          for (const { clip, role } of chosen) {
+            const moves = Array.isArray(wish.moves) ? (wish.moves as SoundMove[]).map((move) => ({ ...move, at: round(Number(move.at) - clip.start, 3) })) : clip.mix?.moves;
+            const like = text(wish.like) || clip.mix?.like;
+            const plan: SoundPlan = { ...clip.mix, role: (text(wish.role) || role) as SoundPlan['role'], ...(num(wish.room) !== undefined ? { room: num(wish.room) } : {}), ...(num(wish.amount) !== undefined ? { amount: num(wish.amount) } : {}), like: like === 'none' ? undefined : like, moves };
+            const stops = (moves ?? []).filter((move) => move.do === 'stop').map((move) => round(clip.start + move.at, 3));
+            const old = (film.timeline?.clips ?? []).filter((other) => other.id.startsWith(`${clip.id}-stop-`)).map((other) => other.id);
+            const wanted = new Set(stops.map((at) => stopName(clip.id, at)));
+            const added = await Promise.all(stops.filter((at) => !old.includes(stopName(clip.id, at))).map((at) => stopped(film, clip, at)));
+            await film.edit(
+              [{ op: 'sound', id: clip.id, plan }, ...(num(wish.volume) !== undefined ? [{ op: 'set' as const, id: clip.id, volume: num(wish.volume) }] : []), ...old.filter((name) => !wanted.has(name)).map((name) => ({ op: 'remove' as const, id: name })), ...added],
+              'agent',
+              'Mixed the sound',
+            );
+            const now = film.timeline?.clips.find((other) => other.id === clip.id)?.mix;
+            did.push(`${clip.id}: ${now ? planInWords(now, clip.start) || 'as it is' : 'as it is'}`);
+          }
+        }
+        if (!wishes.length || args.balance === true) {
+          const { edits } = await balanced(film, signal);
+          if (edits.length) {
+            await film.edit(edits, 'agent', 'Mixed the sound');
+          }
+          did.push(edits.length ? `Levels set for ${new Set(edits.map((edit) => ('id' in edit ? edit.id : ''))).size} sounds.` : 'The levels were right already.');
+        }
+        const all = await seats(film, signal);
+        const path = (await mixdown(film, join(cache, 'mix.wav'), signal)) as string;
+        const [level, lines] = await Promise.all([loudness(path), engineReady() ? clarity(film, all, signal) : Promise.resolve([])]);
+        const hidden = lines.filter(({ over }) => over < HEARD);
+        const out = shown('mix');
+        const length = film.timeline?.duration ?? 1;
+        await onBench('strip', { frames: [], from: 0, to: length, peaks: await peaks(path, cache), perSecond: PEAKS_PER_SECOND, words: [], beats: [], cuts: (film.timeline?.clips ?? []).filter((clip) => clip.kind === 'scene' && clip.start > 0).map((clip) => clip.start), out });
+        return {
+          text: [
+            did.join('\n'),
+            seatsInWords(all),
+            `Together: ${level.lufs ?? '?'} LUFS, highest peak ${level.peak ?? '?'} dB. Rout brings the finished file to -14 by itself.`,
+            lines.length ? (hidden.length ? `Hard to understand, because something else is about as loud: ${hidden.map(({ start, end, over }) => `${start}–${end} s (only ${over} dB above the rest)`).join(', ')}. Take down what plays there, or move it off the words.` : `Every line stands clear of the rest, by ${Math.min(...lines.map(({ over }) => over))} dB or more.`) : '',
+          ].filter(Boolean).join('\n\n'),
+          images: [out],
+          say: { title: did.length === 1 && !wishes.length ? 'Mixed the sound' : 'Worked at the mixing desk', detail: wishes.length ? did.join(' · ').slice(0, 200) : `${all.length} sounds${hidden.length ? `, ${hidden.length} lines hard to hear` : ''}` },
+        };
+      },
+      { looks: true },
     ),
 
     tool(
