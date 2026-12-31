@@ -1,7 +1,7 @@
 // What is when: scenes, footage and sound as clips that can be dragged, trimmed, split and mixed by hand. Every change
 // goes into the film's own page, so the agent sees it too.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { SOUNDS_LIKE, type FilmClip, type FilmState, type SoundPlan } from '@shared/motion';
+import { SOUNDS_LIKE, type FilmClip, type FilmState, type SoundPlan, type TimelineEdit } from '@shared/motion';
 import { JOINS } from '@shared/shot';
 import { Ic, type IconName } from '../../icons';
 import { useStore } from '../../store';
@@ -196,7 +196,26 @@ function ClipBar({ film, clip, pps, tall, held, selected, stills, onGrab, onMenu
   );
 }
 
+/** Takes away what is before or after a moment of a clip, or all of it, and has what comes after it on its lane move up. */
+function closing(clips: FilmClip[], clip: FilmClip, what: 'before' | 'after' | 'all', at: number): TimelineEdit[] {
+  const round = (value: number): number => Math.round(value * 1000) / 1000;
+  const end = clip.start + clip.duration;
+  const lane = clips.filter((one) => one.id !== clip.id && one.lane === clip.lane && (one.kind === 'audio') === (clip.kind === 'audio'));
+  const later = lane.filter((one) => one.movable && one.start > clip.start + 0.001).sort((a, b) => a.start - b.start);
+  const before = Math.max(clip.start, ...lane.filter((one) => one.start < clip.start).map((one) => one.start + one.duration));
+  const by = what === 'all' ? (later[0]?.start ?? end) - before : what === 'before' ? at - clip.start : end - at;
+  const moves = later.map((one): TimelineEdit => ({ op: 'move', id: one.id, start: round(one.start - by) }));
+  if (what === 'all') {
+    return [{ op: 'remove', id: clip.id }, ...moves];
+  }
+  if (by < 0.02 || clip.duration - by < 0.05) {
+    return [];
+  }
+  return what === 'before' ? [{ op: 'trim', id: clip.id, start: round(at) }, { op: 'move', id: clip.id, start: clip.start }, ...moves] : [{ op: 'trim', id: clip.id, duration: round(at - clip.start) }, ...moves];
+}
+
 const CONTROLS: Array<{ part: ShotPart; name: string; icon: IconName }> = [
+  { part: 'moment', name: 'Moment: which part of the footage is seen', icon: 'film' },
   { part: 'camera', name: 'Camera: closer, further, along', icon: 'camera' },
   { part: 'look', name: 'Light and colours', icon: 'palette' },
   { part: 'speed', name: 'Speed: slower, faster, a ramp', icon: 'gauge' },
@@ -279,7 +298,7 @@ function ClipBarTools({ film, clip }: { film: FilmState; clip: FilmClip }) {
         </button>
       ) : null}
       {hasPicture(clip)
-        ? CONTROLS.filter((one) => one.part !== 'speed' || clip.kind === 'video').map((one) => (
+        ? CONTROLS.filter((one) => (one.part !== 'speed' && one.part !== 'moment') || clip.kind === 'video').map((one) => (
             <button key={one.part} className={`tool-btn ${open === one.part ? 'on' : ''}`} title={one.name} onClick={() => useMotion.getState().shape(clip.id, one.part)}>
               <Ic name={one.icon} size={15} />
             </button>
@@ -507,8 +526,7 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const at = event.target as HTMLElement;
-      if (at.closest('input, textarea, select')) {
+      if ((event.target as HTMLElement).closest('input, textarea, select')) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -517,21 +535,31 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
         void window.rout.motion.step(film.id, key === 'y' || event.shiftKey ? 1 : -1).catch(complainInMotion);
         return;
       }
-      if (!picked || event.ctrlKey || event.altKey) {
+      // Without a picked clip these mean the footage under the playhead: that's quick.
+      const at = Math.round(clock.time * 1000) / 1000;
+      const here = (one: FilmClip): boolean => at > one.start + 0.02 && at < one.start + one.duration - 0.02;
+      const meant = picked ?? clips.filter((one) => (one.kind === 'video' || one.kind === 'image') && here(one)).sort((a, b) => a.lane - b.lane)[0];
+      if (!meant || event.ctrlKey || event.altKey) {
         return;
       }
-      if (key === 'delete' || key === 'backspace') {
+      if ((key === 'delete' || key === 'backspace') && picked) {
         event.preventDefault();
         select(null);
-        void edit([{ op: 'remove', id: picked.id }], `removed ${picked.name}`);
-      } else if (key === 's') {
+        void edit(event.shiftKey ? closing(clips, picked, 'all', 0) : [{ op: 'remove', id: picked.id }], `removed ${picked.name}`);
+      } else if (key === 's' && here(meant)) {
         event.preventDefault();
-        void edit([{ op: 'split', id: picked.id, at: Math.round(clock.time * 1000) / 1000 }], `split ${picked.name} at ${clock.time.toFixed(2)} s`);
+        void edit([{ op: 'split', id: meant.id, at }], `split ${meant.name} at ${at.toFixed(2)} s`);
+      } else if ((key === 'q' || key === 'w') && here(meant)) {
+        event.preventDefault();
+        const edits = closing(clips, meant, key === 'q' ? 'before' : 'after', at);
+        if (edits.length) {
+          void edit(edits, `cut away what was ${key === 'q' ? 'before' : 'after'} ${at.toFixed(2)} s in ${meant.name}`).then((done) => done && key === 'q' && clock.seek(meant.start));
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [film.id, picked, edit, select]);
+  }, [film.id, clips, picked, edit, select]);
 
   useEffect(() => {
     if (!menu) {
@@ -583,7 +611,7 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
         {picked ? (
           <ClipBarTools film={film} clip={picked} />
         ) : (
-          <span className="m-dim">{clips.length ? 'Drag to move, pull the edges to trim, right-click for more' : 'Scenes, footage and sound line up here'}</span>
+          <span className="m-dim">{clips.length ? 'Drag to move, pull the edges to trim. S splits at the playhead, Q and W cut away what is before or after it' : 'Scenes, footage and sound line up here'}</span>
         )}
         <span className="grow" />
         {rows.some((row) => row.sound) ? (
@@ -659,7 +687,7 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
         </div>
       </div>
       {menu ? (
-        <div className="m-menu glass-strong" style={{ left: Math.min(menu.x, innerWidth - 210), top: Math.min(menu.y, innerHeight - 200) }} onPointerDown={(event) => event.stopPropagation()}>
+        <div className="m-menu glass-strong" style={{ left: Math.min(menu.x, innerWidth - 210), top: Math.min(menu.y, innerHeight - 330) }} onPointerDown={(event) => event.stopPropagation()}>
           {menu.clip.kind !== 'scene' && menu.clip.kind !== 'graphic' ? (
             <button className="menu-item" onClick={() => { setMenu(null); void edit([{ op: 'split', id: menu.clip.id, at: Math.round(clock.time * 1000) / 1000 }], `split ${menu.clip.name}`); }}>
               <Ic name="scissors" /> Split at the playhead
@@ -679,6 +707,16 @@ export function Timeline({ film, stills }: { film: FilmState; stills: Still[] })
             </button>
           ) : null}
           <div className="menu-sep" />
+          {menu.clip.movable && menu.clip.kind !== 'scene' ? (
+            (['before', 'after'] as const).map((what) => (
+              <button key={what} className="menu-item" disabled={!(clock.time > menu.clip.start + 0.02 && clock.time < menu.clip.start + menu.clip.duration - 0.02)} onClick={() => { setMenu(null); void edit(closing(clips, menu.clip, what, Math.round(clock.time * 1000) / 1000), `cut away what was ${what} ${clock.time.toFixed(2)} s in ${menu.clip.name}`); }}>
+                <Ic name={what === 'before' ? 'toStart' : 'fit'} /> Cut away what's {what} <kbd>{what === 'before' ? 'Q' : 'W'}</kbd>
+              </button>
+            ))
+          ) : null}
+          <button className="menu-item" onClick={() => { setMenu(null); select(null); void edit(closing(clips, menu.clip, 'all', 0), `removed ${menu.clip.name} and closed the gap`); }}>
+            <Ic name="minus" /> Take it out, close the gap
+          </button>
           <button className="menu-item" onClick={() => { setMenu(null); select(null); void edit([{ op: 'remove', id: menu.clip.id }], `removed ${menu.clip.name}`); }}>
             <Ic name="trash" /> Take it out
           </button>
