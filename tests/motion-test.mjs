@@ -72,7 +72,7 @@ try {
   const answered = (after) =>
     app.waitFor(`window.rout.motion.open('${id}').then(({ items, director }) => (director.state === 'idle' && items.slice(${after}).findLast((item) => item.type === 'agent')?.text) || null)`, 90000, 100);
   const tools = await answered(0);
-  const wanted = ['film', 'scene', 'look', 'check', 'pace', 'listen', 'watch', 'find', 'get', 'imagine', 'cutout', 'footage', 'capture', 'speak', 'sound', 'music', 'blender', 'timeline', 'render', 'storyboard', 'ask', 'remember', 'guide'];
+  const wanted = ['film', 'guide', 'craft', 'storyboard', 'scene', 'look', 'check', 'pace', 'listen', 'watch', 'find', 'get', 'imagine', 'cutout', 'depth', 'footage', 'track', 'talk', 'capture', 'speak', 'sound', 'music', 'mix', 'stranger', 'blender', 'timeline', 'render', 'ask', 'remember'];
   check('the agent gets the tools to make it with', wanted.every((tool) => tools.split(' ').includes(tool)), tools);
   check('the film is a folder of its own', existsSync(path.join(film.path, 'index.html')) && film.path.startsWith(process.env.ROUT_FILMS), film.path);
 
@@ -100,6 +100,11 @@ try {
   });
   check('it writes scenes, a score and a timeline', /sea/.test(outline) && /moon/.test(outline) && /score/.test(outline), outline.split('\n')[0]);
   check('they show up in the window', await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000));
+
+  const known = await use('craft', { ask: 'jump to another place, breathless' });
+  check('it can look up how something is done', /whip-pan/.test(known), known.split('\n')[0].slice(0, 90));
+  const plan = await use('storyboard', { shots: [{ from: 0, to: 3, see: 'Waves from above, then a sudden jump to the moon', technique: 'whip-pam' }] });
+  check('the storyboard knows which techniques there are', /whip-pam/.test(plan) && /whip-pan/.test(plan), plan.slice(0, 120));
 
   // By hand: drag the second scene along, then think better of it.
   const box = await boxOf('.m-clip.scene:nth-of-type(2), .m-row-body .m-clip.scene + .m-clip.scene');
@@ -148,15 +153,38 @@ try {
     const seen = await use('look', { at: [1, 4] });
     const step = (await now()).items.findLast((item) => item.type === 'step' && item.tool === 'look');
     check('the agent sees frames of it, and so does the person', step?.images?.length > 0 && existsSync(path.join(film.path, step.images[0])), seen.slice(0, 90));
+    const murk = `<template><style>#root { position: absolute; inset: 0; background: radial-gradient(circle, #2c3b49 24%, #121921 25%) 0 0 / 64px 64px; }</style><div id="root" data-composition-id="fog" data-width="1920" data-height="1080" data-duration="2"></div><script>window.__timelines['fog'] = gsap.timeline({ paused: true });</script></template>`;
+    await use('write', { path: 'compositions/fog.html', text: murk });
+    const [dim, plain] = [await use('look', { scene: 'fog', at: [1] }), await use('look', { scene: 'sea', at: [1] })];
+    check('it says when a frame is murky, and only then', /Murky/.test(dim) && !/Murky/.test(plain), dim.slice(0, 120));
     const faults = await use('check');
     check('it can be checked for faults', /no (errors|faults)|nothing|fine|0 /i.test(faults), faults.slice(0, 120));
     await use('render', { quality: 'standard', name: 'cut' });
     const movie = (await now()).items.findLast((item) => item.type === 'movie');
     const file = movie && path.join(film.path, movie.file);
     check('the video is written', file && existsSync(file) && statSync(file).size > 20_000 && Math.abs(movie.seconds - 6) < 0.2, movie ? `${movie.file}, ${movie.seconds} s` : 'no video');
+    const begun = await use('scene', { name: 'landing', from: 'slam', start: 6 });
+    check('a scene can start from a technique', /landing\.html is written and plays from 6 to/.test(begun) && !/Errors/.test(begun), begun.split('\n').slice(0, 2).join(' ').slice(0, 140));
+    await app.evaluate("[...document.querySelectorAll('.m-you-foot button')].at(-1).click()");
+    await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
   } else {
     console.log("SKIP  drawing, checking and writing: Motion's tools aren't here (set ROUT_MOTION_TOOLS)");
   }
+
+  // The same techniques for people: looked for in their words, seen playing, put into the film with a click.
+  await click('.m-tabs [aria-controls=moves], .m-tabs button:nth-child(3)');
+  await app.waitFor("document.querySelectorAll('.m-move').length > 50", 8000);
+  await app.evaluate("document.querySelector('.m-moves .m-find input').focus()");
+  await app.send('Input.insertText', { text: 'compare before and after' });
+  const top = await app.waitFor("document.querySelectorAll('.m-move').length < 20 && document.querySelector('.m-move b')?.textContent", 8000);
+  check('Moves finds a technique in plain words', /before|after/i.test(top), top);
+  await click('.m-move');
+  const plays = await app.waitFor("document.querySelector('.m-move-stage iframe.here') !== null", 8000);
+  await click('.m-move-do button:nth-child(2)');
+  check('it plays, and goes into the film with a click', plays && (await app.waitFor("document.querySelectorAll('.m-clip').length === 4", 8000)));
+  await app.evaluate('document.activeElement?.blur()');
+  await press('z', 'KeyZ', 90, CTRL);
+  await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
 
   // Away and back again: the chat and the film are still there.
   const last = (await now()).items.length;

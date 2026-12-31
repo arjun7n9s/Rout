@@ -56,6 +56,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);
       answer = `Wrote ${path}`;
+    } else if (asked.startsWith('<rout>')) {
+      answer = 'Noted.';
     } else if (servers.length) {
       const [, tool, args] = /^(\S+)\s*(.*)$/s.exec(asked);
       const offers = await Promise.all(servers.map((server) => server.request('tools/list', {}).then((list) => list.result.tools.map((item) => item.name))));
