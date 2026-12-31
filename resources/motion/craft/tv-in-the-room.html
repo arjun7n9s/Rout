@@ -1,0 +1,66 @@
+<!--
+The old set in a dark room
+group: frame
+also: crt, television, screen in a room, archive interview, old tv, screen replacement, projector, clip in a frame, nostalgia tv
+feels: late, alone, listening to somebody who is long gone
+use: an old recording that would look poor full frame; the voice of somebody famous; the first shot, before we go into it
+not: with a clean, sharp clip: on this screen it's soft, grey and a little too bright
+how: the room is nearly black, the screen is the only light, and it shines on what stands around it: that light jumps with every cut in the clip. The clip is laid on the glass by its four corners with round edges, in black and white, with lines and a bright middle. The camera comes closer all the time, and once the glass fills the frame we are in it. One word at a time at the bottom, small. kit.onto puts the clip on the glass
+sound: the voice through a small speaker (300 to 3000 Hz), hum, a click when it goes on
+with: vhs, old-film, in-the-room, zoom-through
+see: 0.3, 0.6, 1.2, 1.8, 2.6, 3.3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #000; }
+  #set-world { position: absolute; left: 0; top: 0; width: 1920px; height: 1440px; }
+  #set-room, #set-light { position: absolute; left: 0; top: 0; width: 1920px; height: 1440px; }
+  #set-room { filter: brightness(.2) contrast(1.2) saturate(.5); }
+  #set-light { filter: brightness(1.05) contrast(1.2) saturate(.45); -webkit-mask-image: radial-gradient(ellipse 66% 62% at 42% 45%, #000 38%, transparent 100%); mask-image: radial-gradient(ellipse 66% 62% at 42% 45%, #000 38%, transparent 100%); }
+  #set-glass { position: absolute; width: 940px; height: 720px; border-radius: 76px / 64px; overflow: hidden; background: #0a0c10; }
+  #set-glass > div { position: absolute; inset: 0; }
+  #set-glass img { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.25) brightness(1.1) blur(1.2px); }
+  #set-glass > i { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .26) 0 2px, transparent 2px 5px); }
+  #set-glass > b { position: absolute; inset: 0; background: radial-gradient(ellipse at 40% 34%, rgba(214, 228, 255, .32), transparent 48%, rgba(0, 0, 0, .55) 100%); }
+  #set-words { position: absolute; left: 0; right: 0; bottom: 74px; height: 60px; font: 500 38px/1 Inter; color: #f2f2ee; }
+</style>
+<div id="root" data-composition-id="tv-in-the-room" data-width="1920" data-height="1080" data-duration="3.5">
+  <div id="set-world">
+    <img id="set-room" src="stock/tv.webp" alt="">
+    <img id="set-light" src="stock/tv.webp" alt="">
+    <div id="set-glass">
+      <div class="set-clip"><img src="stock/icarus.webp" alt=""></div>
+      <div class="set-clip"><img src="stock/worker.webp" alt=""></div>
+      <div class="set-clip"><img src="stock/liftoff.webp" alt=""></div>
+      <i></i><b></b>
+    </div>
+  </div>
+  <div id="set-words"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#set-world', { x: 960, y: 700, zoom: 1.02 });
+  kit.onto('#set-glass', '#set-light', [[17.6, 18.6], [67.6, 19.8], [67.8, 70.2], [18.4, 70.4]]);
+  // It goes on, and every cut on the glass changes the light in the room.
+  const cuts = [[0.35, 0.95], [1.35, 0.55], [2.1, 1]];
+  tl.fromTo('#set-light', { opacity: 0 }, { opacity: 0, duration: 0.001 }, 0);
+  tl.fromTo('#set-glass', { filter: 'brightness(0.05)' }, { filter: 'brightness(2.6)', duration: 0.05 }, 0.3);
+  tl.to('#set-glass', { filter: 'brightness(1)', duration: 0.3, ease: 'power2.out' }, 0.36);
+  const chance = kit.dice(4);
+  cuts.forEach(([at, light], i) => {
+    const clip = document.querySelectorAll('.set-clip')[i];
+    tl.fromTo(clip, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, i ? at : 0.3);
+    tl.fromTo(clip.firstElementChild, { scale: 1.16 }, { scale: 1.04, duration: 1.4, ease: 'none' }, at);
+    for (let t = at; t < (cuts[i + 1]?.[0] ?? 3.6); t += 1 / 12) tl.set('#set-light', { opacity: light * (0.86 + chance() * 0.14) }, t);
+  });
+  kit.speak(tl, '#set-words', [[['you', 0.5]], [['look', 0.75]], [['back', 1.05]], [['and', 1.35]], [['see', 1.6]], [['the', 1.9]], [['dots', 2.1]]], { size: 38, rise: 0, until: 2.6 });
+  // Into the glass.
+  cam.to(0, { x: 900, y: 672, zoom: 1.14, seconds: 2.5, ease: 'none' });
+  cam.to(2.5, { x: 820, y: 642, zoom: 2.12, seconds: 1.0, ease: 'power3.in' });
+  kit.grain(tl, '#root', 3.5, { amount: 0.24 });
+  window.__timelines['tv-in-the-room'] = tl;
+})();
+</script>
+</template>
