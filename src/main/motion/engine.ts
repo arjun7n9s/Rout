@@ -8,24 +8,10 @@ import { basename, dirname, join } from 'node:path';
 import type { FilmClip } from '../../shared/motion';
 import { developed } from './develop';
 import type { Film } from './films';
-import { ffmpeg, run, toolsHome, type Ran, type RunOptions } from './programs';
+import { engineFolder, ffmpeg, run, type Ran, type RunOptions } from './programs';
 
-export const BLOODMOTION = {
-  version: '0.5.0',
-  url: 'https://github.com/bikinmotion/bloodmotion/releases/download/v0.5.0/bloodmotion-0.5.0-windows-x86_64.zip',
-  sha256: '58ce39f8a9d78d338fc0312b24ada10e8effeda209a5ab98de020636aec819ac',
-  megabytes: 62,
-};
-
-export const engineFolder = (): string => join(toolsHome(), `bloodmotion-${BLOODMOTION.version}`);
 const engineProgram = (): string => join(engineFolder(), 'bloodmotion.exe');
 export const engineReady = (): boolean => existsSync(engineProgram());
-
-/** The fonts films can use by name. */
-export function fontPack(): string | null {
-  const folder = join(engineFolder(), 'fonts');
-  return existsSync(folder) ? folder : null;
-}
 
 // Stills come one after the other (each takes all the processor it can get); a long export doesn't hold them up.
 let line: Promise<unknown> = Promise.resolve();

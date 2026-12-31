@@ -12,6 +12,16 @@ import { hideChildConsole } from '../console';
 /** Where the engines and models live that Rout downloads for Motion. Shared by all films. */
 export const toolsHome = (): string => process.env.ROUT_MOTION_TOOLS || join(app.getPath('userData'), 'motion', 'tools');
 
+/** The film engine: which one, and where it lies. */
+export const BLOODMOTION = {
+  version: '0.5.0',
+  url: 'https://github.com/bikinmotion/bloodmotion/releases/download/v0.5.0/bloodmotion-0.5.0-windows-x86_64.zip',
+  sha256: '58ce39f8a9d78d338fc0312b24ada10e8effeda209a5ab98de020636aec819ac',
+  megabytes: 62,
+};
+
+export const engineFolder = (): string => join(toolsHome(), `bloodmotion-${BLOODMOTION.version}`);
+
 const located = new Map<string, Promise<string | null>>();
 
 /** A program on PATH. Asked once a session; `again` looks anew, after something was installed. */

@@ -1,13 +1,13 @@
 // Films run in the window at rout-film://<film>/, sealed off: their scripts are written by agents, so they get their own
 // files and nothing else. No network, no other folder, no way to the rest of Rout.
 import { net, protocol } from 'electron';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CRAFT_HOST, posterOf, previewPage, roomRoot } from './craft';
-import { fontPack } from './engine';
 import { motionResources, type Films } from './films';
+import { fontFile, fontStyles } from './fonts';
 import { peaks } from './hear';
 
 export const FILM_SCHEME = {
@@ -33,27 +33,6 @@ const POLICY = [
   "frame-src rout-film: data: blob:",
   "form-action 'none'",
 ].join('; ');
-
-/** The styles for the fonts films can use by name, so the preview has the letters the finished film will have. */
-function fontStyles(text: string): string {
-  const pack = fontPack();
-  if (!pack) {
-    return '';
-  }
-  const names = JSON.parse(readFileSync(join(pack, 'names.json'), 'utf8')) as Record<string, string>;
-  const lower = text.toLowerCase();
-  let css = '';
-  for (const [name, folder] of Object.entries(names)) {
-    const faces = join(pack, folder, 'faces.css');
-    // A film that brings its own file for a name keeps it.
-    if (!lower.includes(name) || new RegExp(`font-family:\\s*["']?${name}["']?\\s*;[^}]*src:`).test(lower) || !existsSync(faces)) {
-      continue;
-    }
-    const title = name.replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
-    css += readFileSync(faces, 'utf8').replaceAll('$NAME', title).replace(/url\("([^"]+)"\)/g, `url("/__rout/fonts/${folder}/$1")`);
-  }
-  return css;
-}
 
 export function serveFilms(films: Films): void {
   protocol.handle(FILM_SCHEME.scheme, async (request) => {
@@ -113,9 +92,8 @@ async function ofCraft(rel: string, url: URL, headers: Record<string, string>): 
     const picture = await posterOf(url.searchParams.get('id') ?? '');
     return picture ? new Response(new Uint8Array(picture), { headers: { ...headers, 'Content-Type': 'image/webp', 'Cache-Control': 'max-age=600' } }) : null;
   }
-  const font = /^__rout\/fonts\/([a-z0-9-]+\/[a-z0-9]+\.woff2)$/.exec(rel);
-  const pack = fontPack();
-  const path = font && pack ? join(pack, font[1]) : /^(stock|assets)\/[\w./-]+$/.test(rel) && !rel.includes('..') ? join(roomRoot(), rel) : null;
+  const font = fontFile(rel);
+  const path = font ?? (/^(stock|assets)\/[\w./-]+$/.test(rel) && !rel.includes('..') ? join(roomRoot(), rel) : null);
   if (!path || !existsSync(path)) {
     return null;
   }
@@ -150,10 +128,9 @@ async function ownFile(name: string, url: URL, films: Films, headers: Record<str
   if (name === 'runtime.js' || name === 'preview.js') {
     return new Response(await readFile(join(motionResources(), name)), { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
   }
-  const font = /^fonts\/([a-z0-9-]+\/[a-z0-9]+\.woff2)$/.exec(name);
-  const pack = fontPack();
-  if (font && pack) {
-    return new Response(await readFile(join(pack, font[1])), { headers: { ...headers, 'Content-Type': 'font/woff2', 'Cache-Control': 'max-age=86400' } });
+  const font = fontFile(`__rout/${name}`);
+  if (font) {
+    return new Response(await readFile(font), { headers: { ...headers, 'Content-Type': 'font/woff2', 'Cache-Control': 'max-age=86400' } });
   }
   if (name === 'peaks') {
     const film = films.must(url.hostname);

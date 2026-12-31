@@ -4,8 +4,8 @@ import { app, net } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, posix } from 'node:path';
-import { fontPack } from './engine';
 import { motionResources, probe, type Film } from './films';
+import { fontPack } from './fonts';
 import { download, ffmpeg } from './programs';
 
 export type FindKind = 'photo' | 'video' | 'music' | 'sound' | 'icon' | 'font' | 'block' | '3d';
