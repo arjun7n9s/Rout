@@ -2291,6 +2291,44 @@
     },
 
     /**
+     * The pixels along one line of a thing are pulled out to the edge of the frame. side: where to. line: which, in percent of
+     * the thing (its edge if not given). to: how far, in pixels. It runs out again after hold. For pictures, cutouts, type and
+     * footage.
+     */
+    stretch(tl, what, at, { side = 'right', line = { right: 99.4, down: 99.4 }[side] ?? 0.6, to, seconds = 0.26, hold = 0.2, back = 0.3 } = {}) {
+      const node = one(what);
+      const home = node.offsetParent;
+      const [box, [wide, high]] = [place(node, home), home.clientWidth ? [home.clientWidth, home.clientHeight] : shape()];
+      const [across, forward] = [side === 'left' || side === 'right', side === 'right' || side === 'down'];
+      const start = Math.round(across ? box.x + (box.width * line) / 100 : box.y + (box.height * line) / 100);
+      const long = Math.ceil(to ?? (forward ? (across ? wide : high) - start : start));
+      const id = `kit-stretch-${++smears}`;
+      const filter = svg('filter', { id, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', x: 0, y: 0, width: wide, height: high, 'color-interpolation-filters': 'sRGB' });
+      // One row of its pixels, laid next to itself again and again.
+      const row = svg('feOffset', { in: 'SourceGraphic', dx: 0, dy: 0, result: 'row', ...(across ? { x: start, y: 0, width: 1, height: high } : { x: 0, y: start, width: wide, height: 1 }) });
+      const reach = (near, away) => {
+        const [first, size] = [forward ? start + long * near : start - long * away, Math.max(0.01, long * (away - near))];
+        return across ? { x: first, y: 0, width: size, height: high } : { x: 0, y: first, width: wide, height: size };
+      };
+      const strip = svg('feTile', { in: 'row', result: 'strip', ...reach(0, 0) });
+      const merge = svg('feMerge');
+      merge.append(svg('feMergeNode', { in: 'SourceGraphic' }), svg('feMergeNode', { in: 'strip' }));
+      filter.append(row, strip, merge);
+      keepFilter(filter);
+      const layer = wrapped(node);
+      const run = { out: 0, gone: 0 };
+      const set = () => Object.entries(reach(run.gone, run.out)).forEach(([name, value]) => strip.setAttribute(name, px(value)));
+      const end = at + seconds + hold + back;
+      tl.set(layer, { filter: `url(#${id})` }, at);
+      tl.fromTo(run, { out: 0 }, { out: 1, duration: seconds, ease: 'expo.out', onUpdate: set }, at);
+      if (back) {
+        tl.fromTo(run, { gone: 0 }, { gone: 1, duration: back, ease: 'power3.in', onUpdate: set }, at + seconds + hold);
+        tl.set(layer, { filter: 'none' }, end);
+      }
+      return end;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
