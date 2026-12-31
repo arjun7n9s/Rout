@@ -4,7 +4,8 @@ import { exportFilm, type Exported } from './engine';
 import { loudness } from './hear';
 import { ffmpeg } from './programs';
 
-const LEVEL = -14;
+/** How loud films leave, in LUFS. */
+export const LEVEL = -14;
 
 /** Brings the sound of a video to -14 LUFS, peaks held under -1 dB. The picture isn't touched. */
 async function level(path: string, signal?: AbortSignal): Promise<void> {

@@ -299,3 +299,42 @@ export async function mixdown(film: Film, out: string, signal?: AbortSignal): Pr
   await ffmpeg([...inputs, '-filter_complex', `${chains.join(';')};${mix}`, '-map', '[mix]', '-c:a', 'pcm_s16le', out], { timeout: 300_000, signal });
   return out;
 }
+
+/**
+ * How much of each part is in the mix. Written by itself a part isn't as loud as among the others: one channel alone fills
+ * both sides, and next to a stereo sound it is spread over them, 3 dB down. What happened is in the sound: the parts, each by
+ * its share, have to add up to the mix (least squares).
+ */
+export function shares(tracks: Float32Array[], mix: Float32Array): number[] {
+  const count = tracks.length;
+  const length = Math.min(mix.length, ...tracks.map((track) => track.length));
+  const [sums, goal] = [Array.from({ length: count }, () => new Float64Array(count)), new Float64Array(count)];
+  for (let i = 0; i < count; i++) {
+    for (let k = i; k < count; k++) {
+      let sum = 0;
+      for (let n = 0; n < length; n++) {
+        sum += tracks[i][n] * tracks[k][n];
+      }
+      sums[i][k] = sums[k][i] = sum;
+    }
+    for (let n = 0; n < length; n++) {
+      goal[i] += tracks[i][n] * mix[n];
+    }
+    // A track with nothing on it has any share there is.
+    sums[i][i] += 1e-9 * length;
+  }
+  for (let i = 0; i < count; i++) {
+    for (let row = i + 1; row < count; row++) {
+      const factor = sums[row][i] / sums[i][i];
+      for (let k = i; k < count; k++) {
+        sums[row][k] -= factor * sums[i][k];
+      }
+      goal[row] -= factor * goal[i];
+    }
+  }
+  const found = new Array<number>(count).fill(1);
+  for (let i = count - 1; i >= 0; i--) {
+    found[i] = (goal[i] - found.slice(i + 1).reduce((sum, share, k) => sum + share * sums[i][i + 1 + k], 0)) / sums[i][i];
+  }
+  return found.map((share) => (Number.isFinite(share) && share > 0.05 && share < 8 ? share : 1));
+}
