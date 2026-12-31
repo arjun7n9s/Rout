@@ -16,7 +16,9 @@ export function ExportButton({ film, disabled }: { film: FilmState; disabled: bo
   const [open, setOpen] = useState(false);
   const [quality, setQuality] = useState<Quality>('high');
   const [size, setSize] = useState('');
-  const [fps, setFps] = useState(30);
+  // As many as its footage has, unless somebody wants it otherwise.
+  const [asked, setFps] = useState<number | null>(null);
+  const fps = asked ?? film.rate;
   const progress = useMotion((s) => s.exporting);
   const box = useRef<HTMLDivElement>(null);
 
@@ -93,7 +95,7 @@ export function ExportButton({ film, disabled }: { film: FilmState; disabled: bo
           <div className="m-pop-row">
             <span>Frames a second</span>
             <div className="m-seg">
-              {[24, 30, 60].map((one) => (
+              {[...new Set([24, 30, 60, film.rate])].sort((a, b) => a - b).map((one) => (
                 <button key={one} className={fps === one ? 'on' : ''} onClick={() => setFps(one)}>
                   {one}
                 </button>
