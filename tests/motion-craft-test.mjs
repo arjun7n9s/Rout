@@ -78,11 +78,48 @@ const ASKED = [
   ['the error window that copies itself like in windows xp', ['window-trails']],
   ['all the windows snap into one tidy app', ['into-place']],
   ['parts of my app float out of the screen in 3d', ['screen-in-layers', 'taken-apart', 'panes-in-space']],
+  ['the word should lie on the road like paint', ['in-the-room']],
+  ['the picture shatters like glass', ['shatter']],
+  ['burning glow around the title, like heat', ['heat-glow']],
+  ['stretch the pixels out to the edge of the frame', ['pixel-stretch']],
+  ['small words and one big word while he talks', ['big-and-small', 'word-by-word']],
+  ['old photos and phone clips have to look like one film, orange and black', ['one-scale', 'match-shots']],
+  ['the photo comes in as tiles', ['in-blocks']],
+  ['show who is connected with whom', ['who-knows-whom']],
+  ['play the clip on an old television in a dark room', ['tv-in-the-room']],
+  ['nobody sees the person, she gets lost in the background', ['hidden', 'flatten', 'difference', 'the-one']],
+  ['too much going on, make the background boring', ['flatten', 'value-first']],
 ];
 for (const [question, right] of ASKED) {
   const found = (await fitting(question, { count: 3 })).map(({ one }) => one.id);
   check(`"${question}" → ${found[0]}`, () => assert.ok(found.some((id) => right.includes(id)), `found ${found.join(', ')}`));
 }
+
+check('a style says everything one needs to cut a film in it', () => {
+  const styles = all.filter((one) => one.group === 'style');
+  assert.ok(styles.length >= 12);
+  const bare = styles.filter(({ moves, style, with: techniques, sound }) => !moves || !sound || techniques.length < 5 || !style?.cut || style.cut[0] >= style.cut[1] || !style.pace || !style.type || !style.colours || !style.pictures || !style.order);
+  assert.deepEqual(bare.map((one) => one.id), []);
+});
+const WISHES = [
+  ['a brand film out of old archive footage from the public domain', 'archive-serif'],
+  ['an ad where I talk to the camera and tell people to sign up for my course', 'straight-to-you'],
+  ['explain an idea with simple shapes like a visual essay', 'show-it'],
+  ['a podcast clip in the style of vox, on paper', 'paper-and-marker'],
+  ['a rapid tiktok edit about how fast life goes', 'fast-life'],
+  ['a true story about a company, like a business documentary', 'dark-documentary'],
+  ['a founder story, minimal, like apple', 'type-does-it'],
+];
+for (const [wish, right] of WISHES) {
+  const found = (await fitting(wish, { count: 3, group: 'style' })).map(({ one }) => one.id);
+  check(`"${wish}" → ${found[0]}`, () => assert.equal(found[0], right));
+}
+const whole = await hints('make me a 30 second brand film out of old archive footage, serious, with a serif');
+check('a wish for a whole film brings up styles, and a style never answers for one moment', async () => {
+  assert.match(whole, /archive-serif/);
+});
+const moment = (await fitting('a brand film out of old archive footage', { count: 9 })).filter(({ one }) => one.group === 'style');
+check('and looking for a move finds moves', () => assert.deepEqual(moment, []));
 
 const offered = await hints('make it hit harder when the door slams');
 check('a wish brings up what fits, thanks bring up nothing', () => {

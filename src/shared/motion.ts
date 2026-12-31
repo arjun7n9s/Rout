@@ -102,6 +102,20 @@ export interface Technique {
   moves: boolean;
   /** Learned from this person's films and tutorials. */
   own: boolean;
+  /** For a whole way of cutting a film: what it is made of. */
+  style?: StyleSheet;
+}
+
+/** What a film cut in a style is made of. */
+export interface StyleSheet {
+  pace: string;
+  type: string;
+  colours: string;
+  pictures: string;
+  /** Which shot after which. */
+  order: string;
+  /** How long most shots are, in seconds, from and to. */
+  cut: [number, number] | null;
 }
 
 export type AssetKind = 'image' | 'video' | 'audio' | 'font' | 'other';
@@ -175,7 +189,7 @@ export type MotionItem =
       images?: string[];
     }
   | { id: string; at: number; type: 'plan'; entries: Array<{ text: string; state: string }> }
-  | { id: string; at: number; type: 'board'; shots: BoardShot[]; idea?: string; thread?: string }
+  | { id: string; at: number; type: 'board'; shots: BoardShot[]; idea?: string; thread?: string; /** The style it's cut in. */ style?: string }
   | { id: string; at: number; type: 'choice'; question: string; options: MotionOption[]; picked?: string; /** It can be answered by filming a window. */ film?: boolean }
   | { id: string; at: number; type: 'permission'; title: string; detail?: string; options: Array<{ id: string; name: string; kind: string }>; picked?: string }
   | { id: string; at: number; type: 'note'; text: string; tone: 'info' | 'good' | 'bad' }
@@ -208,6 +222,8 @@ export interface MotionOption {
   image?: string;
   /** A short moving sample. */
   video?: string;
+  /** One of Rout's styles or techniques, by name: it plays its own preview. */
+  plays?: string;
 }
 
 export type DirectorState = 'off' | 'starting' | 'idle' | 'working';

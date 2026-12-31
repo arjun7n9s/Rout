@@ -14,6 +14,7 @@ import { attr, parse } from './markup';
 /** The host the previews live at: rout-film://craft/ */
 export const CRAFT_HOST = 'craft';
 export const GROUPS: Record<string, string> = {
+  style: 'Styles',
   joins: 'From shot to shot',
   camera: 'Camera',
   type: 'Type',
@@ -41,14 +42,32 @@ export const GROUPS: Record<string, string> = {
 const shipped = (): string => join(motionResources(), 'craft');
 const ownFolder = (): string => join(app.getPath('userData'), 'motion', 'craft');
 const roomFolder = (): string => join(app.getPath('userData'), 'motion', 'craft-room');
+/** Styles learned from films somebody showed Rout, one text each. */
+export const stylesFolder = (): string => join(app.getPath('userData'), 'motion', 'styles');
 
 function fields(text: string): Record<string, string> {
   return Object.fromEntries([...text.matchAll(/^([a-z]+): (.+)$/gm)].map(([, name, value]) => [name, value.trim()]));
 }
 
 function technique(id: string, title: string, text: string, more: Partial<Technique>): Technique {
-  const { group = 'type', also = '', feels = '', use = '', not = '', how = '', sound = '', see = '', with: friends = '' } = fields(text);
-  return { id, title, group, also, feels, use, not, how, sound, with: friends.split(/,\s*/).filter(Boolean), see: see.split(/,\s*/).map(Number).filter(Number.isFinite), moves: false, own: false, ...more };
+  const { group = 'type', also = '', feels = '', use = '', not = '', how = '', sound = '', see = '', with: friends = '', pace = '', type = '', colours = '', pictures = '', order = '', cut = '' } = fields(text);
+  const numbers = (list: string): number[] => list.split(/,\s*/).filter(Boolean).map(Number).filter(Number.isFinite);
+  const [from, to] = numbers(cut);
+  const style = group === 'style' ? { style: { pace, type, colours, pictures, order, cut: to ? ([from, to] as [number, number]) : null } } : {};
+  return { id, title, group, also, feels, use, not, how, sound, with: friends.split(/,\s*/).filter(Boolean), see: numbers(see), moves: false, own: false, ...style, ...more };
+}
+
+/** What Rout wrote down about films this person showed it: styles in words, without a preview. */
+async function learnedStyles(): Promise<Technique[]> {
+  const names = (await readdir(stylesFolder()).catch(() => [])).filter((name) => name.endsWith('.md')).sort();
+  return Promise.all(
+    names.map(async (name) => {
+      const words = await readFile(join(stylesFolder(), name), 'utf8');
+      const title = /^# (.+)$/m.exec(words)?.[1].trim() ?? name.slice(0, -3);
+      const how = words.replace(/^# .+$/m, '').trim();
+      return technique(name.slice(0, -3), title, 'group: style', { how, feels: 'Learned from a film you showed', use: 'films like that one', own: true });
+    }),
+  );
 }
 
 async function moving(folder: string, own: boolean): Promise<Technique[]> {
@@ -70,12 +89,19 @@ export function techniques(): Promise<Technique[]> {
   known ??= (async () => {
     const ideas = await readFile(join(shipped(), 'ideas.md'), 'utf8').catch(() => '');
     const written = [...ideas.matchAll(/^## ([\w-]+): (.+)\r?\n([\s\S]*?)(?=^## |$(?![\s\S]))/gm)].map(([, id, title, text]) => technique(id, title.trim(), text, {}));
-    const [own, given] = await Promise.all([moving(ownFolder(), true), moving(shipped(), false)]);
+    const [scenes, given, seen] = await Promise.all([moving(ownFolder(), true), moving(shipped(), false), learnedStyles()]);
+    const own = [...scenes, ...seen.filter((one) => !scenes.some((other) => other.id === one.id))];
     const taken = new Set(own.map((one) => one.id));
     const order = Object.keys(GROUPS);
     return [...own, ...given.filter((one) => !taken.has(one.id)), ...written.filter((one) => !taken.has(one.id))].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   })();
   return known;
+}
+
+/** Something new was learned: read all of it again. */
+export function forget(): void {
+  known = null;
+  ready = null;
 }
 
 const codeOf = (one: Technique): Promise<string> => readFile(join(one.own ? ownFolder() : shipped(), `${one.id}.html`), 'utf8');
@@ -103,7 +129,8 @@ export async function fitting(said: string, { count = 6, group }: { count?: numb
   const indexed = all.map((one) => ({ one, parts: WEIGHTS.map(([field, weight]) => ({ weight, words: words(String(one[field])) })) }));
   const rare = new Map(asked.map((word) => [word, Math.log(1 + all.length / (1 + indexed.filter(({ parts }) => parts.some((part) => part.words.includes(word))).length))]));
   return indexed
-    .filter(({ one }) => !group || one.group === group)
+    // A whole style isn't an answer to a question about one moment.
+    .filter(({ one }) => (group ? one.group === group : one.group !== 'style'))
     .map(({ one, parts }) => {
       let fit = 0;
       for (const word of asked) {
@@ -137,7 +164,12 @@ export async function hints(said: string, count = 5): Promise<string> {
     }
   }
   const good = [...found.values()].slice(0, count + 4);
-  return good.length ? `From Rout's techniques, these may fit (craft gives you each with its scene):\n${good.map((one) => `- ${one.id}: ${one.title}. ${(one.use || one.feels).replace(/\.$/, '')}`).join('\n')}` : '';
+  const styles = (await fitting(said, { count: 3, group: 'style' })).filter(({ fit }, _, list) => fit > 9 && fit > list[0].fit * 0.5).map(({ one }) => one);
+  const listed = (list: Technique[]): string => list.map((one) => `- ${one.id}: ${one.title}. ${(one.use || one.feels).replace(/\.$/, '')}`).join('\n');
+  return [
+    good.length ? `From Rout's techniques, these may fit (craft gives you each with its scene):\n${listed(good)}` : '',
+    styles.length ? `Whole styles that may fit, if the film doesn't have one yet:\n${listed(styles)}` : '',
+  ].filter(Boolean).join('\n');
 }
 
 /** Everything that is known, by name. For the tool's description. */
@@ -151,7 +183,8 @@ export async function everything(): Promise<string> {
 }
 
 function inFull(one: Technique): string {
-  const lines: Array<[string, string]> = [['feels', one.feels], ['for', one.use], ['not', one.not], ['how', one.how], ['sound', one.sound], ['goes with', one.with.join(', ')]];
+  const { pace = '', type = '', colours = '', pictures = '', order = '' } = one.style ?? {};
+  const lines: Array<[string, string]> = [['feels', one.feels], ['for', one.use], ['not', one.not], ['how', one.how], ['pace', pace], ['type', type], ['colours', colours], ['pictures', pictures], ['one shot after the other', order], ['sound', one.sound], [one.style ? 'its techniques' : 'goes with', one.with.join(', ')]];
   return [`# ${one.id}: ${one.title}`, ...lines.filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`)].join('\n');
 }
 
@@ -170,6 +203,9 @@ export async function answerTo({ ask, names = [], group }: { ask?: string; names
         const code = (await codeOf(one)).replace(/<!--[\s\S]*?-->\s*/, '');
         // Long outlines (a map) are data, not something to read.
         const short = code.replace(/'d', '(M[^']{900,})'/g, (_, path: string) => `'d', '${path.slice(0, 60)}… (${path.length} characters, they come along with scene from: "${one.id}")'`);
+        if (one.style) {
+          return `${inFull(one)}\nThis is a whole way of cutting: use its pace, its type, its colours and its techniques for all of the film, with an idea and pictures of its own. Say it in storyboard (style: "${one.id}"). Its preview, to see how such shots are built (its words and pictures are examples and never go into a film):\n${short}`;
+        }
         return `${inFull(one)}\nThe scene that does it. Put it into the film with scene (from: "${one.id}", and changes for your words, pictures and times), or take what you need from it. stock/ holds example pictures only.\n${short}`;
       }),
     );
@@ -177,13 +213,16 @@ export async function answerTo({ ask, names = [], group }: { ask?: string; names
   }
   if (ask) {
     const found = (await fitting(ask, { count: 7, group })).map(({ one }) => one);
+    const styles = group ? [] : (await fitting(ask, { count: 2, group: 'style' })).filter(({ fit }) => fit > 11).map(({ one }) => one);
     if (!found.length) {
       return { text: `Nothing fits those words. Say it another way: what one sees, or how it should feel. ${await everything()}`, draw: [] };
     }
-    return { text: `${found.map((one) => `- ${inShort(one)}`).join('\n')}\nGive name for the whole of one or several, with their scenes.`, draw: found.filter((one) => one.moves).slice(0, 4) };
+    return { text: `${found.map((one) => `- ${inShort(one)}`).join('\n')}${styles.length ? `\nAnd for a whole film: ${styles.map((one) => `${one.id} (${one.feels})`).join('; ')}` : ''}\nGive name for the whole of one or several, with their scenes.`, draw: found.filter((one) => one.moves).slice(0, 4) };
   }
   if (group) {
-    return { text: all.filter((one) => one.group === group).map((one) => `- ${inShort(one)}`).join('\n') || `Groups: ${Object.keys(GROUPS).join(', ')}.`, draw: [] };
+    const list = all.filter((one) => one.group === group);
+    const about = (one: Technique): string => (one.style ? `${inShort(one)}${one.style.pace ? ` Pace: ${one.style.pace}` : ''}` : inShort(one));
+    return { text: list.map((one) => `- ${about(one)}`).join('\n') || `Groups: ${Object.keys(GROUPS).join(', ')}.`, draw: group === 'style' ? list.filter((one) => one.moves).slice(0, 4) : [] };
   }
   return { text: await everything(), draw: [] };
 }
@@ -290,8 +329,7 @@ export async function learn(film: Film, src: string, lesson: Lesson): Promise<Te
   const line = (value: string): string => value.replace(/\s+/g, ' ').replace(/--+>?/g, ' ').trim();
   const head = [line(lesson.title), `group: ${lesson.group in GROUPS ? lesson.group : 'type'}`, ...(['also', 'feels', 'use', 'not', 'how', 'sound'] as const).filter((name) => lesson[name]).map((name) => `${name}: ${line(lesson[name])}`), ...(lesson.see.length ? [`see: ${lesson.see.join(', ')}`] : [])];
   await writeFile(join(ownFolder(), `${lesson.id}.html`), `<!--\n${head.join('\n')}\n-->\n${html}`);
-  known = null;
-  ready = null;
+  forget();
   const made = (await techniques()).find((one) => one.id === lesson.id);
   if (!made) {
     throw new Error('It could not be kept.');
@@ -301,9 +339,8 @@ export async function learn(film: Film, src: string, lesson: Lesson): Promise<Te
 
 export async function unlearn(id: string): Promise<void> {
   if (/^[\w-]+$/.test(id)) {
-    await rm(join(ownFolder(), `${id}.html`), { force: true });
-    known = null;
-    ready = null;
+    await Promise.all([rm(join(ownFolder(), `${id}.html`), { force: true }), rm(join(stylesFolder(), `${id}.md`), { force: true })]);
+    forget();
   }
 }
 
