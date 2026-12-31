@@ -3,8 +3,8 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Technique, TimelineEdit } from '../../shared/motion';
+import { basename, dirname, extname, join } from 'node:path';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Subject, Technique, TimelineEdit } from '../../shared/motion';
 import type { AgentId } from '../../shared/types';
 import { LAUNCH } from '../agents';
 import { restBench } from './bench';
@@ -12,11 +12,13 @@ import { asScene, fitting, GROUPS, techniques, unlearn } from './craft';
 import { balanced } from './desk';
 import { Director } from './director';
 import { engineReady, look, shrink, type Quality } from './engine';
+import { Filming, subjects } from './filming';
 import { Films, type Film } from './films';
 import { handOff } from './handoff';
 import { writeFilm } from './master';
 import { serveFilms } from './serve';
 import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
+import { followed, takeOf } from './takes';
 import { tasteFile } from './tools';
 
 interface Opened {
@@ -213,6 +215,53 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     }),
   );
   handle('stop-export', (id: string) => exporting.get(id)?.abort());
+
+  /** One window is filmed at a time. */
+  let filming: Filming | null = null;
+  handle('subjects', (): Promise<Subject[]> => subjects());
+  handle('film-window', async (id: string, subject: Subject): Promise<string | null> => {
+    const film = films.must(id);
+    if (filming) {
+      throw new Error('Rout is filming already.');
+    }
+    filming = new Filming(film, (state) => emit({ type: 'filming', film: id, ...state }));
+    try {
+      const take = await filming.take(subject);
+      if (take) {
+        const clicks = take.done.filter((one) => one.do === 'click').length;
+        film.byHand.push(`filmed ${take.of} while they used it: ${take.rel}, ${take.seconds} s, ${clicks} clicks. Look at the file to know what was done in it and when`);
+        directors.get(id)?.took(take);
+      }
+      return take?.rel ?? null;
+    } finally {
+      filming = null;
+      emit({ type: 'filming', film: id, state: 'off' });
+      const window = getWindow();
+      if (window && !window.isDestroyed() && !process.env.ROUT_TEST) {
+        window.show();
+        window.focus();
+      }
+    }
+  });
+  handle('stop-filming', (giveUp?: boolean) => (giveUp ? filming?.giveUp() : filming?.end()));
+  /** A scene that goes after what was done in a recording, put into the film. */
+  handle('follow', async (id: string, rel: string, start?: number) => {
+    const film = films.must(id);
+    const take = await takeOf(film, rel);
+    if (!take) {
+      throw new Error('Rout doesn\'t know what was done in that one.');
+    }
+    const stem = basename(rel, extname(rel)).replace(/[^a-z0-9]+/gi, '-').replace(/^[^a-z]+|-+$/gi, '') || 'take';
+    let name = stem;
+    for (let n = 2; existsSync(film.path(`compositions/${name}.html`)) || film.timeline?.clips.some((clip) => clip.src === `compositions/${name}.html`); n++) {
+      name = `${stem}-${n}`;
+    }
+    const src = `compositions/${name}.html`;
+    await mkdir(film.path('compositions'), { recursive: true });
+    await writeFile(film.path(src), followed(take, name, film.timeline ?? { width: 1920, height: 1080 }));
+    await film.edit([{ op: 'add', src, start: start ?? film.timeline?.duration ?? 0, duration: take.seconds }], 'you', `put ${name} in the film, a scene that follows ${rel}`);
+    directors.get(id)?.follows(rel);
+  });
 
   handle('techniques', async (): Promise<{ groups: Record<string, string>; list: Technique[] }> => ({ groups: GROUPS, list: await techniques() }));
   handle('fitting', async (words: string): Promise<string[]> => (await fitting(words, { count: 40 })).map(({ one }) => one.id));

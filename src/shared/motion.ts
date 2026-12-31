@@ -174,7 +174,9 @@ export type MotionItem =
   | { id: string; at: number; type: 'choice'; question: string; options: MotionOption[]; picked?: string }
   | { id: string; at: number; type: 'permission'; title: string; detail?: string; options: Array<{ id: string; name: string; kind: string }>; picked?: string }
   | { id: string; at: number; type: 'note'; text: string; tone: 'info' | 'good' | 'bad' }
-  | { id: string; at: number; type: 'movie'; file: string; path: string; seconds: number; bytes: number };
+  | { id: string; at: number; type: 'movie'; file: string; path: string; seconds: number; bytes: number }
+  /** A window was filmed. followed: a scene goes after what was done in it. */
+  | { id: string; at: number; type: 'take'; file: string; of: string; seconds: number; clicks: number; followed?: boolean };
 
 /** One shot of the plan the agent makes before it builds. */
 export interface BoardShot {
@@ -236,6 +238,30 @@ export interface Stone {
   needed?: boolean;
 }
 
+/** A window or a screen that can be filmed. */
+export interface Subject {
+  id: string;
+  name: string;
+  /** The program it belongs to. */
+  app: string;
+  /** What it shows now, and its icon: data addresses, or nothing. */
+  picture: string;
+  icon: string;
+  /** A whole screen. */
+  whole: boolean;
+}
+
+/** What goes on while a window is filmed: it's about to begin, it's on, the recording is being finished. */
+export interface FilmingState {
+  state: 'soon' | 'on' | 'after' | 'off';
+  /** The program that is filmed. */
+  name?: string;
+  /** Seconds until it begins. */
+  left?: number;
+  seconds?: number;
+  clicks?: number;
+}
+
 export type MotionEvent =
   | { type: 'film'; film: FilmState }
   | { type: 'films'; films: FilmSummary[] }
@@ -245,6 +271,7 @@ export type MotionEvent =
   | { type: 'director'; film: string; info: DirectorInfo }
   | { type: 'export'; film: string; progress: number | null; note?: string }
   | { type: 'stones'; stones: Stone[] }
+  | ({ type: 'filming'; film: string } & FilmingState)
   | { type: 'seek'; film: string; time: number };
 
 /** A change to the timeline, from a drag or from the agent. */

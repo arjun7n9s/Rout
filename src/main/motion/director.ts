@@ -16,6 +16,7 @@ import { assetKind, motionResources, type Film } from './films';
 import { link, type Link } from './link';
 import { ToolServer } from './mcp';
 import { stones } from './stones';
+import type { Take } from './takes';
 import { backAt } from '../later';
 import { aboutReading, aboutTemplate, ownWords, readStills } from './reader';
 import { remarksInWords, strangersView, understood } from './stranger';
@@ -968,6 +969,20 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
 
   movie(made: Exported): void {
     this.showMovie(made);
+  }
+
+  /** A window was filmed for this film. */
+  took({ rel, of, seconds, done }: Take): void {
+    this.add<'take'>({ type: 'take', file: rel, of, seconds, clicks: done.filter((one) => one.do === 'click').length });
+  }
+
+  /** A recording has its scene now. */
+  follows(rel: string): void {
+    const item = this.kept.items.findLast((one) => one.type === 'take' && one.file === rel);
+    if (item?.type === 'take') {
+      item.followed = true;
+      this.change(item);
+    }
   }
 
   /** Back to how the film was before one of the person's messages. */

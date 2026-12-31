@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Technique, TimelineEdit } from '../shared/motion';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
 import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -126,6 +126,12 @@ const api = {
     fitting: (words: string) => motion<string[]>('fitting', words),
     unlearn: (id: string) => motion<void>('unlearn', id),
     placeTechnique: (id: string, technique: string, start: number) => motion<void>('place-technique', id, technique, start),
+    subjects: () => motion<Subject[]>('subjects'),
+    /** Films a window until it's stopped. The file it became, or nothing when it was given up. */
+    filmWindow: (id: string, subject: Subject) => motion<string | null>('film-window', id, subject),
+    stopFilming: (giveUp = false) => motion<void>('stop-filming', giveUp),
+    /** Puts a scene into the film that follows what was done in a recording. */
+    follow: (id: string, rel: string, start?: number) => motion<void>('follow', id, rel, start),
     stones: () => motion<Stone[]>('stones'),
     getStone: (id: string) => motion<void>('get-stone', id),
     stopStone: (id: string) => motion<void>('stop-stone', id),
