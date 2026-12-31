@@ -1,0 +1,44 @@
+<!--
+Blacked out
+group: paper
+also: redaction, censored, classified document, black bars, secret file, hidden text, reveal text, confidential
+feels: secret, withheld, I want to know
+use: what somebody wanted to hide; a number that comes later; the hook of a story from papers
+not: when what is under the bar is never shown. It's a promise
+how: a typed page, a little crooked, close up. The bars are there first, two or three in a sentence, each exactly as long as its word. The voice reads on and stops at the bar. Then one of them slides off to the right in a quarter of a second, and what was under it is in the accent colour. The others stay. Bars can also be laid on: quick, from the left, with a marker's noise
+sound: a felt marker, squeaking, or paper pulled from under something heavy
+with: typewriter, highlight, evidence-board, decode
+see: 0.3, 0.8, 1.25, 1.7, 2.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #1a1816; }
+  #file-world { position: absolute; inset: 0; }
+  #file-page { position: absolute; left: 210px; top: -120px; width: 1500px; height: 1500px; background: #eeeae0; box-shadow: 0 30px 90px rgba(0, 0, 0, .6); }
+  #file-page p { position: absolute; left: 130px; top: 470px; width: 1300px; margin: 0; font: 400 62px/1.72 "Space Mono"; letter-spacing: -.02em; color: #1a1815; }
+  #file-page small { position: absolute; left: 130px; top: 300px; font: 700 34px/1 "Space Mono"; letter-spacing: .1em; color: #1a1815; }
+  .file-bar { position: relative; display: inline-block; white-space: nowrap; }
+  .file-bar > i { position: absolute; left: -.08em; right: -.08em; top: .3em; bottom: .3em; background: #0e0d0c; transform-origin: 100% 50%; }
+  .file-bar.told { color: #c8141c; font-weight: 700; }
+</style>
+<div id="root" data-composition-id="redacted" data-width="1920" data-height="1080" data-duration="2.8">
+  <div id="file-world"><div id="file-page">
+    <small>MEMO 114 / NOT TO BE COPIED</small>
+    <p>On the night of the <span class="file-bar" data-layout-ignore>fourteenth<i></i></span> the system was shut down by <span class="file-bar told" data-layout-ignore>one intern<i></i></span> who had been told to <span class="file-bar" data-layout-ignore>test the button<i></i></span>.</p>
+  </div></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const cam = kit.camera(tl, '#file-world', { x: 960, y: 440, zoom: 1.06, turn: -2.4 });
+  cam.to(0, { x: 975, y: 500, zoom: 1.18, turn: -1.2, seconds: 2.8, ease: 'sine.inOut' });
+  const bars = document.querySelectorAll('.file-bar > i');
+  // Laid on from the left, one after the other.
+  tl.fromTo(bars, { scaleX: 0, transformOrigin: '0% 50%' }, { scaleX: 1, transformOrigin: '0% 50%', duration: 0.16, ease: 'power2.inOut', stagger: 0.14 }, 0.2);
+  // And one is pulled off again.
+  tl.to(bars[1], { scaleX: 0, transformOrigin: '100% 50%', duration: 0.26, ease: 'power3.inOut' }, 1.35);
+  window.__timelines['redacted'] = tl;
+})();
+</script>
+</template>
