@@ -77,11 +77,16 @@ interface SnapshotAnswer {
 let looks = 0;
 const newLook = (film: Film): string => film.own('looks', `${Date.now().toString(36)}-${(looks++).toString(36)}`);
 
-/** Old looks aren't worth their space. The chat keeps the ones it shows in a folder of its own. */
+/** Old looks aren't worth their space: the frames go when a few newer ones are there, the sheets a little later. The
+ * chat keeps the ones it shows in a folder of its own. */
 async function tidy(film: Film): Promise<void> {
   const folder = film.own('looks');
-  const names = (await readdir(folder).catch(() => [])).sort();
+  const names = (await readdir(folder).catch(() => [])).filter((name) => name !== 'shown').sort();
   await Promise.all(names.slice(0, -40).map((name) => rm(join(folder, name), { recursive: true, force: true })));
+  for (const name of names.slice(-40, -6)) {
+    const frames = (await readdir(join(folder, name)).catch(() => [])).filter((file) => file.endsWith('.png'));
+    await Promise.all(frames.map((file) => rm(join(folder, name, file), { force: true })));
+  }
 }
 
 /** Pictures of the film: at given moments, evenly over a stretch, or the review sheets (every scene, every cut). */
