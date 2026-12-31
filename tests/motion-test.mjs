@@ -168,6 +168,15 @@ try {
     await app.evaluate("[...document.querySelectorAll('.m-you-foot button')].at(-1).click()");
     await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
 
+    // One thing out of a screenshot: found by its words, lifted out, and the cut that ends it.
+    const lifted = await use('scene', { name: 'lifted', from: 'lifted-out' });
+    check('a part comes out of a screen', /lifted\.html is written/.test(lifted) && !/Errors/.test(lifted), lifted.split('\n').slice(1, 3).join(' ').slice(0, 140));
+    const read = await use('look', { file: 'assets/example-app-wide.webp', words: 'revenue' });
+    const [across, down] = (/“Revenue” \[([\d.]+), ([\d.]+)/.exec(read) ?? []).slice(1).map(Number);
+    check('it says where words are on a picture', /no reader/.test(read) || (Math.abs(across - 39) < 1.5 && Math.abs(down - 18) < 1.5), read.split('\n').at(-1).slice(0, 120));
+    const blade = await use('scene', { name: 'blade', from: 'slash', at: [1.5, 1.7] });
+    check('a blade cuts a picture in two', /blade\.html is written/.test(blade) && !/Errors/.test(blade), blade.split('\n').slice(1, 3).join(' ').slice(0, 140));
+
     // The studio: a model from a script, filmed, with a label on one of its parts.
     const lamp = `foot = cyl(0.5, 0.08, segs=48, z0=0) | bevel(top_rim, 0.02, segs=2) | mat("iron", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.4)
 stem = cyl(0.03, 1.2, z0=0.08) | mat("iron", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.4)
