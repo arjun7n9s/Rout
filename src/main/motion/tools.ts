@@ -203,7 +203,9 @@ function onFlat(prompt: string, sheet: string[]): string {
 export function filmTools(film: Film, stage: Stage): Tool[] {
   const finds = new Map<string, Found>();
   let nextFind = 1;
-  const shown = (name: string): string => film.own('looks', 'shown', `${Date.now().toString(36)}-${name}.jpg`);
+  // Two pictures of one look are asked for in the same millisecond.
+  let nextShown = 0;
+  const shown = (name: string): string => film.own('looks', 'shown', `${Date.now().toString(36)}-${(nextShown++).toString(36)}-${name}.jpg`);
   const cache = film.own('cache');
 
   /** A tool whose call is a step in the chat. */
