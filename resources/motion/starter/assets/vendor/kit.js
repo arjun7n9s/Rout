@@ -23,6 +23,22 @@
     }
     return { x, y, width: node.offsetWidth, height: node.offsetHeight };
   };
+  // Where a part of a picture sits. The part is in percent of the whole picture: [x, y, width, height].
+  const placeOf = (node, [x, y, width, height], inside) => {
+    const box = place(node, inside);
+    const name = node.id ? `#${node.id}` : node.tagName.toLowerCase();
+    if (!box.width || !box.height) throw new Error(`kit: ${name} has no size yet. Give the picture a width and a height in its style.`);
+    const [wide, high] = [node.naturalWidth || node.videoWidth || 0, node.naturalHeight || node.videoHeight || 0];
+    let [left, top, w, h] = [0, 0, box.width, box.height];
+    const { objectFit, objectPosition } = getComputedStyle(node);
+    if (wide && high && /cover|contain/.test(objectFit)) {
+      const scale = Math[objectFit === 'cover' ? 'max' : 'min'](box.width / wide, box.height / high);
+      const [across, down] = objectPosition.split(' ').map((one) => (one.endsWith('%') ? parseFloat(one) / 100 : 0.5));
+      [w, h] = [wide * scale, high * scale];
+      [left, top] = [(box.width - w) * across, (box.height - h) * down];
+    }
+    return { x: box.x + left + (w * x) / 100, y: box.y + top + (h * y) / 100, width: (w * width) / 100, height: (h * height) / 100, picture: { x: box.x + left, y: box.y + top, width: w, height: h } };
+  };
 
   /**
    * Has GSAP read an element's transform now. The first time it touches one it folds CSS translate, rotate and scale into its
@@ -385,6 +401,12 @@
     /** Where an element lies inside another, whatever moves it later: { x, y, width, height }. */
     place: (what, inside) => place(one(what), one(inside)),
 
+    /**
+     * Where a part of a picture lies inside an element: { x, y, width, height }. The part is in percent of the picture, as look
+     * with words gives it: kit.part('#page img', [22.4, 45.3, 6.1, 1.1], '#world').
+     */
+    part: (what, part, inside) => placeOf(one(what), part, one(inside)),
+
     /** Cuts text into words or letters that can move on their own. Letters stay together as words, so lines still break. */
     split(what, by = 'words', { mask = false } = {}) {
       return all(what).flatMap((node) => {
@@ -623,11 +645,13 @@
     /**
      * A camera over a scene bigger than the frame. Put everything into one element, then move the camera, not the things.
      * cam.to(at, { x, y, zoom, turn, seconds, ease }): x and y are the point of the world to look at. cam.at(node, at, more)
-     * looks at an element. cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power). cam.hold(at, seconds)
+     * looks at an element, or at a part of a picture (part: [x, y, width, height] in percent, fill: how much of the frame it
+     * gets). cam.drift(at, seconds, by) never quite stands still. cam.shake(at, power). cam.hold(at, seconds)
      * has somebody hold it.
      */
     camera(tl, world, { width = 1920, height = 1080, x = width / 2, y = height / 2, zoom = 1, turn = 0 } = {}) {
       const node = one(world);
+      node.dataset.kitWorld = '';
       // Like a camera on a head on a mount: the world slides underneath, the head turns and zooms, the mount shakes and drifts.
       // The timeline moves each of them itself, which is what gives a fast move its shutter blur.
       const [mount, head] = [document.createElement('div'), document.createElement('div')];
@@ -669,9 +693,12 @@
           Object.assign(plan, { x: next.x, y: next.y, zoom: next.zoom });
           return at + seconds;
         },
-        at(what, at, { zoom: closer, ...more } = {}) {
-          const box = place(one(what), node);
-          const fit = Math.min((width * 0.72) / box.width, (height * 0.72) / box.height);
+        at(what, at, { zoom: closer, part, fill = 0.72, ...more } = {}) {
+          const thing = one(what);
+          const box = part ? placeOf(thing, part, node) : place(thing, node);
+          let fit = Math.min((width * fill) / box.width, (height * fill) / box.height);
+          // No closer than its pixels last: twice their size still looks sharp in motion.
+          if (part && thing.naturalWidth) fit = Math.min(fit, Math.max(1, (2 * thing.naturalWidth) / box.picture.width));
           return cam.to(at, { x: box.x + box.width / 2, y: box.y + box.height / 2, zoom: closer ?? fit, ...more });
         },
         drift(at, seconds, by = 0.03) {
@@ -1532,6 +1559,63 @@
       return at + seconds;
     },
 
+    /**
+     * Takes a part out of a screenshot and holds it up: a button, an answer, a card. The part is in percent of the picture
+     * ([x, y, width, height], look with words says it), and x, y, width say where its middle goes and how wide it gets, in the
+     * pixels of the world the picture is in. What stays behind gets darker and out of focus. The picture stands still and
+     * straight then. lean: [2, -12] turns it in space. Returns the piece: piece.back(at) lays it back, piece.move(at, { x, y,
+     * width, lean }) takes it on.
+     *   const answer = kit.lift(tl, '#app img', [22, 30, 24, 12], 1.5, { x: 960, y: 520, width: 1300 });
+     */
+    lift(tl, what, part, at, { x, y, width, seconds = 0.75, ease = 'expo.out', round = 20, dim = 0.6, blur = 6, lean = [0, 0], behind } = {}) {
+      const picture = one(what);
+      const world = picture.closest('[data-kit-world]') ?? picture.closest('[data-composition-id]') ?? picture.offsetParent;
+      const from = placeOf(picture, part, world);
+      const grown = (width ?? Math.min(from.width * 2.4, world.offsetWidth * 0.78)) / from.width;
+      const middle = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+      // Laid out as large as it gets, so that it's sharp there, and small where it lies.
+      const [wide, high] = [from.width * grown, from.height * grown];
+      const piece = document.createElement('div');
+      piece.className = 'kit-lift';
+      Object.assign(piece.style, { left: `${px(middle.x - wide / 2)}px`, top: `${px(middle.y - high / 2)}px`, width: `${px(wide)}px`, height: `${px(high)}px`, borderRadius: `${round}px` });
+      const shade = document.createElement('i');
+      const cut = document.createElement('div');
+      const copy = picture.cloneNode(false);
+      copy.removeAttribute('id');
+      copy.removeAttribute('class');
+      // It is meant to reach over its frame.
+      for (const node of [piece, shade, cut, copy]) node.setAttribute('data-layout-ignore', '');
+      copy.style.cssText = `left:${px((from.picture.x - from.x) * grown)}px;top:${px((from.picture.y - from.y) * grown)}px;width:${px(from.picture.width * grown)}px;height:${px(from.picture.height * grown)}px`;
+      cut.append(copy);
+      piece.append(shade, cut);
+      world.append(piece);
+      const rest = one(behind ?? picture.closest('.kit-window') ?? picture);
+      const there = { x: (x ?? middle.x) - middle.x, y: (y ?? middle.y) - middle.y };
+      const flat = { scale: 1 / grown, x: 0, y: 0, rotationX: 0, rotationY: 0, transformPerspective: 1600 };
+      tl.set(piece, { opacity: 1 }, at);
+      tl.fromTo(piece, flat, { ...flat, scale: 1, ...there, rotationX: lean[0], rotationY: lean[1], duration: seconds, ease }, at);
+      tl.fromTo(shade, { opacity: 0 }, { opacity: 1, duration: seconds * 0.6, ease: 'power2.out' }, at);
+      if (dim && !rest.kitDim) {
+        rest.kitDim = true;
+        tl.fromTo(rest, { filter: 'brightness(1) blur(0px)' }, { filter: `brightness(${1 - dim}) blur(${blur}px)`, duration: seconds * 0.7, ease: 'power2.out' }, at);
+      }
+      piece.move = (when, { x: nextX, y: nextY, width: next, lean: turned, seconds: long = 0.7, ease: how = 'expo.inOut' } = {}) => {
+        tl.to(piece, { ...(nextX === undefined ? {} : { x: nextX - middle.x }), ...(nextY === undefined ? {} : { y: nextY - middle.y }), ...(next ? { scale: next / wide } : {}), ...(turned ? { rotationX: turned[0], rotationY: turned[1] } : {}), duration: long, ease: how }, when);
+        return when + long;
+      };
+      piece.back = (when, { seconds: long = 0.5, light = true } = {}) => {
+        tl.to(piece, { ...flat, duration: long, ease: 'power3.inOut' }, when);
+        tl.to(shade, { opacity: 0, duration: long, ease: 'power2.in' }, when);
+        tl.set(piece, { opacity: 0 }, when + long);
+        if (light && dim) {
+          rest.kitDim = false;
+          tl.to(rest, { filter: 'brightness(1) blur(0px)', duration: long, ease: 'power2.inOut' }, when);
+        }
+        return when + long;
+      };
+      return piece;
+    },
+
     /** A step closer on footage or a photo, on a word or a cut: how: 'cut' jumps, 'push' glides, 'snap' does it fast. */
     punch(tl, what, at, { zoom = 1.2, x = 50, y = 42, how = 'snap', seconds } = {}) {
       const time = seconds ?? { cut: 0.001, snap: 0.22, push: 1.6 }[how];
@@ -1541,7 +1625,8 @@
 
     /**
      * A mouse pointer that moves like a hand does and clicks. const mouse = kit.cursor(tl, '#scene', { x: 1500, y: 980 });
-     * mouse.to(0.4, 820, 460); mouse.click(1.1, '#button'). Each returns its end time.
+     * mouse.to(0.4, 820, 460); mouse.over(0.4, '#page img', [22.4, 45.3, 6.1, 1.1]); mouse.click(1.1, '#button'). over goes to
+     * the middle of a thing, or of a part of a picture. Each returns its end time.
      */
     cursor(tl, host, { x = 1700, y = 1000, size = 62, color = '#fff' } = {}) {
       const node = document.createElement('div');
@@ -1569,6 +1654,10 @@
           } }, at);
           [atX, atY] = [toX, toY];
           return at + time;
+        },
+        over(at, what, part, seconds) {
+          const box = part ? placeOf(one(what), part, one(host)) : place(one(what), one(host));
+          return mouse.to(at, box.x + box.width / 2, box.y + box.height / 2, seconds);
         },
         click(at, what) {
           tl.to(now, { press: 0.82, duration: 0.07, ease: 'power2.out', onUpdate: set }, at);

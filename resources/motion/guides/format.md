@@ -66,14 +66,16 @@ Things
 - `kit.follow(tl, '#label', 'car', { on: '#clip', x, y, near })` sticks to something in a video, once `track` has found its path. `kit.bump(tl, what, [times])` a nudge on beats. `kit.sway` only for things that really hang or float.
 - `kit.burst(host, kind, { x, y, size, color })` a splash, star or rays behind something. `kit.ring(host, 'words', { x, y, radius })` words running round in a circle; turn what it returns.
 - `kit.board(what, kind)` cork, chalk, desk, concrete, blueprint. `kit.pin(what)` a pin on a photo. Class `kit-photo` a print with a white edge, `kit-sticker` a cutout's shadow, `kit-print` a printed black and white.
-- `kit.window(what, { url, dark })` a browser window around a screenshot. `kit.cursor(tl, host, { x, y })` with `.to(at, x, y)` and `.click(at, what)`.
+- `kit.window(what, { url, dark })` a browser window around a screenshot. `kit.cursor(tl, host, { x, y })` with `.to(at, x, y)`, `.over(at, what, part)` and `.click(at, what)`.
+- A part of a screenshot is four numbers in percent of it, [x, y, width, height]. `look` with file and words says them: “New folder” [44.1, 60.2, 6.3, 2.8]. Make the part a little larger than the words, so that the whole button or answer is in it. Give the picture a width and a height in its style.
+- `const answer = kit.lift(tl, '#app img', [21, 16, 24, 8], 1.5, { x: 960, y: 480, width: 1300, lean: [3, -9] })` takes that part out of the screen and holds it up, large and sharp, while the screen behind gets dark and soft. `answer.move(at, { x, y, width, lean })`, `answer.back(at)`. This is how an interface is shown: what counts, big, and where it comes from.
 
 Space
-- `const cam = kit.camera(tl, '#world', { x, y, zoom, turn })`, then `cam.to(at, { x, y, zoom, turn, seconds, ease })`, `cam.at('#thing', at, { zoom })`, `cam.drift(at, seconds)`, `cam.shake(at, power)`. The world can be as big as you like. `cam.behind(kit.stars('#root'))` puts dust behind it that moves by its distance; anything with `data-depth` can go there.
+- `const cam = kit.camera(tl, '#world', { x, y, zoom, turn })`, then `cam.to(at, { x, y, zoom, turn, seconds, ease })`, `cam.at('#thing', at, { zoom })` or `cam.at('#app img', at, { part: [21, 16, 24, 8], fill: 0.8 })`, `cam.drift(at, seconds)`, `cam.shake(at, power)`. The world can be as big as you like. `cam.behind(kit.stars('#root'))` puts dust behind it that moves by its distance; anything with `data-depth` can go there.
 - `kit.parallax(tl, '.layer', at, seconds, { x })` layers by `data-depth`. For a camera through a still photo: `depth`, then `kit.shot`. `kit.floor(host, 'checker' | 'grid')`.
 - `kit.punch(tl, what, at, { zoom, x, y, how })` a step closer on footage.
 - `kit.cut(tl, '#one', '#two', at, how, { dir, x, y, color, seconds })` whip, zoom, iris, push, flash, blot (ink), burn (light eats the film), panels, glitch: between two layers of one scene. `kit.glitch(tl, what, at)` for a hit in between.
-- `kit.place(node, '#root')` where something lies: x, y, width, height.
+- `kit.place(node, '#root')` where something lies: x, y, width, height. `kit.part('#app img', [21, 16, 24, 8], '#root')` where a part of a picture does.
 - `kit.grain(tl, '#root', seconds)` last, over everything. Class `kit-vignette`.
 
 ## What the engine draws
