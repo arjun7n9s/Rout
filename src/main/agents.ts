@@ -95,11 +95,13 @@ export function explain(agentId: AgentId, message: string, stderr: string): { me
 }
 
 export function describeError(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
+  const { message, data } = (error ?? {}) as { message?: unknown; data?: unknown };
+  const words = typeof message === 'string' ? message : String(error);
+  // "Internal error" helps nobody. What went wrong is next to it.
+  if (data && /^(invalid (params|request)|internal error)\.?$/i.test(words)) {
+    return `${words}: ${(typeof data === 'string' ? data : ((data as { details?: string }).details ?? JSON.stringify(data))).slice(0, 400)}`;
   }
-  const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === 'string' ? message : String(error);
+  return words;
 }
 
 export function killTree(pid: number | undefined): void {
