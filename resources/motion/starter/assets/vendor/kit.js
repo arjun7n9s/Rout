@@ -435,7 +435,7 @@
      */
     enter(tl, what, at, how = 'rise', { by, each, seconds, from = 'start' } = {}) {
       const plans = {
-        rise: { by: 'words', each: 0.055, seconds: 0.62, ease: 'expo.out', mask: true, start: { yPercent: 118, rotation: 4 }, end: { yPercent: 0, rotation: 0 } },
+        rise: { by: 'words', each: 0.055, seconds: 0.62, ease: 'expo.out', mask: true, start: { yPercent: 140, rotation: 4 }, end: { yPercent: 0, rotation: 0 } },
         blur: { by: 'words', each: 0.07, seconds: 0.2, ease: 'power3.out', start: { opacity: 0, filter: 'blur(9px)' }, end: { opacity: 1, filter: 'blur(0px)' } },
         slam: { by: 'words', each: 0.13, seconds: 0.24, ease: 'power4.in', start: { opacity: 0, scale: 2.6 }, end: { opacity: 1, scale: 1 } },
         drop: { by: 'letters', each: 0.028, seconds: 0.5, ease: 'back.out(1.5)', start: { opacity: 0, y: '-0.7em', rotation: -9 }, end: { opacity: 1, y: 0, rotation: 0 } },
@@ -448,7 +448,9 @@
       const parts = by === 'whole' ? all(what) : kit.split(what, by ?? plan.by, { mask: plan.mask });
       const step = each ?? plan.each;
       const length = seconds ?? plan.seconds;
-      tl.fromTo(parts, plan.start, { ...plan.end, duration: length, ease: plan.ease, stagger: { each: step, from } }, at);
+      // In one piece there is no mask to come out of.
+      const hidden = by === 'whole' && plan.mask;
+      tl.fromTo(parts, { ...plan.start, ...(hidden ? { opacity: 0, yPercent: 60 } : {}) }, { ...plan.end, ...(hidden ? { opacity: 1 } : {}), duration: length, ease: plan.ease, stagger: { each: step, from } }, at);
       return at + length + step * Math.max(0, parts.length - 1);
     },
 
