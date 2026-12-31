@@ -253,6 +253,7 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
                 <span className="m-board-text">
                   <em>
                     {shot.from.toFixed(1)}–{shot.to.toFixed(1)}
+                    {shot.size ? <i>{shot.size}</i> : null}
                   </em>
                   {shot.peak ? <b title="The shot this film is made for">Peak</b> : null}
                   {shot.see}
