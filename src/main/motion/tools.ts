@@ -48,7 +48,7 @@ export interface StepEnd {
 /** The side of the chat a tool sees. */
 export interface Stage {
   step: (tool: string, title: string) => (end: StepEnd) => Promise<void>;
-  choice: (question: string, options: MotionOption[]) => void;
+  choice: (question: string, options: MotionOption[], film?: boolean) => void;
   board: (plan: Plan) => void;
   movie: (made: Exported) => void;
   seek: (time: number) => void;
@@ -1575,15 +1575,20 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'ask',
-      'Puts a question with choices in front of the person: directions for the film, looks, a cut to pick. Give two to four that really differ, and show them, don\'t describe them: scene plays a scene as a moving sample (write it to compositions/, keep it off the timeline, 3 to 5 seconds), image shows a picture that is in the film. Then end your turn: the answer is their next message. Ask when the answer changes the work, not to be polite.',
+      'Puts a question with choices in front of the person: directions for the film, looks, a cut to pick. Give two to four that really differ, and show them, don\'t describe them: scene plays a scene as a moving sample (write it to compositions/, keep it off the timeline, 3 to 5 seconds), image shows a picture that is in the film. Then end your turn: the answer is their next message. Ask when the answer changes the work, not to be polite. film: true asks them to show you something on their own screen: an app you can\'t open yourself, or what is behind a sign-in. They press a button, use the window as they always do, and you get the recording with everything they clicked and said. Say in the question what to show, in one or two steps.',
       {
         question: { type: 'string' },
-        options: { type: 'array', minItems: 2, maxItems: 6, items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' }, scene: { type: 'string', description: 'compositions/….html' }, image: { type: 'string' } }, required: ['label'] } },
+        film: { type: 'boolean', description: 'They answer by filming a window. Options aren\'t needed then' },
+        options: { type: 'array', maxItems: 6, items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' }, scene: { type: 'string', description: 'compositions/….html' }, image: { type: 'string' } }, required: ['label'] } },
       },
       () => 'Asking you',
       async (args, signal) => {
         const options: MotionOption[] = [];
-        for (const [i, option] of (args.options as Array<{ label: string; detail?: string; image?: string; scene?: string }>).entries()) {
+        const given = Array.isArray(args.options) ? (args.options as Array<{ label: string; detail?: string; image?: string; scene?: string }>) : [];
+        if (given.length < 2 && !args.film) {
+          throw new Error('Give two to four options, or film: true to be shown something.');
+        }
+        for (const [i, option] of given.entries()) {
           const path = option.image?.replace(/^\/+/, '');
           const made: MotionOption = { id: String(i + 1), label: String(option.label).slice(0, 90), ...(option.detail ? { detail: String(option.detail).slice(0, 260) } : {}), ...(path && existsSync(film.path(path)) ? { image: path } : {}) };
           if (option.scene) {
@@ -1592,10 +1597,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           }
           options.push(made);
         }
-        stage.choice(text(args.question), options);
+        stage.choice(text(args.question), options, Boolean(args.film));
         return { text: 'The person sees the question now. End your turn here, without repeating it. Their answer comes as the next message.', say: { title: 'Asked you' } };
       },
-      { needs: ['question', 'options'], looks: true },
+      { needs: ['question'], looks: true },
     ),
 
     tool(
