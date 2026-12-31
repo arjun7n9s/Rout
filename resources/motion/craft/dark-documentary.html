@@ -1,0 +1,68 @@
+<!--
+Dark documentary
+group: style
+also: after effects documentary, vox dark, magnates media style, business documentary, investigation, biography edit, johnny harris dark, true story
+feels: tense, clever, somebody knows something
+use: true stories about people, companies and money, 45 s to 10 min
+not: without facts: every shot carries one
+how: the world is black and quiet, and out of it come single things: a cutout, a headline, a number, a line. Each chapter has one flat colour of its own. Between dense shots the frame is empty for a moment, so that one word can fall into it
+cut: 0.6, 1.8
+pace: 1.2 s in the middle, but in waves: three shots of 0.3 s, then one of 3 to 6. After every chapter half a second of black
+type: small words one at a time in the exact middle, wide apart, for the voice; one huge serif italic behind a person for the name; typed letters of one width for dates and files; a big number for the one figure
+colours: black, off-white, and one colour for each chapter, as a whole frame or as a line: blue, red, yellow-green. People in black and white with a white edge like a sticker and two or three thin outlines behind them
+pictures: portraits cut out, headlines from the real page, a map, one line of a share price over a photo, documents with bars, a chart of who belongs to whom
+order: a small word, a small word, a question; the person with the name; how it started, on paper; the line that falls; the number; a wall of what everybody wrote; black; one quiet sentence to end on
+sound: a low pulse, paper, a camera, a marker, a hit under names. The voice close and slow. Real silence in the black
+with: decode, lifted-out, colour-chapters, who-knows-whom, redacted, highlight, line-in-the-land, found-you, rolling-number, silence
+see: 0.4, 1.0, 1.9, 2.7, 3.6, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0a0a0c; }
+  .dd { position: absolute; inset: 0; overflow: hidden; background: #0a0a0c; }
+  .dd > p { position: absolute; left: 0; right: 0; top: 508px; margin: 0; text-align: center; font: 500 52px/1 Inter; letter-spacing: -.01em; color: #f3f0e8; }
+  #dd-1 { font: 500 52px/1 Inter; color: #f3f0e8; }
+  #dd-blue { background: #1b34e8; }
+  #dd-name { position: absolute; left: 96px; top: 300px; margin: 0; font: italic 700 470px/1 "Playfair Display"; letter-spacing: -.05em; color: #fff; }
+  .dd-who { position: absolute; left: 790px; top: -4px; width: 1200px; filter: grayscale(1) contrast(1.3) drop-shadow(5px 0 0 #fff) drop-shadow(-5px 0 0 #fff) drop-shadow(0 -5px 0 #fff); }
+  #dd-fall { background: #0a0a0c; }
+  #dd-fall > img { position: absolute; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(.5) contrast(1.5); }
+  #dd-fall svg { position: absolute; left: 0; top: 0; }
+  #dd-fall path { fill: none; stroke: #ff2b2b; stroke-width: 9; stroke-linejoin: miter; }
+  #dd-days { position: absolute; left: 0; right: 0; top: 300px; margin: 0; text-align: center; font: 700 430px/1 Inter; letter-spacing: -.07em; color: #f3f0e8; }
+</style>
+<div id="root" data-composition-id="dark-documentary" data-width="1920" data-height="1080" data-duration="5.9">
+  <div class="dd" id="dd-1"></div>
+  <div class="dd" id="dd-blue"><h1 id="dd-name">nora</h1><img class="dd-who" src="stock/woman-cut.webp" alt=""></div>
+  <div class="dd" id="dd-fall"><img src="stock/worker.webp" alt=""><svg width="1920" height="1080"><path d="M-20 250 L160 300 L250 210 L390 330 L480 290 L610 470 L700 420 L820 610 L930 570 L1040 760 L1170 720 L1290 860 L1420 830 L1560 930 L1700 900 L1940 1010"/></svg></div>
+  <div class="dd" id="dd-count"><h1 id="dd-days"><span id="dd-n">0</span> days</h1></div>
+  <div class="dd" id="dd-end"><p>nobody called</p></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  show('#dd-1', 0);
+  kit.speak(tl, '#dd-1', [[['nobody', 0.2]], [['knew', 0.65]], [['her', 0.95]], [['name', 1.2]]], { size: 52, rise: 0, until: 1.55 });
+  show('#dd-blue', 1.6);
+  tl.fromTo('.dd-who', { y: 240, x: 60 }, { y: 0, x: 0, duration: 0.5, ease: 'expo.out' }, 1.6);
+  tl.fromTo('#dd-name', { x: 130 }, { x: 0, duration: 1.1, ease: 'expo.out' }, 1.6);
+  show('#dd-fall', 2.75);
+  tl.fromTo('#dd-fall > img', { scale: 1.12 }, { scale: 1.03, duration: 1, ease: 'power2.out' }, 2.75);
+  kit.draw(tl, '#dd-fall path', 2.8, { seconds: 0.62, ease: 'power1.in' });
+  kit.cut(tl, '#dd-fall', '#dd-count', 3.6, 'blocks', { seconds: 0.24, first: ['#ff2b2b', '#f3f0e8', '#0a0a0c'] });
+  last = '#dd-count';
+  kit.count(tl, '#dd-n', 3.62, { from: 90, to: 11, seconds: 0.7 });
+  show('#dd-end', 4.75);
+  tl.fromTo('#dd-end p', { opacity: 0 }, { opacity: 1, duration: 0.4 }, 5.0);
+  kit.grain(tl, '#root', 5.9, { amount: 0.2 });
+  window.__timelines['dark-documentary'] = tl;
+})();
+</script>
+</template>
