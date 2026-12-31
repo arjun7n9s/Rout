@@ -87,6 +87,12 @@ const offered = await hints('make it hit harder when the door slams');
 check('a wish brings up what fits, thanks bring up nothing', () => {
   assert.match(offered, /slam|impact|shake/);
 });
+const several = await hints("1. way too many windows open, a total mess. 2. then everything stops and it gets cut in half like with a katana. 3. big words, your agents, your browser, your code. 4. the logo at the end in metal");
+check('somebody who wants four things gets something for each', () => {
+  assert.match(several, /window-swarm/);
+  assert.match(several, /slash/);
+  assert.match(several, /logo-in-metal/);
+});
 const quiet = await hints('thanks, looks good');
 check('and nobody is bothered after a thank you', () => assert.equal(quiet, ''));
 

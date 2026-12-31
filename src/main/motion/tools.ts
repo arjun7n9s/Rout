@@ -1522,9 +1522,20 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             ideas.push(`- shot ${i + 1}${shot.words ? ` (“${shot.words.slice(0, 60)}”)` : ''}: ${found.slice(0, 3).map(({ one }) => `${one.id}: ${one.title}`).join('; ')}`);
           }
         }
+        // A shot that describes a technique there is, and names another one: it would be built by hand.
+        const better: string[] = [];
+        for (const [i, shot] of shots.entries()) {
+          const near = await fitting(`${shot.see} ${shot.arrives ?? ''}`, { count: 6 });
+          const [best] = near;
+          const named = near.find(({ one }) => one.id === shot.technique)?.fit ?? 0;
+          if (best?.one.moves && best.one.id !== shot.technique && best.fit > 28 && best.fit > named * 2) {
+            better.push(`- shot ${i + 1} (“${shot.see.slice(0, 60)}”) is what ${best.one.id} does: ${best.one.title}`);
+          }
+        }
+        const there = better.length ? `\n\nThere already, with a scene to start from:\n${better.slice(0, 6).join('\n')}` : '';
         const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.') + more,
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : 'The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.') + there + more,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },

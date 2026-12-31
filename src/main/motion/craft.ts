@@ -123,10 +123,21 @@ const inShort = (one: Technique): string => `${one.id}${one.moves ? '' : ' (writ
 
 /** A few lines that go along with what the person said, so that nobody has to think of asking. */
 export async function hints(said: string, count = 5): Promise<string> {
-  const found = await fitting(said, { count });
-  const best = found[0]?.fit ?? 0;
-  const good = found.filter(({ fit }) => fit > 7 && fit > best * 0.45);
-  return good.length ? `From Rout's techniques, these may fit (craft gives you each with its scene):\n${good.map(({ one }) => `- ${one.id}: ${one.title}. ${(one.use || one.feels).replace(/\.$/, '')}`).join('\n')}` : '';
+  const whole = await fitting(said, { count });
+  const best = whole[0]?.fit ?? 0;
+  const found = new Map(whole.filter(({ fit }) => fit > 7 && fit > best * 0.45).map(({ one }) => [one.id, one]));
+  // Somebody who asks for four things gets something for each of them, not five things for the loudest.
+  const wishes = said.split(/[.!?;\n]+|,\s+(?=(?:and|then|that|it)\b)/i).filter((part) => part.trim().split(/\s+/).length > 3);
+  if (wishes.length > 2) {
+    for (const wish of wishes.slice(0, 12)) {
+      const [first] = await fitting(wish, { count: 1 });
+      if (first && first.fit > 11) {
+        found.set(first.one.id, first.one);
+      }
+    }
+  }
+  const good = [...found.values()].slice(0, count + 4);
+  return good.length ? `From Rout's techniques, these may fit (craft gives you each with its scene):\n${good.map((one) => `- ${one.id}: ${one.title}. ${(one.use || one.feels).replace(/\.$/, '')}`).join('\n')}` : '';
 }
 
 /** Everything that is known, by name. For the tool's description. */
