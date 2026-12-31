@@ -925,7 +925,8 @@
      *   const studio = kit.stage(tl, '#studio', { look: 'dark', floor: 'gloss', turn: -25, tilt: 8, far: 5, y: 0.6 });
      *   const laptop = studio.model('assets/laptop.glb', { size: 2, ry: 10 });     as big as its longest side
      *   laptop.screen('screen', 'assets/app.webp');  laptop.screen(2, 'screen', 'assets/app.mp4', { from: 1.5 });
-     *   laptop.part('lid').from(0.2, { rx: 95, seconds: 1.1 });  laptop.to(1, { ry: -10, seconds: 3 });  laptop.to(4, { apart: 0.8 })
+     *   laptop.part(['lid', 'screen'], { hinge: 'bottom front' }).from(0.2, { rx: 104, seconds: 1.2 });
+     *   laptop.to(1, { ry: -10, seconds: 3 });  laptop.to(4, { apart: 0.8, seconds: 1 });
      *   const pane = studio.card('assets/pane.webp', { size: 0.8, x: 1.1, y: 0.2, z: 0.3, ry: -20, float: 1 });
      *   const name = studio.solid('assets/logo.svg', { size: 3, stuff: 'chrome' });  studio.solid({ words: 'NIGHT', font: '900 Anton' }, …)
      *   name.from(0.3, { y: 2, rx: 90, seconds: 0.9, each: 0.06 });                piece by piece
@@ -953,7 +954,7 @@
         return { x, y: y + wave(4.1, 0) * 0.025, z, rx: rx + wave(5.3, 1) * 0.8, ry: ry + wave(6.7, 2) * 1.6, rz: rz + wave(4.7, 3) * 0.6, scale, glow };
       };
       /** Where the middle of a thing or a part is, wherever it has gone. */
-      const middle = ({ thing, name }, t) => made.spot(thing.index, name, poseOf(thing, t));
+      const middle = ({ thing, names }, t) => made.spot(thing.index, names, poseOf(thing, t));
       const at = (t) => {
         const now = Object.fromEntries(camera.names.map((name) => [name, camera.value(name, t)]));
         const [turn, tilt] = [radians(now.turn), radians(now.tilt)];
@@ -984,37 +985,50 @@
           things: things.map((thing) => ({
             pose: poseOf(thing, t),
             apart: thing.own.value('apart', t),
-            parts: [...thing.parts].map(([name, own]) => ({ name, pose: { ...Object.fromEntries(own.names.map((one) => [one, own.value(one, t)])), glow: 1 } })),
+            parts: [...thing.parts.values()].map(({ names, hinge, own }) => ({ names, hinge, pose: { ...Object.fromEntries(own.names.map((one) => [one, own.value(one, t)])), glow: 1 } })),
             screens: [...new Set(thing.screens.map(({ part }) => part))].map((part) => thing.screens.filter((one) => one.part === part)).map((shown) => shown.findLast((one) => t + 0.0001 >= one.at) ?? shown[0]).map(({ part, src, at: from, start, speed }) => ({ part, src, time: start + Math.max(0, t - from) * speed })),
             hidden: thing.shown.length > 0 && !(thing.shown.findLast((one) => t + 0.0001 >= one.at) ?? { on: !thing.shown[0].on }).on,
           })),
         };
       };
 
-      const add = (kind, name, spec, { size = 1, round = 0.025, thick = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', ...pose }) => {
+      const sides = { left: [0, -0.5], right: [0, 0.5], bottom: [1, -0.5], top: [1, 0.5], back: [2, -0.5], front: [2, 0.5] };
+      const add = (kind, name, spec, { size = 1, round = 0.025, thick = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], ...pose }) => {
         const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0 }, pose);
-        const thing = { index: things.length, own, name, parts: new Map(), screens: [], shown: [], spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick, gloss, deep, bevel, stuff, color, axis } };
+        const thing = { index: things.length, own, name, parts: new Map(), screens: [], shown: [], spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick, gloss, deep, bevel, stuff, color, axis, set } };
         things.push(thing);
         const pieces = spec.words ? spec.words.replace(/\s/g, '').length : 40;
         /** What can be done with a thing, and with each of its parts. */
-        const moves = (track, part) => ({
-          on: { thing, name: part },
+        const moves = (track, names) => ({
+          on: { thing, names },
           to(when, { seconds: long = 0, ease = 'power2.inOut', ...where }) {
             Object.entries(where).forEach(([one, to]) => track.move(track.known(one), when, to, { seconds: long, ease }));
             return when + long;
           },
           from(when, { seconds: long = 0.9, ease = 'expo.out', each = 0, ...where }) {
-            if (each && !part) return Math.max(...Array.from({ length: pieces }, (_, i) => handle.part(String(i + 1)).from(when + i * each, { seconds: long, ease, ...where })));
+            if (each && !names.length) return Math.max(...Array.from({ length: pieces }, (_, i) => handle.part(String(i + 1)).from(when + i * each, { seconds: long, ease, ...where })));
             Object.entries(where).forEach(([one, from]) => track.arrive(track.known(one), when, from, { seconds: long, ease }));
             return when + long;
           },
         });
         const handle = {
-          ...moves(own, ''),
-          /** One of its parts, by name. It turns round its own middle. The letters of words and the pieces of a logo are '1', '2', … */
-          part(part) {
-            if (!thing.parts.has(part)) thing.parts.set(part, numbers(`${name}, ${part}`, placing));
-            return moves(thing.parts.get(part), part);
+          ...moves(own, []),
+          /**
+           * One of its parts by name, or several that move as one. They turn round their middle, or round a hinge at their edge:
+           * laptop.part(['lid', 'screen'], { hinge: 'bottom front' }). The letters of words and the pieces of a logo are '1', '2', …
+           */
+          part(which, { hinge = '' } = {}) {
+            const names = [which].flat();
+            const key = `${names.join(', ')} ${hinge}`;
+            if (!thing.parts.has(key)) {
+              const at = [0, 0, 0];
+              for (const side of hinge.split(/\s+/).filter(Boolean)) {
+                if (!sides[side]) throw new Error(`A hinge is at ${Object.keys(sides).join(', ')}, or two of them, not at ${side}.`);
+                at[sides[side][0]] = sides[side][1];
+              }
+              thing.parts.set(key, { names, hinge: at, own: numbers(`${name}, ${names.join(' and ')}`, placing) });
+            }
+            return moves(thing.parts.get(key).own, names);
           },
           /** A picture or a film on one of its parts. from: where the film starts, speed: how fast it runs. */
           screen(...how) {
@@ -1047,7 +1061,7 @@
           const [wide, high] = [box.offsetWidth || 1920, box.offsetHeight || 1080];
           ['x', 'y', 'z'].forEach((name, i) => camera.move(name, when, () => middle(on, end)[i], { seconds: long, ease }));
           camera.move('far', when, () => {
-            const { size } = made.box(on.thing.index, on.name);
+            const { size } = made.box(on.thing.index, on.names);
             const scale = on.thing.own.value('scale', end);
             const lens = camera.value('lens', end) / 24;
             return Math.max((Math.max(size[0], size[2] * 0.8) * lens * high) / wide, size[1] * lens) * (scale / fill) + (size[2] / 2) * scale;
@@ -1097,7 +1111,7 @@
       box.append(picture);
       const starts = new Map();
       const spots = () => pins.map(({ on, point }) => {
-        const { x, y, far, seen } = made.where(clock.t, box.offsetWidth / box.offsetHeight, on.thing.index, on.name, point);
+        const { x, y, far, seen } = made.where(clock.t, box.offsetWidth / box.offsetHeight, on.thing.index, on.names, point);
         // How much further away it is than at first.
         if (!starts.has(on)) starts.set(on, far);
         return [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5, Math.round((far / starts.get(on)) * 1e4) / 1e4, seen ? 1 : 0];
@@ -1140,7 +1154,7 @@
         const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src }) => ({ thing, part, src })));
         const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, at });
         things.forEach(({ name, parts, screens, spec }, i) => {
-          for (const part of [...parts.keys(), ...(spec.kind === 'model' ? screens.map((one) => one.part) : [])]) {
+          for (const part of [...[...parts.values()].flatMap((one) => one.names), ...(spec.kind === 'model' ? screens.map((one) => one.part) : [])]) {
             if (!opened.parts[i].includes(part) && !/^\d+$/.test(part)) throw new Error(`${name} has no part called ${part}. It has ${opened.parts[i].join(', ')}.`);
           }
         });

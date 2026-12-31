@@ -26,9 +26,16 @@ export interface Pose {
   glow: number;
 }
 
+/** Parts that move as one, round a hinge: a place in the box round them, from -0.5 to 0.5 each way. */
+export interface Moved {
+  names: string[];
+  hinge: [number, number, number];
+  pose: Pose;
+}
+
 export interface ThingNow {
   pose: Pose;
-  parts: Array<{ name: string; pose: Pose }>;
+  parts: Moved[];
   /** The picture on a part: its file, and where in it we are when it's a film. */
   screens: Array<{ part: string; src: string; time: number }>;
   /** How far its parts are pulled from each other: at 1 the outermost have gone half the size of the thing. */
@@ -57,6 +64,8 @@ export interface ThingSpec {
   color: string;
   /** Along which line its parts come apart: x, y or z, or nothing for every direction. */
   axis: string;
+  /** How a model is turned before it is put down, in degrees: something that lies can stand this way. */
+  set: [number, number, number];
 }
 
 /** Everything the studio needs to know about one moment. */
@@ -101,9 +110,10 @@ const RIGS: Record<string, Rig> = {
     shade: 0.72,
     pool: 0,
   },
-  // A dark room, strips of light along the edges: for metal, glass and screens.
+  // A dark room, strips of light along the edges, and low in front something pale that the faces of things mirror: for metal,
+  // glass and screens.
   dark: {
-    room: [{ at: [-6, 3, -2], size: [1.1, 7], color: '#ffffff', power: 16 }, { at: [6, 3, -2.5], size: [0.8, 7], color: '#dfe9ff', power: 13 }, { at: [0, 7, 1], size: [7, 1.6], color: '#ffffff', power: 7 }, { at: [0, 3.4, 9], size: [10, 5], color: '#dfe6f5', power: 0.2 }],
+    room: [{ at: [-6, 3, -2], size: [1.1, 7], color: '#ffffff', power: 16 }, { at: [6, 3, -2.5], size: [0.8, 7], color: '#dfe9ff', power: 13 }, { at: [0, 7, 1], size: [7, 1.6], color: '#ffffff', power: 7 }, { at: [0, 3.4, 9], size: [10, 5], color: '#dfe6f5', power: 0.2 }, { at: [0, -0.7, 9], size: [15, 4.6], color: '#c4d2ee', power: 0.34 }],
     walls: ['#06070a', 1],
     key: { at: [-3, 7, 3.5], color: '#ffffff', power: 1.5, soft: 1.6 },
     rim: { at: [4.5, 3.5, -6], color: '#d6e4ff', power: 2.6 },
@@ -133,7 +143,7 @@ const RIGS: Record<string, Rig> = {
   },
   // Two coloured tubes in the dark.
   neon: {
-    room: [{ at: [-5.5, 2.5, 0.5], size: [0.7, 7], color: '#ff2f7d', power: 30 }, { at: [5.5, 2.5, -0.5], size: [0.7, 7], color: '#22c7ff', power: 30 }, { at: [0, 7, 0], size: [3, 3], color: '#8d7bff', power: 1.6 }],
+    room: [{ at: [-5.5, 2.5, 0.5], size: [0.7, 7], color: '#ff2f7d', power: 30 }, { at: [5.5, 2.5, -0.5], size: [0.7, 7], color: '#22c7ff', power: 30 }, { at: [0, 7, 0], size: [3, 3], color: '#8d7bff', power: 1.6 }, { at: [0, -0.7, 9], size: [15, 4.6], color: '#8a78d8', power: 0.1 }],
     walls: ['#07060c', 1],
     key: { at: [-5, 4, 3], color: '#ff4d93', power: 2.1, soft: 1.1 },
     rim: { at: [5, 3.5, -3], color: '#3bd0ff', power: 3 },
@@ -143,7 +153,6 @@ const RIGS: Record<string, Rig> = {
   },
 };
 
-const STILL: Pose = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1, glow: 1 };
 const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 /** Numbers that fill a square evenly however many are taken, always the same ones. */
 const spread = (index: number, base: number): number => {
@@ -325,10 +334,12 @@ interface Panel {
 
 interface Part {
   node: Object3D;
-  matrix: Matrix4;
-  /** Its middle: among its neighbours, and on itself. */
-  pivot: Vector3;
-  middle: Vector3;
+  /** How it stands by itself, and what it stands in, there and back. */
+  rest: Matrix4;
+  home: Matrix4;
+  back: Matrix4;
+  /** The room it takes up in the thing. */
+  box: Box3;
   /** Where it goes when the thing comes apart. */
   way: Vector3;
 }
@@ -418,10 +429,12 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   const holder = new Group();
   const parts: Thing['parts'] = new Map();
   const faces: Thing['faces'] = new Map();
-  const part = (name: string, node: Object3D, root: Object3D): void => {
-    const middle = new Box3().setFromObject(node).getCenter(new Vector3());
+  const part = (name: string, node: Object3D): void => {
     node.updateMatrix();
-    parts.set(name, { node, matrix: node.matrix.clone(), pivot: (node.parent ?? root).worldToLocal(middle.clone()), middle: node.worldToLocal(middle.clone()), way: middle });
+    node.updateWorldMatrix(true, true);
+    const box = new Box3().setFromObject(node);
+    const home = (node.parent as Object3D).matrixWorld.clone();
+    parts.set(name, { node, rest: node.matrix.clone(), home, back: home.clone().invert(), box, way: box.getCenter(new Vector3()) });
     node.matrixAutoUpdate = false;
   };
   const done = (lift = 0): Thing => {
@@ -512,7 +525,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
       }
       stand.add(letter);
       holder.updateMatrixWorld(true);
-      part(String(i + 1), letter, stand);
+      part(String(i + 1), letter);
     });
     if (spec.stuff === 'glow') {
       // About half of the box round letters is letters.
@@ -523,6 +536,9 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   }
   const { scene } = await new GLTFLoader().loadAsync(url(spec.src));
   // It stands on the ground, in the middle, as big as it was asked for.
+  const [sx, sy, sz] = spec.set.map(radians);
+  scene.rotation.set(sx, sy, sz, 'YXZ');
+  scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene);
   const [size, middle] = [box.getSize(new Vector3()), box.getCenter(new Vector3())];
   const factor = spec.size / Math.max(size.x, size.y, size.z, 1e-6);
@@ -540,7 +556,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
       [mesh.material].flat().forEach((material) => lit(material as MeshStandardMaterial));
     }
     if (node.name && node !== scene && !parts.has(node.name)) {
-      part(node.name, node, scene);
+      part(node.name, node);
       if (mesh.isMesh) {
         faces.set(node.name, mesh);
       }
@@ -692,13 +708,13 @@ export interface Drawn {
   draw(canvas: HTMLCanvasElement, time: number, width: number, height: number, pictures: number, shutter: number): void;
   /** Winds the films on screens to a moment, and says whether there was anything to wind. Everything else is there already. */
   ready(time: number): Promise<boolean>;
-  /** Where a point of a thing, or of a part of it, is in the picture: 0 to 1 from left and top, and how far from the camera. */
-  where(time: number, shape: number, thing: number, part: string, point: [number, number, number]): { x: number; y: number; far: number; seen: boolean };
+  /** Where a point of a thing, or beside some of its parts, is in the picture: 0 to 1 from left and top, and how far off. */
+  where(time: number, shape: number, thing: number, names: string[], point: [number, number, number]): { x: number; y: number; far: number; seen: boolean };
   /** The parts of each thing by name. */
   parts: string[][];
-  /** How big a thing or a part is and where its middle is, from the thing's foot, and where that is with the thing in a pose. */
-  box(thing: number, part: string): { size: number[]; middle: number[] };
-  spot(thing: number, part: string, pose: Pose): number[];
+  /** How big a thing or some of its parts are and where their middle is, from its foot, and where that is with it in a pose. */
+  box(thing: number, names: string[]): { size: number[]; middle: number[] };
+  spot(thing: number, names: string[], pose: Pose): number[];
 }
 
 /** Builds a studio. It can be drawn once everything in it is here. */
@@ -723,7 +739,20 @@ export async function open(studio: Studio): Promise<Drawn> {
     throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
   })));
 
-  const resting = new Map(things.flatMap(({ parts }) => [...parts.values()]).map((part): [Part, Box3] => [part, new Box3().setFromObject(part.node)]));
+  const boxes = new Map<string, { size: number[]; middle: number[] }>();
+  /** The room some parts take up together, or the whole thing: how big it is, and its middle from the thing's foot. */
+  const boxOf = (thing: number, names: string[]): { size: number[]; middle: number[] } => {
+    const key = `${thing} ${names.join('+')}`;
+    let known = boxes.get(key);
+    if (!known) {
+      const { size, centre, lift, parts } = things[thing];
+      const all = names.flatMap((name) => parts.get(name)?.box ?? []);
+      const box = all.reduce((sum, one) => sum.union(one), new Box3());
+      known = all.length ? { size: box.getSize(new Vector3()).toArray(), middle: box.getCenter(new Vector3()).toArray() } : { size: size.toArray(), middle: [centre.x, centre.y + lift, centre.z] };
+      boxes.set(key, known);
+    }
+    return known;
+  };
 
   const scene = new Scene();
   scene.environment = roomOf(look);
@@ -840,19 +869,29 @@ export async function open(studio: Studio): Promise<Drawn> {
       holder.position.set(pose.x, pose.y + lift, pose.z);
       holder.rotation.set(radians(pose.rx), radians(pose.ry), radians(pose.rz), 'YXZ');
       holder.scale.setScalar(Math.max(1e-4, pose.scale));
-      const moved = new Map(parts.map((one) => [one.name, one.pose]));
+      const moves = new Map<string, Matrix4>();
+      for (const { names, hinge, pose: own } of parts) {
+        // Round the hinge, then along, in metres of the thing.
+        const { size, middle } = boxOf(i, names);
+        const [hx, hy, hz] = middle.map((value, k) => value + size[k] * hinge[k]);
+        step.makeRotationFromEuler(new Euler(radians(own.rx), radians(own.ry), radians(own.rz), 'YXZ')).scale(spot.setScalar(Math.max(1e-4, own.scale)));
+        const move = new Matrix4().makeTranslation(hx + own.x, hy + own.y, hz + own.z).multiply(step).multiply(place.makeTranslation(-hx, -hy, -hz));
+        for (const name of names) {
+          const before = moves.get(name);
+          moves.set(name, before ? move.clone().multiply(before) : move);
+        }
+      }
       for (const [name, part] of known) {
-        const own = moved.get(name);
-        if (!own && !apart && !part.node.userData.moved) {
+        const move = moves.get(name);
+        if (!move && !apart && !part.node.userData.moved) {
           continue;
         }
-        part.node.userData.moved = Boolean(own ?? apart);
-        // Round its own middle, then along. A part is as big as its thing, so its way is in metres too.
-        const unit = (1 / (part.node.parent ?? holder).getWorldScale(spot).x) * holder.scale.x;
-        const { x, y, z, rx, ry, rz, scale } = own ?? STILL;
-        step.makeRotationFromEuler(new Euler(radians(rx), radians(ry), radians(rz), 'YXZ')).scale(spot.setScalar(Math.max(1e-4, scale)));
-        turned.makeTranslation(part.pivot.x + (x + part.way.x * apart) * unit, part.pivot.y + (y + part.way.y * apart) * unit, part.pivot.z + (z + part.way.z * apart) * unit).multiply(step).multiply(place.makeTranslation(-part.pivot.x, -part.pivot.y, -part.pivot.z));
-        part.node.matrix.copy(turned.multiply(part.matrix));
+        part.node.userData.moved = Boolean(move ?? apart);
+        turned.makeTranslation(part.way.x * apart, part.way.y * apart, part.way.z * apart);
+        if (move) {
+          turned.multiply(move);
+        }
+        part.node.matrix.copy(part.back).multiply(turned).multiply(part.home).multiply(part.rest);
         part.node.matrixWorldNeedsUpdate = true;
       }
       for (const { part, src } of screens) {
@@ -913,18 +952,12 @@ export async function open(studio: Studio): Promise<Drawn> {
     });
   };
 
-  const boxOf = (thing: number, name: string): { size: number[]; middle: number[] } => {
-    const { size, centre, lift, parts } = things[thing];
-    const box = resting.get(parts.get(name) as Part);
-    return { size: (box ? box.getSize(new Vector3()) : size).toArray(), middle: (box ? box.getCenter(new Vector3()) : centre.clone().setY(centre.y + lift)).toArray() };
-  };
-
   return {
     parts: things.map(({ parts }) => [...parts.keys()]),
     box: boxOf,
-    spot(thing, name, pose) {
+    spot(thing, names, pose) {
       const { lift } = things[thing];
-      const [x, y, z] = boxOf(thing, name).middle;
+      const [x, y, z] = boxOf(thing, names).middle;
       return new Vector3(x, y - lift, z).multiplyScalar(pose.scale).applyEuler(new Euler(radians(pose.rx), radians(pose.ry), radians(pose.rz), 'YXZ')).add(new Vector3(pose.x, pose.y + lift, pose.z)).toArray();
     },
     async ready(time) {
@@ -934,15 +967,17 @@ export async function open(studio: Studio): Promise<Drawn> {
       })));
       return wound.some(Boolean);
     },
-    where(time, shape, thing, part, point) {
+    where(time, shape, thing, names, point) {
       const now = studio.at(time);
       put(now);
       frame(now.camera, shape);
       const { holder, parts, lift } = things[thing];
       holder.updateWorldMatrix(true, true);
-      const own = parts.get(part);
-      // Beside a part, or on the thing itself, whose middle is where it stands.
-      const at = own ? own.node.localToWorld(own.middle.clone()).add(holder.localToWorld(new Vector3(...point)).sub(holder.localToWorld(new Vector3()))) : holder.localToWorld(new Vector3(point[0], point[1] - lift, point[2]));
+      const part = parts.get(names[0]);
+      const at = part
+        ? // Beside the middle of the parts, wherever they have gone.
+          new Vector3(...boxOf(thing, names).middle).applyMatrix4(turned.copy(part.home).multiply(part.rest).invert().premultiply(part.node.matrixWorld)).add(holder.localToWorld(new Vector3(...point)).sub(holder.localToWorld(new Vector3())))
+        : holder.localToWorld(new Vector3(point[0], point[1] - lift, point[2]));
       const far = at.clone().applyMatrix4(camera.matrixWorldInverse).z;
       at.project(camera);
       return { x: at.x / 2 + 0.5, y: 0.5 - at.y / 2, far: -far, seen: far < 0 && holder.visible };
