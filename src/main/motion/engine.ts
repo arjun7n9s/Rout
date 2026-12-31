@@ -2,8 +2,8 @@
 // for faults, and writes the finished video. It reads the same pages the preview plays.
 import { nativeImage } from 'electron';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { availableParallelism } from 'node:os';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { availableParallelism, freemem } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { FilmClip } from '../../shared/motion';
 import type { Film } from './films';
@@ -297,9 +297,10 @@ export async function exportFilm(
   if (options.resolution) {
     args.push('--resolution', options.resolution);
   }
-  args.push('-w', String(Math.max(2, availableParallelism() - 4)));
-  try {
-    const ran = await engine(film, args, {
+  // One drawing process can take a gigabyte, and more than eight only stand in each other's way.
+  const most = Math.max(2, Math.min(8, availableParallelism() - 2, Math.floor((freemem() * 0.7) / 1.1e9)));
+  const draw = (hands: number): Promise<Ran> =>
+    engine(film, [...args, '-w', String(hands)], {
       timeout: 60 * 60_000,
       signal,
       onLine: (text) => {
@@ -312,11 +313,16 @@ export async function exportFilm(
         }
       },
     });
+  try {
+    let ran = await draw(most);
+    // A heavy film can be too much for that many at once.
+    if (ran.code !== 0 && most > 2 && !signal?.aborted && /drawing process|memory/i.test(ran.stderr)) {
+      ran = await draw(2);
+    }
     const made = await stat(making).catch(() => null);
     if (ran.code !== 0 || !made?.size) {
       throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).filter(Boolean).slice(-3).join(' ') || 'The film engine wrote no video.');
     }
-    const { rename } = await import('node:fs/promises');
     await rename(making, film.path(rel));
     const seconds = options.range ? options.range[1] - options.range[0] : (film.timeline?.duration ?? 0);
     return { path: film.path(rel), rel, seconds, bytes: made.size };
