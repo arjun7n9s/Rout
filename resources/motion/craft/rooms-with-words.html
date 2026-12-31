@@ -1,0 +1,85 @@
+<!--
+Rooms with words in them
+group: style
+also: cinematic text in scene, moody typography, dark room edit, lamp light, environmental typography film, night edit, poem film
+feels: late at night, intimate, a thought one can walk into
+use: poems, monologues, songs, a brand with something to say; 15 to 40 s
+not: in daylight, or with much text
+how: a few dark places, each lit by one lamp, and the words of the text are in them: painted on the wall by that lamp, on the screen of an old set, in a frame, behind somebody's shoulder. Nothing lies on top of the picture. Now and then somebody has scribbled on it with light
+cut: 0.8, 1.8
+pace: about 1 s a shot, one of 4 s in the middle, the camera always moving a little: towards the words
+type: narrow and tall, one word at a time, in the colour of the lamp (yellow-green, amber), as large as its wall
+colours: black for two thirds of every frame, one lamp colour, a red one time for the turn. Low, warm light, never grey
+pictures: rooms, corridors, bars, windows, backs of heads, an old television, a lamp. Photos are enough: they get a slow camera and dust
+order: a dark room and the first word; three rooms with one word each; a scribble round the word it's about; the same room in red; the last line typed on black, the cursor goes on blinking
+sound: room tone, a hum, one voice close to the ear. A switch, a pencil. Music from the next room
+with: in-the-room, tv-in-the-room, read-by-light, lamp-on, photo-in-depth, typewriter, through-a-wall
+see: 0.5, 1.1, 1.9, 2.5, 3.2, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #050505; }
+  .rw { position: absolute; inset: 0; overflow: hidden; background: #050505; }
+  .rw > img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  #rw-1 > img { filter: brightness(.55) contrast(1.15) saturate(.4); }
+  #rw-2 > img { filter: brightness(.36) contrast(1.4) sepia(.35); }
+  #rw-3 > img { filter: brightness(1.05) contrast(1.05) grayscale(1); }
+  .rw-flat { position: absolute; overflow: hidden; white-space: nowrap; }
+  .rw-flat span { display: block; font: 400 400px/.9 "League Gothic"; letter-spacing: .01em; color: #e6ff7a; }
+  .rw-lamp { position: absolute; inset: 0; background: radial-gradient(ellipse 46% 60% at var(--x) var(--y), transparent 20%, rgba(0, 0, 0, .84) 100%); }
+  #rw-end p { position: absolute; left: 640px; top: 506px; margin: 0; font: 400 48px/1.3 "Space Mono"; color: #e6ff7a; white-space: nowrap; }
+  #rw-end i { position: absolute; left: 644px; top: 512px; width: 24px; height: 48px; background: #e6ff7a; }
+</style>
+<div id="root" data-composition-id="rooms-with-words" data-width="1920" data-height="1080" data-duration="5.7">
+  <div class="rw" id="rw-1"><img src="stock/park.webp" alt=""><div class="rw-flat" id="rw-late" style="width:660px;height:360px"><span data-layout-allow-overflow>STAY</span></div><div class="rw-lamp" style="--x:21%;--y:78%"></div></div>
+  <div class="rw" id="rw-2"><img src="stock/tv.webp" alt=""><div class="rw-flat" id="rw-glass" style="width:900px;height:690px;border-radius:70px"><span data-layout-allow-overflow style="text-align:center;font-size:560px;padding-top:80px">UP</span></div><div class="rw-lamp" style="--x:42%;--y:46%"></div></div>
+  <div class="rw" id="rw-3"><img src="stock/woman.webp" alt=""><div class="rw-flat" id="rw-wall" style="width:560px;height:360px"><span data-layout-allow-overflow>LATE</span></div><div class="rw-lamp" style="--x:26%;--y:40%"></div></div>
+  <div class="rw" id="rw-end"><p>nothing good is quick</p><i></i></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Hard cuts from shot to shot.
+  let last = null;
+  const show = (id, at) => {
+    if (last) kit.cut(tl, last, id, at, 'dissolve', { seconds: 0.001 });
+    last = id;
+  };
+  show('#rw-1', 0);
+  kit.onto('#rw-late', '#rw-1 > img', [[2, 63], [27.5, 63.5], [37, 90], [1, 92]], 'lighter', { much: 0.7, soft: 0.8 });
+  tl.fromTo('#rw-1', { scale: 1.02, transformOrigin: '16% 88%' }, { scale: 1.12, transformOrigin: '16% 88%', duration: 1.3, ease: 'none' }, 0);
+  // The lamp goes on: twice nothing, then light.
+  tl.fromTo('#rw-1', { filter: 'brightness(0.06)' }, { filter: 'brightness(0.8)', duration: 0.04 }, 0.15);
+  tl.set('#rw-1', { filter: 'brightness(0.1)' }, 0.22);
+  tl.to('#rw-1', { filter: 'brightness(1.15)', duration: 0.12 }, 0.34);
+  show('#rw-2', 1.25);
+  kit.onto('#rw-glass', '#rw-2 > img', [[18, 18.6], [67.4, 19.8], [67.6, 70.2], [18.6, 70.4]], 'shines', { glow: 4 });
+  tl.fromTo('#rw-2', { scale: 1.1 }, { scale: 1.02, duration: 1.1, ease: 'power1.out' }, 1.25);
+  show('#rw-3', 2.25);
+  kit.onto('#rw-wall', '#rw-3 > img', [[4, 21], [32, 21], [32, 57], [4, 57]], 'lighter', { much: 0.76, soft: 0.8 });
+  tl.fromTo('#rw-3', { scale: 1.02, transformOrigin: '20% 40%' }, { scale: 1.12, transformOrigin: '20% 40%', duration: 1.9, ease: 'none' }, 2.25);
+  // Somebody has scribbled on it with light.
+  const ring = document.createElement('div');
+  ring.style.cssText = 'position:absolute;left:92px;top:236px;width:530px;height:380px';
+  document.querySelector('#rw-3').append(ring);
+  const scribble = kit.ink(ring, 'circle', { color: '#ff4a3d', width: 9, seed: 5 });
+  scribble[0].parentNode.style.filter = 'drop-shadow(0 0 7px #ff2a1c) drop-shadow(0 0 30px #ff2a1c)';
+  kit.draw(tl, scribble, 2.75, { seconds: 0.5 });
+  show('#rw-end', 4.1);
+  // The cursor goes along: every sign of this typeface is as wide as the next.
+  const line = document.querySelector('#rw-end p');
+  const said = line.textContent;
+  const step = line.offsetWidth / said.length;
+  const letters = kit.split(line, 'letters');
+  [...said].forEach((sign, i) => {
+    const at = 4.3 + i * 0.036 + (i > 12 ? 0.16 : 0);
+    if (sign !== ' ') tl.fromTo(letters[said.slice(0, i).replaceAll(' ', '').length], { opacity: 0 }, { opacity: 1, duration: 0.001 }, at);
+    tl.set('#rw-end i', { x: (i + 1) * step }, at);
+  });
+  [5.3, 5.5].forEach((at, i) => tl.set('#rw-end i', { opacity: i }, at));
+  kit.grain(tl, '#root', 5.7, { amount: 0.3 });
+  window.__timelines['rooms-with-words'] = tl;
+})();
+</script>
+</template>
