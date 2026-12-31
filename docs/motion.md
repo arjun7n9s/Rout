@@ -46,6 +46,10 @@ Give it the address of a web app, on the internet or running on your computer, a
 
 ![A full desktop, a cut through it, one number out of a screen, a form being filled in](motion-screens.webp)
 
+A program on your computer, or a page behind your sign-in, you show it yourself. Press the red dot, pick the window, and use it like you'd show it to a friend. Rout films it at 60 frames a second with the pointer left out, and draws one afterwards that goes where yours went, without the shaking, and turns into a hand over a button. It reads the name off everything you clicked, sees what opened because of it, and leaves out the seconds in which nothing happened. Talk while you do it, if you like: that becomes the voice, and the agent reads what you said about it. Which keys you press isn't looked at, only that something was typed. It needs FFmpeg 8.1.
+
+![Choosing a window, and two moments of the scene that comes of it](motion-show.webp)
+
 Out of a screenshot it can take one thing, a button or an answer, and hold it up while the rest goes dark behind it. It knows where things are because it can read: Windows comes with a reader for pictures, and nothing is uploaded for it. The same reader looks at each finished scene as small as a phone shows it, and tells the agent which words nobody will ever read there.
 
 ## What the agent can do
@@ -63,7 +67,7 @@ It gets these as MCP tools, whichever agent it is:
 | Footage | `footage`: levels set right or matched to another shot, looks, ramps, freezes, reframing that follows the subject, voice clean-up. `talk` cuts somebody by their words, without the ums. `track` follows a thing, so that a label sticks to it |
 | Sound | `speak`, `music`, `sound`, and `mix`, the desk: levels, music that steps back while somebody speaks (and does it again when you move the voice), a tape that stops, a voice over the phone or in a church |
 | 3D | `model` builds a thing from a script and names its parts, the studio films it. `blender`, when you have it, for cloth, smoke and things that break |
-| You | `storyboard` with the idea and what runs through the film, `ask` with moving samples, `remember` |
+| You | `storyboard` with the idea and what runs through the film, `ask` with moving samples, or to be shown a program, `remember` |
 | Others | `stranger`: somebody who has never seen the film watches it |
 | Out | `render` writes the video, or a folder for another editor |
 
