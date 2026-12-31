@@ -80,6 +80,8 @@ npm start
 
 `npm run dev` for hot reload, `npm run typecheck` for TypeScript, `npm run dist` to build the installer into `dist/`.
 
+To try a build next to the Rout you use every day, give it a profile of its own: `dist\win-unpacked\Rout.exe --profile=D:\rout-test`.
+
 There's a smoke test that starts the built app off-screen with a throwaway profile and goes through the main flows:
 
 ```
