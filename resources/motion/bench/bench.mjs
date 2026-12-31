@@ -471,6 +471,132 @@ async function depth({ home, src, out }) {
   return { width: full.width, height: full.height };
 }
 
+/** A picture small, soft and as plain numbers: for telling what moved from what only shimmers. */
+function softened(image, w, h, spread) {
+  const [, g] = canvas(w, h);
+  g.filter = `blur(${spread}px)`;
+  g.drawImage(image, 0, 0, w, h);
+  return g.getImageData(0, 0, w, h).data;
+}
+
+/** Everything that hangs together with a sure find, over the places that are only likely. */
+function spreading(sure, likely, w, h) {
+  const seen = new Uint8Array(w * h);
+  const parts = [];
+  for (let start = 0; start < w * h; start++) {
+    if (!sure[start] || seen[start]) {
+      continue;
+    }
+    const part = [start];
+    seen[start] = 1;
+    for (let i = 0; i < part.length; i++) {
+      const [x, y] = [part[i] % w, Math.floor(part[i] / w)];
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1], [x - 1, y - 1], [x + 1, y + 1], [x - 1, y + 1], [x + 1, y - 1]]) {
+        const next = ny * w + nx;
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !seen[next] && likely[next]) {
+          seen[next] = 1;
+          part.push(next);
+        }
+      }
+    }
+    parts.push(part);
+  }
+  return parts;
+}
+
+/**
+ * Holds the set still. first is a painted shot, src the same shot painted again with the actor moved: out gets the second
+ * one where something really moved, and the very same pixels as the first everywhere else, so nothing flickers when one
+ * follows the other. Says how much of the picture that was.
+ */
+async function hold({ first, src, out }) {
+  const [base, next] = await Promise.all([picture(first), picture(src)]);
+  const scale = 480 / Math.max(base.width, base.height);
+  const [w, h] = [Math.round(base.width * scale), Math.round(base.height * scale)];
+  const [a, b] = [softened(base, w, h, 1.1), softened(next, w, h, 1.1)];
+  const apart = (at, dx = 0, dy = 0) => {
+    const [x, y] = [Math.min(w - 1, Math.max(0, (at % w) + dx)), Math.min(h - 1, Math.max(0, Math.floor(at / w) + dy))];
+    const other = (y * w + x) * 4;
+    return Math.max(Math.abs(a[at * 4] - b[other]), Math.abs(a[at * 4 + 1] - b[other + 1]), Math.abs(a[at * 4 + 2] - b[other + 2]));
+  };
+  const [sure, likely] = [new Uint8Array(w * h), new Uint8Array(w * h)];
+  for (let i = 0; i < w * h; i++) {
+    const change = apart(i);
+    sure[i] = change > 24 ? 1 : 0;
+    likely[i] = change > 8 ? 1 : 0;
+  }
+  // However small: a spark that went out has to go out. Only what is a mere shimmer has to be plain to see.
+  const parts = spreading(sure, likely, w, h).filter((part) => part.length > w * h * 0.0004 || (part.length > 2 && part.some((at) => apart(at) > 36)));
+  const largest = Math.max(1, ...parts.map((part) => part.length));
+  // A thing that only slipped by a pixel or two between the paintings hasn't moved.
+  const moved = parts.filter((part) => {
+    if (part.length > largest * 0.3) {
+      return true;
+    }
+    const some = part.filter((_, i) => i % Math.ceil(part.length / 300) === 0);
+    const off = (dx, dy) => some.reduce((sum, at) => sum + apart(at, dx, dy), 0);
+    const slipped = Math.min(...[-2, -1, 0, 1, 2].flatMap((dx) => [-2, -1, 0, 1, 2].map((dy) => (dx || dy ? off(dx, dy) : Infinity))));
+    return slipped > off(0, 0) * 0.6;
+  });
+  const [mask, m] = canvas(w, h);
+  const shape = m.createImageData(w, h);
+  moved.flat().forEach((at) => shape.data.set([255, 255, 255, 255], at * 4));
+  m.putImageData(shape, 0, 0);
+  const share = moved.reduce((sum, part) => sum + part.length, 0) / (w * h);
+  // Grown a little, holes closed, and soft at the edge.
+  const [soft, s] = canvas(w, h);
+  for (let i = 0; i < 24; i++) {
+    const turn = (i / 24) * Math.PI * 2;
+    s.drawImage(mask, Math.cos(turn) * 4, Math.sin(turn) * 4);
+    s.drawImage(mask, Math.cos(turn) * 2, Math.sin(turn) * 2);
+  }
+  s.drawImage(mask, 0, 0);
+  const [actor, g] = canvas(base.width, base.height);
+  g.filter = `blur(${2 / scale}px)`;
+  g.drawImage(soft, 0, 0, base.width, base.height);
+  g.filter = 'none';
+  g.globalCompositeOperation = 'source-in';
+  g.drawImage(next, 0, 0, base.width, base.height);
+  const [whole, all] = canvas(base.width, base.height);
+  all.drawImage(base, 0, 0);
+  all.drawImage(actor, 0, 0);
+  await write(out, await whole.convertToBlob({ type: 'image/png' }));
+  return { moved: Math.round(share * 1000) / 1000, width: base.width, height: base.height };
+}
+
+/** How well a shot in another light still lies on the first: the share of its edges that were there before. */
+async function lies({ first, src, out }) {
+  const [base, next] = await Promise.all([picture(first), picture(src)]);
+  const [w, h] = [480, Math.round((480 * base.height) / base.width)];
+  const edges = (image) => {
+    const data = softened(image, w, h, 0.6);
+    const light = Float32Array.from({ length: w * h }, (_, i) => Math.sqrt(0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]));
+    return light.map((value, i) => (i % w === w - 1 || i >= w * (h - 1) ? 0 : Math.hypot(light[i + 1] - value, light[i + w] - value)));
+  };
+  const [a, b] = [edges(base), edges(next)];
+  let [found, all] = [0, 0];
+  for (let y = 2; y < h - 2; y++) {
+    for (let x = 2; x < w - 2; x++) {
+      const at = y * w + x;
+      if (b[at] < 1.1) {
+        continue;
+      }
+      all++;
+      let near = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          near = Math.max(near, a[at + dy * w + dx]);
+        }
+      }
+      found += near > 0.45 ? 1 : 0;
+    }
+  }
+  const [whole, g] = canvas(base.width, base.height);
+  g.drawImage(next, 0, 0, base.width, base.height);
+  await write(out, await whole.convertToBlob({ type: 'image/png' }));
+  return { same: all ? Math.round((found / all) * 100) / 100 : 1, width: base.width, height: base.height };
+}
+
 // ---- voice -----------------------------------------------------------------------------------------------------------
 let reader = null;
 let letters = null;
@@ -779,7 +905,7 @@ async function card() {
   return adapter ? `${adapter.info.vendor} ${adapter.info.architecture}`.trim() : null;
 }
 
-const jobs = { cutout, where, depth, speak, sheet, strip, mark, palette, card };
+const jobs = { cutout, where, depth, hold, lies, speak, sheet, strip, mark, palette, card };
 
 // The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
 const heavy = new Set(['cutout', 'where', 'depth', 'speak']);

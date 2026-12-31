@@ -586,65 +586,6 @@
     },
 
     /**
-     * Moves a camera through a still photo, using the depth picture the depth tool makes. canvas: a <canvas> with
-     * width and height. photo and map: <img> elements that are loaded already (put them in the page, hidden).
-     */
-    depth(tl, canvas, photo, map, at, seconds, { x = 0.035, y = 0, zoom = 0.1, ease = 'sine.inOut' } = {}) {
-      const node = one(canvas);
-      const gl = node.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false });
-      const shader = (type, source) => {
-        const made = gl.createShader(type);
-        gl.shaderSource(made, source);
-        gl.compileShader(made);
-        return made;
-      };
-      const program = gl.createProgram();
-      gl.attachShader(program, shader(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
-      gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 v;uniform sampler2D photo,far;uniform vec2 move,fit;uniform float zoom;
-        void main(){vec2 uv=(v-.5)*fit/zoom+.5;vec2 at=uv;
-          for(int i=0;i<28;i++){float d=texture2D(far,at).r-.5;at=mix(at,uv-move*d,.35);}
-          gl_FragColor=vec4(texture2D(photo,at).rgb,1.);}`));
-      gl.linkProgram(program);
-      gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const p = gl.getAttribLocation(program, 'p');
-      gl.enableVertexAttribArray(p);
-      gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-      const [image, far] = [one(photo), one(map)];
-      const load = (unit, name, source) => {
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        for (const [key, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) {
-          gl.texParameteri(gl.TEXTURE_2D, key, value);
-        }
-        gl.uniform1i(gl.getUniformLocation(program, name), unit);
-      };
-      const state = { t: 0 };
-      let ready = false;
-      const paint = () => {
-        if (!ready) {
-          if (!image.naturalWidth || !far.naturalWidth) return;
-          load(0, 'photo', image);
-          load(1, 'far', far);
-          ready = true;
-        }
-        const photoShape = image.naturalWidth / image.naturalHeight;
-        const shape = node.width / node.height;
-        gl.viewport(0, 0, node.width, node.height);
-        gl.uniform2f(gl.getUniformLocation(program, 'fit'), Math.min(1, shape / photoShape), Math.min(1, photoShape / shape));
-        gl.uniform2f(gl.getUniformLocation(program, 'move'), x * (state.t * 2 - 1), y * (state.t * 2 - 1));
-        gl.uniform1f(gl.getUniformLocation(program, 'zoom'), 1.06 + zoom * state.t);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      };
-      for (const source of [image, far]) source.addEventListener('load', paint);
-      paint();
-      tl.fromTo(state, { t: 0 }, { t: 1, duration: seconds, ease, onUpdate: paint }, at);
-      return at + seconds;
-    },
-
-    /**
      * A painted shot, played like a take of a stop-motion film. In the page, one box with its pictures:
      *   <div id="desk" class="kit-shot"><img src="assets/desk.png"><img src="assets/desk-look.png"><img src="assets/desk-screen.png"><img src="assets/desk-depth.webp"></div>
      * The first picture is the shot. The others are its poses, its lights, how far away things are (-depth) and what stands

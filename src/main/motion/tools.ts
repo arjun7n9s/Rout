@@ -19,6 +19,7 @@ import type { Reply, Tool } from './mcp';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
 import { record, type Take } from './record';
+import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
 import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
@@ -618,24 +619,34 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
     {
       name: 'imagine',
       about:
-        'Has pictures painted, by an agent on this computer that can (it uses a plan the person already has, no key). Ask for everything the film needs in one go: up to eight, three are made side by side, each takes about a minute and counts against that plan. Say what it is, how it is painted, the angle and the light. sheet is the way to a cast and a set of props: one picture with up to eight things on it (six poses of the same person, seven robots, four props), and you get a clean transparent file for each, with the name you gave it. Describe them in the prompt in the same order as in sheet; leave the background and the arrangement to Rout. cutout does the same for a single thing. Without either you get a whole picture, background and all. like: pictures in the film to keep a character or a style the same.',
+        'Has pictures painted, by an agent on this computer that can (it uses a plan the person already has, no key). Each takes about a minute, four are made side by side, so order everything the film needs in one go. A shot is the strongest: the whole frame as one painting, with set, actor and light together. poses paints it again with only the actor moved, lights with only the light changed, angles as a second camera sees the same moment. Rout holds the set still between them, pixel for pixel, measures how far away things are, and gives you the box for kit.shot, which plays it like a stop-motion take. look says once how the whole film is painted (technique and materials, lens, light, colours, background); every picture gets it from then on. For collages: sheet is one picture with up to eight separate things and you get each as a clean cutout with its name, described in the prompt in the same order; cutout is one thing. Leave their background to Rout. like: pictures of the film, to keep a character or a style.',
       takes: {
+        look: { type: 'string', description: 'How every picture of this film is painted. Kept, so say it once, and again only to change it' },
         pictures: {
           type: 'array',
           minItems: 1,
-          maxItems: 8,
+          maxItems: 10,
           items: {
             type: 'object',
             properties: {
-              prompt: { type: 'string' },
-              name: { type: 'string' },
-              shape: { type: 'string', enum: ['square', 'wide', 'tall'] },
-              sheet: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 8, description: 'Names for the things on it, row by row: ["pose-desk","pose-panic","pose-dive"]. Each becomes assets/<name>.webp' },
+              name: { type: 'string', description: 'One or two words: desk, desk-signal. Poses, lights and angles get their own names after it: desk-look, desk-dark' },
+              prompt: { type: 'string', description: 'What is seen: the place, who does what, where in the frame, from where the light comes. Not needed with from' },
+              from: { type: 'string', description: 'More poses, lights or angles of a shot the film has: its picture, like assets/desk.png' },
+              shape: { type: 'string', enum: ['square', 'wide', 'tall'], description: 'A shot is wide if not given' },
+              poses: {
+                type: 'array',
+                maxItems: 12,
+                description: 'The actor moved, one small idea each, always told from the first picture: where the hands are, where the eyes look, what the mouth does. For a movement that flows, ask for the poses between as well and name the two they lie between in like',
+                items: { type: 'object', properties: { name: { type: 'string' }, change: { type: 'string' }, like: { type: 'array', items: { type: 'string' }, maxItems: 2 } }, required: ['name', 'change'] },
+              },
+              lights: { type: 'array', maxItems: 4, description: 'The same frame with other lamps on: "only the screen lights his face, everything else is black"', items: { type: 'object', properties: { name: { type: 'string' }, change: { type: 'string' } }, required: ['name', 'change'] } },
+              angles: { type: 'array', maxItems: 6, description: 'The same moment from another camera: "extreme close-up of his eyes, from below, 100 mm". Each is a shot you can cut to', items: { type: 'object', properties: { name: { type: 'string' }, view: { type: 'string' } }, required: ['name', 'view'] } },
+              sheet: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 8, description: 'Names for the things on it, row by row: ["key","lamp","letter"]. Each becomes assets/<name>.webp' },
               cutout: { type: 'boolean', description: 'One thing, lifted off its background' },
               outline: { type: 'string', description: 'With sheet or cutout: a sticker edge in this colour, like white' },
               like: { type: 'array', items: { type: 'string' }, maxItems: 4 },
             },
-            required: ['prompt', 'name'],
+            required: ['name'],
           },
         },
         by: { type: 'string', enum: ['codex', 'antigravity', 'grok-build'] },
@@ -643,57 +654,96 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       needs: ['pictures'],
       outside: true,
       run: async (args, signal) => {
-        const wanted = (args.pictures as Array<Record<string, unknown>>).slice(0, 8);
-        const answers = new Array<{ text: string; image?: string; label: string }>(wanted.length);
-        const make = async (one: Record<string, unknown>): Promise<{ text: string; image?: string; label: string }> => {
-          const name = text(one.name) || 'picture';
-          const sheet = Array.isArray(one.sheet) ? one.sheet.map(text).filter(Boolean).slice(0, 8) : [];
-          const lift = sheet.length > 1 || Boolean(one.cutout);
-          const finish = stage.step('imagine', `Painting ${name.replace(/[-_]+/g, ' ')}${sheet.length > 1 ? ` (${sheet.length} in one go)` : ''}`);
-          try {
-            const raw = film.own('sheets', `${name.replace(/[^\w-]+/g, '-')}-${Date.now().toString(36)}`);
-            const made = await paint({ prompt: lift ? onFlat(text(one.prompt), sheet) : text(one.prompt), shape: (text(one.shape) || (sheet.length > 1 ? 'wide' : undefined)) as 'square' | 'wide' | 'tall' | undefined, like: Array.isArray(one.like) ? one.like.map(asset) : [], by: (text(args.by) || undefined) as PainterId | undefined }, raw, signal);
-            const credit = `Made for this film with ${made.by}`;
-            if (lift) {
-              const lifted = await cut(made.path, name, { names: sheet, outline: one.outline }, credit);
-              const image = lifted.images?.[0];
-              await finish({ title: `Painted ${name.replace(/[-_]+/g, ' ')}`, detail: `${sheet.length > 1 ? `${sheet.length} things, ` : ''}by ${made.by}`, images: lifted.images });
-              return { text: `${lifted.text} Painted by ${made.by}.`, image, label: name };
+        if (text(args.look)) {
+          await keepLook(film, text(args.look));
+        }
+        const look = await lookOf(film);
+        const inLane = paintingLanes();
+        const by = (text(args.by) || undefined) as PainterId | undefined;
+        const list = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? (value as Array<Record<string, unknown>>) : []);
+        const names = (value: unknown): string[] => (Array.isArray(value) ? value.map(text).filter(Boolean) : []);
+        const slug = (value: unknown): string => text(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        type Answer = { text: string; cells: Array<{ image: string; label: string }> };
+
+        const things = async (one: Record<string, unknown>): Promise<Answer> => {
+          const name = slug(one.name) || 'picture';
+          const sheet = names(one.sheet).slice(0, 8);
+          return inLane(async () => {
+            const finish = stage.step('imagine', `Painting ${name.replace(/-/g, ' ')}${sheet.length > 1 ? ` (${sheet.length} in one go)` : ''}`);
+            try {
+              const style = look && `The style of the things (what it says about a background or a floor doesn't apply here): ${look}`;
+              const raw = film.own('sheets', `${name}-${Date.now().toString(36)}`);
+              const made = await paint({ prompt: onFlat([text(one.prompt), style].filter(Boolean).join('\n\n'), sheet), shape: (text(one.shape) || (sheet.length > 1 ? 'wide' : 'square')) as 'square' | 'wide' | 'tall', like: names(one.like).map(asset), by }, raw, signal);
+              const lifted = await cut(made.path, name, { names: sheet, outline: one.outline }, `Made for this film with ${made.by}`);
+              await finish({ title: `Painted ${name.replace(/-/g, ' ')}`, detail: `${sheet.length > 1 ? `${sheet.length} things, ` : ''}by ${made.by}`, images: lifted.images });
+              return { text: lifted.text, cells: (lifted.images ?? []).slice(0, 1).map((image) => ({ image, label: name })) };
+            } catch (error) {
+              const why = error instanceof Error ? error.message : String(error);
+              await finish({ detail: why, failed: true });
+              return { text: `${name} wasn't made: ${why}`, cells: [] };
             }
-            const rel = film.freeName(`${name}${extname(made.path)}`);
-            await mkdir(film.path('assets'), { recursive: true });
-            await rename(made.path, film.path(rel));
-            await film.credit(rel, credit, '');
-            const image = shown(`painted-${name.replace(/[^\w-]+/g, '')}`);
-            await shrink(film.path(rel), image, 900);
-            await finish({ title: `Painted ${name.replace(/[-_]+/g, ' ')}`, detail: `by ${made.by}`, images: [image] });
-            return { text: `${await describeFile(film, rel)} was painted by ${made.by}.`, image, label: name };
-          } catch (error) {
-            const why = error instanceof Error ? error.message : String(error);
-            await finish({ detail: why, failed: true });
-            return { text: `${name} wasn't made: ${why}`, label: name };
-          }
+          });
         };
-        const queue = wanted.map((one, i) => ({ one, i }));
-        await Promise.all(
-          Array.from({ length: Math.min(3, queue.length) }, async () => {
-            for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) {
-              answers[next.i] = await make(next.one);
-            }
-          }),
-        );
-        const made = answers.filter(Boolean);
-        const pictures = made.filter((one) => one.image) as Array<{ image: string; label: string }>;
-        if (!pictures.length) {
-          throw new Error(made.map((one) => one.text).join('\n') || 'Stopped.');
+
+        const shot = async (one: Record<string, unknown>): Promise<Answer> => {
+          const name = slug(one.name) || 'shot';
+          const own = (value: unknown): string => (slug(value).startsWith(`${name}-`) ? slug(value) : `${name}-${slug(value)}`);
+          const again = (value: unknown, what: string): Again[] => list(value).filter((item) => slug(item.name) && text(item[what])).map((item) => ({ name: own(item.name), change: text(item[what]), like: names(item.like).map((ref) => (/[/.]/.test(ref) ? film.rel(asset(ref)) : own(ref))) }));
+          const order: ShotOrder = {
+            name,
+            prompt: text(one.prompt),
+            from: text(one.from) ? film.rel(asset(one.from)) : undefined,
+            shape: (text(one.shape) || 'wide') as ShotOrder['shape'],
+            like: names(one.like).map(asset),
+            poses: again(one.poses, 'change'),
+            lights: again(one.lights, 'change'),
+            angles: again(one.angles, 'view'),
+          };
+          if (!order.from && !order.prompt) {
+            throw new Error(`${name} needs a prompt, or from: a picture the film has already.`);
+          }
+          const cells: Answer['cells'] = [];
+          const made = await paintShot(film, order, {
+            by,
+            look,
+            inLane,
+            signal,
+            onPainting: (title) => {
+              const finish = stage.step('imagine', title);
+              return async ({ rel, name: what, note }, painter) => {
+                if (!rel) {
+                  return finish({ detail: note || 'Stopped', failed: true });
+                }
+                const image = shown(`painted-${what}`);
+                await shrink(film.path(rel), image, 900);
+                cells.push({ image, label: `${rel.replace(/^assets\/|\.\w+$/g, '')}${note ? ` · ${note.split(':')[0]}` : ''}` });
+                return finish({ detail: `by ${painter}`, images: [image] });
+              };
+            },
+          });
+          return { text: shotInWords(order, made), cells: cells.sort((a, b) => a.label.localeCompare(b.label)) };
+        };
+
+        const wanted = list(args.pictures).slice(0, 10);
+        const made = await Promise.all(wanted.map((one) => (names(one.sheet).length > 1 || one.cutout ? things(one) : shot(one))));
+        const cells = made.flatMap((one) => one.cells);
+        const words = made.map((one) => one.text).join('\n');
+        if (!cells.length) {
+          throw new Error(words || 'Stopped.');
         }
-        let images = pictures.map((one) => one.image);
-        if (images.length > 2) {
-          const out = shown('painted');
-          await onBench('sheet', { cells: pictures.map((one) => ({ src: one.image, label: one.label })), columns: Math.min(4, pictures.length), width: 1500, ratio: 1, contain: true, out });
-          images = [out];
+        // A few at a time, or they'd be too small to judge.
+        const images: string[] = [];
+        for (let i = 0; i < cells.length; i += 6) {
+          const some = cells.slice(i, i + 6);
+          if (some.length < 3 && !i) {
+            images.push(...some.map((cell) => cell.image));
+            break;
+          }
+          const out = shown(`painted-${i}`);
+          await onBench('sheet', { cells: some.map(({ image, label }) => ({ src: image, label })), columns: Math.min(3, some.length), width: 1500, ratio: 16 / 9, contain: true, out });
+          images.push(out);
         }
-        return { text: made.map((one) => one.text).join('\n'), images };
+        return { text: words, images: images.slice(0, 4) };
       },
     },
 
@@ -786,7 +836,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'depth',
-      'Works out how far away everything in a photo is, so a camera can move through the still picture. Gives a depth picture for kit.depth. Good for one or two hero photos, best with something near in front of something far.',
+      'Works out how far away everything in a photo is. With that kit.shot can move a camera through the still picture, put parts of it out of focus, shine lamps on it and set type behind what is near. Painted shots have it already.',
       { image: { type: 'string' } },
       (args) => `Measuring the depth of ${basename(text(args.image))}`,
       async (args) => {
@@ -799,7 +849,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const out = shown('depth');
         await onBench('sheet', { cells: [{ src: path, label: 'photo' }, { src: film.path(rel), label: 'depth: white is near' }], columns: 2, width: 1200, out });
         return {
-          text: `${rel} is ready. In a scene: <canvas id="view" class="fill" width="1920" height="1080"></canvas><img id="photo" src="${film.rel(path)}" hidden><img id="far" src="${rel}" hidden> and kit.depth(tl, '#view', '#photo', '#far', 0, 4, { x: 0.035, zoom: 0.1 }).`,
+          text: `${rel} is ready. In a scene: <div id="view" class="kit-shot"><img src="${film.rel(path)}"><img src="${rel}"></div> and const view = kit.shot(tl, '#view', { zoom: 1.06 }); view.to(0, { slide: 2.5, zoom: 1.14, seconds: 4, ease: 'sine.inOut' }).`,
           images: [out],
           say: { title: 'Measured the depth' },
         };
