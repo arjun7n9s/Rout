@@ -1997,6 +1997,59 @@
     },
 
     /**
+     * Something arrives block by block, and each block is something else for a moment before it is the picture. first:
+     * 'negative', 'burn', 'white', or a list of colours that turn over. from: 'random', 'left', 'right', 'up', 'down' or a
+     * point [x, y] in percent it spreads from. out: it goes the same way. Works on photos, footage and whole layers.
+     */
+    tiles(tl, what, at, { columns = 5, rows = 3, seconds = 0.5, from = 'random', first = 'negative', hold = 0.1, out = false, seed = 5 } = {}) {
+      const node = one(what);
+      const chance = dice(seed * 71 + 9);
+      const [wide, high] = [node.offsetWidth || shape()[0], node.offsetHeight || shape()[1]];
+      // Some of them are two or four in one: a plain grid looks like a spreadsheet.
+      const taken = new Set();
+      const blocks = [];
+      for (let row = 0; row < rows; row++) {
+        for (let column = 0; column < columns; column++) {
+          if (taken.has(`${column},${row}`)) continue;
+          const free = (c, r) => c < columns && r < rows && !taken.has(`${c},${r}`);
+          const across = chance() < 0.4 && free(column + 1, row) ? 2 : 1;
+          const down = chance() < 0.3 && free(column, row + 1) && (across === 1 || free(column + 1, row + 1)) ? 2 : 1;
+          for (let c = 0; c < across; c++) for (let r = 0; r < down; r++) taken.add(`${column + c},${row + r}`);
+          const [left, top] = [Math.round((column * wide) / columns), Math.round((row * high) / rows)];
+          const [right, bottom] = [Math.round(((column + across) * wide) / columns), Math.round(((row + down) * high) / rows)];
+          const [x, y] = [(left + right) / 2 / wide, (top + bottom) / 2 / high];
+          const far = Array.isArray(from) ? Math.hypot(x - from[0] / 100, y - from[1] / 100) : { left: x, right: 1 - x, up: 1 - y, down: y }[from];
+          blocks.push({ left, top, right, bottom, turn: far === undefined ? chance() : far + chance() * 0.22 });
+        }
+      }
+      blocks.sort((a, b) => a.turn - b.turn).forEach((block, i) => (block.at = (i / Math.max(1, blocks.length - 1)) * Math.max(0, seconds - hold)));
+      const over = sheet(`inset:auto;left:${node.offsetLeft}px;top:${node.offsetTop}px;width:${wide}px;height:${high}px;z-index:${getComputedStyle(node).zIndex}`);
+      over.dataset.motionBlur = 'off';
+      const faces = { negative: 'backdrop-filter:invert(1) grayscale(1) contrast(1.4)', burn: 'backdrop-filter:brightness(2.4) contrast(1.6)', white: 'background:#fff' };
+      blocks.forEach(({ left, top, right, bottom, at: late }) => {
+        const face = document.createElement('i');
+        face.style.cssText = `position:absolute;opacity:0;left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px;${Array.isArray(first) ? `background:${first[Math.floor(chance() * first.length)]}` : (faces[first] ?? faces.negative)}`;
+        over.append(face);
+        tl.set(face, { opacity: 1 }, at + late);
+        tl.set(face, { opacity: 0 }, at + late + hold);
+      });
+      node.after(over);
+      const cut = (t) => {
+        const open = blocks.filter((block) => (out ? t < block.at + hold : t >= block.at));
+        return `path('${open.map(({ left, top, right, bottom }) => `M${left} ${top}H${right + 0.5}V${bottom + 0.5}H${left}Z`).join('') || 'M0 0Z'}')`;
+      };
+      const run = { t: 0 };
+      if (!out) tl.fromTo(node, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001, ease: 'none' }, at);
+      tl.fromTo(run, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: () => {
+        const whole = out ? run.t <= 0 : run.t >= seconds;
+        node.style.clipPath = whole ? 'none' : cut(run.t);
+        ['transform', 'transformOrigin', 'translate', 'rotate', 'scale'].forEach((name) => (over.style[name] = node.style[name]));
+      } }, at);
+      if (out) tl.to(node, { autoAlpha: 0, duration: 0.001 }, at + seconds);
+      return at + seconds;
+    },
+
+    /**
      * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
      * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch', 'slash' (a blade goes through x, y at the
      * angle turn, and the picture falls apart in two halves), and the quiet ones: 'dissolve', 'dip' (through black).
