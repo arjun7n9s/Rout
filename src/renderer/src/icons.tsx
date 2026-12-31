@@ -101,6 +101,9 @@ const LINE: Record<string, [string, number, number]> = {
   compare: ['<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M12 3v18M6.5 15l3-3-3-3"/>', 16, 1.6],
   brain: ['<path d="M12 5.5a3 3 0 0 0-5.5 1.2 3 3 0 0 0-2 4.6 3.2 3.2 0 0 0 1.5 5A3 3 0 0 0 12 18.5zM12 5.5a3 3 0 0 1 5.5 1.2 3 3 0 0 1 2 4.6 3.2 3.2 0 0 1-1.5 5 3 3 0 0 1-6 2.2z"/>', 16, 1.5],
   paste: ['<rect x="5.5" y="5" width="13" height="15.5" rx="2"/><path d="M9 5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1M9.5 11h5M9.5 14.5h5"/>', 15, 1.6],
+  swap: ['<path d="M7.5 8h10.5M15 4.8L18.2 8 15 11.2M16.5 16H6M9 12.8L5.8 16 9 19.2"/>', 15, 1.6],
+  camera: ['<path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"/><circle cx="12" cy="12" r="3"/>', 16, 1.6],
+  join: ['<rect x="3.5" y="6.5" width="11" height="11" rx="2.5"/><path d="M14.5 6.5H18A2.5 2.5 0 0 1 20.5 9v6a2.5 2.5 0 0 1-2.5 2.5h-6.5"/>', 14, 1.7],
 };
 
 export type IconName = keyof typeof LINE;

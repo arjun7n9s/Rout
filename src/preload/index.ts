@@ -1,6 +1,7 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, FirstCut, MotionEvent, MotionItem, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
+import type { DirectorInfo, FilmState, FilmSummary, FilmView, FirstCut, MotionEvent, MotionItem, Paced, Speeds, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
+import type { Righted } from '../shared/shot';
 import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -112,6 +113,15 @@ const api = {
     view: (id: string, view: FilmView) => ipcRenderer.send('motion:view', id, view),
     edit: (id: string, edits: TimelineEdit[], label: string) => motion<void>('edit', id, edits, label),
     mix: (id: string) => motion<string>('mix', id),
+    /** Pictures of a clip as it was filmed, at shares of its time: without the camera and the look it was given. */
+    asFilmed: (id: string, clip: string, shares: number[]) => motion<string[]>('as-filmed', id, clip, shares),
+    rightOf: (id: string, clip: string) => motion<Righted>('right-of', id, clip),
+    speedsOf: (id: string, clip: string) => motion<Paced>('speeds-of', id, clip),
+    /** Where the thing one looks at is in a clip, in percent. */
+    subjectOf: (id: string, clip: string) => motion<[number, number] | null>('subject-of', id, clip),
+    /** Runs a clip at other speeds. Gives back what happened, in a few words. */
+    respeed: (id: string, clip: string, wish: Speeds) => motion<string>('respeed', id, clip, wish),
+    stopRespeed: (id: string, clip: string) => motion<void>('stop-respeed', id, clip),
     editText: (id: string, file: string, element: string, text: string) => motion<boolean>('edit-text', id, file, element, text),
     step: (id: string, direction: -1 | 1) => motion<string | null>('step', id, direction),
     bring: (id: string, paths: string[]) => motion<string[]>('bring', id, paths),

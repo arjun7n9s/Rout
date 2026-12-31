@@ -1,12 +1,14 @@
 // What the Motion screen knows: the films, the open one, its chat, its agent, and the tools it works with. The main
 // process has the truth; this is its picture of it.
 import { create } from 'zustand';
-import type { DirectorInfo, FilmingState, FilmState, FilmSummary, MotionEvent, MotionItem, Stone, Subject, TimelineEdit, ViewTarget } from '@shared/motion';
+import type { DirectorInfo, FilmingState, FilmState, FilmSummary, MotionEvent, MotionItem, Speeds, Stone, Subject, TimelineEdit, ViewTarget } from '@shared/motion';
 import type { AgentId } from '@shared/types';
 import { useStore } from '../store';
 import { clock } from './clock';
 
-export type SideTab = 'chat' | 'media' | 'moves' | 'tools';
+export type SideTab = 'chat' | 'media' | 'moves' | 'tools' | 'shot';
+/** What the panel for one clip is open at. */
+export type ShotPart = 'camera' | 'look' | 'speed' | 'join';
 
 export interface Shape {
   id: 'wide' | 'tall' | 'square';
@@ -50,6 +52,9 @@ interface MotionStore {
   /** How far a first cut is, 0 to 1, and what it's at. */
   cutting: { share: number; words: string } | null;
   side: SideTab;
+  shotPart: ShotPart;
+  /** Clips that are being made again at another speed. */
+  remaking: string[];
   target: ViewTarget | null;
   selected: string | null;
   draft: string;
@@ -76,6 +81,9 @@ interface MotionStore {
   /** Puts a file of the film into the next message. */
   mention: (film: FilmState, name: string) => void;
   setSide: (side: SideTab) => void;
+  /** Opens the panel for a clip. */
+  shape: (clip: string, part: ShotPart) => void;
+  respeed: (clip: string, wish: Speeds) => Promise<void>;
   setTarget: (target: ViewTarget | null) => void;
   select: (id: string | null) => void;
   setDraft: (draft: string) => void;
@@ -260,6 +268,8 @@ export const useMotion = create<MotionStore>()((set, get) => {
     filming: null,
     cutting: null,
     side: 'chat',
+    shotPart: 'camera',
+    remaking: [],
     target: null,
     selected: null,
     draft: '',
@@ -424,6 +434,30 @@ export const useMotion = create<MotionStore>()((set, get) => {
     },
 
     setSide: (side) => set({ side }),
+    shape: (id, shotPart) => {
+      const clip = get().film?.timeline?.clips.find((one) => one.id === id);
+      // The picture shows what is worked on.
+      if (clip && (shotPart === 'join' || clock.time < clip.start || clock.time > clip.start + clip.duration - 0.03)) {
+        clock.seek(shotPart === 'join' ? clip.start + 0.02 : clip.start + clip.duration / 2);
+      }
+      set({ selected: id, side: 'shot', shotPart });
+    },
+    respeed: async (clip, wish) => {
+      const { film } = get();
+      if (!film) {
+        return;
+      }
+      set((s) => ({ remaking: withIt(s.remaking, clip) }));
+      try {
+        useStore.getState().showToast(await motion().respeed(film.id, clip, wish));
+      } catch (error) {
+        if (!/stopped/i.test(String(error))) {
+          complain(error);
+        }
+      } finally {
+        set((s) => ({ remaking: without(s.remaking, clip) }));
+      }
+    },
     setTarget: (target) => set({ target }),
     select: (selected) => set({ selected }),
     setDraft: (draft) => set({ draft }),

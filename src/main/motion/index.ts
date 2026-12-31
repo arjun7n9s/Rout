@@ -4,7 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
-import type { DirectorInfo, FilmState, FilmSummary, FirstCut, FilmView, MotionEvent, MotionItem, Stone, Subject, Technique, TimelineEdit } from '../../shared/motion';
+import type { DirectorInfo, FilmState, FilmSummary, FirstCut, FilmView, MotionEvent, MotionItem, Speeds, Stone, Subject, Technique, TimelineEdit } from '../../shared/motion';
+import type { Righted } from '../../shared/shot';
 import type { AgentId } from '../../shared/types';
 import { LAUNCH } from '../agents';
 import { restBench } from './bench';
@@ -14,6 +15,7 @@ import { Director } from './director';
 import { engineReady, look, shrink, type Quality } from './engine';
 import { Filming, subjects } from './filming';
 import { Films, type Film } from './films';
+import { asFilmed, respeed, rightOf, speedsOf, subjectOf } from './hands';
 import { handOff } from './handoff';
 import { writeFilm } from './master';
 import { roughCut } from './rushes';
@@ -178,6 +180,27 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     }
     return times.map((time) => (existsSync(join(folder, name(time))) ? `rout-film://${id}/.rout/stills/${mark}/${name(time)}` : null));
   });
+
+  /** What the panel for one clip needs: its pictures as they were filmed, its light measured, and other speeds for it. */
+  handle('as-filmed', (id: string, clip: string, shares: number[]): Promise<string[]> => asFilmed(films.must(id), clip, shares.slice(0, 8)));
+  handle('right-of', (id: string, clip: string): Promise<Righted> => rightOf(films.must(id), clip));
+  handle('subject-of', (id: string, clip: string) => subjectOf(films.must(id), clip));
+  handle('speeds-of', (id: string, clip: string) => speedsOf(films.must(id), clip));
+  const running = new Map<string, AbortController>();
+  handle('respeed', async (id: string, clip: string, wish: Speeds): Promise<string> => {
+    const key = `${id}/${clip}`;
+    running.get(key)?.abort();
+    const stop = new AbortController();
+    running.set(key, stop);
+    try {
+      return await respeed(films.must(id), clip, wish, stop.signal);
+    } finally {
+      if (running.get(key) === stop) {
+        running.delete(key);
+      }
+    }
+  });
+  handle('stop-respeed', (id: string, clip: string) => running.get(`${id}/${clip}`)?.abort());
 
   /** One film is written once at a time, and can be stopped. */
   const writing = async (id: string, what: string, write: (film: Film, progress: (share: number) => void, signal: AbortSignal) => Promise<string>): Promise<string> => {

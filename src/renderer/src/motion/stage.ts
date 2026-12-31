@@ -1,6 +1,7 @@
 // The picture. Two players take turns: a changed film loads out of sight, goes to the same moment, and only then takes
 // the place of the old one, so working on a film never flashes or jumps.
 import type { ViewTarget } from '@shared/motion';
+import type { CameraMove, Grade } from '@shared/shot';
 import { clock } from './clock';
 import './player/hyperframes-player.js';
 import type { HyperframesPlayer } from './player/hyperframes-player.js';
@@ -8,6 +9,9 @@ import type { HyperframesPlayer } from './player/hyperframes-player.js';
 const PATIENCE = 9000;
 
 export class Stage {
+  /** The one that's on. */
+  static now: Stage | null = null;
+  private wanted: { from: number; to: number } | null = null;
   private front: HyperframesPlayer | null = null;
   private back: HyperframesPlayer | null = null;
   private length = 0;
@@ -21,6 +25,7 @@ export class Stage {
   private gone = false;
 
   constructor(private readonly host: HTMLElement, private readonly onShown: (shown: boolean) => void) {
+    Stage.now = this;
     clock.drive((time) => this.seek(time));
     window.addEventListener('message', this.onMessage);
   }
@@ -65,6 +70,9 @@ export class Stage {
           player.play();
         }
         this.onShown(true);
+        if (this.wanted) {
+          this.run(this.wanted.from, this.wanted.to);
+        }
       }, old ? 140 : 40);
     };
     player.addEventListener('ready', show, { once: true });
@@ -98,6 +106,9 @@ export class Stage {
   private readonly tick = (): void => {
     if (this.front && clock.playing) {
       clock.set(Math.min(this.front.currentTime, this.length || Infinity), true);
+      if (this.until !== null && this.front.currentTime >= this.until) {
+        this.pause();
+      }
     }
     this.frame = requestAnimationFrame(this.tick);
   };
@@ -108,6 +119,7 @@ export class Stage {
   }
 
   play(): void {
+    this.until = null;
     if (!this.front) {
       return;
     }
@@ -123,7 +135,27 @@ export class Stage {
     }
   }
 
+  /** Shows a clip's camera or colours before they're kept. The film's own page isn't touched. */
+  try(id: string, plan: { move?: CameraMove | null; grade?: Grade | null }): void {
+    this.front?.iframeElement.contentWindow?.postMessage({ rout: 'try', id, plan }, '*');
+  }
+
+  /** Plays a stretch as soon as the change that was just made is in the picture. */
+  glance(from: number, to: number): void {
+    this.wanted = { from, to };
+    setTimeout(() => this.wanted && !this.back && this.run(from, to), 900);
+  }
+
+  private until: number | null = null;
+  private run(from: number, to: number): void {
+    this.wanted = null;
+    clock.seek(Math.max(0, from));
+    this.play();
+    this.until = to;
+  }
+
   pause(): void {
+    this.until = null;
     this.front?.pause();
     this.stopClock();
     clock.touch();
@@ -194,6 +226,7 @@ export class Stage {
 
   close(): void {
     this.gone = true;
+    Stage.now = Stage.now === this ? null : Stage.now;
     this.stopClock();
     clock.drive(null);
     window.removeEventListener('message', this.onMessage);

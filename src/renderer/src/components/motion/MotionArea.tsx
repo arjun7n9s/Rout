@@ -12,6 +12,7 @@ import { Subjects } from './Filming';
 import { Home } from './Home';
 import { Moves } from './Moves';
 import { Media, ToolShelf } from './Panels';
+import { hasPicture, Shot } from './Shot';
 import { Timeline } from './Timeline';
 import { Viewer } from './Viewer';
 
@@ -21,6 +22,7 @@ const TABS: Array<{ id: SideTab; name: string; icon: IconName }> = [
   { id: 'moves', name: 'Moves', icon: 'film' },
   { id: 'tools', name: 'Tools', icon: 'gem' },
 ];
+const SHOT: (typeof TABS)[number] = { id: 'shot', name: 'Shot', icon: 'camera' };
 
 function Side({ film }: { film: FilmState }) {
   const side = useMotion((s) => s.side);
@@ -28,11 +30,13 @@ function Side({ film }: { film: FilmState }) {
   const detail = useMotion((s) => s.director?.detail);
   const waiting = useMotion((s) => s.items.some((item) => item.type === 'permission' && !item.picked));
   const empty = useMotion((s) => !s.items.length);
+  // One more tab while there is a clip to work on.
+  const chosen = useMotion((s) => film.timeline?.clips.some((clip) => clip.id === s.selected && hasPicture(clip)) ?? false);
   const { setSide } = useMotion.getState();
   return (
     <aside className="m-side glass">
       <div className="m-tabs" role="tablist">
-        {TABS.map((tab) => (
+        {[...TABS, ...(chosen || side === 'shot' ? [SHOT] : [])].map((tab) => (
           <button key={tab.id} role="tab" title={tab.name} aria-selected={side === tab.id} className={side === tab.id ? 'on' : ''} onClick={() => setSide(tab.id)}>
             <Ic name={tab.icon} size={15} />
             {tab.name}
@@ -49,7 +53,7 @@ function Side({ film }: { film: FilmState }) {
           </>
         ) : null}
       </div>
-      {side === 'chat' ? <Director film={film} /> : side === 'media' ? <Media film={film} /> : side === 'moves' ? <Moves film={film} /> : <ToolShelf />}
+      {side === 'chat' ? <Director film={film} /> : side === 'media' ? <Media film={film} /> : side === 'moves' ? <Moves film={film} /> : side === 'shot' ? <Shot film={film} /> : <ToolShelf />}
     </aside>
   );
 }
