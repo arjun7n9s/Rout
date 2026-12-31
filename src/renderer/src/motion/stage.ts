@@ -54,9 +54,9 @@ export class Stage {
       const going = clock.playing;
       const old = this.front;
       this.length = player.duration || seconds;
-      player.seek(Math.min(clock.time, Math.max(0, this.length - 0.03)));
-      // One breath for the frame to be drawn, then the old picture goes.
-      setTimeout(() => {
+player.seek(Math.min(clock.time, Math.max(0, this.length - 0.03)));
+      // The old picture only goes when this one has the same moment ready.
+      void this.settled(player, old ? 2600 : 900).then(() => {
         if (this.back !== player || this.gone) {
           return;
         }
@@ -73,7 +73,7 @@ export class Stage {
         if (this.wanted) {
           this.run(this.wanted.from, this.wanted.to);
         }
-      }, old ? 140 : 40);
+      });
     };
     player.addEventListener('ready', show, { once: true });
     player.addEventListener('ended', () => {
@@ -97,6 +97,26 @@ export class Stage {
     setTimeout(show, PATIENCE);
     player.setAttribute('src', src);
     this.host.append(player);
+  }
+
+  /** When every video of a page is where it was sent to. */
+  private settled(player: HyperframesPlayer, patience: number): Promise<void> {
+    return new Promise((resolve) => {
+      const page = player.iframeElement.contentWindow;
+      const done = () => {
+        window.removeEventListener('message', heard);
+        clearTimeout(timer);
+        clearInterval(nudge);
+        resolve();
+      };
+      const heard = (event: MessageEvent) => event.source === page && event.data?.rout === 'settled' && done();
+      const time = Math.min(clock.time, Math.max(0, this.length - 0.03));
+      // A page that has just loaded may not hear where it should go the first time.
+      const nudge = setInterval(() => player.seek(time), 150);
+      const timer = setTimeout(done, patience);
+      window.addEventListener('message', heard);
+      page?.postMessage({ rout: 'settled', time }, '*');
+    });
   }
 
   get duration(): number {

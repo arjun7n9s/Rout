@@ -125,6 +125,24 @@
 
   addEventListener('message', (event) => {
     const ask = event.data;
+    if (event.source === parent && ask?.rout === 'settled') {
+      // The frame it was sent to is in the picture once every video that's on has it.
+      const until = performance.now() + 2400;
+      const main = document.querySelector('[data-composition-id]')?.dataset.compositionId;
+      const wait = () => {
+        const film = window.__timelines?.[main];
+        const late =
+          (film && Math.abs(film.time() - ask.time) > 0.05) ||
+          [...document.querySelectorAll('video')].some((video) => (video.seeking || video.readyState < 2) && getComputedStyle(video).visibility !== 'hidden' && getComputedStyle(video).display !== 'none');
+        if (late && performance.now() < until) {
+          setTimeout(wait, 30);
+        } else {
+          requestAnimationFrame(() => requestAnimationFrame(() => parent.postMessage({ rout: 'settled' }, '*')));
+        }
+      };
+      setTimeout(wait, 60);
+      return;
+    }
     if (event.source === parent && ask?.rout === 'try') {
       window.kit?.shots?.try?.(ask.id, ask.plan);
       return;
