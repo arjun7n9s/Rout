@@ -47,6 +47,8 @@ interface MotionStore {
   /** The choice of windows is open, and what goes on once one was picked. */
   choosing: boolean;
   filming: FilmingState | null;
+  /** How far a first cut is, 0 to 1, and what it's at. */
+  cutting: { share: number; words: string } | null;
   side: SideTab;
   target: ViewTarget | null;
   selected: string | null;
@@ -210,6 +212,8 @@ export const useMotion = create<MotionStore>()((set, get) => {
       set({ director: event.info });
     } else if (event.type === 'export') {
       set({ exporting: event.progress });
+    } else if (event.type === 'cutting') {
+      set({ cutting: event.share === null ? null : { share: event.share, words: event.words } });
     } else if (event.type === 'seek') {
       set({ glance: { time: event.time, at: Date.now() } });
       clock.follow(event.time);
@@ -222,7 +226,7 @@ export const useMotion = create<MotionStore>()((set, get) => {
       return;
     }
     clock.reset();
-    set({ film: opened.film, items: opened.items, director: opened.director, opening: false, target: null, selected: null, exporting: null, past: null, side: 'chat', draft: '', attachments: [] });
+    set({ film: opened.film, items: opened.items, director: opened.director, opening: false, target: null, selected: null, exporting: null, cutting: null, past: null, side: 'chat', draft: '', attachments: [] });
     useStore.getState().setMotion({ film: opened.film.id });
     void motion().warm(opened.film.id);
   };
@@ -254,6 +258,7 @@ export const useMotion = create<MotionStore>()((set, get) => {
     stones: [],
     choosing: false,
     filming: null,
+    cutting: null,
     side: 'chat',
     target: null,
     selected: null,

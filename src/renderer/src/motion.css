@@ -329,6 +329,18 @@
 .m-kinds { display: flex; align-items: center; gap: 2px; }
 .m-kinds > button:not(.chip-btn) { height: 26px; padding: 0 9px; border-radius: 8px; font-size: 12px; color: var(--text-2); }
 .m-kinds > button.on { background: rgba(var(--edge), .11); color: var(--text); }
+/* From a pile of clips to a first cut. */
+.m-first { border-radius: 14px; background: rgba(var(--edge), .06); box-shadow: inset 0 0 0 1px rgba(var(--edge), .09); }
+.m-first-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 14px; text-align: left; }
+.m-first-head:hover { background: rgba(var(--edge), .05); }
+.m-first-head > .ic:first-child { flex: none; color: var(--accent); }
+.m-first-head > span, .m-first.going > span { flex: 1; min-width: 0; }
+.m-first b { display: block; font-size: 13px; }
+.m-first small { color: var(--text-3); }
+.m-first-body { padding: 4px 13px 13px; }
+.m-first-body .m-picker-menu { bottom: auto; top: calc(100% + 6px); right: 0; left: auto; max-height: 260px; overflow-y: auto; }
+.m-first.going { display: flex; align-items: center; gap: 14px; padding: 12px 13px; }
+.m-first.going .m-bar { margin-top: 9px; }
 .m-assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 9px; }
 .m-asset-face { position: relative; width: 100%; height: 78px; display: grid; place-items: center; overflow: hidden; border-radius: 10px; color: var(--text-2); background: rgba(var(--edge), .06); box-shadow: inset 0 0 0 1px rgba(var(--edge), .08); }
 .m-asset.image .m-asset-face { background: repeating-conic-gradient(rgba(var(--edge), .1) 0 25%, rgba(var(--edge), .04) 0 50%) 0 0 / 14px 14px; }

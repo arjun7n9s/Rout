@@ -6,6 +6,7 @@ import { useStore } from '../../store';
 import { clock } from '../../motion/clock';
 import { attachmentsFrom, complainInMotion, filmFile, useMotion } from '../../motion/store';
 import { FilmingButton } from './Filming';
+import { FirstCut } from './FirstCut';
 
 const size = (bytes: number): string => (bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`);
 const nameOf = (path: string): string => path.replace(/^.*\//, '');
@@ -78,7 +79,7 @@ export function Media({ film }: { film: FilmState }) {
   const [kind, setKind] = useState<FilmAsset['kind'] | 'all'>('all');
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const useful = useMemo(() => film.assets.filter((asset) => !/^assets\/(vendor|3d)\//.test(asset.path) && !(asset.kind === 'font' && !/\/0\.woff2$|^assets\/[^/]+$/.test(asset.path))), [film.assets]);
+  const useful = useMemo(() => film.assets.filter((asset) => !/^assets\/(vendor|3d|cut)\//.test(asset.path) && !(asset.kind === 'font' && !/\/0\.woff2$|^assets\/[^/]+$/.test(asset.path))), [film.assets]);
   const shown = useful.filter((asset) => kind === 'all' || asset.kind === kind);
   const bring = async (files: Iterable<File>) => {
     try {
@@ -130,6 +131,7 @@ export function Media({ film }: { film: FilmState }) {
         </button>
         <input ref={picker} type="file" multiple hidden onChange={(event) => { void bring([...(event.target.files ?? [])]); event.target.value = ''; }} />
       </div>
+      <FirstCut film={film} />
       {shown.length ? (
         <div className="m-assets">
           {shown.map((asset) => (

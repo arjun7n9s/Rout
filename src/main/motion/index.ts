@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join } from 'node:path';
-import type { DirectorInfo, FilmState, FilmSummary, FilmView, MotionEvent, MotionItem, Stone, Subject, Technique, TimelineEdit } from '../../shared/motion';
+import type { DirectorInfo, FilmState, FilmSummary, FirstCut, FilmView, MotionEvent, MotionItem, Stone, Subject, Technique, TimelineEdit } from '../../shared/motion';
 import type { AgentId } from '../../shared/types';
 import { LAUNCH } from '../agents';
 import { restBench } from './bench';
@@ -16,6 +16,7 @@ import { Filming, subjects } from './filming';
 import { Films, type Film } from './films';
 import { handOff } from './handoff';
 import { writeFilm } from './master';
+import { roughCut } from './rushes';
 import { serveFilms } from './serve';
 import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
 import { followed, takeOf } from './takes';
@@ -216,6 +217,27 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
   );
   handle('stop-export', (id: string) => exporting.get(id)?.abort());
 
+  /** Raw footage becomes a first cut, by itself: the person takes it from there, or the agent does. */
+  const cutting = new Map<string, AbortController>();
+  handle('first-cut', async (id: string, wish: FirstCut): Promise<number> => {
+    const film = films.must(id);
+    if (cutting.has(id)) {
+      throw new Error('A first cut is being made already.');
+    }
+    const stop = new AbortController();
+    cutting.set(id, stop);
+    try {
+      const made = await roughCut(film, wish, 'you', (share, words) => emit({ type: 'cutting', film: id, share, words }), stop.signal);
+      const clips = new Set(made.shots.map(({ rel }) => rel)).size;
+      directors.get(id)?.note(`A first cut: ${made.shots.length} shots from ${clips} clips, ${Math.round(made.seconds)} s${made.bpm ? `, on the beat at ${Math.round(made.bpm)} bpm` : ''}. Drag and trim the shots, or say what should change.`, 'good');
+      return made.start;
+    } finally {
+      cutting.delete(id);
+      emit({ type: 'cutting', film: id, share: null, words: '' });
+    }
+  });
+  handle('stop-cutting', (id: string) => cutting.get(id)?.abort());
+
   /** One window is filmed at a time. */
   let filming: Filming | null = null;
   handle('subjects', (): Promise<Subject[]> => subjects());
@@ -298,7 +320,7 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
 
   return {
     close: async () => {
-      exporting.forEach((stop) => stop.abort());
+      [...exporting.values(), ...cutting.values()].forEach((stop) => stop.abort());
       await Promise.all([...directors.values()].map((director) => director.close()));
       films.closeAll();
       restBench();
