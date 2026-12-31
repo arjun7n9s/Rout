@@ -396,7 +396,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const blocks: ContentBlock[] = [];
     const about: string[] = [];
     if (opening && !this.briefed) {
-      about.push(`${this.fresh ? '' : 'Rout and its tools have changed since you last worked on this film. This takes the place of what you were told at the start.\n\n'}${await this.brief()}`);
+      about.push(`${this.fresh ? '' : 'Rout, its tools, its guides and the kit are newer than when you last worked on this film. This takes the place of what you were told at the start; read guide format again before you write a scene, there are things in it you would otherwise build by hand.\n\n'}${await this.brief()}`);
       this.briefed = true;
     }
     if (opening && this.fresh) {
