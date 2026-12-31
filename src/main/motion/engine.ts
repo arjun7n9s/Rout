@@ -1,0 +1,331 @@
+// Drawing films without a browser: bloodmotion (Blood, Apache-2.0) makes the stills an agent looks at, checks a film
+// for faults, and writes the finished video. It reads the same pages the preview plays.
+import { nativeImage } from 'electron';
+import { existsSync } from 'node:fs';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { availableParallelism } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import type { FilmClip } from '../../shared/motion';
+import type { Film } from './films';
+import { run, toolsHome, type Ran, type RunOptions } from './programs';
+
+export const BLOODMOTION = {
+  version: '0.5.0',
+  url: 'https://github.com/bikinmotion/bloodmotion/releases/download/v0.5.0/bloodmotion-0.5.0-windows-x86_64.zip',
+  sha256: '58ce39f8a9d78d338fc0312b24ada10e8effeda209a5ab98de020636aec819ac',
+  megabytes: 62,
+};
+
+export const engineFolder = (): string => join(toolsHome(), `bloodmotion-${BLOODMOTION.version}`);
+const engineProgram = (): string => join(engineFolder(), 'bloodmotion.exe');
+export const engineReady = (): boolean => existsSync(engineProgram());
+
+/** The fonts films can use by name. */
+export function fontPack(): string | null {
+  const folder = join(engineFolder(), 'fonts');
+  return existsSync(folder) ? folder : null;
+}
+
+// Stills come one after the other (each takes all the processor it can get); a long export doesn't hold them up.
+let line: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = line.then(work, work);
+  line = next.catch(() => undefined);
+  return next;
+}
+
+async function engine(film: Film, args: string[], options: RunOptions = {}): Promise<Ran> {
+  if (!engineReady()) {
+    throw new Error("Motion's film engine isn't here yet. Get it from the Tools panel.");
+  }
+  // A film's scripts may read the film, and no other file of this computer.
+  return run(engineProgram(), args, { ...options, cwd: film.root, env: { BM_INSIDE: film.root, ...options.env } });
+}
+
+function answer<T>(ran: Ran): T {
+  const text = ran.stdout.trim();
+  const at = text.indexOf('{');
+  if (at < 0) {
+    throw new Error((ran.stderr.trim() || text || `The film engine stopped (${ran.code}).`).split(/\r?\n/).filter(Boolean).slice(0, 4).join(' '));
+  }
+  const data = JSON.parse(text.slice(at)) as T & { error?: { title?: string; message?: string } };
+  if (data.error) {
+    throw new Error(data.error.message || data.error.title || 'The film engine could not do that.');
+  }
+  return data;
+}
+
+export interface Still {
+  time: number;
+  path: string;
+  label?: string;
+}
+
+export interface Looked {
+  stills: Still[];
+  sheets: string[];
+  notes: string[];
+}
+
+interface SnapshotAnswer {
+  outputDir: string;
+  frames: Still[];
+  contactSheets?: string[];
+  review?: { sheets: { beats?: string[]; seams?: string[]; phone?: string[] }; notes?: string[] };
+}
+
+let looks = 0;
+const newLook = (film: Film): string => film.own('looks', `${Date.now().toString(36)}-${(looks++).toString(36)}`);
+
+/** Old looks aren't worth their space. The chat keeps the ones it shows in a folder of its own. */
+async function tidy(film: Film): Promise<void> {
+  const folder = film.own('looks');
+  const names = (await readdir(folder).catch(() => [])).sort();
+  await Promise.all(names.slice(0, -40).map((name) => rm(join(folder, name), { recursive: true, force: true })));
+}
+
+/** Pictures of the film: at given moments, evenly over a stretch, or the review sheets (every scene, every cut). */
+export function look(film: Film, what: { at?: number[]; range?: [number, number]; count?: number; review?: boolean; page?: string }, signal?: AbortSignal): Promise<Looked> {
+  return inTurn(async () => {
+    const out = newLook(film);
+    const args = ['snapshot', what.page ?? film.root, '--json', '-o', out];
+    if (what.at?.length) {
+      args.push('--at', what.at.map((time) => String(Math.round(time * 1000) / 1000)).join(','), '--no-end');
+    } else {
+      if (what.range) {
+        args.push('--range', what.range.map((time) => String(Math.round(time * 1000) / 1000)).join(','));
+      }
+      args.push(...(what.review ? ['--review'] : ['--frames', String(what.count ?? 8)]));
+    }
+    const data = answer<SnapshotAnswer>(await engine(film, args, { timeout: 180_000, signal }));
+    void tidy(film);
+    const { beats = [], seams = [], phone = [] } = data.review?.sheets ?? {};
+    return {
+      stills: data.frames,
+      sheets: what.review ? [...beats, ...seams.slice(0, 6), ...phone.slice(0, 1)] : (data.contactSheets ?? []),
+      notes: data.review?.notes ?? [],
+    };
+  });
+}
+
+/** A smaller copy of a picture (JPEG), optionally of just a part of it. What an agent gets to see. */
+export async function shrink(path: string, target: string, width: number, crop?: [number, number, number, number]): Promise<{ width: number; height: number }> {
+  let picture = nativeImage.createFromPath(path);
+  if (picture.isEmpty()) {
+    picture = nativeImage.createFromBuffer(await readFile(path));
+  }
+  if (crop) {
+    const size = picture.getSize();
+    const [x, y, w, h] = crop.map(Math.round);
+    const left = Math.min(size.width - 8, Math.max(0, x));
+    const top = Math.min(size.height - 8, Math.max(0, y));
+    picture = picture.crop({ x: left, y: top, width: Math.max(8, Math.min(w, size.width - left)), height: Math.max(8, Math.min(h, size.height - top)) });
+  }
+  if (picture.getSize().width > width || crop) {
+    picture = picture.resize({ width: Math.min(width, crop ? width : picture.getSize().width), quality: 'best' });
+  }
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, picture.toJPEG(84));
+  return picture.getSize();
+}
+
+export interface Checked {
+  errors: string[];
+  warnings: string[];
+}
+
+interface CheckAnswer {
+  errors?: string[];
+  warnings?: string[];
+  unsupported?: Array<{ kind: string; name: string; where?: string; count?: number; effect?: string }>;
+}
+
+/** The same fault in every letter of a word is one fault. */
+function gather(lines: string[]): string[] {
+  const groups = new Map<string, { code: string; where: string; what: string; times: Set<string>; parts: number }>();
+  const plain: string[] = [];
+  for (const text of lines) {
+    const found = /^(\S+) (.+?) at ([\d., ]+)s: (.*)$/s.exec(text);
+    if (!found) {
+      plain.push(text);
+      continue;
+    }
+    const [, code, selector, times, what] = found;
+    const where = selector.replace(/(\s*>\s*(span|div|i|b|em|strong)(:nth-of-type\(\d+\))?)+$/, '').replace(/:nth-of-type\(1\)/g, '') || selector;
+    const key = `${code}|${where}|${what.replace(/[\d.]+/g, '#')}`;
+    const group = groups.get(key) ?? { code, where, what, times: new Set<string>(), parts: 0 };
+    times.split(',').forEach((time) => group.times.add(time.trim()));
+    group.parts++;
+    groups.set(key, group);
+  }
+  const told = [...groups.values()].map(({ code, where, what, times, parts }) => {
+    const all = [...times].map(Number).sort((a, b) => a - b);
+    const when = all.length > 3 ? `${all[0]}–${all.at(-1)}` : all.join(', ');
+    return `${code}: ${where}${parts > 1 ? ` (${parts} parts)` : ''} at ${when} s. ${what}`;
+  });
+  return [...plain, ...told];
+}
+
+/** Everything the engine finds wrong with a film, and files it names that aren't there. Or with one scene, on its page. */
+export function check(film: Film, signal?: AbortSignal, scene?: { src: string; page: string }): Promise<Checked> {
+  return inTurn(async () => {
+    const data = answer<CheckAnswer>(await engine(film, ['check', scene?.page ?? film.root, '--json'], { timeout: 180_000, signal }));
+    const cannot = (data.unsupported ?? []).filter((item) => item.effect !== 'harmless');
+    const scenes = scene ? [{ id: basename(scene.src, '.html'), src: scene.src }] : (film.timeline?.clips ?? []).filter((clip) => clip.kind === 'scene' && clip.src).map((clip) => ({ id: clip.id, src: clip.src as string }));
+    const errors = [
+      ...(await missingFiles(film, scene ? [scene.src] : ['index.html', ...scenes.map((one) => one.src)])),
+      ...(await scenesInOrder(film, scenes)),
+      ...gather(data.errors ?? []),
+      ...cannot.map((item) => `not_drawn: ${item.name}${item.where ? ` in ${item.where}` : ''}. The film engine can't draw this; make it another way.`),
+    ];
+    return { errors, warnings: gather(data.warnings ?? []) };
+  });
+}
+
+/** What makes a scene stand still or move someone else's things without a word from the engine. */
+async function scenesInOrder(film: Film, scenes: Array<{ id: string; src: string }>): Promise<string[]> {
+  const faults: string[] = [];
+  for (const { id, src } of scenes) {
+    const html = await readFile(film.path(src), 'utf8').catch(() => '');
+    if (!html) {
+      continue;
+    }
+    const root = /data-composition-id\s*=\s*["']([^"']+)["']/i.exec(html)?.[1];
+    if (root && root !== id) {
+      faults.push(`scene_name: ${src} calls itself "${root}" and is on the timeline as "${id}". The place on the timeline, the scene's data-composition-id and its window.__timelines key have to be the same word.`);
+    } else if (!html.includes(`__timelines['${id}']`) && !html.includes(`__timelines["${id}"]`) && !html.includes(`__timelines.${id}`)) {
+      faults.push(`no_timeline: ${src} never registers window.__timelines['${id}'], so nothing in it moves.`);
+    }
+    if (/\bkit\.\w+\s*\(/.test(html) && !/window\.kit\(\s*document\s*\)/.test(html)) {
+      faults.push(`kit_scope: ${src} uses the kit without its own page. Start its script with const kit = window.kit(document); or its selectors reach into other scenes.`);
+    }
+  }
+  return faults;
+}
+
+async function missingFiles(film: Film, pages: string[]): Promise<string[]> {
+  const lost = new Map<string, string>();
+  for (const page of new Set(pages)) {
+    const html = await readFile(film.path(page), 'utf8').catch(() => null);
+    if (html === null) {
+      lost.set(page, 'index.html');
+      continue;
+    }
+    for (const [, one, two, three] of html.matchAll(/(?:\s(?:src|href|data-composition-src)\s*=\s*["']([^"'#]+)["'])|url\(\s*["']?([^"')]+)["']?\s*\)|\bfrom\s+["'](\.[^"']+)["']/gi)) {
+      const src = (one ?? two ?? three ?? '').split(/[?#]/)[0].trim();
+      if (!src || /^(data:|blob:|#|\/__rout|about:|javascript:|\$\{)/i.test(src) || /[{}<>]/.test(src)) {
+        continue;
+      }
+      if (/^(https?:)?\/\//i.test(src)) {
+        lost.set(src, `${page}, but films can't load from the internet: bring it in with get`);
+        continue;
+      }
+      // Scenes name files from the film's folder, whatever folder they are in themselves.
+      const found = [src, join(dirname(page), src)].some((path) => {
+        try {
+          return existsSync(film.path(decodeURIComponent(path)));
+        } catch {
+          return false;
+        }
+      });
+      if (!found) {
+        lost.set(src, page);
+      }
+    }
+  }
+  return [...lost].slice(0, 12).map(([src, page]) => `missing_file: ${src} is named in ${page}${/internet/.test(page) ? '' : ' and is not in the film'}.`);
+}
+
+export interface Exported {
+  path: string;
+  rel: string;
+  seconds: number;
+  bytes: number;
+}
+
+export type Quality = 'draft' | 'standard' | 'high';
+
+/** The whole film, small and quick, to measure it. Only what changed since the last time is drawn. */
+export function sketch(film: Film, out: string, signal?: AbortSignal): Promise<string> {
+  return inTurn(async () => {
+    await mkdir(dirname(out), { recursive: true });
+    await rm(out, { force: true });
+    const shape = (film.timeline?.width ?? 16) / (film.timeline?.height ?? 9);
+    const size = [['landscape', 16 / 9], ['portrait', 9 / 16], ['square', 1]].find(([, ratio]) => Math.abs(shape - (ratio as number)) < 0.01)?.[0];
+    const ran = await engine(film, ['render', film.root, '-o', out, '--quality', 'draft', '--fps', '15', ...(size ? ['--resolution', `${size}-480p`] : [])], { timeout: 600_000, signal });
+    if (ran.code !== 0 || !existsSync(out)) {
+      throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || "The film couldn't be drawn.");
+    }
+    return out;
+  });
+}
+
+/** A small moving sample of one page, silent and quick, for the person to choose from. */
+export function sample(film: Film, page: string, out: string, signal?: AbortSignal): Promise<void> {
+  return inTurn(async () => {
+    await mkdir(dirname(out), { recursive: true });
+    const shape = (film.timeline?.width ?? 16) / (film.timeline?.height ?? 9);
+    const size = [['landscape', 16 / 9], ['portrait', 9 / 16], ['square', 1]].find(([, ratio]) => Math.abs(shape - (ratio as number)) < 0.01)?.[0];
+    const ran = await engine(film, ['render', page, '-o', out, '--quality', 'draft', '--no-cache', ...(size ? ['--resolution', `${size}-720p`] : [])], { timeout: 180_000, signal });
+    if (ran.code !== 0 || !existsSync(out)) {
+      throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || 'The sample could not be drawn.');
+    }
+  });
+}
+
+/** The finished video, with its sound. After a change, only frames that look different are drawn again. */
+export async function exportFilm(
+  film: Film,
+  options: { quality: Quality; name?: string; fps?: number; range?: [number, number]; resolution?: string },
+  onProgress: (share: number) => void,
+  signal?: AbortSignal,
+): Promise<Exported> {
+  const stem = (options.name || film.name).replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').trim().slice(0, 60) || 'film';
+  await mkdir(film.path('renders'), { recursive: true });
+  let rel = `renders/${stem}.mp4`;
+  for (let n = 2; existsSync(film.path(rel)); n++) {
+    rel = `renders/${stem} ${n}.mp4`;
+  }
+  const making = `${film.path(rel)}.making.mp4`;
+  const args = ['render', film.root, '-o', making, '--quality', options.quality, '--progress'];
+  if (options.fps) {
+    args.push('--fps', String(options.fps));
+  }
+  if (options.range) {
+    args.push('--start', String(options.range[0]), '--end', String(options.range[1]));
+  }
+  if (options.resolution) {
+    args.push('--resolution', options.resolution);
+  }
+  args.push('-w', String(Math.max(2, availableParallelism() - 4)));
+  try {
+    const ran = await engine(film, args, {
+      timeout: 60 * 60_000,
+      signal,
+      onLine: (text) => {
+        const share = /(\d+)\s*(?:\/|of)\s*(\d+)/.exec(text);
+        const percent = /(\d+(?:\.\d+)?)\s*%/.exec(text);
+        if (share && Number(share[2]) > 0) {
+          onProgress(Math.min(1, Number(share[1]) / Number(share[2])));
+        } else if (percent) {
+          onProgress(Math.min(1, Number(percent[1]) / 100));
+        }
+      },
+    });
+    const made = await stat(making).catch(() => null);
+    if (ran.code !== 0 || !made?.size) {
+      throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).filter(Boolean).slice(-3).join(' ') || 'The film engine wrote no video.');
+    }
+    const { rename } = await import('node:fs/promises');
+    await rename(making, film.path(rel));
+    const seconds = options.range ? options.range[1] - options.range[0] : (film.timeline?.duration ?? 0);
+    return { path: film.path(rel), rel, seconds, bytes: made.size };
+  } finally {
+    await rm(making, { force: true }).catch(() => undefined);
+  }
+}
+
+/** Clips that make sound, in the order they start. */
+export function soundClips(film: Film): FilmClip[] {
+  return (film.timeline?.clips ?? []).filter((clip) => clip.src && !clip.hidden && clip.volume > 0 && (clip.kind === 'audio' || clip.kind === 'video')).sort((a, b) => a.start - b.start);
+}
