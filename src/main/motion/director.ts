@@ -2,7 +2,7 @@
 // carries what they point at, keeps a way back before every turn, and looks the work over before calling it done.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import type { ContentBlock, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionNotification } from '@agentclientprotocol/sdk';
 import type { DirectorInfo, MotionEvent, MotionItem, MotionOption } from '../../shared/motion';
@@ -285,7 +285,9 @@ export class Director {
       this.save();
     }
     // An agent that knows this film from before a new version of Rout has to hear how things are done now.
-    const told = createHash('sha1').update(brief.split('## Here and now')[0]).digest('hex').slice(0, 12);
+    const guides = join(motionResources(), 'guides');
+    const known = [join(motionResources(), 'starter', 'assets', 'vendor', 'kit.js'), ...(await readdir(guides)).sort().map((name) => join(guides, name))];
+    const told = createHash('sha1').update([brief.split('## Here and now')[0], ...(await Promise.all(known.map((path) => readFile(path, 'utf8'))))].join('\n')).digest('hex').slice(0, 12);
     this.behind = !this.fresh && this.kept.briefs?.[agent] !== told;
     this.briefed = Boolean(systemPrompt) || (!this.fresh && !this.behind);
     this.kept.briefs = { ...this.kept.briefs, [agent]: told };
@@ -445,7 +447,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const blocks: ContentBlock[] = [];
     const about: string[] = [];
     if (opening && this.behind) {
-      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand: techniques with their scenes and ways to show what nobody can photograph (craft), a mixing desk that sets levels and makes the music step back under a voice (mix, never your own filters), a stranger who watches the film (stranger), a studio in three dimensions with real light for products, devices, panes and logos (guide 3d, model), painted shots with poses and lights, a camera held by real hands, a shutter for fast moves.');
+      about.push('Rout is newer than when you last worked on this film: its tools, its guides and the kit. Read guide format again before you touch a scene. It has things you would otherwise build by hand: parts of a screenshot found by their words, lifted out of it or let out in three dimensions (look with words, kit.lift, cuts on a card), a web app used and filmed (capture with steps), pieces cut out of pictures (footage with part), techniques with their scenes and ways to show what nobody can photograph (craft), a mixing desk that sets levels and makes the music step back under a voice (mix, never your own filters), a stranger who watches the film (stranger), a studio in three dimensions with real light for products, devices, panes and logos (guide 3d, model), painted shots with poses and lights, a camera held by real hands, a shutter for fast moves.');
       this.behind = false;
     }
     if (opening && !this.briefed) {
