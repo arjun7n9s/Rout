@@ -1,0 +1,94 @@
+<!--
+Off the chart
+group: data
+also: axis break, breaks the scale, record number, spike, hockey stick, exponential, chart rescales
+feels: did that just happen
+use: one number that is far bigger than all before it: a launch day, a record, a debt
+not: when the new number is not even double the old ones. Then it's a lie
+how: a real chart, calm, with its real scale. The new value shoots through the top line and into the title, more than 200 px too far, and everything holds its breath for half a second. Then the scale gives in: new numbers slide down from above and all that came before is pressed flat along the bottom. That is the point: show how small the old world was. Only once in a film, and the end stands dead still
+sound: ticks for the old values, a riser cut short as it breaks through, a deep swallow as the scale moves
+see: 0.9, 1.7, 2.1, 2.6, 3.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #f2eee4; color: #17150f; font-family: var(--text); }
+  .oc-title { position: absolute; left: 120px; top: 92px; margin: 0; font: 700 52px/1.05 var(--text); letter-spacing: -1.7px; }
+  .oc-title small { display: block; margin-top: 12px; font: 500 30px/1 var(--text); letter-spacing: -.4px; color: #8a8372; }
+  #oc-now { position: absolute; right: 120px; top: 74px; font: 800 132px/1 var(--text); letter-spacing: -7px; font-variant-numeric: tabular-nums; }
+  #oc-chart { position: absolute; left: 0; top: 0; overflow: visible; }
+  #oc-chart text { font: 500 30px var(--text); fill: #8a8372; }
+  #oc-tag { position: absolute; left: 1510px; top: 390px; padding: 12px 22px; border-radius: 12px; background: #e2431e; color: #fff; font: 700 36px/1 var(--text); letter-spacing: -.8px; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="off-the-chart" data-width="1920" data-height="1080" data-duration="4.2">
+  <div id="oc-world">
+    <svg id="oc-chart" width="1920" height="1080"></svg>
+    <h2 class="oc-title">Orders a day<small>thousands</small></h2>
+    <div id="oc-now">0</div>
+    <div id="oc-tag">Tuesday</div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // Your values. The last one is the one that breaks the scale.
+  const values = [3.1, 4, 3.6, 5.2, 6.1, 7.4, 6.9, 8.8, 61];
+  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue'];
+  const [low, high] = [10, 70];
+  const [left, step, foot, roof] = [210, 158, 940, 330];
+  const chart = document.querySelector('#oc-chart');
+  const put = (name, attributes, text) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, value));
+    if (text) node.textContent = text;
+    chart.append(node);
+    return node;
+  };
+  const ticks = [[0, 5, 10], [20, 40, 60]].flatMap((set, late) => set.map((value) => ({ value, late, line: put('line', { x1: 150, x2: 1560, stroke: '#17150f', 'stroke-width': 2 }), text: put('text', { x: 130, 'text-anchor': 'end' }, String(value)) })));
+  names.forEach((name, i) => put('text', { x: left + i * step, y: foot + 62, 'text-anchor': 'middle' }, name));
+  const old = put('path', { fill: 'none', stroke: '#17150f', 'stroke-width': 9, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+  const fresh = put('path', { fill: 'none', stroke: '#e2431e', 'stroke-width': 13, 'stroke-linecap': 'round' });
+  const dot = put('circle', { r: 19, fill: '#e2431e' });
+  const now = document.querySelector('#oc-now');
+  // Everything is drawn from these few numbers.
+  const state = { along: 0, up: 0, max: low };
+  const draw = () => {
+    const y = (value) => foot - (value / state.max) * (foot - roof);
+    const given = (state.max - low) / (high - low);
+    for (const { value, late, line, text } of ticks) {
+      const [at, seen] = [y(value), late ? Math.min(1, given * 1.6) : Math.max(value ? 0 : 1, 1 - given * 1.8)];
+      line.setAttribute('y1', at);
+      line.setAttribute('y2', at);
+      line.setAttribute('opacity', (value ? 0.16 : 0.9) * seen);
+      text.setAttribute('y', at + 10);
+      text.setAttribute('opacity', seen);
+    }
+    const points = values.slice(0, -1).map((value, i) => [left + i * step, y(value)]);
+    const whole = Math.min(points.length - 1, Math.floor(state.along));
+    const [a, b] = [points[whole], points[Math.min(points.length - 1, whole + 1)]];
+    const tip = [a[0] + (b[0] - a[0]) * (state.along - whole), a[1] + (b[1] - a[1]) * (state.along - whole)];
+    old.setAttribute('d', `M${[...points.slice(0, whole + 1), tip].map((point) => point.join(' ')).join('L')}`);
+    // Far above the roof first, and to its true place once the scale has moved.
+    const last = values.at(-1);
+    const top = 70 + (y(last) - 70) * given;
+    const [sx, sy] = points.at(-1);
+    const end = [sx + step * state.up, sy + (top - sy) * state.up];
+    fresh.setAttribute('d', `M${sx} ${sy}L${end.join(' ')}`);
+    fresh.setAttribute('opacity', state.up ? 1 : 0);
+    dot.setAttribute('cx', state.up ? end[0] : tip[0]);
+    dot.setAttribute('cy', state.up ? end[1] : tip[1]);
+    const read = state.up ? values.at(-2) + (last - values.at(-2)) * state.up : values[whole] + (values[Math.min(values.length - 2, whole + 1)] - values[whole]) * (state.along - whole);
+    now.textContent = read.toFixed(read < 10 ? 1 : 0);
+    now.style.color = state.up > 0.05 ? '#e2431e' : '';
+  };
+  draw();
+  tl.to(state, { along: values.length - 2, duration: 1.35, ease: 'power1.inOut', onUpdate: draw }, 0.1);
+  tl.to(state, { up: 1, duration: 0.2, ease: 'power3.in', onUpdate: draw }, 1.55);
+  tl.to('#oc-world', { keyframes: { y: [0, 16, -9, 5, 0], x: [0, -7, 6, -2, 0] }, duration: 0.34, ease: 'none' }, 1.75);
+  tl.to(state, { max: high, duration: 0.75, ease: 'expo.inOut', onUpdate: draw }, 2.2);
+  tl.fromTo('#oc-tag', { opacity: 0, scale: 0.6, transformOrigin: '0 100%' }, { opacity: 1, scale: 1, duration: 0.34, ease: 'back.out(1.8)' }, 2.85);
+  window.__timelines['off-the-chart'] = tl;
+})();
+</script>
+</template>

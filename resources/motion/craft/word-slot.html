@@ -1,0 +1,53 @@
+<!--
+A slot in the sentence
+group: type
+also: rotating words, changing word, slot machine text, word carousel, one app to, list in a line
+feels: there is more, and more, and then it all makes sense
+use: to say five things in the time and the place of one: features, people, places. Better than any list
+not: with words of very different lengths, or fewer than four
+how: the sentence stands still as a rock, pinned to the left, and only the slot at its end changes. Every word gets 0.7 s: a quarter of that to come in from below, turned like a drum and blurred by its own speed, the rest to be read. The last one is no pill any more. It is the end of the sentence, the only one that overshoots, and it stays for a second and a half
+sound: the same small click for each word, a lower and fuller one for the last
+see: 0.5, 1.25, 1.36, 2.7, 4.3
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #ffffff; color: #111318; font-family: var(--text); perspective: 1400px; }
+  .ws-line { position: absolute; left: 190px; top: 456px; font: 700 132px/1.2 var(--text); letter-spacing: -6px; white-space: nowrap; }
+  .ws-pill { position: absolute; left: 1000px; top: 462px; padding: 6px 44px 14px; border-radius: 90px; font: 700 118px/1.2 var(--text); letter-spacing: -5px; color: #fff; white-space: nowrap; }
+  #ws-end { position: absolute; left: 1000px; top: 456px; font: 700 132px/1.2 var(--text); letter-spacing: -6px; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="word-slot" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="ws-all">
+    <div class="ws-line">One place to</div>
+    <div class="ws-pill" style="background:#2f5bff">plan the trip</div>
+    <div class="ws-pill" style="background:#0f9d6b">split the bill</div>
+    <div class="ws-pill" style="background:#ff5a36">find that photo</div>
+    <div class="ws-pill" style="background:#8a4dff">book the table</div>
+    <div id="ws-end">do it all.</div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const beat = 0.7;
+  // The slot begins where the sentence ends, whatever it says.
+  const line = document.querySelector('.ws-line');
+  const slot = line.offsetLeft + line.offsetWidth + 38;
+  document.querySelectorAll('.ws-pill, #ws-end').forEach((one) => (one.style.left = `${slot}px`));
+  const pills = [...document.querySelectorAll('.ws-pill')];
+  pills.forEach((pill, i) => {
+    const at = 0.2 + i * beat;
+    tl.fromTo(pill, { y: 130, rotationX: -46, opacity: 0, filter: 'blur(14px)' }, { y: 0, rotationX: 0, opacity: 1, filter: 'blur(0px)', duration: 0.26, ease: 'power3.out' }, at);
+    // The old one is thrown out faster than the new one comes in.
+    tl.to(pill, { y: -140, rotationX: 40, opacity: 0, filter: 'blur(11px)', duration: 0.2, ease: 'power2.in' }, at + beat - 0.06);
+  });
+  const end = 0.2 + pills.length * beat;
+  tl.fromTo('#ws-end', { y: 100, opacity: 0 }, { y: 0, opacity: 1, duration: 0.42, ease: 'back.out(1.5)' }, end);
+  // Now that it is a whole sentence it may stand in the middle.
+  tl.to('#ws-all', { x: 960 - (line.offsetLeft + slot + document.querySelector('#ws-end').offsetWidth) / 2, duration: 0.9, ease: 'power3.inOut' }, end + 0.05);
+  window.__timelines['word-slot'] = tl;
+})();
+</script>
+</template>

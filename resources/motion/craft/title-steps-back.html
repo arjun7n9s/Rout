@@ -1,0 +1,51 @@
+<!--
+The title steps back
+group: type
+also: title becomes label, shrink to corner, chapter title, section heading, headline to header, keynote title
+feels: clear, one thought leads into the next
+use: chapters of an explainer or a product film. The big word stays on the screen as the name of what follows
+not: with more than three words. Small, a sentence is only a grey line
+how: the word comes in huge and stands for two thirds of a second, so it is read. Then one single move takes it to its corner at a fifth of its size: quick to leave, soft to arrive. While it is still on its way the content starts to grow below, so there is never an empty moment. Nothing else moves on its path
+sound: a soft knock as it stands, air as it goes, paper or clicks for what grows
+see: 0.5, 1.15, 1.5, 2.1, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #ece7dc; color: #1a1712; font-family: var(--text); }
+  #ts-word { position: absolute; left: 120px; top: 96px; font: 800 60px/1 var(--text); letter-spacing: -2.4px; transform-origin: 0 0; white-space: nowrap; }
+  #ts-word i { font-style: normal; color: #d9480f; }
+  .ts-rule { position: absolute; left: 120px; right: 120px; top: 190px; height: 3px; background: #1a1712; transform-origin: 0 0; }
+  .ts-one { position: absolute; top: 262px; width: 520px; }
+  .ts-one:nth-of-type(1) { left: 120px; } .ts-one:nth-of-type(2) { left: 700px; } .ts-one:nth-of-type(3) { left: 1280px; }
+  .ts-one b { display: block; height: 430px; border-radius: 18px; background: #cfc6b4 center/cover; }
+  .ts-one h3 { margin: 30px 0 0; font: 700 40px/1.1 var(--text); letter-spacing: -1.3px; }
+  .ts-one p { margin: 12px 0 0; font: 500 28px/1.35 var(--text); color: #6d6556; letter-spacing: -.3px; }
+</style>
+<div id="root" data-composition-id="title-steps-back" data-width="1920" data-height="1080" data-duration="4.2">
+  <div class="ts-rule"></div>
+  <div class="ts-cards">
+    <div class="ts-one"><b style="background-image:url(stock/pour.webp)"></b><h3>Slow water</h3><p>Three minutes, not one.</p></div>
+    <div class="ts-one"><b style="background-image:url(stock/cup.webp)"></b><h3>Warm milk</h3><p>Sixty degrees and no more.</p></div>
+    <div class="ts-one"><b style="background-image:url(stock/bar.webp)"></b><h3>One table</h3><p>Yours, by the window.</p></div>
+  </div>
+  <div id="ts-word">Patience<i>.</i></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const word = document.querySelector('#ts-word');
+  // In the middle, as wide as three quarters of the frame.
+  const big = 1440 / word.offsetWidth;
+  const middle = { x: 960 - 120 - (word.offsetWidth * big) / 2, y: 540 - 96 - (word.offsetHeight * big) / 2, scale: big };
+  tl.fromTo(word, { ...middle, opacity: 0, clipPath: 'inset(0 0 100% 0)' }, { ...middle, opacity: 1, clipPath: 'inset(-20% -10% -20% -10%)', duration: 0.42, ease: 'expo.out' }, 0.1);
+  tl.fromTo(word, { ...middle }, { x: 0, y: 0, scale: 1, duration: 0.86, ease: 'power4.inOut', immediateRender: false }, 1.15);
+  // It is still flying when they begin.
+  tl.fromTo('.ts-one', { y: 70, clipPath: 'inset(0 100% 0 0 round 18px)' }, { y: 0, clipPath: 'inset(0 0% 0 0 round 0px)', duration: 0.75, ease: 'expo.out', stagger: 0.11 }, 1.56);
+  tl.fromTo('.ts-one b', { backgroundSize: '128%' }, { backgroundSize: '112%', duration: 2.4, ease: 'power2.out' }, 1.56);
+  tl.fromTo('.ts-rule', { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: 'expo.out' }, 1.9);
+  window.__timelines['title-steps-back'] = tl;
+})();
+</script>
+</template>

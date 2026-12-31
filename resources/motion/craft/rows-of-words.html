@@ -1,0 +1,53 @@
+<!--
+Rows of words, one lit
+group: type
+also: marquee, ticker, running text, neon rows, kinetic typography rows, recap
+feels: loud, a city at night, unstoppable
+use: to say three things again at the end, or to fill a break in the music with the name
+not: when people should read more than one word a row
+how: three rows so big that they fill the wall, each running the other way than the one above, at slightly different speeds. Only one of them is lit at a time, and the light goes from row to row with the beat, overlapping for a moment so it's never dark. The others are thin outlines: always there, never in the way. All three lit is a mistake. At the end they stop, one after the other
+sound: a hum per row that comes with its light, on the beat
+see: 0.3, 0.8, 1.4, 2.0, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #0a0a12; perspective: 1500px; }
+  #rw-wall { position: absolute; left: -300px; top: -40px; width: 2520px; transform-origin: 60% 50%; }
+  .rw-row { position: relative; height: 372px; font: 400 400px/372px "League Gothic"; text-transform: uppercase; letter-spacing: 2px; white-space: nowrap; }
+  .rw-row div { position: absolute; left: 0; top: 0; }
+  .rw-row .rw-thin { color: transparent; -webkit-text-stroke: 3px var(--tone); opacity: .34; }
+  .rw-row .rw-lit { color: #fff; text-shadow: 0 0 18px var(--tone), 0 0 60px var(--tone), 0 0 150px var(--tone); }
+</style>
+<div id="root" data-composition-id="rows-of-words" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="rw-wall">
+    <div class="rw-row" style="--tone:#38d6ff" data-word="Louder"></div>
+    <div class="rw-row" style="--tone:#ff3d8f" data-word="Closer"></div>
+    <div class="rw-row" style="--tone:#ffb02e" data-word="Tonight"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [beat, length] = [0.5, 3.6];
+  document.querySelectorAll('.rw-row').forEach((row, i) => {
+    const words = `${row.dataset.word} · `.repeat(9);
+    row.innerHTML = `<div class="rw-thin">${words}</div><div class="rw-lit">${words}</div>`;
+    const way = (i % 2 ? 1 : -1) * (720 + i * 90);
+    const start = i % 2 ? -1500 : -300;
+    tl.fromTo(row.children, { x: start }, { x: start + way, duration: length, ease: 'none' }, 0);
+    // Its turn comes every third beat, and overlaps a little with the next.
+    const lit = row.querySelector('.rw-lit');
+    tl.set(lit, { opacity: 0 }, 0);
+    for (let turn = i; turn * beat < length - 0.6; turn += 3) {
+      const at = turn * beat;
+      tl.to(lit, { keyframes: { opacity: [0.7, 0.3, 1] }, duration: 0.12, ease: 'none' }, at);
+      tl.to(lit, { opacity: 0, duration: 0.2, ease: 'power2.in' }, at + beat - 0.06);
+    }
+  });
+  tl.fromTo('#rw-wall', { rotationY: -18, scale: 1 }, { rotationY: -9, scale: 1.05, duration: length, ease: 'sine.inOut' }, 0);
+  window.__timelines['rows-of-words'] = tl;
+})();
+</script>
+</template>

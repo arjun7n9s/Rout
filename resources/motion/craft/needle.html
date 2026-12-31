@@ -1,0 +1,76 @@
+<!--
+The needle swings
+group: data
+also: gauge, speedometer, dial, self test, dashboard, meter, performance score
+feels: power, ready to go
+use: one to three readings that should feel like a machine: speed, score, load. Or to say that something is ready
+not: for money, people or anything that isn't measured by an instrument
+how: like a car when the key is turned: every needle sweeps over the whole scale first, and the marks light up behind it. Only then does it fall back to its true value, swings eight degrees too far, and settles. Several dials start a sixth of a second apart, from left to right. The number appears as the needle comes to rest, not before
+sound: a rising whirr on the way up, a dull tap as it lands
+see: 0.35, 0.65, 1.1, 1.7, 3.0
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: radial-gradient(80% 90% at 50% 40%, #23262e, #0c0d10 72%); color: #f3f4f6; font-family: var(--text); }
+  .nd-dial { position: absolute; top: 222px; width: 540px; height: 540px; }
+  .nd-dial:nth-of-type(1) { left: 90px; } .nd-dial:nth-of-type(2) { left: 690px; } .nd-dial:nth-of-type(3) { left: 1290px; }
+  .nd-dial svg { position: absolute; inset: 0; overflow: visible; }
+  .nd-dial b { position: absolute; left: 0; right: 0; top: 356px; text-align: center; font: 800 96px/1 var(--text); letter-spacing: -5px; font-variant-numeric: tabular-nums; }
+  .nd-dial span { position: absolute; left: 0; right: 0; top: 590px; text-align: center; font: 550 38px/1 var(--text); letter-spacing: -.8px; color: #a4a9b6; }
+</style>
+<div id="root" data-composition-id="needle" data-width="1920" data-height="1080" data-duration="3.4">
+  <div class="nd-dial" data-value="0.72" data-shows="312"><svg viewBox="0 0 540 540"></svg><b></b><span>frames a second</span></div>
+  <div class="nd-dial" data-value="0.94" data-shows="99.4"><svg viewBox="0 0 540 540"></svg><b></b><span>percent awake</span></div>
+  <div class="nd-dial" data-value="0.16" data-shows="8"><svg viewBox="0 0 540 540"></svg><b></b><span>milliseconds</span></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const draw = (parent, name, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, value));
+    parent.append(node);
+    return node;
+  };
+  const [from, sweep] = [-225, 270];
+  document.querySelectorAll('.nd-dial').forEach((dial, n) => {
+    const svg = dial.querySelector('svg');
+    const marks = Array.from({ length: 41 }, (_, i) => {
+      const angle = ((from + (sweep * i) / 40) * Math.PI) / 180;
+      const long = i % 5 ? 20 : 40;
+      const [x, y] = [Math.cos(angle), Math.sin(angle)];
+      return draw(svg, 'line', { x1: 270 + x * 252, y1: 270 + y * 252, x2: 270 + x * (252 - long), y2: 270 + y * (252 - long), stroke: i > 33 ? '#ff4d3d' : '#f3f4f6', 'stroke-width': i % 5 ? 5 : 8, 'stroke-linecap': 'round' });
+    });
+    const needle = draw(svg, 'path', { d: 'M-34 0L0 -9L206 -2.5V2.5L0 9Z', fill: '#ff4d3d' });
+    draw(svg, 'circle', { cx: 270, cy: 270, r: 24, fill: '#f3f4f6' });
+    const [value, shows] = [Number(dial.dataset.value), dial.dataset.shows];
+    const number = dial.querySelector('b');
+    number.textContent = shows;
+    const [begins, up, back] = [0.15 + n * 0.16, 0.42, 1.05];
+    const clock = { t: 0 };
+    const at = (t) => {
+      const since = t - begins;
+      if (since <= 0) return 0;
+      if (since < up) return 1 - (1 - since / up) ** 3;
+      // It falls to its value, goes a little too far and swings out.
+      const s = (since - up) / back;
+      return s >= 1.6 ? value : value + (1 - value) * Math.exp(-6.2 * s) * Math.cos(s * 7.4);
+    };
+    const turn = () => {
+      const now = at(clock.t);
+      needle.setAttribute('transform', `translate(270 270) rotate(${from + sweep * now})`);
+      const reached = clock.t < begins + up ? now : Math.max(value, 1 - (clock.t - begins - up) * 1.5);
+      marks.forEach((mark, i) => mark.setAttribute('opacity', i / 40 <= reached + 0.012 && clock.t > begins ? 1 : 0.2));
+    };
+    turn();
+    tl.fromTo(clock, { t: 0 }, { t: 3.4, duration: 3.4, ease: 'none', onUpdate: turn }, 0);
+    const rests = begins + up + 0.62;
+    tl.fromTo(number, { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 0.32, ease: 'back.out(2)' }, rests);
+    tl.fromTo(dial.querySelector('span'), { opacity: 0 }, { opacity: 1, duration: 0.3, ease: 'none' }, rests + 0.12);
+  });
+  window.__timelines['needle'] = tl;
+})();
+</script>
+</template>

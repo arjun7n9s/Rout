@@ -1,0 +1,51 @@
+<!--
+On second thought
+group: type
+also: typed and deleted, retype, backspace, correction, not this but that, rewriting a headline
+feels: honest, a mind at work, funny
+use: to say no to the word everybody uses and yes to your own. A slogan with a story in it
+not: twice in a film. Changing your mind twice is stammering
+how: three speeds make the joke. The dull words come at a normal pace (12 letters a second). Then nothing for half a second, only the cursor blinks twice: doubt. The words are taken back quickly, and the right ones come faster than anything before, without a pause (18 a second). The cursor is lit while something is typed and blinks only while it thinks. Then it goes, and it is still
+sound: a key for every letter, lower ones for taking back. Without the keys this is only text
+see: 0.8, 1.9, 2.4, 3.1, 4.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  #root { background: #14120f; }
+  #st-small { position: absolute; left: 200px; top: 372px; font: 500 40px/1 var(--text); letter-spacing: -.6px; color: #8d8578; }
+  #st-line { position: absolute; left: 194px; top: 452px; font: 400 148px/1.15 "Playfair Display"; letter-spacing: -4px; color: #f6efe2; white-space: nowrap; }
+  #st-line b { display: inline-block; width: 9px; height: 128px; margin-left: 12px; vertical-align: -18px; background: #ffb02e; }
+</style>
+<div id="root" data-composition-id="second-thought" data-width="1920" data-height="1080" data-duration="5">
+  <div id="st-small">This is not</div>
+  <div id="st-line"><span></span><b></b></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [first, second] = ['another notes app.', 'a second memory.'];
+  const [text, cursor, small] = ['#st-line span', '#st-line b', '#st-small'].map((one) => document.querySelector(one));
+  // How many letters are there at a moment: typed, thought about, taken back, typed again.
+  const typed = 0.3 + first.length / 12;
+  const back = typed + 0.62;
+  const again = back + first.length / 26;
+  const done = again + second.length / 18;
+  const state = { t: 0 };
+  const write = () => {
+    const { t } = state;
+    const words = t < typed ? first.slice(0, Math.max(0, Math.floor((t - 0.3) * 12))) : t < back ? first : t < again ? first.slice(0, Math.max(0, first.length - Math.floor((t - back) * 26))) : second.slice(0, Math.floor((t - again) * 18));
+    text.textContent = words;
+    small.textContent = t < again ? 'This is not' : 'This is';
+    // Lit while it writes, two blinks while it thinks, gone when it is done.
+    const thinks = (t > typed && t < back) || (t > done && t < done + 0.62);
+    const since = t > done ? t - done : t - typed;
+    cursor.style.opacity = t > done + 0.62 ? 0 : thinks ? (Math.floor(since / 0.155) % 2 ? 0 : 1) : 1;
+  };
+  write();
+  tl.fromTo(state, { t: 0 }, { t: 5, duration: 5, ease: 'none', onUpdate: write }, 0);
+  window.__timelines['second-thought'] = tl;
+})();
+</script>
+</template>
