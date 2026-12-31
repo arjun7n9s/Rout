@@ -209,6 +209,8 @@ try {
     const steps = /'#take', (\[\[.*\]\])\)/.exec(used)?.[1];
     const tour = await use('scene', { name: 'tour', html: `<template><style>#root { position: absolute; inset: 0; background: #dfe6f5; } #tour-world { position: absolute; inset: 0; } #tour-take { position: absolute; left: 240px; top: 90px; width: 1440px; height: 900px; }</style><div id="root" data-composition-id="tour" data-width="1920" data-height="1080" data-duration="4"><div id="tour-world"><video id="tour-take" src="assets/used.mp4" muted playsinline data-start="0" data-duration="4" data-track-index="1"></video></div></div><script>(() => { const kit = window.kit(document); const tl = gsap.timeline({ paused: true }); const cam = kit.camera(tl, '#tour-world'); kit.tour(tl, cam, '#tour-take', ${steps}); window.__timelines['tour'] = tl; })();</script></template>`, at: [0.1, 1.4] });
     check('a camera follows what was done', /tour\.html is written/.test(tour) && !/Errors/.test(tour), tour.split('\n').slice(1, 3).join(' ').slice(0, 140));
+    const two = (await now()).items.findLast((item) => item.type === 'step' && item.images?.length === 2)?.images.map((name) => readFileSync(path.join(film.path, name)));
+    check('two moments of a scene are two pictures', Boolean(two) && !two[0].equals(two[1]));
 
     // The studio: a model from a script, filmed, with a label on one of its parts.
     const lamp = `foot = cyl(0.5, 0.08, segs=48, z0=0) | bevel(top_rim, 0.02, segs=2) | mat("iron", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.4)
