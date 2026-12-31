@@ -146,17 +146,12 @@
         c.b = look(uv + out1, .4).b;
       }
       // Lamps shine on what is painted there, so they lie on the things and not over them.
-      vec3 facing = vec3(0., 0., 1.), more = vec3(0.), air = vec3(0.);
-      if (deep) {
-        vec2 s = vec2(4.) / vec2(textureSize(far, 0));
-        facing = normalize(vec3(textureLod(far, uv + vec2(s.x, 0.), 1.5).r - textureLod(far, uv - vec2(s.x, 0.), 1.5).r, textureLod(far, uv + vec2(0., s.y), 1.5).r - textureLod(far, uv - vec2(0., s.y), 1.5).r, -.09)) * -1.;
-      }
+      vec3 more = vec3(0.), air = vec3(0.);
       for (int i = 0; i < 4; i++) {
         if (lamps[i].w == 0.) continue;
         vec2 d = (lamps[i].xy - uv) / fits * vec2(wide, 1.);
         float fall = exp(-dot(d, d) / (lamps[i].z * lamps[i].z));
-        float hit = deep ? .3 + .9 * max(0., dot(facing, normalize(vec3(d, .3)))) : 1.;
-        more += tints[i] * lamps[i].w * fall * hit;
+        more += tints[i] * lamps[i].w * fall;
         air += tints[i] * lamps[i].w * fall * fall * .012;
       }
       c = c * (light + more) + air;
@@ -173,7 +168,8 @@
       if (haze > 0.) {
         vec2 p = uv / fits * vec2(wide, 1.);
         float n = smoke(p * 2.2 + vec2(-time * .035, time * .02) + smoke(p * 3. + time * .025) * .8);
-        c += around * haze * smoothstep(.28, .8, n) * (1.35 - dist);
+        vec3 lifted = around * haze * smoothstep(.28, .8, n) * (deep ? 1.35 - textureLod(far, uv, 4.).r : .85);
+        c += lifted * clamp(1. - c, 0., 1.);
       }
       if (dust > 0.) {
         vec2 p = uv / fits * vec2(wide, 1.);
@@ -185,9 +181,10 @@
           float soft = 2.6 + float(i) * 1.2;
           vec2 s = exp2(soft) * .5 / vec2(textureSize(now, 0));
           vec3 t = (look(uv + s, soft) + look(uv - s, soft) + look(uv + vec2(s.x, -s.y), soft) + look(uv + vec2(-s.x, s.y), soft)) * .25;
-          sum += max(t - .1, 0.) * (i == 3 ? vec3(1.3, .85, .7) : vec3(1.));
+          // Only what shines against its surroundings glows, a bright sky doesn't.
+          sum += t * smoothstep(.08, .6, grey(t)) * clamp(1.6 - grey(around) * 3., .25, 1.) * (i == 3 ? vec3(1.3, .85, .7) : vec3(1.));
         }
-        c += sum * glow * .5 * (light + more * .5);
+        c += sum * glow * .55 * (light + more * .5) * clamp(1. - c * .8, 0., 1.);
       }
       c *= vec3(1. + .16 * warm, 1., 1. - .16 * warm);
       c = pow(max(c, 0.) / .18, vec3(contrast)) * .18;
@@ -304,6 +301,8 @@
   const kit = {
     dice,
     noise,
+    /** Where an element lies inside another, whatever moves it later: { x, y, width, height }. */
+    place: (what, inside) => place(one(what), one(inside)),
 
     /** Cuts text into words or letters that can move on their own. Letters stay together as words, so lines still break. */
     split(what, by = 'words', { mask = false } = {}) {
@@ -349,6 +348,8 @@
           }
         };
         cut(node);
+        // What was said about the whole line (that it may be covered, or run out of the frame) is true for its parts.
+        for (const { name, value } of node.attributes) if (name.startsWith('data-layout-')) parts.forEach((part) => part.setAttribute(name, value));
         return parts;
       });
     },
@@ -1138,6 +1139,72 @@
       return at + seconds;
     },
 
+    /**
+     * Plays at fewer pictures a second, like paper moved by hand. Put the moves on what it returns, not on the timeline:
+     * const hand = kit.frames(tl, 12); kit.put(hand, '.scrap', 0.4). The camera and type stay on the timeline itself.
+     */
+    frames(tl, rate = 12, at = 0) {
+      const own = gsap.timeline({ paused: true });
+      const seconds = Number(page.querySelector('[data-composition-id]')?.dataset.duration ?? 10) - at;
+      const count = Math.max(1, Math.round(seconds * rate));
+      tl.fromTo(own, { time: 0 }, { time: seconds, duration: seconds, ease: `steps(${count})`, onUpdate: () => own.time(own.time()) }, at);
+      return own;
+    },
+
+    /**
+     * Edges as if cut or drawn by hand, a little different every few frames. rough in pixels, rate in changes a second (0: it
+     * stays as it is), grain: how fine. For paper, ink lines, cutouts. Not for small type.
+     */
+    boil(tl, what, { rough = 5, rate = 6, grain = 0.03, seed = 3 } = {}) {
+      const id = `kit-boil-${++smears}`;
+      const holder = svg('svg', { width: 0, height: 0, style: 'position:absolute' });
+      const filter = svg('filter', { id, x: '-8%', y: '-8%', width: '116%', height: '116%', 'color-interpolation-filters': 'sRGB' });
+      const waves = svg('feTurbulence', { type: 'fractalNoise', baseFrequency: grain, numOctaves: 2, seed, result: 'n' });
+      filter.append(waves, svg('feDisplacementMap', { in: 'SourceGraphic', in2: 'n', scale: rough * 2, xChannelSelector: 'R', yChannelSelector: 'G' }));
+      holder.append(filter);
+      const nodes = all(what);
+      nodes[0].parentNode.append(holder);
+      nodes.forEach((node) => (node.style.filter = [`url(#${id})`, node.style.filter].filter(Boolean).join(' ')));
+      if (rate) {
+        const seconds = Number(page.querySelector('[data-composition-id]')?.dataset.duration ?? 10);
+        for (let i = 1; i < seconds * rate; i++) tl.set(waves, { attr: { seed: seed + (i % 5) } }, i / rate);
+      }
+    },
+
+    /** The picture breaks for a moment: bands slip sideways and the colours come apart. On a hit, 0.2 to 0.4 s, seldom. */
+    glitch(tl, what, at, { seconds = 0.3, power = 1, seed = 8 } = {}) {
+      const chance = dice(seed * 131 + 5);
+      const id = `kit-glitch-${++smears}`;
+      const holder = svg('svg', { width: 0, height: 0, style: 'position:absolute' });
+      const filter = svg('filter', { id, x: '-12%', y: '0%', width: '124%', height: '100%', 'color-interpolation-filters': 'sRGB' });
+      const bands = svg('feTurbulence', { type: 'turbulence', baseFrequency: '0 0.011', numOctaves: 1, seed, result: 'n' });
+      const cut = svg('feComponentTransfer', { in: 'n', result: 's' });
+      cut.append(svg('feFuncR', { type: 'discrete', tableValues: '0.5 0.5 0.18 0.5 0.82 0.5 0.3 0.5' }), svg('feFuncG', { type: 'linear', slope: 0, intercept: 0.5 }), svg('feFuncA', { type: 'linear', slope: 0, intercept: 1 }));
+      const slip = svg('feDisplacementMap', { in: 'SourceGraphic', in2: 's', scale: 0, xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' });
+      const [left, right] = [svg('feOffset', { in: 'r', dx: 0, dy: 0, result: 'r2' }), svg('feOffset', { in: 'c', dx: 0, dy: 0, result: 'c2' })];
+      filter.append(
+        bands, cut, slip,
+        svg('feColorMatrix', { in: 'd', values: '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', result: 'r' }), left,
+        svg('feColorMatrix', { in: 'd', values: '0 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0', result: 'c' }), right,
+        svg('feBlend', { in: 'r2', in2: 'c2', mode: 'screen' }),
+      );
+      holder.append(filter);
+      const nodes = all(what);
+      nodes[0].parentNode.append(holder);
+      tl.set(nodes, { filter: `url(#${id})` }, at);
+      const steps = Math.max(3, Math.round(seconds * 15));
+      for (let i = 0; i < steps; i++) {
+        const force = power * (i === 0 ? 1 : 0.35 + chance() * 0.75) * (1 - (i / steps) * 0.5);
+        const time = at + (i * seconds) / steps;
+        tl.set(bands, { attr: { seed: Math.round(chance() * 90), baseFrequency: `0 ${(0.006 + chance() * 0.02).toFixed(4)}` } }, time);
+        tl.set(slip, { attr: { scale: Math.round(260 * force) } }, time);
+        tl.set(left, { attr: { dx: Math.round(-16 * force) } }, time);
+        tl.set(right, { attr: { dx: Math.round(14 * force) } }, time);
+      }
+      tl.set(nodes, { filter: 'none' }, at + seconds);
+      return at + seconds;
+    },
+
     /** A step closer on footage or a photo, on a word or a cut: how: 'cut' jumps, 'push' glides, 'snap' does it fast. */
     punch(tl, what, at, { zoom = 1.2, x = 50, y = 42, how = 'snap', seconds } = {}) {
       const time = seconds ?? { cut: 0.001, snap: 0.22, push: 1.6 }[how];
@@ -1219,7 +1286,10 @@
       return node;
     },
 
-    /** From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through the middle, 'flash', 'iris' from a point, 'push', 'tear' in two. */
+    /**
+     * From one layer to the next. how: 'whip' (dir: left, right, up, down), 'zoom' through a point, 'flash', 'iris' from a point,
+     * 'push', 'blot' (ink spreads), 'burn' (light eats the film), 'panels', 'glitch'.
+     */
     cut(tl, out, into, at, how = 'whip', { dir = 'left', x = 960, y = 540, color = '#fff', seconds, width = 1920, height = 1080 } = {}) {
       const [a, b] = [one(out), one(into)];
       const side = dir === 'left' || dir === 'right';
@@ -1260,6 +1330,82 @@
         tl.fromTo(b, { [axis]: -reach }, { [axis]: 0, duration: time, ease: 'expo.inOut' }, show(at));
         for (const layer of [a, b]) smear(tl, layer, at, time, 'expo.inOut', side ? reach : 0, side ? 0 : reach);
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'blot') {
+        // Spots of ink grow into each other. The colour runs a little ahead of the picture.
+        const time = seconds ?? 0.7;
+        const chance = dice(Math.round(x + y) + 3);
+        const reach = Math.hypot(width, height);
+        const points = 72;
+        // Wet edges: a few slow waves and some fine ones, never a spike.
+        const wet = () => {
+          const [a, b, c, d] = [chance() * 6.3, chance() * 6.3, chance() * 6.3, chance() * 6.3];
+          return Array.from({ length: points }, (_, i) => {
+            const turn = (i / points) * Math.PI * 2;
+            return 0.95 + 0.1 * Math.sin(turn * 2 + a) + 0.07 * Math.sin(turn * 5 + b) + 0.045 * Math.sin(turn * 9 + c) + 0.028 * Math.sin(turn * 17 + d);
+          });
+        };
+        const spots = Array.from({ length: 8 }, (_, i) => ({ x: i ? chance() * width : x, y: i ? chance() * height : y, late: i ? chance() * 0.45 : 0, size: i ? 0.35 + chance() * 0.4 : 1.1, edge: wet() }));
+        const shape = (k, more) => `path('${spots.map((spot) => {
+          const grown = Math.max(0, (k - spot.late) / (1 - spot.late)) ** 1.5 * spot.size * reach * more;
+          return spot.edge.map((edge, i) => `${i ? 'L' : 'M'}${px(spot.x + Math.cos((i / points) * Math.PI * 2) * grown * edge)} ${px(spot.y + Math.sin((i / points) * Math.PI * 2) * grown * edge)}`).join('') + 'Z';
+        }).join('')}')`;
+        const ink = document.createElement('div');
+        ink.style.cssText = `position:absolute;inset:0;background:${color === '#fff' ? '#0c0a08' : color};pointer-events:none`;
+        b.before(ink);
+        const run = { k: 0 };
+        tl.fromTo(run, { k: 0 }, { k: 1, duration: time, ease: 'power1.in', onUpdate: () => {
+          b.style.clipPath = run.k >= 1 ? 'none' : shape(run.k, 1);
+          ink.style.clipPath = shape(run.k, 1.12);
+        } }, show(at));
+        tl.fromTo(ink, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001 }, at);
+        tl.to([a, ink], { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'burn') {
+        // Light comes in from one side as if the film ran out, and the cut sits under its brightest frame.
+        const time = seconds ?? 0.66;
+        const fire = document.createElement('div');
+        fire.style.cssText = 'position:absolute;inset:-10%;pointer-events:none;mix-blend-mode:screen;filter:blur(30px)';
+        fire.dataset.motionBlur = 'off';
+        fire.innerHTML = [['#e8260a', 120, 46, 14], ['#ff6a12', 96, 30, 20], ['#ff6a12', 70, 82, 26], ['#ffc163', 62, 44, 32], ['#fff4dc', 38, 52, 42]].map(([tone, size, top, left]) => `<i style="position:absolute;left:${left}%;top:${top - size * 0.8}%;width:${size}%;height:${size * 1.6}%;border-radius:50%;background:radial-gradient(closest-side, ${tone}, ${tone}cc 38%, ${tone}00)"></i>`).join('');
+        b.parentNode.append(fire);
+        const cut = time * 0.45;
+        tl.fromTo(fire, { xPercent: sign * -62, scale: 0.9 }, { xPercent: sign * -14, scale: 1.25, duration: cut, ease: 'power1.in' }, at);
+        tl.fromTo(fire, { opacity: 0 }, { opacity: 1, duration: cut * 0.55, ease: 'power1.out' }, at);
+        const peak = document.createElement('div');
+        peak.style.cssText = 'position:absolute;inset:0;background:#ffedc9;pointer-events:none';
+        fire.after(peak);
+        tl.fromTo(peak, { opacity: 0 }, { opacity: 0.92, duration: time * 0.12, ease: 'power2.in' }, at + cut - time * 0.12);
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, show(at + cut));
+        tl.to(peak, { opacity: 0, duration: time * 0.22, ease: 'power2.out' }, at + cut + 0.03);
+        tl.to(fire, { xPercent: sign * 58, scale: 1.5, duration: time - cut, ease: 'power1.out' }, at + cut);
+        tl.to(fire, { opacity: 0, duration: time - cut, ease: 'power2.in' }, at + cut);
+        return at + time;
+      }
+      if (how === 'panels') {
+        // The next picture closes over the last one in strips, one after the other.
+        const time = seconds ?? 0.62;
+        const count = 5;
+        const run = { k: 0 };
+        const land = gsap.parseEase('power4.out');
+        const bars = (k) => `path('${Array.from({ length: count }, (_, i) => {
+          const own = land(Math.min(1, Math.max(0, k * 1.5 - (sign < 0 ? i : count - 1 - i) * (0.5 / (count - 1)))));
+          const [from, to] = [((side ? width : height) * i) / count, ((side ? width : height) * (i + 1)) / count + 1];
+          // Neighbours come from opposite ends.
+          const [near, far] = i % 2 ? [0, own] : [1 - own, 1];
+          return side ? `M${px(from)} ${px(near * height)}H${px(to)}V${px(far * height)}H${px(from)}Z` : `M${px(near * width)} ${px(from)}H${px(far * width)}V${px(to)}H${px(near * width)}Z`;
+        }).join('')}')`;
+        tl.fromTo(run, { k: 0 }, { k: 1, duration: time, ease: 'none', onUpdate: () => (b.style.clipPath = run.k >= 1 ? 'none' : bars(run.k)) }, show(at));
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
+        return at + time;
+      }
+      if (how === 'glitch') {
+        const time = seconds ?? 0.32;
+        kit.glitch(tl, a, at, { seconds: time / 2, power: 1.2 });
+        tl.to(a, { autoAlpha: 0, duration: 0.001 }, show(at + time / 2));
+        kit.glitch(tl, b, at + time / 2, { seconds: time / 2, seed: 15 });
         return at + time;
       }
       // flash
