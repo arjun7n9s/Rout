@@ -324,14 +324,28 @@
     return node;
   };
 
+  /** Puts a thing somewhere else in the page without a change in how it looks, however its style is addressed ('#shot > img'). */
+  const LOOKS = 'position left top right bottom width height margin-left margin-top margin-right margin-bottom padding-left padding-top padding-right padding-bottom display overflow box-sizing z-index object-fit object-position opacity filter mix-blend-mode clip-path mask-image transform transform-origin translate rotate scale color background-color background-image background-size background-position background-repeat border-radius box-shadow font-family font-size font-weight font-style line-height letter-spacing text-align text-transform white-space'.split(' ');
+  const moved = (node, move) => {
+    const looks = [node, ...node.querySelectorAll('*')].slice(0, 60).map((part) => {
+      const style = getComputedStyle(part);
+      return [part, LOOKS.map((name) => [name, style.getPropertyValue(name)])];
+    });
+    move();
+    for (const [part, was] of looks) {
+      const style = getComputedStyle(part);
+      was.forEach(([name, value]) => value && style.getPropertyValue(name) !== value && part.style.setProperty(name, value));
+    }
+    return node;
+  };
   /** Puts a thing on a sheet of its own, where it stands: what is done to the sheet leaves the thing alone. */
   const wrapped = (node) => {
     const layer = sheet();
     const { zIndex } = getComputedStyle(node);
     if (zIndex !== 'auto') layer.style.zIndex = zIndex;
-    node.style.pointerEvents = 'auto';
     node.before(layer);
-    layer.append(node);
+    moved(node, () => layer.append(node));
+    node.style.pointerEvents = 'auto';
     return layer;
   };
 
@@ -2241,8 +2255,8 @@
       };
       base.after(layer);
       layer.append(plane);
-      plane.append(node);
-      node.style.cssText += ';position:absolute;left:0;top:0;margin:0';
+      moved(node, () => plane.append(node));
+      Object.assign(node.style, { position: 'absolute', inset: 'auto', left: '0', top: '0', margin: '0' });
       lay();
       if (base.tagName === 'IMG' && !base.complete) base.addEventListener('load', lay, { once: true });
       return node;
@@ -2338,6 +2352,7 @@
       const box = place(node, node.offsetParent);
       const group = sheet();
       node.before(group);
+      moved(node, () => group.append(node));
       const holders = Array.from({ length: count }, (_, i) => {
         const angle = ((from - 90 + (360 * i) / count) * Math.PI) / 180;
         const [x, y, tilt] = ring ? [Math.cos(angle) * ring, Math.sin(angle) * ring, lean ? from + (360 * i) / count : 0] : [dx * i, dy * i, turn * i];
@@ -2361,6 +2376,7 @@
       const corner = (degrees) => `${px(cx + Math.cos((degrees * Math.PI) / 180) * reach)}px ${px(cy + Math.sin((degrees * Math.PI) / 180) * reach)}px`;
       const group = sheet();
       node.before(group);
+      moved(node, () => group.append(node));
       const copies = Array.from({ length: parts }, (_, i) => (i ? node.cloneNode(true) : node));
       copies.forEach((copy, i) => {
         // A hair more than its share, so that no seam shows.
