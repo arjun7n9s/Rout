@@ -20,6 +20,7 @@ export const GROUPS: Record<string, string> = {
   cards: 'Names, captions, cards',
   paper: 'Paper and documents',
   data: 'Data and maps',
+  studio: 'In three dimensions',
   screens: 'Screens',
   shapes: 'Shapes and marks',
   light: 'Light',

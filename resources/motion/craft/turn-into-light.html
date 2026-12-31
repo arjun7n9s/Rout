@@ -1,0 +1,36 @@
+<!--
+Turned into its light
+group: studio
+also: hero shot, product reveal, turntable, spin reveal, silhouette to light, 3d product turn
+feels: here it is, worth waiting for
+use: the first look at a product, after somebody was told what it does or before anybody knows
+not: for a thing people have to understand. Then hold it still
+how: first only its edge: key 0, rim 1.4, nearly a silhouette. Then the thing turns fast into place and slows for a long time (expo.out, 1.8 to 2.4 s) while the lamps go round it and the key comes up. It never quite stops. A long lens (70 to 90) makes it look expensive, a wide one like a toy
+sound: a rising tone that lands as the light arrives, then its own small sound
+see: 0.3, 0.9, 1.5, 2.4, 3.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  .tl-name { position: absolute; left: 120px; bottom: 104px; font: 700 88px/1 var(--text); letter-spacing: -3.4px; color: #f4efe6; }
+</style>
+<div id="root" data-composition-id="turn-into-light" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="tl-studio" class="kit-shot kit-stage"></div>
+  <div class="tl-name">Small. Loud.</div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#tl-studio', { look: 'lamp', floor: 'gloss', turn: 0, tilt: 9, far: 8.6, y: 0.62, lens: 80, blur: 26, key: 0, fill: 0.15, rim: 1.5, lamp: -70 });
+  const speaker = studio.model('stock/speaker.glb', { size: 1.9, x: 0.5, ry: 206 });
+  speaker.to(0, { ry: 200, seconds: 0.7, ease: 'none' });
+  speaker.to(0.7, { ry: -26, seconds: 2.2, ease: 'expo.out' });
+  studio.to(0.7, { key: 1.15, fill: 1, rim: 1, lamp: 12, seconds: 1.9, ease: 'power2.out' });
+  studio.to(0, { far: 7.4, seconds: 4.4, ease: 'none' });
+  speaker.to(2.9, { ry: -19, seconds: 1.5, ease: 'none' });
+  kit.enter(tl, '.tl-name', 1.9, 'rise', { by: 'words' });
+  window.__timelines['turn-into-light'] = tl;
+})();
+</script>
+</template>

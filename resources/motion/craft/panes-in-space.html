@@ -1,0 +1,36 @@
+<!--
+Panes in space
+group: studio
+also: floating ui, app windows in 3d, glass cards, interface depth, floating screens, saas promo, parallax cards
+feels: calm, precise, a lot under control
+use: to show several windows, apps or features that belong together, each from its best side
+not: when people should read all of it. Bring the one they should read to the front, full size
+how: three to five real panes at different distances, turned a little towards each other, one of them close to the lens and out of focus. The camera glides past slowly while the focus goes from the first to the next: that tells people where to look better than any arrow. They hover (float 1), they don't bounce
+sound: a soft pad, one low whoosh under the glide, a tick when the focus arrives
+see: 0.4, 1.4, 2.4, 3.4, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+
+</style>
+<div id="root" data-composition-id="panes-in-space" data-width="1920" data-height="1080" data-duration="5">
+  <div id="ps-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#ps-studio', { look: 'dark', floor: 'gloss', turn: -26, tilt: 6, far: 4.2, x: -0.7, y: 0.72, blur: 52, hand: 1 });
+  const chat = studio.card('stock/pane-chat.webp', { size: 1, x: -1.25, y: 0.2, z: 0.35, ry: 20, float: 1 });
+  const code = studio.card('stock/pane-code.webp', { size: 1, x: 0.05, y: 0.24, z: -0.55, ry: 2, float: 1 });
+  const plan = studio.card('stock/pane-plan.webp', { size: 1, x: 1.3, y: 0.2, z: 0.2, ry: -20, float: 1 });
+  [chat, code, plan].forEach((pane, i) => pane.from(i * 0.14, { y: -0.9, rx: -40, seconds: 1.1 }));
+  studio.focus(0, chat);
+  studio.focus(1.5, code, { seconds: 0.6 });
+  studio.focus(3.1, plan, { seconds: 0.6 });
+  studio.to(0, { turn: 24, x: 0.75, far: 3.5, seconds: 5, ease: 'sine.inOut' });
+  window.__timelines['panes-in-space'] = tl;
+})();
+</script>
+</template>

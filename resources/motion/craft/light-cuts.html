@@ -1,0 +1,40 @@
+<!--
+Cut the light on the beat
+group: studio
+also: fast product cuts, beat synced product, strobe, quick angles, sneaker ad, hype edit
+feels: want it
+use: the loud part of a product film: one bar, one thing, a new look on every beat
+not: for longer than two bars
+how: it stands still and everything else changes at once, on the beat: the angle, the lens and where the light comes from. Big and small in turn, high and low. Inside each piece the camera creeps forward a little, so none of them is a photo. The last one is the calm one and stays
+sound: the beat does it. One short hit under the last cut
+see: 0.2, 0.7, 1.2, 1.7, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+
+</style>
+<div id="root" data-composition-id="light-cuts" data-width="1920" data-height="1080" data-duration="3.4">
+  <div id="lc-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const beat = 0.5;
+  const studio = kit.stage(tl, '#lc-studio', { look: 'neon', floor: 'gloss', turn: -40, tilt: 6, far: 4, y: 0.5, lens: 50, blur: 14, bloom: 0.45 });
+  studio.model('stock/speaker.glb', { size: 1.9 });
+  [
+    { turn: -40, tilt: 6, far: 4, lens: 50, lamp: 0, x: 0, y: 0.5 },
+    { turn: 24, tilt: 34, far: 2.6, lens: 70, lamp: 140, x: -0.4, y: 0.95 },
+    { turn: 82, tilt: 3, far: 5.4, lens: 85, lamp: -60, x: 0, y: 0.5 },
+    { turn: -14, tilt: 16, far: 2.2, lens: 90, lamp: 60, x: 0.35, y: 0.95 },
+    { turn: 20, tilt: 8, far: 5.2, lens: 55, lamp: 20, x: 0, y: 0.52 },
+  ].forEach(({ far, ...where }, i) => {
+    studio.to(i * beat, { ...where, far });
+    studio.to(i * beat, { far: far * 0.92, seconds: i === 4 ? 1.4 : beat - 0.02, ease: 'none' });
+  });
+  window.__timelines['light-cuts'] = tl;
+})();
+</script>
+</template>

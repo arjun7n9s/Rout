@@ -65,6 +65,9 @@ const ASKED = [
   ['compare before and after', ['before-after']],
   ['slow motion when he jumps then fast again', ['speed-ramp']],
   ['label that follows the car', ['callout', 'stick-to-it', 'track-it', 'labels-that-follow']],
+  ['open the laptop and show my app on it', ['device-wakes']],
+  ['take the phone apart so people see what is inside', ['taken-apart']],
+  ['my logo in chrome at the end', ['logo-in-metal']],
 ];
 for (const [question, right] of ASKED) {
   const found = (await fitting(question, { count: 3 })).map(({ one }) => one.id);

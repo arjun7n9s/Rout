@@ -1,0 +1,37 @@
+<!--
+Past the words
+group: studio
+also: camera flies through text, 3d typography, words in space, title flythrough, giant letters
+feels: carried along, bigger than us
+use: three to five words that build up to something: a claim, a list, the lines of an opening
+not: for sentences. One word at a time has to be enough
+how: every word stands in the dark at another distance, left and right in turn, taller than a person. The camera goes forward without stopping, at the pace of the voice or the bars, and passes each one so close that it goes out of the frame. Each one rises when it is its turn. The last one stands in the middle, and the camera stops in front of it
+sound: a whoosh past each word, on the side it stands, and silence before the last
+see: 0.3, 1.2, 2.2, 3.2, 4.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+
+</style>
+<div id="root" data-composition-id="past-the-words" data-width="1920" data-height="1080" data-duration="5">
+  <div id="pw-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#pw-studio', { look: 'neon', floor: 'gloss', turn: 0, tilt: 1.5, far: 5, y: 0.82, z: 7.6, lens: 32, blur: 8, bloom: 0.55, hand: 1 });
+  // Each one comes out of the ground when the camera gets near it, so nobody sees two at once.
+  const word = (words, at, size, x, z, ry) => studio.solid({ words, font: '400 Archivo Black' }, { size, x, z, ry, stuff: 'chrome', deep: 0.35, bevel: 0.03 }).from(at, { y: -1.6, seconds: 0.55 });
+  word('FASTER', 0, 4.6, -1.7, 6, 22);
+  word('LIGHTER', 0.95, 5, 2, 1, -22);
+  word('LOUDER', 1.9, 5, -1.9, -4.5, 22);
+  word('YOURS', 3, 4.4, 0, -10.5, 0);
+  studio.to(0, { z: -10.7, seconds: 4.4, ease: 'power1.inOut' });
+  studio.to(0, { roll: -2.5, seconds: 2, ease: 'sine.inOut' });
+  studio.to(2, { roll: 0, seconds: 2.2, ease: 'sine.inOut' });
+  window.__timelines['past-the-words'] = tl;
+})();
+</script>
+</template>

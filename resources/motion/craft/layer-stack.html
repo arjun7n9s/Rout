@@ -1,0 +1,43 @@
+<!--
+A stack of layers
+group: studio
+also: isometric layers, tech stack, architecture explained, how it works, system layers, layered diagram
+feels: understood, orderly
+use: to explain something that is built in layers: an app and its parts, a map, a process, a company
+not: with more than four layers, and not for things that happen one after the other. Those want a line
+how: seen from above at an angle through a long lens (110 to 140), so nothing gets smaller towards the back. The layers lie as one, then rise one by one, the lowest last, and each name comes with its layer, always on the same side. The one you speak about is lit, the others are half dark (glow 0.35)
+sound: one soft wooden tone for each layer, going up
+see: 0.4, 1.2, 2.0, 3.0, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+  .ls-name { color: #15181e; font: 650 38px/1 var(--text); letter-spacing: -.9px; white-space: nowrap; }
+</style>
+<div id="root" data-composition-id="layer-stack" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="ls-studio" class="kit-shot kit-stage"></div>
+  <div class="ls-name" id="ls-1">What people see</div>
+  <div class="ls-name" id="ls-2">What decides</div>
+  <div class="ls-name" id="ls-3">What remembers</div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#ls-studio', { look: 'soft', turn: 38, tilt: 27, far: 14, x: 0.35, y: 0.62, lens: 120, blur: 0 });
+  // Lying flat, on top of each other.
+  const layers = ['stock/pane-chat.webp', 'stock/pane-code.webp', 'stock/pane-plan.webp'].map((picture, i) => studio.card(picture, { size: 1.7, y: 0.04 - 0.92 + (2 - i) * 0.03, rx: -90, thick: 0.03 }));
+  [1.35, 0.68, 0].forEach((high, i) => {
+    const at = 0.6 + i * 0.55;
+    layers[i].to(at, { y: 0.06 - 0.92 + high, seconds: 0.9, ease: 'back.out(1.3)' });
+    studio.pin(`#ls-${i + 1}`, layers[i], { x: 1.25, y: 0.92 });
+    kit.enter(tl, `#ls-${i + 1}`, at + 0.25, 'rise', { by: 'words', seconds: 0.4 });
+  });
+  // The one that is spoken about stays bright.
+  layers[0].to(3, { glow: 0.3, seconds: 0.4 });
+  layers[2].to(3, { glow: 0.3, seconds: 0.4 });
+  studio.to(0, { turn: 30, seconds: 4.6, ease: 'none' });
+  window.__timelines['layer-stack'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,33 @@
+<!--
+Set in metal
+group: studio
+also: 3d logo, chrome logo, metal title, logo reveal, 3d text, end card, cinematic title, logo sting
+feels: this name stands for something
+use: the last seconds of a film, or its title. With a logo as an SVG or a PNG in place of the words
+not: in the middle of a film, and not with more than one word
+how: the letters come down one after the other and stand on the last one's beat. Then nothing moves but the light: the lamps come round once (lamp from -70 to 4), a bright line runs over every edge, and at the end the faces are lit. Nearly black, a mirror for a floor, a long slow push. Chrome needs something to mirror, so never turn off rim
+sound: a deep hit for the last letter, then a long ring that follows the light
+see: 0.3, 0.8, 1.6, 2.4, 3.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c10; }
+
+</style>
+<div id="root" data-composition-id="logo-in-metal" data-width="1920" data-height="1080" data-duration="4">
+  <div id="lm-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#lm-studio', { look: 'dark', floor: 'gloss', turn: -16, tilt: 6, far: 6, y: 0.42, lens: 60, blur: 10, lamp: -70, bloom: 0.4, key: 0.6 });
+  // A logo instead: studio.solid('assets/logo.svg', { size: 3, stuff: 'steel' }).
+  const name = studio.solid({ words: 'NORTH', font: '400 Archivo Black' }, { size: 3.1, stuff: 'chrome', deep: 0.3, bevel: 0.03 });
+  name.from(0.1, { y: 1.9, rx: 80, seconds: 0.42, ease: 'power3.in', each: 0.13 });
+  studio.to(0.95, { lamp: 4, seconds: 2.5, ease: 'power1.inOut' });
+  studio.to(0, { turn: 9, far: 5.1, seconds: 4, ease: 'sine.inOut' });
+  window.__timelines['logo-in-metal'] = tl;
+})();
+</script>
+</template>
