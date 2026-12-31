@@ -45,6 +45,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     setTimeout(() => say({ id, result: { sessionId: 'test-session' } }), 700);
   } else if (method === 'session/prompt' && params.sessionId !== 'test-session') {
     say({ id, error: { code: -32602, message: 'Invalid params' } });
+  } else if (method === 'session/prompt' && params.prompt.at(-1)?.text === 'limit') {
+    // A plan that is used up, the way one of them says it.
+    const message = "You've hit your usage limit. Upgrade, or try again in 2 hours 5 minutes.";
+    say({ method: 'session/update', params: { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: message } } } });
+    say({ id, error: { code: -32603, message } });
   } else if (method === 'session/prompt') {
     const asked = params.prompt.at(-1)?.text ?? '';
     let answer = 'no tools';

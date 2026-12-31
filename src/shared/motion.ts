@@ -216,6 +216,8 @@ export interface DirectorInfo {
   /** Messages waiting for the current turn to end. */
   queued: number;
   signIn?: boolean;
+  /** The plan is used up. It goes on by itself at this time. */
+  resumes?: number;
 }
 
 export type StoneState = 'ready' | 'missing' | 'getting' | 'failed';

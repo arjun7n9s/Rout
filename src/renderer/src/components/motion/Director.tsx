@@ -445,6 +445,16 @@ export function Director({ film }: { film: FilmState }) {
             <i className="m-spin" /> {info?.state === 'starting' ? `Waking up ${agentName(agent)}` : 'Working on it'}
           </div>
         ) : null}
+        {info?.resumes && !busy ? (
+          <div className="m-later">
+            <span>
+              Goes on by itself at <b>{new Date(info.resumes).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b>
+            </span>
+            <button className="btn small" onClick={() => void window.rout.motion.stop(film.id).catch(complainInMotion)}>
+              Don't
+            </button>
+          </div>
+        ) : null}
       </div>
       {away ? (
         <button

@@ -16,6 +16,7 @@ import { assetKind, motionResources, type Film } from './films';
 import { link, type Link } from './link';
 import { ToolServer } from './mcp';
 import { stones } from './stones';
+import { backAt } from '../later';
 import { aboutReading, ownWords, readStills } from './reader';
 import { remarksInWords, strangersView, understood } from './stranger';
 import { judge, paceOfFilm, paceOfReference } from './study';
@@ -36,12 +37,16 @@ interface Kept {
 interface Message {
   text: string;
   files: string[];
+  /** Rout's own words, not the person's: what the turn is about, for the list of versions. */
+  about?: string;
 }
 
 const OWN_TOOL = /\bmotion\b|mcp__motion/i;
 /** What agents do for themselves and nobody needs to read about. */
 const HOUSEKEEPING = /guardian review|update_plan|todo|compact/i;
 const ROUNDS = 2;
+/** A plan that is good again within this time is worth waiting for: most count in stretches of five hours. */
+const SOON = 6 * 3_600_000;
 
 export class Director {
   private kept: Kept = { agent: 'codex', sessions: {}, choices: {}, trusted: false, items: [] };
@@ -61,6 +66,8 @@ export class Director {
   /** While somebody else watches the film. */
   private watching: AbortController | null = null;
   private busy: Promise<void> | null = null;
+  /** Until a used-up plan is good again. */
+  private later: NodeJS.Timeout | null = null;
 
   constructor(private readonly film: Film, private readonly emit: (event: MotionEvent) => void, private readonly preferred: () => AgentId) {}
 
@@ -360,6 +367,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     if (!message.text && !placed.length) {
       return;
     }
+    this.forget();
     const working = Boolean(this.busy);
     const restore = working ? undefined : await this.film.remember('you', `Before “${message.text.slice(0, 50)}”`);
     const target = this.film.view.target;
@@ -372,6 +380,10 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       this.tell();
       return;
     }
+    this.begin(message);
+  }
+
+  private begin(message: Message): void {
     this.busy = this.work(message).finally(() => {
       this.busy = null;
       const next = this.waiting.splice(0);
@@ -381,6 +393,28 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       }
       this.tell();
     });
+  }
+
+  /** The plan ran out in the middle of the work. When there is room again, it goes on where it stopped. */
+  private goOnAt(at: number): void {
+    this.forget();
+    this.info.resumes = at;
+    this.later = setTimeout(() => {
+      this.forget();
+      if (!this.busy) {
+        this.note('There is room in the plan again. Going on.');
+        this.begin({ text: `<rout>\nThe person's plan was used up in the middle of your turn, and it is good again. See with film how far it got, and finish what you were asked for: “${this.wish().wish.slice(-1200)}” Don't start over, and don't talk about the break.\n</rout>`, files: [], about: 'Went on by itself' });
+      }
+    }, process.env.ROUT_TEST ? 3000 : Math.max(30_000, at - Date.now() + 40_000));
+  }
+
+  private forget(): void {
+    if (this.later) {
+      clearTimeout(this.later);
+      this.later = null;
+      delete this.info.resumes;
+      this.tell();
+    }
   }
 
   /** Into the running turn, where the agent can take it. */
@@ -516,7 +550,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     } finally {
       this.endLive();
       film.agentWorking = false;
-      const first = message.text.split('\n')[0].slice(0, 60);
+      const first = message.about ?? message.text.split('\n')[0].slice(0, 60);
       await film.remember('agent', first || 'The agent\'s turn').catch(() => undefined);
       film.byHand.length = 0;
       if (this.line) {
@@ -630,6 +664,23 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
     const { message, hint } = explain(agent, describeError(error), this.line?.lastWords() ?? (error as { log?: string }).log ?? '');
     this.info.signIn = hint === 'login';
+    const back = inChat ? backAt(message) : null;
+    if (back) {
+      const [soon, name] = [back - Date.now() < SOON, LAUNCH[agent].label];
+      const when = new Date(back).toLocaleString([], { ...(soon ? {} : { weekday: 'long', day: 'numeric', month: 'long' }), hour: '2-digit', minute: '2-digit' });
+      // The agent has said it in its own words already, with everything one could buy.
+      const last = this.kept.items.at(-1);
+      if (last?.type === 'agent' && backAt(last.text)) {
+        last.text = `${name} is used up until ${when}.`;
+        this.change(last);
+      }
+      if (soon) {
+        this.goOnAt(back);
+      }
+      this.status(this.line ? 'idle' : 'off', `Used up until ${when}`);
+      this.note(soon ? 'Everything up to here is in the film. Rout goes on by itself then, as long as it is open.' : 'Everything up to here is in the film. Another agent can go on with it: pick one below.');
+      return;
+    }
     this.status(this.line ? 'idle' : 'off', message.split('\n')[0].slice(0, 200));
     if (inChat) {
       this.note(message.slice(0, 700), 'bad');
@@ -637,6 +688,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   async stop(): Promise<void> {
+    this.forget();
     if (!this.busy) {
       return;
     }
@@ -938,6 +990,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   async close(): Promise<void> {
+    this.forget();
     this.stopped = true;
     this.server?.close();
     this.line?.close();
