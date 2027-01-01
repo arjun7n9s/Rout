@@ -31,10 +31,11 @@ import { paint } from './paint';
 import { ffmpeg, must } from './programs';
 import { aboutReading, ownWords, readStills, written } from './reader';
 import { record, type Take } from './record';
-import { build, languageOf, scriptFor, shapedInWords, show } from './shapes';
+import { build, languageOf, type Painted, portray, scriptFor, shapedInWords, show } from './shapes';
 import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
+import { spanOf, type Spoken, spreadOver } from './said';
 import { remarksInWords, strangersView, understood } from './stranger';
 import { closeUp, describe, framesAt, judge, jumpsOf, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
@@ -42,6 +43,7 @@ import { track } from './track';
 import { goThrough, rawIn, roughCut } from './rushes';
 import { bestIn, RATE, soundInWords, type Pace } from './sift';
 import { aboutTake, followed, keepTake, takeOf } from './takes';
+import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutMurk } from './values';
 import { walk, type Step } from './walk';
 
@@ -169,6 +171,9 @@ function alike(a: string, b: string): boolean {
   }
   return row[b.length] <= 2;
 }
+
+/** Words the way a film keeps them. */
+const clocked = (words: Word[]): Spoken[] => words.map(({ text, start, end }) => [text, start, end]);
 
 /** Where somebody speaks, from words with their times: gaps shorter than a breath don't count. */
 const spansOf = (list: Array<{ start: number; end: number }>): Span[] =>
@@ -454,12 +459,13 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'scene',
-      'Writes a scene and shows it to you in one go: the file, its place on the timeline, pictures of it and what is wrong with it. html is the whole file, as guide format describes it. To change a scene that is there, give changes instead: a piece of its text and what it becomes, each piece found exactly once, all of them or none. start and duration put it into the film or move it; without them it stays where it is, or off the timeline. A scene can be as long as you like here, so never cut one into pieces or push it through a terminal.',
+      'Writes a scene and shows it to you in one go: the file, its place on the timeline, pictures of it and what is wrong with it. html is the whole file, as guide format describes it. To change a scene that is there, give changes instead: a piece of its text and what it becomes, each piece found exactly once, all of them or none. says puts it into the film where these words are spoken, as long as they last: the surest way in a film with a voice. start and duration do it by numbers; without any of them it stays where it is, or off the timeline. A scene can be as long as you like here, so never cut one into pieces or push it through a terminal.',
       {
         name: { type: 'string', description: 'One word. The scene is compositions/<name>.html, and its data-composition-id is the same word' },
         html: { type: 'string' },
         from: { type: 'string', description: 'Start from one of Rout\'s techniques instead of html: its name in craft, like whip-pan. Give your words, pictures and times as changes in the same call. Or a recording of an app, like assets/figma.mp4: a scene whose camera and pointer follow what was done in it' },
         changes: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, with: { type: 'string' } }, required: ['find', 'with'] } },
+        says: { type: 'string', description: 'What is spoken over it, or how that begins and ends: "when you put them on … the cabin is gone"' },
         start: { type: 'number' },
         duration: { type: 'number' },
         at: { type: 'array', items: { type: 'number' }, maxItems: 12, description: 'Moments you want to see, in the scene\'s own seconds. Six across it if not given' },
@@ -492,10 +498,20 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         if (!/<template[\s>]/i.test(html)) {
           html = `<template>\n${html.trim()}\n</template>\n`;
         }
+        let [start, length] = [num(args.start), num(args.duration)];
+        if (text(args.says)) {
+          const span = spanOf(film.spoken, text(args.says));
+          if (!span) {
+            throw new Error(film.spoken.length ? `Nobody says “${text(args.says)}” in this film. Give the first and the last words as they are spoken, with … between them.` : 'Nobody speaks in this film yet. Make the voice, put it on the timeline, and then the scenes.');
+          }
+          start ??= round(span.start, 3);
+          length ??= round(span.end - start, 3);
+          // The scene is as long as its words.
+          html = html.replace(/(data-composition-id\s*=\s*["'][^"']*["'][^>]*?data-duration\s*=\s*["'])[\d.]+/i, (_, before: string) => `${before}${length}`);
+        }
         await mkdir(film.path('compositions'), { recursive: true });
         await writeFile(film.path(src), html);
         const placed = film.timeline?.clips.find((clip) => clip.src === src);
-        const [start, length] = [num(args.start), num(args.duration)];
         if (start !== undefined || length !== undefined) {
           const own = Number(/data-duration\s*=\s*["']([\d.]+)["']/i.exec(html)?.[1]) || 4;
           await film.edit(
@@ -569,7 +585,29 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const [own, model, style] = await Promise.all([paceOfFilm(film, signal), paceOfReference(film).catch(() => null), styleOf(film)]);
         const { table, notes } = judge(own, model, style);
         const eyes = aboutJumps(await jumpsOf(film, own, signal).catch(() => []));
-        return { text: `${table}${eyes ? `\n${eyes}` : ''}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
+        const along = await tellingOf(film, signal).catch(() => null);
+        const { lines, notes: wants } = along ? tellingInWords(along) : { lines: [], notes: [] };
+        notes.push(...wants);
+        return { text: `${[table, eyes, ...lines].filter(Boolean).join('\n')}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
+      },
+      { looks: true },
+    ),
+
+    tool(
+      'telling',
+      'For a film somebody speaks in. Goes along the voice, phrase by phrase, and lays the picture that is there over the words one hears: does it show what is said, and does something new come with it? You get sheets with every phrase under its picture, the weak ones marked, and how explainers compare that people watch to the end. Cover the words with your hand: if the pictures alone don\'t tell it, they are only decoration. Use it when the scenes stand, mend the weak phrases, and use it again.',
+      {},
+      () => 'Following the voice, phrase by phrase',
+      async (_args, signal) => {
+        if (!film.timeline?.clips.some((clip) => clip.kind !== 'audio')) {
+          throw new Error('There is no picture yet.');
+        }
+        const along = await tellingOf(film, signal, true);
+        if (!along) {
+          throw new Error('Nobody speaks in this film, or Rout doesn\'t know the words: listen to the voice once (listen with file), then it does.');
+        }
+        const { lines, notes } = tellingInWords(along);
+        return { text: `${lines.join('\n')}\n\n${notes.length ? notes.map((note) => `- ${note}`).join('\n') : 'The eye goes along with the ear.'}`, images: await tellingSheets(film, along, shown, signal), say: { title: notes.length ? `The pictures leave the voice alone in ${plural(along.phrases.filter(({ fresh }) => !fresh).length, 'phrase')}` : 'The pictures go along with the voice', detail: `something new with ${Math.round(along.fresh * 100)}% of the phrases` } };
       },
       { looks: true },
     ),
@@ -609,6 +647,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const [level, beat, info] = await Promise.all([loudness(path), beatsOf(path, cache), probe(path)]);
         const { words: speech, foreign } = sensible(args.file && earsFor(text(args.language) || 'auto') ? await transcribe(path, cache, text(args.language) || 'auto', signal).catch(() => [] as Word[]) : []);
+        if (args.file && speech.length > 3) {
+          // From now on scenes can hang things on these words.
+          await film.learnSound(film.rel(path), { words: clocked(speech) });
+        }
         const strong = beat.hits.toSorted((a, b) => b.strength - a.strength).slice(0, 40).sort((a, b) => a.time - b.time);
         const seconds = info?.duration ?? 0;
         const body = [
@@ -1149,7 +1191,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const kind = assetKind(path);
         const rel = film.freeName(`${text(args.name) || `${basename(path, extname(path))}-talk`}${kind === 'audio' ? '.wav' : '.mp4'}`);
         const made = await talk(film, path, film.path(rel), { drop: list(args.drop), order: list(args.order), gap: num(args.gap), tidy: !args.keep_ums, language }, signal);
-        await film.learnSound(rel, { role: 'voice', speech: spansOf(made.words) });
+        await film.learnSound(rel, { role: 'voice', speech: spansOf(made.words), words: clocked(made.words) });
         const { fillers, repeats, pauses } = made.said;
         const out = made.joins.length ? [plural(fillers, 'um'), plural(repeats, 'repeated word'), plural(pauses, 'long pause')].join(', ') : 'nothing';
         return {
@@ -1284,7 +1326,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await film.credit(rel, 'Spoken for this film by a voice from the ChatGPT plan of its maker', '');
           const heard = earsFor(language) ? alignTo(words, await transcribe(film.path(rel), cache, language, signal).catch(() => [] as Word[])) : [];
           const length = (await probe(film.path(rel)))?.duration ?? 0;
-          await film.learnSound(rel, { role: 'voice', speech: heard.length ? spansOf(heard) : [[0, length]] });
+          await film.learnSound(rel, { role: 'voice', speech: heard.length ? spansOf(heard) : [[0, length]], words: heard.length ? clocked(heard) : spreadOver([{ text: words, start: 0.06, end: length - 0.2 }]) });
           return {
             text: `${rel} is ${round(length)} s long.\n${heard.length ? `Every word with its start:\n${wordTimes(heard)}` : 'Rout couldn\'t write down when each word comes: Ears for this language isn\'t here (Tools panel in Motion).'}\n\nPut it on the timeline with timeline (op add, src ${rel}, start …).`,
             say: { title: `Recorded ${round(length)} s of narration`, detail: words.slice(0, 240) },
@@ -1302,7 +1344,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         await ffmpeg(['-i', raw, '-af', 'highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.5,equalizer=f=3400:t=q:w=1.1:g=2.2,equalizer=f=9500:t=q:w=0.8:g=2,acompressor=threshold=-20dB:ratio=2.6:attack=8:release=120,loudnorm=I=-16:TP=-1.5:LRA=9', '-ar', '48000', film.path(rel)], { signal });
         await rm(raw, { force: true });
         const heard = earsFor('en') ? alignTo(text(args.text), await transcribe(film.path(rel), cache, 'en', signal).catch(() => [] as Word[])) : [];
-        await film.learnSound(rel, { role: 'voice', speech: spansOf(heard.length ? heard : made.lines) });
+        await film.learnSound(rel, { role: 'voice', speech: spansOf(heard.length ? heard : made.lines), words: heard.length ? clocked(heard) : spreadOver(made.lines) });
         const times = heard.length ? `Every word with its start:\n${wordTimes(heard)}` : `Lines:\n${made.lines.map((line) => `${line.start.toFixed(2)}–${line.end.toFixed(2)}  ${line.text}`).join('\n')}`;
         return {
           text: `${rel} is ${round(made.seconds)} s long.${made.unknown.length ? ` Not in the dictionary, said as spelled: ${made.unknown.join(', ')}. If a word matters, spell it by sound.` : ''}\n${times}\n\nPut it on the timeline with timeline (op add, src ${rel}, start …).`,
@@ -1507,19 +1549,30 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'model',
-      'A thing in three dimensions for a studio (kit.stage, guide 3d), built from a script within seconds and shown to you from four sides with the names of its parts. The script is Sculta-Pipe: every name = … in it is a part that can be moved, pulled apart and given a picture. To change a model, give changes instead: a piece of its script and what it becomes. With file alone it shows you a model that is in the film already, from find 3d for example, and tells you its parts. With topic alone it says more about the language: patterns, deform, curves, uv, scene, stdlib, limits.',
+      'A thing in three dimensions for a studio (kit.stage, guide 3d), built from a script within seconds and shown to you from four sides with the names of its parts. The script is Sculta-Pipe: every name = … in it is a part that can be moved, pulled apart and given a picture. To change a model, give changes instead: a piece of its script and what it becomes. With file alone it shows you a model that is in the film already, from find 3d for example, and tells you its parts. With file and draw it makes a picture of it with nothing behind it, for a page without a studio: seen from turn and tilt, in a paint (ink, flat with your colours and lines, clay, palette, own), so that every picture in a drawn film comes from one hand. With topic alone it says more about the language: patterns, deform, curves, uv, scene, stdlib, limits.',
       {
         name: { type: 'string', description: 'One word. The model becomes assets/<name>.glb' },
         script: { type: 'string' },
         changes: { type: 'array', maxItems: 40, items: { type: 'object', properties: { find: { type: 'string' }, with: { type: 'string' } }, required: ['find', 'with'] } },
         file: { type: 'string', description: 'A .glb or .gltf in the film' },
+        pieces: { type: 'integer', minimum: 2, maximum: 40, description: 'With file, for one that is in one piece: into how many it is taken at most' },
+        draw: { type: 'string', description: 'With file: the name of the picture, which becomes assets/<name>.png' },
+        paint: { type: 'object', description: 'With draw: {"name":"flat","colors":["#16324f","#2f6f9f","#f7c873","#fff6e0"],"lines":"#10263c","thick":3}', properties: { name: { type: 'string' }, color: { type: 'string' }, colors: { type: 'array', items: { type: 'string' } }, lines: { type: 'string' }, thick: { type: 'number' } }, required: ['name'] },
+        turn: { type: 'number', description: 'With draw: 0 is from the front, 90 from the right' },
+        tilt: { type: 'number' },
         topic: { type: 'string', enum: ['patterns', 'deform', 'curves', 'uv', 'scene', 'stdlib', 'limits'] },
       },
-      (args) => (text(args.topic) && !args.script ? 'Looking up how shapes are made' : text(args.file) ? `Looking at ${basename(text(args.file))}` : `Building a model: ${text(args.name)}`),
+      (args) => (text(args.topic) && !args.script ? 'Looking up how shapes are made' : text(args.draw) ? `Drawing ${text(args.draw)}` : text(args.file) ? `Looking at ${basename(text(args.file))}` : `Building a model: ${text(args.name)}`),
       async (args) => {
         const out = shown('model');
+        if (text(args.file) && text(args.draw)) {
+          const paint = args.paint as Painted | undefined;
+          const made = await portray(film, text(args.file).replace(/^\/+/, ''), text(args.draw).replace(/^assets\/|\.png$/gi, ''), { paint, turn: num(args.turn), tilt: num(args.tilt), wobble: paint && /ink|flat/.test(paint.name) ? 3 : 0 });
+          await onBench('sheet', { cells: [{ src: film.path(made.rel), label: '', checker: true }], width: 760, ratio: Math.min(2.2, Math.max(0.6, made.width / made.height)), out });
+          return { text: `${made.rel} is in the film: ${made.width}×${made.height}, nothing behind it.`, images: [out], say: { title: `Drew ${basename(made.rel)}` } };
+        }
         if (text(args.file)) {
-          const seen = await show(film, text(args.file).replace(/^\/+/, ''), out);
+          const seen = await show(film, text(args.file).replace(/^\/+/, ''), out, { pieces: num(args.pieces) });
           return { text: shapedInWords(seen), images: [out], say: { title: `Looked at ${basename(seen.rel)}`, detail: plural(seen.parts.length, 'part') } };
         }
         if (text(args.topic) && !text(args.script)) {
