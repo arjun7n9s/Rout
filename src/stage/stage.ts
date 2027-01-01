@@ -13,6 +13,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { dustOf, type Dust, scattered } from './dust';
+import { cutoutOf, isCutout, measure } from './cutouts';
 import { type Field, type FieldLook, fieldOf, type GlobeLook, globeOf } from './field';
 import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
@@ -689,7 +690,9 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
       return mesh;
     };
     const sheet = new Group();
-    const mesh = pane(whole, width, height, spec.thick);
+    // What was cut out of a photo stands there as it is, without a pane.
+    const alone = isCutout(image as HTMLImageElement) && !MOVING.test(spec.src);
+    const mesh = alone ? cutoutOf(image as HTMLImageElement, whole, width, height) : pane(whole, width, height, spec.thick);
     sheet.add(mesh);
     if (spec.flat) {
       sheet.rotation.x = -Math.PI / 2;
@@ -1366,6 +1369,7 @@ export async function open(studio: Studio): Promise<Drawn> {
   const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined).catch((error: Error) => {
     throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
   })));
+  const cutouts = things.flatMap(({ faces }) => [...faces.values()].filter(({ userData }) => userData.cutout).map(({ material }) => material as Material));
   const sky = studio.sky ? await skyOf(studio.sky) : null;
 
   const boxes = new Map<string, { size: number[]; middle: number[] }>();
@@ -1574,6 +1578,9 @@ export async function open(studio: Studio): Promise<Drawn> {
       }
       for (const { part, src } of screens) {
         const [mesh, texture] = [faces.get(part), pictures.get(`${i} ${part} ${src}`)];
+        if (mesh?.userData.cutout) {
+          continue;
+        }
         if (mesh && texture && studio.things[i].kind === 'card') {
           ([mesh.material].flat()[0] as MeshPhysicalMaterial).emissiveMap = texture;
         } else if (mesh && texture) {
@@ -1718,6 +1725,7 @@ export async function open(studio: Studio): Promise<Drawn> {
         // The shutter is open for a while, and things move meanwhile.
         now = studio.at(Math.max(0, time + (chance(2) - 0.5) * shutter));
         put(now);
+        cutouts.forEach((material) => (material.alphaTest = measure(i, count)));
         const { camera: lens, light } = now;
         dusts.forEach((dust, n) => {
           const { from, to } = (studio.dust ?? [])[n];

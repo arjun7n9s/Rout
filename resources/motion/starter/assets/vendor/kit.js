@@ -1176,6 +1176,7 @@
      *   laptop.part(['lid', 'screen'], { hinge: 'bottom front' }).from(0.2, { rx: 104, seconds: 1.2 });
      *   laptop.to(1, { ry: -10, seconds: 3 });  laptop.to(4, { apart: 0.8, seconds: 1 });
      *   const pane = studio.card('assets/pane.webp', { size: 0.8, x: 1.1, y: 0.2, z: 0.3, ry: -20, float: 1 });     flat: true lies down
+     *   studio.card('assets/worker-cut.webp', { size: 1.7 })        what was cut out of a photo stands there as a figure: no pane, its own shadow, the light of the room
      *   studio.card('assets/app.webp', { part: [21, 16, 24, 8], … })                one button or answer out of a whole screen, in percent
      *   const app = studio.card('assets/app.webp', { size: 2.4, cuts: { ask: [21, 16, 24, 8], code: [49, 32, 34, 13] } });
      *   app.part('ask').to(0.8, { z: 0.6, scale: 1.4, ry: 12, seconds: 0.9 });     parts that come out of the screen; app.to(1, { apart: 0.8 }) all of them
