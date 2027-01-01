@@ -1,0 +1,50 @@
+<!--
+It was on a screen
+group: transition
+also: pull out of the screen, zoom out of monitor, reveal, it was all on a computer, meta ending, film within a film, screen in a room, breaking the fourth wall
+feels: a wink, a step back
+use: as an ending, or as the way from a made-up world to the real one: to the person who made it, to the product it runs on, to you who is watching
+not: when the film never was anything but a screen; then it says nothing
+how: the scene is an element of its own with its studio in it, and it is the picture until the cut. Then the same element runs on a screen in a second studio: device('monitor', { screen: '#world' }). see() with fill: 1.05 begins so near that nobody notices the cut, holds for three frames, and then the camera goes back fast and comes to rest slowly. It goes on living on the screen: whoever is in there waves, or looks out after you. The room around it is another world: no lines, no comic, real light
+sound: everything that was heard gets thin and small, as if out of a laptop, in the moment the camera leaves; the room has its own air: a fan, a street far away
+with: acts-it-out, on-its-screen, pull-back
+see: 0.6, 1.25, 1.75, 2.2, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0d12; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b0d12; }
+  #oas-world, #oas-real { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  #oas-real { visibility: hidden; }
+</style>
+<div id="root" data-composition-id="only-a-screen" data-width="1920" data-height="1080" data-duration="3.9">
+  <div id="oas-world"><div id="oas-world-studio" class="kit-shot kit-stage"></div></div>
+  <div id="oas-real"><div id="oas-real-studio" class="kit-shot kit-stage"></div></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const out = 1.1;
+  // The world one believes in: a hill under a big sun, and somebody on it.
+  const world = kit.stage(tl, '#oas-world-studio', { look: 'sun', floor: 'matte', back: '#ff9a4d', turn: -12, tilt: 3, far: 4.4, x: 0.3, y: 1.15, lens: 44, blur: 3, paint: 'comic', lines: '#3a140c', thick: 3.2, lamps: { key: '#fff0c4', rim: '#ffe08a' }, edge: 0.2 });
+  world.shape('ball', { size: 5.4, x: -2.6, y: 1.2, z: -9, color: '#ffe08a', stuff: 'glow', glow: 0.7 });
+  const her = world.host({ size: 1.7, x: 0.75, hair: 'puffs', top: 'hood', extras: ['backpack'], colors: { top: '#f4efe2', legs: '#5a2b3c', hair: '#2a1512', skin: '#a86b45', shoe: '#2f8f83', accent: '#2f8f83' } });
+  her.pose(0.25, 'search');
+  her.pose(0.85, 'wide');
+
+  // The same picture, on a desk.
+  const real = kit.stage(tl, '#oas-real-studio', { look: 'dark', floor: 'none', back: '#0b0d12', lens: 40, blur: 12, bloom: 0.5, key: 0.3, rim: 0.7, fill: 1, edge: 0.6, exposure: 0.86, hand: 6 });
+  real.shape('room', { wide: 4.4, deep: 2.6, high: 2.6, walls: 'plain', floor: 'wood', roof: 'none', window: 'right', shades: ['#2f3a4c', '#4a3526', '#20262f', '#5a86c4'] });
+  real.shape('table', { wide: 2.4, high: 0.74, deep: 0.9, z: -0.5, shades: ['#7a5232', '#3a281c'] });
+  const laptop = real.device('laptop', { size: 0.92, y: 0.74, z: -0.5, glow: 0.8, screen: '#oas-world' });
+  real.shape('lamp', { x: -0.86, y: 0.74, z: -0.6, size: 0.56, ry: 180, shades: ['#c9ced8', '#ffc47a'] });
+  real.shape('can', { size: 0.11, x: 0.66, y: 0.74, z: -0.3, color: '#d9583c' });
+  tl.set('#oas-real', { visibility: 'visible' }, out);
+  real.see(out, laptop.part('screen'), { fill: 1.05, turn: 0, tilt: 0 });
+  real.to(out + 0.1, { far: 2.1, turn: -24, tilt: 15, y: 0.98, seconds: 1.5, ease: 'power3.inOut' });
+  her.pose(out + 1.15, 'wave');
+  window.__timelines['only-a-screen'] = tl;
+})();
+</script>
+</template>

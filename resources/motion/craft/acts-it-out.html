@@ -1,0 +1,39 @@
+<!--
+Somebody acts it out
+group: people
+also: character, host, presenter, mascot, avatar, gestures, body language, talking head without a person, storyteller, cartoon, 3d character, acting
+feels: alive, close, as if somebody was in the room with you
+use: when a film needs somebody to like, or a sentence has a feeling and no object: doubt, pride, a secret, "no idea". In any look: paint: 'comic' for a drawn one, 'clay' or 'flat' for a quiet one
+not: all the time. After 10 to 15 s one wants to see what he is talking about
+how: studio.host() builds him, talks() gives him a pose for the words that mean something: wide arms for everything, two hands close together for tiny, a finger for one. Two or three moments you ask for yourself, on the word: that is where the joke is. He has no mouth, so nothing has to match a voice. He stands still between two poses; don't add a float or a sway to him, and let the camera stand too
+sound: nothing for most of them; a soft cloth or a pop under the two that count
+with: gets-the-board, off-the-board, smash-cut, captions
+see: 0.9, 1.9, 2.7, 3.6, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #f2b632; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #f2b632; }
+</style>
+<div id="root" data-composition-id="acts-it-out" data-width="1920" data-height="1080" data-duration="5.2">
+  <div id="ai-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  // What is said, with the time of each word. In a film kit.said() knows them, and talks() needs nothing at all.
+  const words = [['I', 0.3, 0.4], ['have', 0.4, 0.55], ['no', 0.62, 0.9], ['idea', 0.9, 1.3], ['how', 1.42, 1.55], ['it', 1.55, 1.62], ['works.', 1.62, 2.0], ['But', 2.35, 2.5], ['everybody', 2.5, 3.0], ['uses', 3.0, 3.25], ['it.', 3.25, 3.4], ['So', 3.5, 3.65], ['let’s', 3.65, 3.9], ['find', 3.9, 4.15], ['out!', 4.2, 4.5]];
+  const studio = kit.stage(tl, '#ai-studio', { look: 'soft', floor: 'matte', back: '#f2b632', turn: -7, tilt: 4, far: 3.5, x: 0, y: 1.02, lens: 46, blur: 3, paint: 'comic', lines: '#2a160c', thick: 3.4, lamps: { key: '#fff6e2', rim: '#ffffff' }, edge: 0.15 });
+  const her = studio.host({ size: 1.72, x: 0.05, hair: 'bun', top: 'long', extras: ['scarf'], colors: { top: '#2f5bd0', legs: '#1f2740', hair: '#5b2418', skin: '#f3c9a6', shoe: '#e2472f', accent: '#e2472f' } });
+
+  // By herself she has something to do for every word that means something. Two moments are asked for: the doubt, and the plan.
+  her.talks({ words, lively: 0.8 });
+  her.pose(1.42, 'shrug');
+  her.pose(4.2, 'idea');
+  her.looks(3.55, [1.6, 1.5, 1.2]);
+  her.looks(4.15);
+  window.__timelines['acts-it-out'] = tl;
+})();
+</script>
+</template>

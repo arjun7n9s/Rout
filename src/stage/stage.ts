@@ -97,9 +97,10 @@ export interface ThingSpec {
   /** Something solid: how deep it is and how big its bevel, both as a share of its height. */
   deep: number;
   bevel: number;
-  /** What it's made of, and its colour. Without one a logo keeps its own. */
+  /** What it's made of, and its colour. Without one a logo keeps its own, and its sides have the colour of side. */
   stuff: string;
   color: string;
+  side?: string;
   /** Along which line its parts come apart: x, y or z, or nothing for every direction. */
   axis: string;
   /** How a model is turned before it is put down, in degrees: something that lies can stand this way. */
@@ -777,7 +778,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
       const texture = await pictureOf(spec.src);
       const own = [front.emissive, front.userData.glows ? 'emissiveMap' : 'map'] as const;
       front[own[1]] = texture;
-      side.color.set('#2a2c31');
+      side.color.set(spec.side || '#2a2c31');
       side.emissive.set(0);
     }
     (spec.words ? letters(pieces) : pieces.map((piece) => [piece])).forEach((group, i) => {

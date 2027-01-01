@@ -118,13 +118,14 @@
     }
     return shelves.get(node);
   };
-  /** An SVG of the scene as a file of its own, in the colours it has here. */
-  const fileOf = (node) => {
+  /** An SVG of the scene as a file of its own, in the colours it has here. whole: all of it, also what isn't drawn yet at this moment. */
+  const fileOf = (node, whole = false) => {
     const copy = node.cloneNode(true);
     const [own, other] = [node, copy].map((one) => [one, ...one.querySelectorAll('*')]);
     own.forEach((one, i) => {
       const style = getComputedStyle(one);
-      ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity'].forEach((name) => other[i].style.setProperty(name, style.getPropertyValue(name)));
+      if (whole) other[i].removeAttribute('style');
+      ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', ...(whole ? [] : ['opacity'])].forEach((name) => other[i].style.setProperty(name, style.getPropertyValue(name)));
     });
     const { width, height } = node.viewBox.baseVal;
     const fine = 1600 / Math.max(width, height, 1);
@@ -1476,13 +1477,13 @@
         return ranks;
       };
 
-      const add = (kind, name, spec, { size = 1, round = 0.025, thick: width = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, paint = kind === 'model' || kind === 'host' || (kind === 'shape' && painted === 'comic') ? painted : 'own', pieces = 0, without = [], ground: kept = false, many = null, ...pose }, more = {}) => {
+      const add = (kind, name, spec, { size = 1, round = 0.025, thick: width = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', side = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, paint = kind === 'model' || kind === 'host' || (kind === 'shape' && painted === 'comic') ? painted : 'own', pieces = 0, without = [], ground: kept = false, many = null, ...pose }, more = {}) => {
         const spots = many && spread(many);
         const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0, ...(kind === 'card' ? { page: 1 } : {}), ...(spots ? { count: spots.length } : {}), ...more.starts }, pose);
         const thing = {
           index: things.length, own, name, parts: new Map(), screens: [], shown: [], paints: [], cuts: [], blows: [], plays: [], marks: [], arrivals: [], counts: false, spots,
           surface: numbers(name, { cut: 0 }), rule: more.rule, route: more.route, out: [],
-          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0, whole: [], edges: {} },
+          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, side, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0, whole: [], edges: {} },
         };
         things.push(thing);
         const pieceCount = spec.words ? spec.words.replace(/\s/g, '').length : 40;
@@ -1759,10 +1760,11 @@
             stands: (when, name = 'stand', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: 0, seconds: long }),
             /**
              * He talks with his hands to what is said: a pose on words that mean one, and on those that count, each held until the next.
-             * about: what he points at when it says "this" or "here". lively: 0 is calm, 1 can't sit still. words: of his own, [['When', 0.1, 0.3], …].
+             * about: what he points at when it says "this" or "here". lively: 0 is calm, 1 can't sit still. words: [['When', 0.1, 0.3], …] for as long as nobody speaks in the film.
              */
             talks({ from = 0, to: until = seconds, about = null, lively = 0.6, seed = 1, words = null } = {}) {
-              return act(from, 'talk', { words: words ?? kit.said(), until, to: goal(about), lively, seed });
+              const heard = window.__said?.words?.length || !words ? kit.said() : words;
+              return act(from, 'talk', { words: heard, until, to: goal(about), lively, seed });
             },
           });
         },
@@ -1842,6 +1844,39 @@
           };
           return Object.assign(handle, {
             wipe,
+            /**
+             * A drawing comes off the board: the same lines at the same place, but solid now, and the slate is empty there. What you get is a thing like any other:
+             *   const phone = board.lift(2, '#phone');  phone.to(2.1, { z: '+=0.5', ry: 20, seconds: 0.6 });  phone.become(2.9, studio.device('phone', …))
+             */
+            lift(when, what, { stuff = 'matte', deep: thickness = 0.04, ...more } = {}) {
+              const node = one(what);
+              if (node.parentElement !== slate) throw new Error(`${what} isn't on this board. Draw it first: board.draw(1, '${what}').`);
+              const strokes = [...node.querySelectorAll('path, line, polyline, polygon, circle, ellipse, rect, text')];
+              const edges = strokes.map((stroke) => {
+                const { x, y, width, height } = stroke.getBBox();
+                const half = (Number.parseFloat(getComputedStyle(stroke).strokeWidth) || 0) / 2;
+                return [x - half, y - half, x + width + half, y + height + half];
+              });
+              const [l, t] = [0, 1].map((k) => Math.min(...edges.map((edge) => edge[k])));
+              const [r, b] = [2, 3].map((k) => Math.max(...edges.map((edge) => edge[k])));
+              const view = node.viewBox.baseVal;
+              const tall = Number.parseFloat(slate.style.height);
+              const fit = Math.min((1500 * 0.88) / view.width, (tall * 0.9) / view.height);
+              const metre = (w * 0.9) / 1500;
+              // Where the middle of its lines is on the slate, and where the slate is in the studio.
+              const [across, up] = [((l + r) / 2 - view.x - view.width / 2) * fit * metre, -((t + b) / 2 - view.y - view.height / 2) * fit * metre];
+              const { own } = handle.on.thing;
+              const [bx, by, bz, turn] = ['x', 'y', 'z', 'ry'].map((name) => own.value(name, when));
+              const [sin, cos] = [Math.sin(radians(turn)), Math.cos(radians(turn))];
+              const off = 0.03 - up * 0.07;
+              const high = (b - t) * fit * metre;
+              const src = fileOf(node, true);
+              const solid = add('solid', what, { src }, { size: (r - l) * fit * metre, stuff, side: '#cbc6b6', deep: thickness, bevel: 0.002, x: bx + across * cos + off * sin, y: by + h - (w * 0.055) - (h * 0.56) / 2 + up - high / 2, z: bz - across * sin + off * cos, ry: turn, rx: -4, ...more });
+              solid.show(when);
+              tl.set(node, { autoAlpha: 0 }, when);
+              drawn = drawn.filter((other) => other !== node);
+              return solid;
+            },
             draw(when, what, { seconds: long = 0, each = 0.06, add: beside = false, ease = 'power1.inOut' } = {}) {
               if (!beside) wipe(when);
               const nodes = all(what);

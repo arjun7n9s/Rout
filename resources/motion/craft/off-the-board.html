@@ -1,0 +1,55 @@
+<!--
+Off the board
+group: 3d
+also: chalk becomes real, drawing comes to life, sketch to 3d, drawing turns into an object, 2d to 3d, doodle becomes real, morph
+feels: like magic one believes, because one saw it being drawn
+use: to get from telling to showing: what was three lines on a board is the thing itself, and the film can go on inside it. Once in a film, at the place where it gets real
+not: for every drawing; the second time it is only an effect
+how: board.draw() puts the drawing there, board.lift() takes it off: the same lines at the same place, solid. It comes towards you, turns, and becomes() the real one: grains fly from the lines to the thing. The real thing has its own material, not the paint of the room: that is the point. From there the next shot can be the thing alone
+sound: chalk, then a breath of wind while it leaves the board, and a soft full hit when it is real
+with: gets-the-board, acts-it-out, opened-up, on-its-screen
+see: 0.5, 1.35, 1.9, 2.35, 3.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0d0907; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0d0907; }
+  #ob-app { position: absolute; width: 390px; height: 844px; background: #0c1a30; color: #fff; font: 600 30px Inter; overflow: hidden; }
+  #ob-app svg { position: absolute; inset: 0; }
+  #ob-app b { position: absolute; left: 30px; right: 30px; bottom: 40px; padding: 26px; border-radius: 30px; background: #fff; color: #10203a; text-align: center; }
+</style>
+<div id="root" data-composition-id="off-the-board" data-width="1920" data-height="1080" data-duration="4.4">
+  <svg id="ob-phone" viewBox="0 0 1000 620" hidden><rect x="385" y="50" width="250" height="500" rx="38"/><path d="M470 92 H550 M440 450 H580"/><path stroke="#ffd46b" d="M510 380 C450 300 445 200 510 195 C575 200 570 300 510 380 Z"/><circle stroke="#ffd46b" cx="510" cy="255" r="24"/></svg>
+  <div id="ob-app">
+    <svg viewBox="0 0 390 844"><path d="M-20 250 L210 180 L420 260 M90 -20 L190 420 L120 880 M-20 560 L230 470 L420 540 M300 -20 L280 300 L330 880" fill="none" stroke="#2f4f86" stroke-width="16"/><path d="M-20 720 Q150 640 420 700 V880 H-20 Z" fill="#17406e"/><path id="ob-pin" d="M210 420 C130 300 130 190 210 185 C290 190 290 300 210 420 Z" fill="#ffc53d"/><circle cx="210" cy="268" r="30" fill="#0c1a30"/></svg>
+    <b>You are here</b>
+  </div>
+  <div id="ob-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { drawn: 0.15, lift: 1.15, real: 1.95 };
+  const studio = kit.stage(tl, '#ob-studio', { look: 'lamp', floor: 'none', back: '#0d0907', turn: 4, tilt: 3, far: 2.5, x: 0, y: 1.16, z: 0.1, lens: 44, blur: 9, paint: 'comic', lines: '#0a0807', thick: 3, lamps: { key: '#ffe7bd', rim: '#9fd0ff', air: '#36486a' }, bloom: 0.6, brush: 6, edge: 0.7, contrast: 1.12 });
+  studio.shape('room', { wide: 6, deep: 3.6, high: 2.9, window: 'none', shades: ['#5b4434', '#4b3526', '#3a281c'] });
+  studio.shape('shelf', { x: 1.9, z: -1.5 });
+  const board = studio.board({ z: -0.35 });
+
+  // Somebody draws a phone, stroke by stroke.
+  board.draw(at.drawn, '#ob-phone', { seconds: 0.3, each: 0.1 });
+
+  // The drawing leaves the board, and on its way it gets real.
+  const chalk = board.lift(at.lift, '#ob-phone', { deep: 0.06 });
+  const phone = studio.device('phone', { size: 0.66, x: 0.02, y: 0.86, z: 0.62, ry: 26, screen: '#ob-app' });
+  chalk.to(at.lift, { z: 0.62, y: 0.86, rx: 0, ry: 26, seconds: 0.8, ease: 'power2.inOut' });
+  studio.focus(at.lift + 0.1, chalk, { seconds: 0.5 });
+  chalk.become(at.real, phone, { seconds: 0.75, grain: 0.008, lift: 0.14 });
+  studio.to(at.lift, { x: 0.02, y: 1.19, z: 0.5, far: 1.55, turn: -8, blur: 14, seconds: 1.5, ease: 'power2.inOut' });
+  phone.to(at.real + 0.5, { ry: -14, seconds: 1.7, ease: 'power2.out' });
+  studio.focus(at.real + 0.3, phone, { seconds: 0.2 });
+  tl.fromTo('#ob-pin', { y: -60 }, { y: 0, duration: 0.5, ease: 'bounce.out', immediateRender: false }, at.real + 0.75);
+  window.__timelines['off-the-board'] = tl;
+})();
+</script>
+</template>

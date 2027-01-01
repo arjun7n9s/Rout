@@ -1,0 +1,52 @@
+<!--
+He gets the board
+group: people
+also: chalkboard, blackboard, pulls it in, rubber arm, long arm, teacher, explains at a board, knocked out of the frame, slapstick entrance
+feels: cheeky, surprising, quick
+use: when somebody who talks needs something to show: a board, a screen, a map, a door. Once in a film like this; after that the board is simply there
+not: for a serious film, and not for a thing that could just stand there from the start
+how: the host reaches for something one doesn't see: pose 'grab' with to: its side, and his arm is as long as it has to be. It stays out there for 0.4 to 0.5 s and nothing happens: that is the joke. Then the thing comes in within four frames, his hand on it, goes a little too far and swings back, and whatever stood in the way flies out on the other side. The first drawing is on the board already. The next ones come in one single frame, on the word, and he points: hand, then foot
+sound: a whip when the arm goes, silence, wood on wood when it stops, something that breaks off screen a moment later; chalk under each drawing
+with: acts-it-out, off-the-board, hard-stop, smash-cut
+see: 0.5, 1.05, 1.5, 2.3, 3.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #12303a; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #12303a; }
+</style>
+<div id="root" data-composition-id="gets-the-board" data-width="1920" data-height="1080" data-duration="3.8">
+  <svg id="gb-one" viewBox="0 0 1000 620" hidden><path d="M300 470 V210 H430 V470 M560 470 V330 H690 V470"/><path d="M220 472 H780"/><path stroke="#ffd46b" d="M330 150 Q365 110 400 150 M590 270 Q625 230 660 270"/></svg>
+  <svg id="gb-two" viewBox="0 0 1000 620" hidden><path d="M220 472 H780 M300 470 V210 H430 V470 M560 470 V130 H690 V470"/><path stroke="#ff8a6b" d="M625 420 V190 M580 240 L625 186 L670 240"/></svg>
+  <div id="gb-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { reach: 0.35, board: 0.85, two: 1.95, foot: 2.75 };
+  const studio = kit.stage(tl, '#gb-studio', { look: 'lamp', floor: 'none', back: '#12303a', turn: 5, tilt: 4, far: 3.9, x: 0.05, y: 0.98, z: 0, lens: 42, blur: 8, paint: 'comic', lines: '#08161b', thick: 3, lamps: { key: '#fff0d2', rim: '#ffb27a', air: '#4b7f8c' }, brush: 5, bloom: 0.4, edge: 0.5 });
+  studio.shape('room', { wide: 6.4, deep: 4, high: 3, walls: 'brick', floor: 'wood', roof: 'none', window: 'none', shades: ['#2f6672', '#6a4a34', '#1c3f48'] });
+  studio.shape('rug', { x: 0.2, z: 0.5, size: 3.2, shades: ['#d9683a', '#f3d9a4', '#7c2f2a'] });
+  const plant = studio.shape('plant', { x: -0.75, z: 0.1, size: 0.95 });
+  const him = studio.host({ size: 1.74, x: 1.15, z: 0.1, ry: -8, hair: 'cap', top: 'tee', colors: { top: '#f0ead8', sleeve: '#d9583c', legs: '#27414f', hair: '#1d1512', skin: '#8a5a3c', shoe: '#f0ead8', accent: '#d9583c' } });
+  const board = studio.board({ x: -5, z: -0.45, ry: 10 });
+
+  // He reaches for something that isn't there yet. For half a second nothing happens.
+  him.pose(at.reach, 'grab', { to: board.side('right') });
+  board.to(at.board, { x: -0.72, seconds: 0.13, ease: 'power2.in' });
+  board.to(at.board + 0.13, { ry: 15, seconds: 0.08, ease: 'power2.out' });
+  board.to(at.board + 0.21, { ry: 10, seconds: 0.24, ease: 'power2.inOut' });
+  plant.to(at.board + 0.05, { x: 5, y: 1.4, rz: -250, seconds: 0.36, ease: 'power1.out' });
+  board.draw(at.board + 0.1, '#gb-one');
+  him.pose(at.board + 0.5, 'hips');
+
+  // The second drawing is there from one frame to the next, and he shows where to look.
+  board.draw(at.two, '#gb-two');
+  him.pose(at.two, 'point', { to: board.spot(0.5, 1.25, 0.12) });
+  him.pose(at.foot, 'foot', { to: board.spot(0.42, 0.98, 0.12) });
+  him.face(at.foot, 'happy');
+  window.__timelines['gets-the-board'] = tl;
+})();
+</script>
+</template>
