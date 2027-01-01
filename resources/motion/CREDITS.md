@@ -8,7 +8,9 @@ In this folder:
 - `bench/speech.mjs` turns English into sounds the way [misaki](https://github.com/hexgrad/misaki) does. Apache-2.0.
 - `starter/` (the kit), `preview.js`, `bridge.cjs` and `bench/` otherwise belong to Rout. MIT. The hand-held camera in the kit was recorded from real cameras by Nathan Vegdahl and Ian Hubert for [Camera Shakify](https://github.com/EatTheFuture/camera_shakify): the data, not the code. CC0.
 
-Built with Rout from `src/stage`: the studio for things in three dimensions, which goes into each film's folder. It draws with [three.js](https://threejs.org). MIT.
+- `reels.txt` lists four thousand film sounds. Sound editors in Hollywood recorded them from the thirties to the nineties, and Craig Smith saved them for the [USC Optical Sound Effects Library](https://archive.org/details/usc-sound-effect-archive). The sounds themselves come from the Internet Archive when a film uses one. CC0.
+
+Built with Rout from `src/stage`: the studio for things in three dimensions, which goes into each film's folder. It draws with [three.js](https://threejs.org). MIT. The land on its globe is from [Natural Earth](https://www.naturalearthdata.com), public domain.
 
 Fetched on the person's computer when they ask for it, each from its makers and checked against a known hash:
 
@@ -17,12 +19,17 @@ Fetched on the person's computer when they ask for it, each from its makers and 
 - [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) sees depth in a photo. Apache-2.0.
 - [RIFE](https://github.com/hzwer/Practical-RIFE) draws the pictures between two frames, for slow motion. MIT.
 - [Foveacast](https://github.com/khawkins98/foveacast-training) 0.2.0 says where people look first. It's [MSI-Net](https://github.com/alexanderkroner/saliency) by Alexander Kroner and others, taught by Ken Hawkins with [UEyes](https://zenodo.org/records/8010312) by Yue Jiang and others, which followed the eyes of sixty-two people. MIT, MIT and CC BY 4.0.
-- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) speaks. Apache-2.0.
+- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) speaks, in a [build](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped) that also says how long every sound lasts. Apache-2.0.
+- [SigLIP](https://huggingface.co/google/siglip-base-patch16-224) by Google knows what a picture shows. Of a hundred finds the right ones come first, and it can tell whether a picture goes with what is being said. Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) by way of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) writes down speech. MIT.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) runs the models. MIT.
 - [Sculta](https://github.com/wrong-nebula/sculta) 0.6.0 builds models in three dimensions from a script. MIT.
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) opens video links. The Unlicense; its Windows build carries GPL parts.
 - [GSAP](https://gsap.com) moves things. Free to use, also commercially, under GSAP's own [licence](https://gsap.com/community/standard-license/), which isn't an open source one. It goes into each film's folder.
+
+The catalogue of the prop house, `data/props-1.gz`, is made by `scripts/props.py` from three open data sets, all under ODC-By 1.0: the models in [Objaverse](https://huggingface.co/datasets/allenai/objaverse) by the Allen Institute for AI, people's judgement of them in [Objaverse++](https://huggingface.co/datasets/cindyxl/ObjaversePlusPlus), and what each one shows, as [Cap3D](https://huggingface.co/datasets/tiange/Cap3D) put it. The models belong to those who built them and put them on Sketchfab under CC0 or CC BY.
+
+Seven thousand sounds under CC0 are found in the [free-sfx-library](https://github.com/Robj1925/free-sfx-library) Robj1925 collected. Grounds, skies and some models come from [Poly Haven](https://polyhaven.com), CC0.
 
 Photos, films, sounds, icons, fonts and models that a film uses are listed with their makers and licences in that film's `.rout/credits.json`.
 
@@ -38,4 +45,4 @@ moon: NASA's Goddard Space Flight Center (GSFC_20171208_Archive_e000868), public
 
 Old photographs that belong to everybody, by way of Wikimedia Commons: worker is Power house mechanic working on steam pump by Lewis Hine, 1920, public domain; icarus is Icarus, Empire State Building by Lewis Hine, 1930, from The Metropolitan Museum of Art (DT1655), CC0; launch (GPN-2000-000628) and liftoff (KSC-67PC-0435) are by NASA, public domain; faces are six people who came through Ellis Island, photographed there by Augustus F. Sherman between 1905 and 1914, public domain. What the example scenes say next to these faces is made up.
 
-Made for Rout: the models laptop, phone and speaker, and the invented apps app-wide, app-phone, pane-chat, pane-code and pane-plan. MIT, like Rout.
+Made for Rout: the models laptop, phone and speaker, the empty window, and the invented apps app-wide, app-phone, pane-chat, pane-code and pane-plan. MIT, like Rout.
