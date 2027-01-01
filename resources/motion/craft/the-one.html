@@ -15,7 +15,7 @@ see: 0.3, 0.7, 1.0, 1.7, 2.3, 2.9
   #root { position: absolute; inset: 0; overflow: hidden; background: #0b0c0f; }
   #one-world { position: absolute; inset: 0; }
   #one-crowd { position: absolute; left: -40px; top: -40px; width: 2000px; height: 1160px; }
-  #one-crowd i { position: absolute; width: 180px; height: 212px; background: url("stock/faces.webp") 0 0 / 600% 100%; filter: contrast(1.1) brightness(.82); }
+  #one-crowd i { position: absolute; width: 300px; height: 353px; background: url("stock/faces.webp") 0 0 / 600% 100%; filter: contrast(1.1) brightness(.82); }
   #one-talk { position: absolute; left: 0; top: 0; width: 1250px; height: 1080px; font: 700 50px/1 Inter; color: #fff; }
 </style>
 <div id="root" data-composition-id="the-one" data-width="1920" data-height="1080" data-duration="3.2">
@@ -29,19 +29,20 @@ see: 0.3, 0.7, 1.0, 1.7, 2.3, 2.9
   // A crowd out of six faces, never two alike next to each other.
   const crowd = document.querySelector('#one-crowd');
   const chance = kit.dice(12);
-  for (let row = 0; row < 6; row++) {
-    for (let column = 0; column < 12; column++) {
+  for (let row = 0; row < 4; row++) {
+    for (let column = 0; column < 8; column++) {
       const face = document.createElement('i');
       const who = (column * 2 + row * 3 + (chance() > 0.6 ? 1 : 0)) % 6;
-      face.style.cssText = `left:${column * 168 - 10}px;top:${row * 196 - 6}px;background-position:${who * 20}% 0${(row + column) % 2 ? ';transform:scaleX(-1)' : ''}`;
+      face.style.cssText = `left:${column * 280 - 10}px;top:${row * 330 - 6}px;background-position:${who * 20}% 0${(row + column) % 2 ? ';transform:scaleX(-1)' : ''}`;
       crowd.append(face);
     }
   }
   const cam = kit.camera(tl, '#one-world', { zoom: 1.02 });
   cam.to(0, { zoom: 1.1, seconds: 3.2, ease: 'none' });
-  const one = kit.only(tl, '#one-crowd', [66.6, 33.4, 9.2, 18.4], 0.55, { how: 'negative', dim: 0.62, blur: 9 });
-  kit.speak(tl, '#one-talk', [[['and', 0.7], ['if', 0.8], ['you', 0.9], ['are', 1.02], ['one', 1.2, 'big'], ['of', 1.45], ['them', 1.55]]], { x: 50, y: 50, size: 54, until: 3.2 });
-  one.to(2.2, [83.5, 50.2, 9.2, 18.4], { seconds: 0.45 });
+  // The window is large enough to win against the words, and they come when the eye has been there.
+  const one = kit.only(tl, '#one-crowd', [69.6, 28, 14, 28.6], 0.5, { how: 'negative', dim: 0.62, blur: 9 });
+  kit.speak(tl, '#one-talk', [[['and', 0.9], ['if', 1.0], ['you', 1.1], ['are', 1.22], ['one', 1.38, 'big'], ['of', 1.6], ['them', 1.7]]], { x: 46, y: 58, size: 42, until: 3.2 });
+  one.to(2.3, [55.6, 56.6, 14, 28.6], { seconds: 0.45 });
   window.__timelines['the-one'] = tl;
 })();
 </script>
