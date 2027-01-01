@@ -49,6 +49,11 @@ interface CommonsPage {
   imageinfo?: Array<{ url: string; thumburl?: string; descriptionurl: string; width: number; height: number; size: number; mime: string; duration?: number; extmetadata?: Record<string, { value?: string }> }>;
 }
 
+function commonsCredit(info?: { extmetadata?: Record<string, { value?: string }> }): string {
+  const about = info?.extmetadata ?? {};
+  return `${short(plain(about.Artist?.value ?? 'Unknown'), 60)}, ${plain(about.LicenseShortName?.value ?? 'see page')}, via Wikimedia Commons`;
+}
+
 async function commons(what: string, type: 'bitmap' | 'video' | 'audio', count: number): Promise<Bare[]> {
   const data = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(
     `https://commons.wikimedia.org/w/api.php?${query({ action: 'query', format: 'json', generator: 'search', gsrsearch: `filetype:${type} ${what}`, gsrnamespace: 6, gsrlimit: count + 4, prop: 'imageinfo', iiprop: 'url|size|extmetadata|mime', iiurlwidth: 480 })}`,
@@ -62,11 +67,10 @@ async function commons(what: string, type: 'bitmap' | 'video' | 'audio', count: 
       }
       const about = info.extmetadata ?? {};
       const title = plain(page.title.replace(/^File:/, '').replace(/\.\w+$/, ''));
-      const artist = short(plain(about.Artist?.value ?? 'Unknown'), 60);
       const licence = plain(about.LicenseShortName?.value ?? 'see page');
       // Commons makes a picture any width asked for; the originals can be a hundred megabytes.
       const url = type === 'bitmap' && info.width > 2600 && info.thumburl ? info.thumburl.replace(/\/\d+px-/, '/2560px-') : info.url;
-      return [{ title: short(title), thumb: info.thumburl, url, page: info.descriptionurl, credit: `${artist}, ${licence}, via Wikimedia Commons`, detail: type === 'audio' ? licence : `${info.width}×${info.height} · ${licence}`, name: title }];
+      return [{ title: short(title), thumb: info.thumburl, url, page: info.descriptionurl, credit: commonsCredit(info), detail: type === 'audio' ? licence : `${info.width}×${info.height} · ${licence}`, name: title }];
     })
     .slice(0, count);
 }
@@ -419,14 +423,17 @@ export interface Meant {
 
 /** The file somebody means by the address of a page about it, as one finds them on the web. */
 export async function meant(address: string): Promise<Meant> {
-  const [, id] = /^https?:\/\/(?:www\.)?archive\.org\/(?:details|embed|download)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(address) ?? [];
+  const [, id, own] = /^https?:\/\/(?:www\.)?archive\.org\/(?:details|embed|download)\/([^/?#]+)(?:\/([^?#]+))?/i.exec(address) ?? [];
   if (id) {
     const about = (await json<{ result?: Omit<OldFilm, 'identifier'> }>(`https://archive.org/metadata/${id}/metadata`).catch(() => null))?.result;
-    return { url: `archive:${decodeURIComponent(id)}`, page: `https://archive.org/details/${id}`, credit: about && `${short(plain(about.title ?? id), 60)}${about.year ? ` (${about.year})` : ''}, ${rightsOf({ identifier: id, ...about })}` };
+    return { url: own && /\/download\//i.test(address) ? address : `archive:${decodeURIComponent(id)}`, page: `https://archive.org/details/${id}`, credit: about && `${short(plain(about.title ?? id), 60)}${about.year ? ` (${about.year})` : ''}, ${rightsOf({ identifier: id, ...about })}` };
   }
-  const [, file] = /^https?:\/\/commons\.(?:m\.)?wikimedia\.org\/wiki\/File:([^?#]+)/i.exec(address) ?? [];
+  const [, file] = /^https?:\/\/(?:commons\.(?:m\.)?wikimedia\.org\/wiki\/(?:File:|Special:(?:FilePath|Redirect\/file)\/)|upload\.wikimedia\.org\/wikipedia\/commons\/\w\/\w\w\/)([^/?#]+)$/i.exec(address.split(/[?#]/)[0]) ?? [];
   if (file) {
-    return { url: `https://commons.wikimedia.org/wiki/Special:FilePath/${file}`, page: address, credit: `${short(decodeURIComponent(file).replace(/_/g, ' ').replace(/\.\w+$/, ''), 60)}, Wikimedia Commons, licence on its page` };
+    const title = `File:${decodeURIComponent(file).replace(/_/g, ' ')}`;
+    const data = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(`https://commons.wikimedia.org/w/api.php?${query({ action: 'query', format: 'json', titles: title, prop: 'imageinfo', iiprop: 'url|extmetadata' })}`).catch(() => null);
+    const info = Object.values(data?.query?.pages ?? {})[0]?.imageinfo?.[0];
+    return { url: info?.url.split('?')[0] ?? `https://commons.wikimedia.org/wiki/Special:FilePath/${file}`, page: info?.descriptionurl ?? address, credit: commonsCredit(info) };
   }
   const [, photo] = /^https?:\/\/images\.nasa\.gov\/details[/-]([^/?#]+?)(?:\.html)?(?:[?#].*)?$/i.exec(address) ?? [];
   if (photo) {
@@ -449,6 +456,31 @@ function kindOf(data: Buffer): string {
   ).find(([pattern]) => pattern.test(head))?.[1] ?? '';
 }
 
+async function fetched(address: string, signal?: AbortSignal): Promise<{ type: string; data: Buffer }> {
+  const ask = (): Promise<Response> => net.fetch(address, { headers: { 'User-Agent': AGENT }, signal: signal ?? AbortSignal.timeout(300_000) });
+  let answer = await ask();
+  // Libraries that are free for everybody let programs in one at a time. Who waits gets what they came for.
+  for (const seconds of [8, 20, 40]) {
+    if (answer.status !== 429 && answer.status !== 503) {
+      break;
+    }
+    await new Promise((done) => setTimeout(done, Math.min(60, Number(answer.headers.get('retry-after')) || seconds) * 1000));
+    signal?.throwIfAborted();
+    answer = await ask();
+  }
+  if (!answer.ok) {
+    throw new Error(`${new URL(address).hostname} answered ${answer.status}.${answer.status === 429 ? ' That is too many at once: wait a minute.' : ''}`);
+  }
+  const type = (answer.headers.get('content-type') ?? '').toLowerCase();
+  if (/text\/html/.test(type)) {
+    throw new Error('That address is a web page, not a file. Use capture to take a picture of it, or watch for a video.');
+  }
+  if (Number(answer.headers.get('content-length')) > MAX_BYTES) {
+    throw new Error('That file is over 400 MB. Bring in a part of it with from and to.');
+  }
+  return { type, data: Buffer.from(await answer.arrayBuffer()) };
+}
+
 /** Downloads a file into the film's assets. */
 export async function bringUrl(film: Film, url: string, name: string, credit: string, page: string, cut?: [number, number], signal?: AbortSignal): Promise<string> {
   const real = url.startsWith('nasa:') ? await nasaFile(url.slice(5)) : url.startsWith('archive:') ? await archiveFile(url.slice(8)) : url;
@@ -459,26 +491,29 @@ export async function bringUrl(film: Film, url: string, name: string, credit: st
   // Only the wanted seconds of a long film: FFmpeg reads just those from the web.
   if (cut) {
     const rel = film.freeName(`${name}.mp4`);
-    await ffmpeg(
-      ['-user_agent', AGENT, '-ss', String(cut[0]), '-t', String(Math.min(180, cut[1] - cut[0])), '-i', real, '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-c:a', 'aac', '-movflags', '+faststart', film.path(rel)],
-      { timeout: 300_000, signal },
-    );
+    const part = ['-ss', String(cut[0]), '-t', String(Math.min(180, cut[1] - cut[0]))];
+    const write = async (before: string[], from: string, after: string[]): Promise<boolean> => {
+      await ffmpeg(['-y', ...before, '-i', from, ...after, '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-g', '15', '-c:a', 'aac', '-movflags', '+faststart', film.path(rel)], { timeout: 300_000, signal });
+      return (await stat(film.path(rel))).size > 4096;
+    };
+    // FFmpeg asks for many pieces at once, which Wikimedia doesn't like, and some old formats can't be entered in the middle.
+    // Then all of it comes, once.
+    if (/wikimedia\.org$/i.test(new URL(real).hostname) || !(await write(['-user_agent', AGENT, ...part], real, []).catch(() => false))) {
+      signal?.throwIfAborted();
+      const whole = film.own('cache', `whole-${Date.now().toString(36)}${extname(new URL(real).pathname)}`);
+      await mkdir(dirname(whole), { recursive: true });
+      await writeFile(whole, (await fetched(real, signal)).data);
+      const there = await write([], whole, part).finally(() => rm(whole, { force: true }));
+      if (!there) {
+        await rm(film.path(rel), { force: true });
+        throw new Error(`There is nothing at ${cut[0]} to ${cut[1]} s of it. It may be shorter than that.`);
+      }
+    }
     await film.credit(rel, credit, page);
     return rel;
   }
-  const answer = await net.fetch(real, { headers: { 'User-Agent': AGENT }, signal: signal ?? AbortSignal.timeout(300_000) });
-  if (!answer.ok) {
-    throw new Error(`${new URL(real).hostname} answered ${answer.status}.`);
-  }
-  const type = (answer.headers.get('content-type') ?? '').toLowerCase();
-  if (/text\/html/.test(type)) {
-    throw new Error('That address is a web page, not a file. Use capture to take a picture of it, or watch for a video.');
-  }
-  if (Number(answer.headers.get('content-length')) > MAX_BYTES) {
-    throw new Error('That file is over 400 MB. Bring in a part of it with from and to.');
-  }
+  const { type, data } = await fetched(real, signal);
   const own = extname(new URL(real).pathname).toLowerCase();
-  const data = Buffer.from(await answer.arrayBuffer());
   const extension = EXTENSIONS.find(([pattern]) => pattern.test(type))?.[1] ?? (/^\.\w{2,5}$/.test(own) ? own : kindOf(data));
   if (!extension) {
     throw new Error(`Rout doesn't know what to do with a file of the kind "${type || 'unknown'}".`);
