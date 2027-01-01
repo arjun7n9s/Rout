@@ -48,7 +48,7 @@ A style is a whole way of cutting: how long a shot stands, which type and where,
 
 ![Archive and serif, locked and fast, fire and shadow, straight to you, dark documentary, type does it, a picture for every phrase, rooms with words in them, paper and marker, an old voice then you, pictures in the dark, shown and never explained](motion-styles.webp)
 
-They came from watching what people cut for the web right now, shot by shot with a stopwatch. The manner is taken, never the words or the pictures: everything in the previews is made for Rout, out of photos that belong to everybody. The storyboard knows the style too. If a film is supposed to be locked and fast and the shots are three seconds long, it says so before anything is built.
+They came from watching what people cut for the web right now, shot by shot with a stopwatch. The manner is taken, never the words or the pictures: everything in the previews is made for Rout, out of photos that belong to everybody. The storyboard knows the style too. If a film is supposed to be locked and fast and the shots are three seconds long, it says so before anything is built. And it's held to the style to the last frame: the finished film is timed by it, and the stranger who watches it for the first time knows what kind of film it's meant to be.
 
 Show Rout a video you like and what it learns from it stands next to them.
 
