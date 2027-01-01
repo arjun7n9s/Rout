@@ -1726,6 +1726,8 @@ export async function open(studio: Studio): Promise<Drawn> {
           spill.value = 0.55 * Math.min(1, light.wall);
         }
         frame(lens, width / height, count === 1 ? [0, 0] : disk(chance(3), chance(5)));
+        // Each thing knows from where it is seen: that tells the inside of a cut from the back of a leaf.
+        things.forEach(({ touch }) => touch.eyeIn.value.copy(camera.position).applyMatrix4(touch.intoThing.value));
         camera.setViewOffset(width, height, chance(7) - 0.5, chance(11) - 0.5, width, height);
         camera.updateProjectionMatrix();
 
