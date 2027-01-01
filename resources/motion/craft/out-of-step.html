@@ -1,0 +1,56 @@
+<!--
+Out of step
+group: studio
+also: clock, clocks, time, delay, late, lag, latency, error grows, drift, slip, out of sync, difference, half a second, wrong time, accuracy, tick
+feels: something is going wrong, quietly
+use: a small mistake that grows, a delay, two that should be the same and aren't: clocks, prices, engines, rhythms
+not: a countdown. That is running-out
+how: two of the same thing, side by side, and they move as one: tick, tick, tick, on the beat. That takes a second and a half, long enough to believe it. Then one of them misses by a little, and by more with every tick. What is missing gets a colour and a body of its own, an arc between where the hand is and where it should be, and the camera goes to that one. The other goes on as if nothing had happened. studio.clock has hands that turn round the right point: hand('second').to(at, { rz: '-=30', seconds: 0.1 }) is a tick of five
+sound: two ticks that are one, then two that aren't, the music leaves
+with: side-by-side, how-far, running-out
+see: 0.5, 1.5, 2.4, 3.2, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #f2c14b; }
+
+</style>
+<div id="root" data-composition-id="out-of-step" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="out-of-step-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#out-of-step-studio', { look: 'soft', floor: 'matte', back: '#f2c14b', turn: -16, tilt: 5, far: 4.9, x: 0, y: 0.84, lens: 55, blur: 5, key: 1.25 });
+  const like = { size: 1.5, color: '#1c2647', face: '#fffaf0', accent: '#ff4d2e', time: '8:20:30', y: 0.02 };
+  const [right, late] = [studio.clock({ ...like, x: -0.92, ry: 7 }), studio.clock({ ...like, x: 0.92, ry: -7 })];
+  // Both move on every beat. From the fourth on one of them gets a little less far each time.
+  const beat = 0.48;
+  const lost = [];
+  let behind = 0;
+  for (let i = 0; i < 9; i++) {
+    const at = 0.3 + i * beat;
+    const less = i < 3 ? 0 : 5.5;
+    right.hand('second').to(at, { rz: '-=30', seconds: 0.11, ease: 'back.out(2.6)' });
+    late.hand('second').to(at + (i < 3 ? 0 : 0.05), { rz: `-=${30 - less}`, seconds: 0.11, ease: 'back.out(2.6)' });
+    lost.push({ at, from: 180 + 30 * (i + 1), by: (behind += less) });
+  }
+  // What is missing: an arc round the case of the late one, from where its hand points to where it should.
+  const gap = studio.line((s, t) => {
+    const now = lost.findLast(({ at }) => t >= at) ?? { from: 0, by: 0 };
+    const last = lost[lost.indexOf(now) - 1] ?? now;
+    const grown = last.by + (now.by - last.by) * Math.min(1, Math.max(0, (t - now.at) / 0.11));
+    const angle = ((now.from - grown * s) * Math.PI) / 180;
+    const [x, y, lean] = [Math.sin(angle) * 0.86, Math.cos(angle) * 0.86, (-7 * Math.PI) / 180];
+    return [0.92 + x * Math.cos(lean), 0.77 + y, -x * Math.sin(lean)];
+  }, { color: '#ff4d2e', thick: 0.085 });
+  const first = lost[3].at;
+  gap.draw(first + 0.02, { seconds: 0.01 });
+  studio.to(0, { turn: -7, seconds: first, ease: 'none' });
+  studio.see(first + 0.1, late, { fill: 0.8, turn: 13, tilt: 3, seconds: 1.15, ease: 'power3.inOut' });
+  studio.to(first + 1.25, { turn: 24, far: '*=0.92', seconds: 1.95, ease: 'none' });
+  window.__timelines['out-of-step'] = tl;
+})();
+</script>
+</template>
