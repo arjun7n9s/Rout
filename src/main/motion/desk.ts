@@ -1,5 +1,5 @@
 // Who plays what in the sound of a film, how loud each of them is, and whether the voice comes through.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { FilmClip, SoundPlan, TimelineEdit } from '../../shared/motion';
 import { soundClips, writeSound } from './engine';
@@ -20,7 +20,7 @@ export interface Seat {
 }
 
 /** Where everybody sits, in LUFS: the voice first, the rest around it. */
-const LEVELS = { voice: -16, music: -19, leading: -15, place: -34 };
+const LEVELS = { voice: -16, music: -19, leading: -15, place: -34, under: -23.5 };
 /** A line is easy to follow when it stands this many dB above the rest. */
 export const HEARD = 7;
 /** How far music steps back under a voice, in dB. */
@@ -93,40 +93,66 @@ async function roleOf(film: Film, clip: FilmClip, signal?: AbortSignal): Promise
   return !PLACE.test(name) && (await beatsOf(film.path(decodeURIComponent(src)), film.own('cache')).catch(() => null))?.bpm ? 'music' : 'place';
 }
 
+/** What has been measured stays known: a film can have a hundred small sounds, and few of them change. */
+const measured = new Map<string, Promise<Pick<Seat, 'lufs' | 'peak'>>>();
+
 /** Everybody who is heard, with their part and how loud they are. */
 export async function seats(film: Film, signal?: AbortSignal): Promise<Seat[]> {
-  const list: Seat[] = [];
   await mkdir(film.own('cache'), { recursive: true });
-  for (const clip of soundClips(film)) {
+  const clips = soundClips(film);
+  const list: Array<Seat | null> = clips.map(() => null);
+  const roles: Role[] = [];
+  for (const clip of clips) {
+    roles.push(await roleOf(film, clip, signal));
+  }
+  const measure = async (clip: FilmClip, i: number): Promise<void> => {
     const path = film.path(decodeURIComponent(clip.src as string));
     const info = await probe(path);
     if (!info?.sound) {
-      continue;
+      return;
     }
     const used = clip.duration * clip.rate;
-    const part = clip.from > 0.05 || used < info.duration - 0.05;
-    const cut = film.own('cache', 'seat.wav');
-    if (part) {
-      await ffmpeg(['-ss', String(clip.from), '-t', String(used), '-i', path, '-vn', '-c:a', 'pcm_s16le', cut], { signal });
+    const key = `${path} ${(await stat(path)).mtimeMs} ${clip.from} ${used}`;
+    const known = measured.get(key) ?? (async () => {
+      const part = clip.from > 0.05 || used < info.duration - 0.05;
+      const cut = film.own('cache', `seat-${i}.wav`);
+      if (part) {
+        await ffmpeg(['-ss', String(clip.from), '-t', String(used), '-i', path, '-vn', '-c:a', 'pcm_s16le', cut], { signal });
+      }
+      const { lufs, peak } = await loudness(part ? cut : path);
+      await rm(cut, { force: true });
+      return { lufs: lufs !== null && lufs > -60 ? lufs : null, peak: peak ?? -60 };
+    })();
+    measured.set(key, known);
+    known.catch(() => measured.delete(key));
+    list[i] = { clip, role: roles[i], ...(await known) };
+  };
+  let next = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < clips.length) {
+      const i = next++;
+      await measure(clips[i], i);
     }
-    const { lufs, peak } = await loudness(part ? cut : path);
-    list.push({ clip, role: await roleOf(film, clip, signal), lufs: lufs !== null && lufs > -60 ? lufs : null, peak: peak ?? -60 });
-  }
-  return list;
+  }));
+  return list.filter((seat): seat is Seat => seat !== null);
 }
 
 /** Gives everybody their level: voices even, music that makes room for them, places far back, effects under the voice. */
 export async function balanced(film: Film, signal?: AbortSignal): Promise<{ seats: Seat[]; edits: TimelineEdit[] }> {
   const all = await seats(film, signal);
   const spoken = all.some(({ role }) => role === 'voice');
+  const words = film.spoken;
   const edits = all.flatMap(({ clip, role, lufs, peak }): TimelineEdit[] => {
     const plan: SoundPlan = { ...clip.mix, role };
     let { volume } = clip;
     if (role === 'effect') {
-      // How loud a hit should be is a matter of taste. Only what would drown the rest is taken down.
-      volume = Math.min(volume, 10 ** ((-5 - peak) / 20));
+      // How loud a hit should be is a matter of taste. Only what would drown the rest is taken down, and what lies under words.
+      const under = words.reduce((sum, [, start, end]) => sum + Math.max(0, Math.min(end, clip.start + clip.duration) - Math.max(start, clip.start)), 0);
+      volume = Math.min(volume, 10 ** ((-5 - peak) / 20), lufs !== null && under > 0.12 ? 10 ** ((LEVELS.under - lufs) / 20) : 9);
     } else if (lufs !== null) {
-      const level = role === 'voice' ? LEVELS.voice : role === 'place' ? LEVELS.place : spoken ? LEVELS.music : LEVELS.leading;
+      // A place is far back. When it is the story, a hum everybody is meant to hear, it was made louder on purpose, and may be.
+      const place = Math.min(LEVELS.place + 8, Math.max(LEVELS.place - 4, lufs + db(clip.volume)));
+      const level = role === 'voice' ? LEVELS.voice : role === 'place' ? place : spoken ? LEVELS.music : LEVELS.leading;
       volume = Math.min(3.9, 10 ** ((level - lufs) / 20));
     }
     if (role === 'music' && spoken) {
