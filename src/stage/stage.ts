@@ -48,6 +48,8 @@ export interface ThingNow {
   screens: Array<{ part: string; src: string; time: number }>;
   /** How far its parts are pulled from each other: at 1 the outermost have gone half the size of the thing. */
   apart: number;
+  /** How bright a page is behind what has come out of it: 1 is as bright as they are. */
+  page?: number;
   hidden: boolean;
   /** Which of its paints is where: on all of it or on some parts, and how far one has run over the other, and which way. */
   paint: Array<{ names: string[]; from: number; to: number; share: number; along: [number, number, number]; line: string }>;
@@ -1512,6 +1514,10 @@ export async function open(studio: Studio): Promise<Drawn> {
     scene.add(floor);
   }
 
+  // What stands on the ground is seen before it, also from inside when it is cut open.
+  if (floor) {
+    Object.assign(floor.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 24 });
+  }
   const camera = new PerspectiveCamera(30, 1, 0.05, 120);
   const under = new PerspectiveCamera();
   const cut = [new Plane(new Vector3(0, 1, 0), 0.001)];
@@ -1605,10 +1611,12 @@ export async function open(studio: Studio): Promise<Drawn> {
           dress(mesh, texture, studio.things[i].gloss, things[i].touch);
         }
       }
-      for (const mesh of faces.values()) {
+      const bright = new Map(parts.flatMap(({ names, pose: own }) => names.map((name) => [name, own.glow] as const)));
+      for (const [name, mesh] of faces) {
+        const own = bright.get(name) ?? (name === 'card' ? (now.page ?? 1) : 1);
         for (const material of [mesh.material].flat() as MeshPhysicalMaterial[]) {
           if (material.userData.glows || mesh.userData.panel) {
-            material.emissiveIntensity = pose.glow * ((material.userData.glows as number | undefined) ?? 1);
+            material.emissiveIntensity = pose.glow * own * ((material.userData.glows as number | undefined) ?? 1);
           }
         }
       }

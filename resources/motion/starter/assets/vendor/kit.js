@@ -1193,6 +1193,7 @@
      *   studio.card('assets/app.webp', { part: [21, 16, 24, 8], … })                one button or answer out of a whole screen, in percent
      *   const app = studio.card('assets/app.webp', { size: 2.4, cuts: { ask: [21, 16, 24, 8], code: [49, 32, 34, 13] } });
      *   app.part('ask').to(0.8, { z: 0.6, scale: 1.4, ry: 12, seconds: 0.9 });     parts that come out of the screen; app.to(1, { apart: 0.8 }) all of them
+     *   app.dim(0.8, { but: 'ask', to: 0.3, seconds: 0.5 });                       the rest of the page goes dark behind them. app.dim(3, { to: 1 }) brings it back
      *   const name = studio.solid('assets/logo.svg', { size: 3, stuff: 'chrome' });  studio.solid({ words: 'NIGHT', font: '900 Anton' }, …)
      *   name.from(0.3, { y: 2, rx: 90, seconds: 0.9, each: 0.06 });                piece by piece
      *   studio.to(0, { turn: 20, far: 3.4, seconds: 4 });   studio.see(2, pane, { fill: 0.8, turn: 15, seconds: 1.4 });
@@ -1293,7 +1294,8 @@
         return {
           pose,
           apart: own.value('apart', t),
-          parts: [...thing.parts.values()].map(({ names, hinge, own: part }) => ({ names, hinge, pose: { ...Object.fromEntries(part.names.map((name) => [name, part.value(name, t)])), glow: 1 } })),
+          parts: [...thing.parts.values()].map(({ names, hinge, own: part }) => ({ names, hinge, pose: Object.fromEntries(part.names.map((name) => [name, part.value(name, t)])) })),
+          page: thing.spec.kind === 'card' ? own.value('page', t) : 1,
           screens: [...new Set(thing.screens.map(({ part }) => part))].map((part) => thing.screens.filter((shown) => shown.part === part)).map((shown) => shown.findLast(({ at }) => t + 0.0001 >= at) ?? shown[0]).map(({ part, src, at: from, start, speed }) => ({ part, src, time: start + Math.max(0, t - from) * speed })),
           hidden: thing.shown.length > 0 && !(thing.shown.findLast(({ at }) => t + 0.0001 >= at) ?? { on: !thing.shown[0].on }).on,
           paint: paints.filter(({ at }) => t + 0.0001 >= at).map(({ names, from, to, at, long, ease, along, line }) => ({ names, from, to, along, line, share: long ? ease(Math.min(1, (t - at) / long)) : 1 })),
@@ -1395,7 +1397,7 @@
 
       const add = (kind, name, spec, { size = 1, round = 0.025, thick: width = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, paint = kind === 'model' ? painted : 'own', pieces = 0, without = [], ground: kept = false, many = null, ...pose }, more = {}) => {
         const spots = many && spread(many);
-        const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0, ...(spots ? { count: spots.length } : {}), ...more.starts }, pose);
+        const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0, ...(kind === 'card' ? { page: 1 } : {}), ...(spots ? { count: spots.length } : {}), ...more.starts }, pose);
         const thing = {
           index: things.length, own, name, parts: new Map(), screens: [], shown: [], paints: [], cuts: [], blows: [], plays: [], marks: [], arrivals: [], counts: false, spots,
           surface: numbers(name, { cut: 0 }), rule: more.rule, route: more.route,
@@ -1441,7 +1443,7 @@
             if (!thing.parts.has(key)) {
               const place = Array.isArray(hinge) ? [...hinge] : [0, 0, 0];
               for (const side of Array.isArray(hinge) ? [] : sidesOf(hinge)) place[sides[side][0]] = sides[side][1];
-              thing.parts.set(key, { names, hinge: place, own: numbers(`${name}, ${names.join(' and ')}`, placing) });
+              thing.parts.set(key, { names, hinge: place, own: numbers(`${name}, ${names.join(' and ')}`, { ...placing, glow: 1 }) });
             }
             const { own: track, names: kept } = thing.parts.get(key);
             return moves(track, kept);
@@ -1454,6 +1456,17 @@
             thing.screens.push({ part, src, at: when, start: from, speed });
             thing.screens.sort((a, b) => a.at - b.at);
             return handle;
+          },
+          /** The page goes dark behind what has come out of it: app.dim(1, { but: 'ask' }). With to: 1 its light is back. */
+          dim(when, { to = 0.3, but = null, seconds: long = 0.5, ease = 'power2.inOut' } = {}) {
+            if (kind !== 'card') throw new Error(`${name} is no page, so there is nothing behind its parts to go dark. Use glow.`);
+            own.move('page', when, to, { seconds: long, ease });
+            const stay = but === null ? null : [but].flat();
+            stay?.filter((one) => !cuts?.[one]).forEach((one) => {
+              throw new Error(`There is no ${one} in cuts. There is ${Object.keys(cuts ?? {}).join(', ') || 'nothing'}.`);
+            });
+            Object.keys(cuts ?? {}).forEach((one) => handle.part(one).to(when, { glow: stay && !stay.includes(one) ? to : 1, seconds: long, ease }));
+            return when + long;
           },
           show: (when, on = true) => (thing.shown.push({ at: when, on }), thing.shown.sort((a, b) => a.at - b.at), when),
           hide: (when) => handle.show(when, false),
