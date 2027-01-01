@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const electron = `
 export const app = { isPackaged: false, getVersion: () => '0.0.0', getAppPath: () => ${JSON.stringify(process.cwd())}, getPath: () => ${JSON.stringify(`${tmpdir()}/rout-tests`)} };
-export const [BrowserWindow, shell, net, session, protocol, nativeImage, dialog, ipcMain] = Array(8).fill({});
+export const [BrowserWindow, shell, net, session, protocol, nativeImage, dialog, ipcMain, safeStorage] = Array.from({ length: 9 }, () => ({}));
 `;
 
 registerHooks({
