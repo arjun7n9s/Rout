@@ -113,7 +113,7 @@ export function aboutGaze(seen: Seen[], read: ReadStill[] = []): string {
   const torn = troubled.filter(({ one, what }) => what === 'torn' && named(one.spots[0], at(one.time)) !== named(one.spots[1], at(one.time))).slice(0, 3);
   const lost = troubled.filter(({ what }) => what === 'lost').slice(0, 4);
   return [
-    'Where people look in the first second, with their share of all looks and places in percent (from a model that learned it from real eyes). Is it what the shot is about?',
+    'Where people look in the first second, with their share of all looks and places in percent. A model learned this from real eyes on still pictures: it is right about faces, people and things, gives words a little too much, and what moves pulls harder than it knows. Is it what the shot is about?',
     ...lines,
     ...torn.map(({ one }) => `Torn at ${second(one.time)}: ${named(one.spots[0], at(one.time))} and ${named(one.spots[1], at(one.time))} want the eye at once. Take something from the one that matters less (craft: flatten, difference).`),
     lost.length ? `Nothing holds the eye at ${lost.map(({ one }) => second(one.time)).join(', ')}. One thing has to be different from everything else (craft: difference, one-subject).` : '',
