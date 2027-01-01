@@ -2,7 +2,7 @@
 // a small film.
 // The engine that draws finished films has no way to the graphics card on Windows, and one frame of a shot takes it seconds.
 // This runs in the workbench's process, in a window that sees the film's folder and nothing else.
-import { BrowserWindow, net, session, type Session } from 'electron';
+import { BrowserWindow, net, session, type Session, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
@@ -55,12 +55,20 @@ const POLICY = "default-src rout-take: data: blob: 'unsafe-inline'; script-src r
 
 type Layer = Omit<Take, 'path'>;
 
+/** A thing in a scene that isn't the same when the scene is played and when it's wound back to that moment. */
+export interface Slip {
+  name: string;
+  at: number;
+  /** What is different: "is there", "is gone", "opacity 0.4 → 1", "is 120 px away". */
+  what: string;
+}
+
 /** The scene alone on a page, with the film's own head: its scripts, fonts and colours. */
 function page(index: string, order: Order): string {
   const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(index)?.[1] ?? '';
   const start = async (scene: string): Promise<{ seconds: number; layers: Layer[]; pinned: number[] }> => {
     interface Stage { box: Element; ready: Promise<void>; settle(): Promise<number[][]> }
-    const film = window as unknown as { __timelines: Record<string, { time(at: number): void; duration(): number }>; __kitStages?: Stage[]; take: unknown };
+    const film = window as unknown as { __timelines: Record<string, { time(at: number): void; duration(): number }>; __kitStages?: Stage[]; take: unknown; rehearse: unknown };
     film.__timelines = {};
     const answer = await fetch(`/${scene}`);
     const source = new DOMParser().parseFromString(await answer.text(), 'text/html');
@@ -128,6 +136,62 @@ function page(index: string, order: Order): string {
         pictures.push(...layers.map(({ canvas, front, clear }) => packed(canvas, front || clear)));
       }
       return { pictures: await Promise.all(pictures), spots };
+    };
+    /**
+     * Plays the scene the way it's watched, then jumps through it from its end the way it's drawn. Nothing waits in here, so the
+     * kit paints nothing meanwhile.
+     */
+    film.rehearse = (fps: number): Slip[] => {
+      const nodes = [...root.querySelectorAll<HTMLElement>('*')].filter((node) => !/^(script|style|source|defs|filter|br)$/i.test(node.tagName)).slice(0, 1600);
+      const numbers = (text: string): number[] => (text.match(/-?[\d.]+/g) ?? []).map(Number);
+      const seen = (): Array<{ alpha: number; box: DOMRect; cut: number[] } | null> =>
+        nodes.map((node) => {
+          const style = getComputedStyle(node);
+          let alpha = Number(style.opacity);
+          for (let up = node.parentElement; up && up !== root.parentElement && alpha > 0.02; up = up.parentElement) {
+            alpha *= Number(getComputedStyle(up).opacity);
+          }
+          return style.visibility === 'hidden' || style.display === 'none' || alpha < 0.02 ? null : { alpha, box: node.getBoundingClientRect(), cut: numbers(`${style.clipPath} ${style.filter}`) };
+        });
+      const seconds = Math.min(Number(root.dataset.duration) || Infinity, timeline.duration() || Infinity);
+      const frames = Math.max(1, Math.floor(seconds * fps));
+      const stops = Array.from({ length: 18 }, (_, i) => Math.round(((i + 0.4) / 18) * frames));
+      const played = new Map<number, ReturnType<typeof seen>>();
+      for (let n = 0; n <= frames; n++) {
+        timeline.time(n / fps + 0.0002);
+        if (stops.includes(n)) {
+          played.set(n, seen());
+        }
+      }
+      timeline.time(timeline.duration());
+      const slips: Slip[] = [];
+      const found = new Set<HTMLElement>();
+      for (const n of [...stops].reverse()) {
+        timeline.time(n / fps + 0.0002);
+        const wound = seen();
+        (played.get(n) ?? []).forEach((then, i) => {
+          const now = wound[i];
+          // What is in something that slipped went with it.
+          if (found.has(nodes[i]) || (!then && !now) || [...found].some((one) => one.contains(nodes[i]))) {
+            return;
+          }
+          let what = '';
+          if (!then || !now) {
+            what = then ? 'is there when it is played, and gone when it is drawn' : 'is not there when it is played, but when it is drawn';
+          } else {
+            const away = Math.max(Math.abs(then.box.x - now.box.x), Math.abs(then.box.y - now.box.y), Math.abs(then.box.right - now.box.right), Math.abs(then.box.bottom - now.box.bottom));
+            const cut = then.cut.length === now.cut.length && then.cut.every((one, k) => Math.abs(one - now.cut[k]) < Math.max(0.6, Math.abs(one) * 0.02));
+            what = away > 3 ? `is ${Math.round(away)} px away from where it was` : Math.abs(then.alpha - now.alpha) > 0.05 ? `has ${Math.round(now.alpha * 100)}% opacity instead of ${Math.round(then.alpha * 100)}%` : cut ? '' : 'is cut or blurred differently';
+          }
+          if (what) {
+            found.add(nodes[i]);
+            const own = nodes[i].id ? `#${nodes[i].id}` : `${nodes[i].tagName.toLowerCase()}${nodes[i].className && typeof nodes[i].className === 'string' ? `.${nodes[i].className.trim().split(/\s+/)[0]}` : ''}`;
+            const above = nodes[i].id ? null : nodes[i].parentElement?.closest('[id]');
+            slips.push({ name: above ? `#${above.id} ${own}` : own, at: Math.round((n / fps) * 100) / 100, what });
+          }
+        });
+      }
+      return slips;
     };
     return { seconds: Number(root.dataset.duration) || timeline.duration(), layers: layers.map(({ shot, front, clear }) => ({ shot, front, clear })), pinned: stages.map(({ box }) => boxes.indexOf(box)) };
   };
@@ -204,7 +268,14 @@ function writer(order: Order, path: string, clear: boolean): Writer {
   };
 }
 
-export async function develop(order: Order): Promise<{ seconds: number; takes: Take[]; pins: Pins[] }> {
+interface Scene {
+  seconds: number;
+  layers: Layer[];
+  pinned: number[];
+}
+
+/** A window nobody sees with the scene on it, for as long as the work takes, or as long as it may take. */
+async function withScene<T>(order: Order, work: (web: WebContents, scene: Scene, last: () => string) => Promise<T>, limit?: number): Promise<T> {
   const window = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { session: sealed(order), sandbox: true, contextIsolation: true, backgroundThrottling: false, zoomFactor: 1 } });
   const web = window.webContents;
   let last = '';
@@ -220,12 +291,28 @@ export async function develop(order: Order): Promise<{ seconds: number; takes: T
     const view = { width: order.width, height: order.height };
     const emulate = () => web.enableDeviceEmulation({ screenPosition: 'desktop', screenSize: view, viewPosition: { x: 0, y: 0 }, viewSize: view, deviceScaleFactor: order.size, scale: 1 });
     web.once('did-start-navigation', emulate);
-    await window.loadURL(`${DARKROOM_SCHEME.scheme}://film/__take.html`);
-    const { seconds, layers, pinned } = (await web.executeJavaScript('window.ready').catch((error: Error) => {
-      throw new Error(last || error.message);
-    })) as { seconds: number; layers: Layer[]; pinned: number[] };
+    const doing = (async () => {
+      await window.loadURL(`${DARKROOM_SCHEME.scheme}://film/__take.html`);
+      const scene = (await web.executeJavaScript('window.ready').catch((error: Error) => {
+        throw new Error(last || error.message);
+      })) as Scene;
+      return work(web, scene, () => last);
+    })();
+    const late = new Promise<never>((_done, fail) => {
+      if (limit) {
+        setTimeout(() => fail(new Error('This scene never comes to an end.')), limit).unref();
+      }
+    });
+    return await Promise.race([doing, late]);
+  } finally {
+    window.destroy();
+  }
+}
+
+export const develop = (order: Order): Promise<{ seconds: number; takes: Take[]; pins: Pins[] }> =>
+  withScene(order, async (web, { seconds, layers, pinned }, last) => {
     if (!layers.length) {
-      throw new Error(last || 'There is no painted shot in this scene.');
+      throw new Error(last() || 'There is no painted shot in this scene.');
     }
     await mkdir(order.out, { recursive: true });
     const takes = layers.map((layer) => ({ ...layer, path: join(order.out, `${layer.shot}${layer.front ? '-front.webm' : layer.clear ? '.webm' : '.mp4'}`) }));
@@ -241,7 +328,7 @@ export async function develop(order: Order): Promise<{ seconds: number; takes: T
     }
     await Promise.all(writers.map((one) => one.end()));
     return { seconds, takes, pins: pins.filter(({ spots }) => spots[0]?.length) };
-  } finally {
-    window.destroy();
-  }
-}
+  });
+
+/** What in a scene depends on the order its frames are drawn in. */
+export const rehearse = (order: Order): Promise<Slip[]> => withScene(order, (web) => web.executeJavaScript(`rehearse(${order.fps})`) as Promise<Slip[]>, 15_000);

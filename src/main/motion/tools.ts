@@ -13,6 +13,7 @@ import { capture } from './capture';
 import { answerTo, asScene, drawn, everything, fitting, forget, GROUPS, learn, stylesFolder, techniques } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
 import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from './desk';
+import { rehearsed } from './develop';
 import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
 import { assetKind, motionResources, probe, type Film, stamp } from './films';
 import { GRADES, liftMoving, treat } from './footage';
@@ -510,7 +511,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         return film.alone(src, async (page, seconds) => {
           const at = Array.isArray(args.at) && args.at.length ? args.at.map((time) => Math.min(Math.max(0, Number(time) || 0), seconds - 0.02)) : [0.08, 0.25, 0.42, 0.6, 0.78, 0.95].map((share) => share * seconds);
           const made = await look(film, { at, page }, signal);
-          const [{ errors, warnings }, read, seen] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal), gazes(made.stills).catch(() => [])]);
+          const [found, read, seen, slips] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal), gazes(made.stills).catch(() => []), rehearsed(film, [src])]);
+          const { warnings } = found;
+          const errors = [...slips, ...found.errors];
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));
@@ -541,7 +544,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       {},
       () => 'Checking the film',
       async (_args, signal) => {
-        const { errors, warnings } = await check(film, signal);
+        const scenes = [...new Set((film.timeline?.clips ?? []).flatMap(({ src }) => (src && /\.html$/i.test(src) ? [src] : [])))];
+        const [found, slips] = await Promise.all([check(film, signal), rehearsed(film, scenes)]);
+        const { warnings } = found;
+        const errors = [...slips, ...found.errors];
         const body = [
           errors.length ? `Errors, to be fixed:\n${errors.slice(0, 16).map((line) => `- ${line}`).join('\n')}` : 'No errors.',
           warnings.length ? `Warnings, to be weighed (some are meant that way):\n${warnings.slice(0, 14).map((line) => `- ${line}`).join('\n')}` : '',

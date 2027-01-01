@@ -195,6 +195,9 @@ try {
     const wiped = `<template><style>#root { position: absolute; inset: 0; background: #000; } #flag { position: absolute; inset: 0; background: #fff; }</style><div id="root" data-composition-id="wiped" data-width="1920" data-height="1080" data-duration="2"><div id="flag"></div></div><script>(() => { const tl = gsap.timeline({ paused: true }); tl.fromTo('#flag', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)', duration: 2, ease: 'none' }, 0); window.__timelines['wiped'] = tl; })();</script></template>`;
     await use('scene', { name: 'wiped', html: wiped, at: [0.5, 1.5] });
     const wipe = await lightOf();
+    const overlap = wiped.replaceAll('wiped', 'overlap').replace(/tl\.fromTo\([^;]+;/, "tl.to('#flag', { x: 400, duration: 1, ease: 'none' }, 0); tl.to('#flag', { x: 900, duration: 1, ease: 'none' }, 0.5);");
+    const slipped = await use('scene', { name: 'overlap', html: overlap, at: [0.5, 1.5] });
+    check('a scene that depends on the order of its frames is a fault', /in any order, and here the order shows: #flag is \d+ px away/.test(slipped), slipped.split('\n').find((line) => /any order/.test(line))?.slice(0, 130) ?? slipped.slice(0, 160));
     check('a wipe to plain zeros wipes instead of jumping', Math.abs(wipe[0] - 64) < 25 && Math.abs(wipe[1] - 191) < 25, `light ${wipe.join(' and ')}`);
     const eyes = await use('look', { at: [1], eyes: true });
     const here = !/aren't here yet/.test(eyes);

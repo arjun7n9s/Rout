@@ -9,7 +9,7 @@ import { createInterface } from 'node:readline';
 import { Readable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { pathToFileURL } from 'node:url';
-import { DARKROOM_SCHEME, develop, type Order } from './darkroom';
+import { DARKROOM_SCHEME, develop, rehearse, type Order } from './darkroom';
 
 export const BENCH_FLAG = '--rout-bench';
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json' };
@@ -64,7 +64,8 @@ export function startBench(): void {
     createInterface({ input: socket }).on('line', (line) => {
       const { id, name, args } = JSON.parse(line) as { id: number; name: string; args: unknown };
       // A scene's scripts are an agent's: they run in a sealed window, not on the workbench's own page.
-      const work = name === 'develop' ? develop(args as Order).then((result) => ({ result })) : (window.webContents.executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`) as Promise<{ result?: unknown; error?: string }>);
+      const sealed = name === 'develop' ? develop : name === 'rehearse' ? rehearse : null;
+      const work = sealed ? sealed(args as Order).then((result: unknown) => ({ result })) : (window.webContents.executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`) as Promise<{ result?: unknown; error?: string }>);
       work.then((answer) => say({ id, ...answer })).catch((error: Error) => say({ id, error: error.message }));
     });
     socket.on('connect', () => say({ ready: true }));

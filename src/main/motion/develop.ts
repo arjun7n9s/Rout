@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { onBench } from './bench';
-import type { Order, Pins, Take } from './darkroom';
+import type { Order, Pins, Slip, Take } from './darkroom';
 import type { Film } from './films';
 import { fontPack, fontStyles } from './fonts';
 import { attr, parse, seconds as written } from './markup';
@@ -29,6 +29,31 @@ function withTakes(film: Film, html: string, takes: Take[], pins: Pins[], fps: n
     out = out.slice(0, tag.open) + videos.join('') + path + out.slice(tag.open);
   }
   return out;
+}
+
+async function orderOf(film: Film, src: string, html: string, rest: Pick<Order, 'out' | 'ffmpeg' | 'fps' | 'size'>): Promise<Order> {
+  const index = await readFile(film.path('index.html'), 'utf8').catch(() => '');
+  return { root: film.root, scene: src, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fonts: { css: fontStyles(index + html), pack: fontPack() ?? '' }, ...rest };
+}
+
+/**
+ * Plays scenes the way they are watched, and jumps through them the way they are drawn. What isn't the same then is a fault:
+ * the video wouldn't be what the preview was. In words for the director, or nothing.
+ */
+export async function rehearsed(film: Film, sources: string[]): Promise<string[]> {
+  const slips = await Promise.all(
+    sources.slice(0, 24).map(async (src) => {
+      const html = await readFile(film.path(src), 'utf8').catch(() => '');
+      const order = html && (await orderOf(film, src, html, { out: '', ffmpeg: '', fps: 30, size: 1 }));
+      // A scene that doesn't even run is the film engine's to complain about.
+      const found = order ? await onBench<Slip[]>('rehearse', { ...order }).catch(() => []) : [];
+      return found.slice(0, 4).map(({ name, at, what }) => `${sources.length > 1 ? `${basename(src, '.html')} ` : ''}${name} ${what} (${at} s)`);
+    }),
+  );
+  const all = slips.flat();
+  return all.length
+    ? [`Rout draws frames in any order, and here the order shows: ${all.slice(0, 6).join('; ')}. Give a movement both its ends with fromTo (immediateRender: false for all but the first one of a thing), let no two movements of the same property overlap, and let nothing depend on callbacks or on where a thing happens to be.`]
+    : [];
 }
 
 /** The scene's page with its shots developed, or null when it has none. */
@@ -63,8 +88,7 @@ async function sceneOf(film: Film, src: string, fps: number, size: number): Prom
     }
     const draft = film.own('takes', `${key}.making`);
     await rm(draft, { recursive: true, force: true });
-    const index = await readFile(film.path('index.html'), 'utf8').catch(() => '');
-    const order: Order = { root: film.root, scene: src, out: draft, ffmpeg, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fps, size, fonts: { css: fontStyles(index + html), pack: fontPack() ?? '' } };
+    const order = await orderOf(film, src, html, { out: draft, ffmpeg, fps, size });
     const { takes, pins, seconds } = await onBench<{ takes: Take[]; pins: Pins[]; seconds: number }>('develop', { ...order });
     const placed = takes.map((take) => ({ ...take, path: film.own('takes', key, basename(take.path)) }));
     await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, pins, fps, seconds));
