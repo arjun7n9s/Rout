@@ -178,10 +178,10 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
     }
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     await sleep(800);
-    // Make sure no test instance survives (it would sit off-screen holding the single-instance lock).
+    // Make sure nothing of this run survives (it would sit off-screen holding its profile). Other runs go on.
     spawnSync(
       'powershell.exe',
-      ['-NoProfile', '-Command', `Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${electronExe.replace(/'/g, "''")}' } | Stop-Process -Force`],
+      ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name = 'electron.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${userData.replace(/'/g, "''")}') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`],
       { stdio: 'ignore' },
     );
   };
