@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { BoardShot, FilmTimeline, World } from '../../shared/motion';
 import type { Film } from './films';
+import { attr, parse, type Tag } from './markup';
 
 /** Where a shot can be, as the storyboard is told. */
 export const WORLDS: Record<World, string> = {
@@ -68,8 +69,35 @@ export function aboutWorlds(shots: BoardShot[], nth: (shot: BoardShot) => string
 /** What a scene is made of, as its page has it. */
 export type Made = 'studio' | 'picture' | 'drawn';
 
+const STAGE = /class\s*=\s*["'][^"']*\bkit-stage\b/;
+const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line']);
+/** '#map' on a screen, a card or a device, or made solid. */
+const LAID = /\b(?:card|screen|device|solid)\b[^;]{0,300}?['"`]#([a-z][\w-]*)['"`]/gi;
+const WEIGHS: Record<string, number> = { shape: 2, line: 1 };
+
+/**
+ * How much a page puts into its studio, and how many shapes it draws itself beside it. What lies on a screen in there is in
+ * there. A box counts little, a model much: whoever wants to get around a studio puts one box into it.
+ */
+export function standsIn(html: string): { things: number; drawn: number } {
+  const tags = parse(html);
+  const script = tags.flatMap(({ name, open, close }) => (name === 'script' ? [html.slice(open, close)] : [])).join('\n');
+  const laid = new Set([...script.matchAll(LAID)].map(([, id]) => id));
+  const lies = (tag: Tag | null): boolean => Boolean(tag && (laid.has(attr(tag, 'id') ?? '') || lies(tag.parent)));
+  return {
+    things: [...script.matchAll(/\.(model|shape|card|solid|device|clock|globe|field|line)\(/g)].reduce((sum, [, kind]) => sum + (WEIGHS[kind] ?? 10), 0),
+    drawn: tags.filter((tag) => SHAPES.has(tag.name) && !lies(tag)).length,
+  };
+}
+
+/** A studio as an alibi: next to nothing in it, and the picture drawn over it. */
+function pretends(html: string): boolean {
+  const { things, drawn } = standsIn(html);
+  return STAGE.test(html) && things < 10 && drawn >= 8 && drawn > things * 4;
+}
+
 export function madeOf(html: string): Made {
-  if (/class\s*=\s*["'][^"']*\bkit-stage\b/.test(html)) {
+  if (STAGE.test(html) && !pretends(html)) {
     return 'studio';
   }
   return /class\s*=\s*["'][^"']*\bkit-shot\b/.test(html) || /(?:assets|stock)\/(?!vendor\/)[^"'`)\s]+\.(?:jpe?g|png|webp|avif|gif|mp4|webm|mov|m4v)\b/i.test(html) ? 'picture' : 'drawn';
@@ -112,10 +140,11 @@ export function refused(html: string, span: { start: number; seconds: number }, 
   const under = plan.filter(({ from, to }) => Math.min(to, span.start + span.seconds) - Math.max(from, span.start) > Math.min(to - from, span.seconds) * 0.5);
   const studio = under.filter(({ world }) => isStudio(world));
   const begin = studio.length ? `\n\n${beginnings(studio, plan)}` : '';
-  const how = 'In a studio everything is a thing one could touch: find kind 3d has eighty thousand, studio.shape has balls, blocks, people, coins and keys at once, studio.line and studio.field are signals, waves and paths, studio.globe is the earth, labels stick to parts. Guide 3d has all of it, and scene with from starts from one that moves already: inside-it, connected, who-is-first, how-big, on-the-scales, air-moves.';
+  const how = 'What you have drawn isn\'t lost: give it an id and lay it on something. studio.card(\'#map\', { size: 3, flat: true }) is a map on a table, studio.device(\'phone\', { screen: \'#app\' }) a phone with it, and everything in it goes on moving there. studio.solid(\'#pin\') gives it a thickness, studio.clock has hands that turn. In a studio everything is a thing one could touch: find kind 3d has eighty thousand, studio.shape has balls, blocks, people, coins and keys at once, studio.line and studio.field are signals, waves and paths, studio.globe is the earth, labels stick to parts. Guide 3d has all of it, and scene with from starts from one that moves already: inside-it, connected, who-is-first, how-big, on-the-scales, air-moves.';
   if (studio.length && lasting(studio) >= lasting(under) * 0.4) {
     const things = [...new Set(studio.flatMap((shot) => shot.things ?? []))].slice(0, 5);
-    return `Not written. Your storyboard has this in the studio${things.length ? ` with ${things.join(', ')}` : ''}, and this is a drawing: lines and type on an empty ground are a slide, however well they are drawn. ${how} ${IN_SO_MANY_WORDS}${begin}`;
+    const what = pretends(html) ? `this has a studio with hardly anything in it and ${standsIn(html).drawn} shapes drawn over that: it is a drawing` : 'this is a drawing: lines and type on an empty ground are a slide, however well they are drawn';
+    return `Not written. Your storyboard has this in the studio${things.length ? ` with ${things.join(', ')}` : ''}, and ${what}. ${how} ${IN_SO_MANY_WORDS}${begin}`;
   }
   const much = drawnAlready + span.seconds;
   if (length >= 15 && much > length * 0.36) {
@@ -137,7 +166,7 @@ export function astray(made: Made, start: number, seconds: number, plan: BoardSh
   return `The storyboard has this ${isStudio(wanted[0].world) ? 'in the studio' : `as ${wanted[0].world}`}${things.length ? ` with ${things.join(', ')}` : ''}, and here it is ${made === 'drawn' ? 'drawn' : 'a picture'}. Build it as planned${isStudio(wanted[0].world) ? ': <div class="kit-shot kit-stage">, kit.stage, models from find, shapes that are there at once (guide 3d). A canvas or an svg you draw on yourself is a slide, however much is in it' : ''}.`;
 }
 
-const shortName = (thing: string): string => (/[a-z][\w-]*/i.exec(thing.split(/[,(]/)[0].trim().split(/\s+/).at(-1) ?? '')?.[0] ?? 'thing').toLowerCase().replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+export const shortName = (thing: string): string => (/[a-z][\w-]*/i.exec(thing.split(/[,(]/)[0].trim().split(/\s+/).at(-1) ?? '')?.[0] ?? 'thing').toLowerCase().replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
 
 /** The first lines of a studio shot with its own things in it, so that nobody starts with an empty page and draws. */
 export function beginnings(shots: BoardShot[], plan = shots): string {

@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { onBench } from './bench';
-import type { Order, Pins, Slip, Take } from './darkroom';
+import type { Order, Pins, Rehearsal, Take } from './darkroom';
 import type { Film } from './films';
 import { fontPack, fontStyles } from './fonts';
 import { attr, parse, seconds as written } from './markup';
@@ -37,24 +37,43 @@ async function orderOf(film: Film, src: string, html: string, rest: Pick<Order, 
   return { root: film.root, scene: src, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fonts: { css: fontStyles(index + html), pack: fontPack() ?? '' }, ...rest };
 }
 
+const percent = (share: number): string => `${Math.round(share * 1000) / 10}%`;
+
+/**
+ * How full the studios of a scene are where they are fullest: of the picture's surface, and of a coarse net over it, which thin
+ * lines fill too. Nothing at all is a fault, the camera looks past everything. Very little is worth a word.
+ */
+export function aboutVoid(name: string, studios: Rehearsal['studios']): { fault?: string; small?: string } {
+  const fullest = studios.reduce((best, one) => ({ area: Math.max(best.area, one.area), net: Math.max(best.net, one.net) }), { area: 0, net: 0 });
+  if (!studios.length || fullest.area >= 0.025 || fullest.net >= 0.06) {
+    return {};
+  }
+  return fullest.area < 0.003 && fullest.net < 0.015
+    ? { fault: `Nothing that stands in the studio of ${name} is ever in the picture: the camera looks past it, or there is nothing. studio.see(at, thing, { fill: 0.7 }) finds it. And what is drawn over an empty studio is a slide: lay it on a thing (studio.card('#map'), studio.device('phone', { screen: '#app' })).` }
+    : { small: `What stands in the studio of ${name} takes up ${percent(fullest.area)} of the picture where it is fullest. Go near: studio.see(at, thing, { fill: 0.7 }).` };
+}
+
 /**
  * Plays scenes the way they are watched, and jumps through them the way they are drawn. What isn't the same then is a fault:
- * the video wouldn't be what the preview was. In words for the director, or nothing.
+ * the video wouldn't be what the preview was. A studio one sees nothing of is one too. In words for the director, or nothing.
  */
-export async function rehearsed(film: Film, sources: string[]): Promise<string[]> {
+export async function rehearsed(film: Film, sources: string[]): Promise<{ faults: string[]; weigh: string[] }> {
+  const studiosOf: Array<ReturnType<typeof aboutVoid>> = [];
   const slips = await Promise.all(
     sources.slice(0, 24).map(async (src) => {
       const html = await readFile(film.path(src), 'utf8').catch(() => '');
       const order = html && (await orderOf(film, src, html, { out: '', ffmpeg: '', fps: 30, size: 1, pictures: 1 }));
       // A scene that doesn't even run is the film engine's to complain about.
-      const found = order ? await onBench<Slip[]>('rehearse', { ...order }).catch(() => []) : [];
+      const { slips: found, studios } = (order && (await onBench<Rehearsal>('rehearse', { ...order }).catch(() => null))) || { slips: [], studios: [] };
+      studiosOf.push(aboutVoid(basename(src, '.html'), studios));
       return found.slice(0, 4).map(({ name, at, what }) => `${sources.length > 1 ? `${basename(src, '.html')} ` : ''}${name} ${what} (${at} s)`);
     }),
   );
   const all = slips.flat();
-  return all.length
+  const order = all.length
     ? [`Rout draws frames in any order, and here the order shows: ${all.slice(0, 6).join('; ')}. Give a movement both its ends with fromTo (immediateRender: false for all but the first one of a thing), let no two movements of the same property overlap, and let nothing depend on callbacks or on where a thing happens to be.`]
     : [];
+  return { faults: [...studiosOf.flatMap(({ fault }) => fault ?? []), ...order], weigh: studiosOf.flatMap(({ small }) => small ?? []) };
 }
 
 /**

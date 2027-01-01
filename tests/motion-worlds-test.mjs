@@ -1,6 +1,6 @@
 // What a film is made of, in its plan and on the timeline. Usage: node --import ./tests/ts-hooks.mjs tests/motion-worlds-test.mjs
 import assert from 'node:assert/strict';
-import { aboutShares, aboutWorlds, astray, beginnings, madeOf, refused, sharesOf } from '../src/main/motion/worlds.ts';
+import { aboutShares, aboutWorlds, astray, beginnings, madeOf, refused, sharesOf, standsIn } from '../src/main/motion/worlds.ts';
 
 const nth = (shot) => `shot at ${shot.from}`;
 const plan = (worlds, seconds = 2) => worlds.map((world, i) => ({ from: i * seconds, to: (i + 1) * seconds, see: 'something', world, ...(world === 'line' || world === 'word' ? {} : { things: ['engine'] }) }));
@@ -60,3 +60,16 @@ assert.match(may(lines, 10, 5, 10), /15 of 40 s would be drawn/);
 assert.equal(may(photo, 10, 5, 30), '');
 assert.equal(refused(lines, { start: 0, seconds: 5 }, [], 0, 40), '');
 console.log('PASS  a drawing is turned away where a studio was planned, and when too much is drawn already');
+
+// Somebody wanted to get around it: a bar in the studio, and a phone drawn over it.
+const ticks = Array.from({ length: 40 }, (_, i) => `<path d="M${i} 0v9"/>`).join('');
+const alibi = `<div id="s" class="kit-stage fill"></div><svg id="phone">${ticks}</svg><script>const lab = kit.stage(tl, '#s', {}); lab.shape('box', { wide: 7 }); tl.to('#phone', { x: 9 });</script>`;
+assert.deepEqual(standsIn(alibi), { things: 2, drawn: 40 });
+assert.equal(madeOf(alibi), 'drawn');
+assert.match(may(alibi, 0, 5), /Not written.*hardly anything in it and 40 shapes drawn over/s);
+// The same drawing on the screen of a phone is what it's for.
+const laid = alibi.replace("lab.shape('box', { wide: 7 });", "lab.device('phone', { size: 1.6, x: 1, screen: '#phone' });");
+assert.deepEqual(standsIn(laid), { things: 10, drawn: 0 });
+assert.equal(may(laid, 0, 5), '');
+assert.equal(madeOf(alibi.replace("lab.shape('box', { wide: 7 });", "lab.model('assets/engine.glb', { size: 2 });")), 'studio');
+console.log('PASS  a studio with next to nothing in it is no studio, and a drawing that lies on something is in it');
