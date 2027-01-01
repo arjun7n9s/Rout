@@ -1,7 +1,7 @@
 // What Rout says about a storyboard: a slide show with good photos is noticed, a film that shows things passes.
 // Usage: node --import ./tests/ts-hooks.mjs tests/motion-board-test.mjs
 import assert from 'node:assert/strict';
-import { objections, shows } from '../src/main/motion/board.ts';
+import { objections, shows, tooFew } from '../src/main/motion/board.ts';
 import { fitting, techniques } from '../src/main/motion/craft.ts';
 
 let passed = 0;
@@ -91,5 +91,16 @@ check('small films and single shots are left in peace', () => {
 });
 const found = (await fitting('Jobs pile up faster than the machine can clear them', { count: 3 })).map(({ one }) => one.id);
 check('for a sentence nobody can photograph there is a way to show it', () => assert.ok(found.includes('too-much'), found.join(', ')));
+
+check('one shot for every paragraph is sent back with the phrases', () => {
+  const phrases = Array.from({ length: 18 }, (_, i) => ({ text: `phrase ${i}`, start: i * 2.5, end: i * 2.5 + 2 }));
+  const plan = (count) => Array.from({ length: count }, (_, i) => shot((i * 45) / count, ((i + 1) * 45) / count, 'a thing', 'growing'));
+  const few = tooFew(plan(7), phrases);
+  assert.match(few, /7 shots for 45 s.*So 12 to 18 shots/s);
+  assert.match(few, /- 2\.5–4\.5 phrase 1/);
+  assert.equal(tooFew(plan(13), phrases), '');
+  assert.equal(tooFew(plan(3), []), '');
+  assert.equal(tooFew(plan(3).map((one) => ({ ...one, to: one.to / 4, from: one.from / 4 })), phrases), '');
+});
 
 console.log(`\n${passed} checks passed`);

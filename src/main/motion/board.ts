@@ -78,6 +78,19 @@ function unlike(shots: BoardShot[], { title, cut, techniques }: Manner): string[
   return weak;
 }
 
+/**
+ * A plan with one shot for a whole paragraph is a list of paragraphs. Then it isn't drawn at all, and the phrases are handed
+ * back with their times. Nothing when there are enough, or nobody speaks.
+ */
+export function tooFew(shots: BoardShot[], phrases: Array<{ text: string; start: number; end: number }>): string {
+  const end = Math.max(0, ...shots.map(({ to }) => to));
+  const wanted = Math.max(Math.ceil(end / 4), Math.ceil(phrases.length * 0.55));
+  if (end < 15 || phrases.length < 6 || shots.length >= wanted) {
+    return '';
+  }
+  return `Not drawn. ${shots.length} shots for ${clock(end)} s is one picture for every paragraph, and nobody looks at one picture for ${clock(end / shots.length)} s. These are the phrases that are spoken; each wants something of its own to see, and two may share a shot where one movement carries both. So ${wanted} to ${Math.max(wanted + 4, Math.ceil(phrases.length * 0.95))} shots:\n${phrases.map(({ text, start, end: stop }) => `- ${clock(start)}–${clock(stop)} ${text}`).join('\n')}\nSeveral shots in a row may stand in the same place with the same thing in it, which then does something new, or is seen from nearer.`;
+}
+
 export function objections({ shots, idea, thread, dropped = [], spoken, drawn }: Plan, pace: number | null, families: Map<string, string>, manner?: Manner): string[] {
   const weak: string[] = [];
   const end = Math.max(...shots.map((shot) => shot.to));

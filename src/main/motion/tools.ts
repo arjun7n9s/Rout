@@ -8,7 +8,7 @@ import type { BoardShot, MotionOption, SoundMove, SoundPlan, Speeds, TimelineEdi
 import { JOINS, LOOKS, setInWords } from '../../shared/shot';
 import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
-import { objections, type Plan, shows } from './board';
+import { objections, type Plan, shows, tooFew } from './board';
 import { capture } from './capture';
 import { answerTo, asScene, drawn, everything, fitting, forget, GROUPS, learn, styleOf, stylesFolder, techniques } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
@@ -36,7 +36,7 @@ import { build, languageOf, type Painted, portray, scriptFor, shapedInWords, sho
 import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, type ShotOrder } from './shots';
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
-import { spanOf, type Spoken, spreadOver } from './said';
+import { phrasesOf, spanOf, type Spoken, spreadOver } from './said';
 import { remarksInWords, strangersView, understood } from './stranger';
 import { closeUp, describe, framesAt, judge, jumpsOf, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
@@ -1824,15 +1824,22 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const wanted = text(args.style).toLowerCase().replace(/^style:/, '').trim();
         const style = all.find((one) => one.style && (one.id === wanted || one.title.toLowerCase() === wanted));
         const manner = style?.style ? { ...style.style, title: style.title, techniques: style.with } : undefined;
+        const model = await paceOfReference(film).catch(() => null);
+        // The voice is often made before it lies on the timeline. The newest one is the one that is meant.
+        const voice = film.spoken.length ? film.spoken : (film.assets.map(({ path }) => film.knownSound(path)).find(({ role, words }) => role === 'voice' && words?.length)?.words ?? []);
+        const slow = Math.max(manner?.cut?.[1] ?? 0, model?.middle ?? 0) > 3.6;
+        const few = slow ? '' : tooFew(shots, phrasesOf(voice));
+        if (few) {
+          throw new Error(few);
+        }
         stage.board({ shots, ...(idea ? { idea } : {}), ...(thread ? { thread } : {}), ...(style ? { style: style.title } : {}) });
         if (style) {
           await writeFile(film.own('style'), `${style.id}\n`);
         }
         await writeFile(film.own('board.json'), JSON.stringify(shots));
         await (args.drawn === true ? writeFile(film.own('drawn'), '') : rm(film.own('drawn'), { force: true }));
-        const model = await paceOfReference(film).catch(() => null);
         const dropped = (Array.isArray(args.dropped) ? args.dropped : []).map(text).filter(Boolean);
-        const spoken = Boolean(film.timeline?.clips.some((clip) => clip.kind === 'audio' && clip.mix?.role === 'voice'));
+        const spoken = voice.length > 0 || Boolean(film.timeline?.clips.some((clip) => clip.kind === 'audio' && clip.mix?.role === 'voice'));
         const weak = objections({ shots, idea, thread, dropped, spoken, ...(args.drawn === true ? { drawn: true } : {}) }, model?.middle ?? null, families, manner);
         if (!style && wanted !== 'own' && !model && shots.length >= 5) {
           const near = (await fitting(`${wanted} ${idea} ${thread} ${stage.wish().wish}`, { count: 3, group: 'style' })).map(({ one }) => one);
@@ -1869,7 +1876,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
         // Whoever plans a studio has to know what it can do before the plan stands.
         const studio = shots.filter(({ world }) => isStudio(world)).length;
-        const laid = await layOut(film, shots);
+        const laid = await layOut(film, shots, voice);
         const draft = laid.length ? `\n\n${aboutDraft(laid, shots)}` : '';
         const begin = studio && !begun && !laid.length ? `\n\n${beginnings(shots)}\nscene with from starts from one that moves already. What is planned as lab or table and comes as a drawing is a fault.` : '';
         begun ||= studio > 0;

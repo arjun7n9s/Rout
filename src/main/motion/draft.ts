@@ -103,7 +103,7 @@ async function takeAway(film: Film, drafts: Shown[]): Promise<void> {
 }
 
 /** Lays every shot of the plan on the timeline that nothing has been built for yet. Drafts of an earlier plan make room. */
-export async function layOut(film: Film, shots: BoardShot[]): Promise<Laid[]> {
+export async function layOut(film: Film, shots: BoardShot[], voice: Spoken[] = film.spoken): Promise<Laid[]> {
   const shown = await shownIn(film);
   await takeAway(film, shown.filter(({ html }) => isDraft(html)));
   const built = shown.filter(({ html }) => !isDraft(html));
@@ -127,7 +127,7 @@ export async function layOut(film: Film, shots: BoardShot[]): Promise<Laid[]> {
     taken.add(name);
     const seconds = shot.to - shot.from;
     const move = await moveFor(shot, all);
-    const html = move ? standIn((await asScene(film, move.id, name)).html, seconds, `${number}`, heardDuring(film.spoken, shot.from, seconds)) : inWords(name, shot, number, size);
+    const html = move ? standIn((await asScene(film, move.id, name)).html, seconds, `${number}`, heardDuring(voice, shot.from, seconds)) : inWords(name, shot, number, size);
     await writeFile(join(folder, `${name}.html`), html);
     laid.push({ shot: number, name, from: shot.from, to: shot.to, ...(move ? { technique: move.id, made: move.seconds } : {}) });
   }
