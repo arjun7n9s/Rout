@@ -50,10 +50,10 @@ function fields(text: string): Record<string, string> {
 }
 
 function technique(id: string, title: string, text: string, more: Partial<Technique>): Technique {
-  const { group = 'type', also = '', feels = '', use = '', not = '', how = '', sound = '', see = '', with: friends = '', pace = '', type = '', colours = '', pictures = '', order = '', cut = '' } = fields(text);
+  const { group = 'type', also = '', feels = '', use = '', not = '', how = '', sound = '', see = '', with: friends = '', pace = '', type = '', colours = '', pictures = '', order = '', cut = '', made = '' } = fields(text);
   const numbers = (list: string): number[] => list.split(/,\s*/).filter(Boolean).map(Number).filter(Number.isFinite);
   const [from, to] = numbers(cut);
-  const style = group === 'style' ? { style: { pace, type, colours, pictures, order, cut: to ? ([from, to] as [number, number]) : null } } : {};
+  const style = group === 'style' ? { style: { pace, type, colours, pictures, order, cut: to ? ([from, to] as [number, number]) : null, ...(made === 'drawn' ? { drawn: true } : {}) } } : {};
   return { id, title, group, also, feels, use, not, how, sound, with: friends.split(/,\s*/).filter(Boolean), see: numbers(see), moves: false, own: false, ...style, ...more };
 }
 

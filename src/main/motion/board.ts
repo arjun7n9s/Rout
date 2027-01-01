@@ -1,6 +1,7 @@
 // Reading a storyboard like an editor who has seen too many slide shows. Only numbers and words: the agent draws the
 // conclusions.
 import type { BoardShot, StyleSheet } from '../../shared/motion';
+import { aboutWorlds } from './worlds';
 
 const FLAT = /^(big |large |bold |the |a |an |animated |kinetic )*(title|text|headline|typography|type|words?|caption|logo|icons?|background|gradient|shapes?|card|cards|slide|bullet)/i;
 const DULL = /fade|slides? (in|up)|appears?|comes? in|shows? up/i;
@@ -98,6 +99,9 @@ export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, 
     if (seen.length < Math.max(3, shots.length / 4)) {
       weak.push(`The thread ("${thread}") is in ${seen.length} of ${shots.length} shots. Say in see where it is and how far it has got, from the first shots to the last.`);
     }
+  }
+  if (whole) {
+    weak.push(...aboutWorlds(shots, nth, { spoken: spoken || shots.filter((shot) => shot.words).length > shots.length / 2, drawn: manner?.drawn }));
   }
   const peak = shots.filter((shot) => shot.peak);
   if (whole && (!peak.length || peak.length > 2)) {

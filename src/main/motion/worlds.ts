@@ -1,0 +1,122 @@
+// What a film is made of: things one could touch, the real thing, or drawn lines and type. Left alone, every machine that
+// makes films draws: thin lines on an empty ground, small type, a headline top left. It is quick to write, and nobody watches
+// it. This counts the seconds, in the plan and in the film, and says what stands on the table instead.
+import { readFile } from 'node:fs/promises';
+import type { BoardShot, FilmTimeline, World } from '../../shared/motion';
+import type { Film } from './films';
+
+/** Where a shot can be, as the storyboard is told. */
+export const WORLDS: Record<World, string> = {
+  lab: 'a dark studio in three dimensions: one thing, large, that opens, turns, shines',
+  table: 'a bright studio in one flat colour: balls, blocks, people, keys, coins, a track',
+  place: 'the real thing: footage, a photo, old film, or a model under a real sky',
+  screen: 'a real interface, near',
+  paper: 'clippings, cards and tape on a board',
+  burst: 'the whole frame in the loud colour with one cut-out face or thing in it',
+  line: 'drawn: a curve, a map, a diagram, a chart',
+  word: 'type as the picture, as large as the frame',
+};
+const STUDIO = new Set<World>(['lab', 'table']);
+const DRAWN = new Set<World>(['line', 'word']);
+/** Nobody needs these twice. */
+const ONCE = new Set<World>(['burst', 'word', 'place', 'line']);
+
+export const isStudio = (world?: World): boolean => Boolean(world && STUDIO.has(world));
+
+const clock = (value: number): string => String(Math.round(value * 10) / 10);
+const lasting = (shots: BoardShot[]): number => shots.reduce((sum, shot) => sum + Math.max(0, shot.to - shot.from), 0);
+
+/** What a plan is made of, and what that means. drawn: the style of the film is a drawn one, so that is how it should be. */
+export function aboutWorlds(shots: BoardShot[], nth: (shot: BoardShot) => string, { spoken = false, drawn: meant = false } = {}): string[] {
+  const placed = shots.filter(({ world }) => world);
+  if (placed.length < shots.length * 0.8) {
+    return [`In which world is each shot (world)? ${Object.entries(WORLDS).map(([name, about]) => `${name}: ${about}`).join('. ')}. And what stands in it that one could touch (things): "jet engine, cut open", "two balls on a track". Guide blend says how much of each.`];
+  }
+  const weak: string[] = [];
+  const all = lasting(shots);
+  const of = (one: (world?: World) => boolean): BoardShot[] => shots.filter(({ world }) => one(world));
+  const drawn = of((world) => Boolean(world && DRAWN.has(world)));
+  if (!meant && lasting(drawn) > all * 0.34) {
+    weak.push(
+      `${clock(lasting(drawn))} of ${clock(all)} s are drawn lines and type (${drawn.slice(0, 6).map(nth).join(', ')}${drawn.length > 6 ? ' …' : ''}). Lines on an empty ground are a slide, whoever draws them; in films people watch to the end they are a quarter at most. What would you put on a table to show it? Glass balls for areas that meet, a track for a race, blocks or coins for amounts, a row of people, the machine itself cut open, the earth with its satellites. Make those shots lab or table, and say their things.`,
+    );
+  }
+  const [studio, real] = [lasting(of(isStudio)), lasting(of((world) => world === 'place' || world === 'paper' || world === 'screen'))];
+  if (!meant && spoken && all >= 15 && studio < all * 0.3 && real < all * 0.5) {
+    weak.push(`Only ${clock(studio)} of ${clock(all)} s are in the studio. Somebody explains something here: a thing one sees from all sides, that opens, moves, hits another one, does that better than any drawing. Half of the film is a good measure (guide blend).`);
+  }
+  const worlds = new Map<World, number>();
+  placed.forEach(({ world }) => worlds.set(world as World, (worlds.get(world as World) ?? 0) + 1));
+  if (!meant && all >= 20 && worlds.size < 2) {
+    weak.push(`All of it is ${[...worlds.keys()][0]}. Leave it once, on purpose, where attention sinks, a little after the middle: another ground, another light, another kind of thing. Then come back.`);
+  }
+  if (worlds.size > 5) {
+    weak.push(`${worlds.size} worlds are a mess: ${[...worlds.keys()].join(', ')}. One is home, a second has a chapter of its own, one or two more come as proof or as a shock.`);
+  }
+  const alone = [...worlds].filter(([world, times]) => times === 1 && !ONCE.has(world) && shots.length >= 8).map(([world]) => world);
+  if (alone.length) {
+    weak.push(`${alone.join(' and ')} come${alone.length === 1 ? 's' : ''} only once. That looks like an accident. Give it a chapter of two or three shots, or none.`);
+  }
+  const bare = shots.filter(({ world, things, pictures }) => world && !DRAWN.has(world) && !things?.length && !pictures?.length);
+  if (bare.length > shots.length * 0.25) {
+    weak.push(`What stands in ${bare.slice(0, 6).map(nth).join(', ')}? Name it (things), as you would order it: "stopwatch", "GPS satellite", "sixteen people, one of them red".`);
+  }
+  return weak;
+}
+
+/** What a scene is made of, as its page has it. */
+export type Made = 'studio' | 'picture' | 'drawn';
+
+export function madeOf(html: string): Made {
+  if (/class\s*=\s*["'][^"']*\bkit-stage\b/.test(html)) {
+    return 'studio';
+  }
+  return /class\s*=\s*["'][^"']*\bkit-shot\b/.test(html) || /(?:assets|stock)\/(?!vendor\/)[^"'`)\s]+\.(?:jpe?g|png|webp|avif|gif|mp4|webm|mov|m4v)\b/i.test(html) ? 'picture' : 'drawn';
+}
+
+/** Seconds of a film in which one sees a studio, a picture, or only something drawn. What lies over something else doesn't count. */
+export function sharesOf(timeline: FilmTimeline | null, pages: Map<string, string>): Record<Made, number> {
+  const shares = { studio: 0, picture: 0, drawn: 0 };
+  const shown = (timeline?.clips ?? []).filter(({ kind, hidden }) => kind !== 'audio' && !hidden).map((clip) => ({ from: clip.start, to: clip.start + clip.duration, made: clip.kind === 'scene' || clip.kind === 'graphic' ? madeOf(pages.get(clip.src ?? '') ?? '') : ('picture' as const) }));
+  const step = 0.1;
+  for (let at = step / 2; at < (timeline?.duration ?? 0); at += step) {
+    const there = new Set(shown.filter(({ from, to }) => at >= from && at < to).map(({ made }) => made));
+    const best = (['studio', 'picture', 'drawn'] as const).find((one) => there.has(one));
+    if (best) {
+      shares[best] += step;
+    }
+  }
+  return shares;
+}
+
+/** The shares in words, and whether too much of it is drawn. */
+export function aboutShares({ studio, picture, drawn }: Record<Made, number>, { spoken = false, drawn: meant = false } = {}): { line: string; note: string } {
+  const all = studio + picture + drawn;
+  const line = all ? `Made of: studio ${clock(studio)} s, pictures ${clock(picture)} s, drawn ${clock(drawn)} s.` : '';
+  const much = !meant && all >= 12 && drawn > all * 0.4;
+  return {
+    line,
+    note: much ? `${clock(drawn)} of ${clock(all)} s are drawn: lines, shapes and type on a plain ground. That is a slide show, however well it is drawn.${spoken ? ' The voice talks about things, and one sees diagrams of them.' : ''} Build the scenes that matter most again as things in the studio (guide 3d: shapes, models, cuts, fields of dots), from the peak outwards, until no more than a third is drawn.` : '',
+  };
+}
+
+/** A scene that isn't what the storyboard says it is. */
+export function astray(made: Made, start: number, seconds: number, plan: BoardShot[]): string {
+  const under = plan.filter(({ from, to }) => Math.min(to, start + seconds) - Math.max(from, start) > Math.min(to - from, seconds) * 0.5);
+  const wanted = under.filter(({ world }) => (made !== 'studio' && isStudio(world)) || (made === 'drawn' && (world === 'place' || world === 'screen')));
+  if (!wanted.length || lasting(wanted) < lasting(under) * 0.4) {
+    return '';
+  }
+  const things = [...new Set(wanted.flatMap((shot) => shot.things ?? []))].slice(0, 5);
+  return `The storyboard has this ${isStudio(wanted[0].world) ? 'in the studio' : `as ${wanted[0].world}`}${things.length ? ` with ${things.join(', ')}` : ''}, and here it is ${made === 'drawn' ? 'drawn' : 'a picture'}. Build it as planned${isStudio(wanted[0].world) ? ': <div class="kit-shot kit-stage">, kit.stage, models from find, shapes that are there at once (guide 3d)' : ''}.`;
+}
+
+/** The plan as it was last drawn. */
+export const planOf = (film: Film): Promise<BoardShot[]> => readFile(film.own('board.json'), 'utf8').then((text) => JSON.parse(text) as BoardShot[], () => []);
+
+/** What the film on the timeline is made of. */
+export async function sharesIn(film: Film, drawn = false): Promise<{ line: string; note: string }> {
+  const sources = [...new Set((film.timeline?.clips ?? []).flatMap(({ src }) => (src && /\.html$/i.test(src) ? [src] : [])))];
+  const pages = new Map(await Promise.all(sources.map(async (src): Promise<[string, string]> => [src, await readFile(film.path(src), 'utf8').catch(() => '')])));
+  return aboutShares(sharesOf(film.timeline, pages), { spoken: film.spoken.length > 0, drawn });
+}

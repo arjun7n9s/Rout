@@ -116,6 +116,8 @@ export interface StyleSheet {
   order: string;
   /** How long most shots are, in seconds, from and to. */
   cut: [number, number] | null;
+  /** Lines, shapes and type are what it lives on. Every other style has things in it. */
+  drawn?: boolean;
 }
 
 export type AssetKind = 'image' | 'video' | 'audio' | 'font' | 'other';
@@ -210,6 +212,9 @@ export type MotionItem =
   /** A window was filmed. followed: a scene goes after what was done in it. */
   | { id: string; at: number; type: 'take'; file: string; of: string; seconds: number; clicks: number; said?: number; followed?: boolean };
 
+/** What a shot is made of: a dark or a bright studio, the real thing, a screen, paper, one loud colour, lines, type. */
+export type World = 'lab' | 'table' | 'place' | 'screen' | 'paper' | 'burst' | 'line' | 'word';
+
 /** One shot of the plan the agent makes before it builds. */
 export interface BoardShot {
   from: number;
@@ -219,6 +224,9 @@ export interface BoardShot {
   arrives?: string;
   /** How near it is: where we are, one thing and what's around it, one thing, a part of it. */
   size?: 'wide' | 'medium' | 'close' | 'detail';
+  world?: World;
+  /** What stands in it that one could touch. */
+  things?: string[];
   /** What does it, by its name in Rout's techniques. */
   technique?: string;
   sound?: string;
