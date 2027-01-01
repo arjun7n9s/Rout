@@ -98,7 +98,7 @@ interface PoseSpec {
   gaze?: [number, number];
   face?: string;
   /** What keeps moving in it: a hand that waves, a finger, both hands round each other. */
-  wave?: { what: 'hand' | 'head' | 'roll'; much: number; often: number };
+  wave?: { what: 'hand' | 'head' | 'roll' | 'shake'; much: number; often: number };
   /** His arm goes to a place, or his foot. */
   aims?: 'point' | 'grab' | 'foot';
 }
@@ -149,6 +149,18 @@ export const POSES: Record<string, PoseSpec> = {
   lean: { right: ['chest', [0.038, -0.215, 0.215], [-0.55, 0, 0.85], [-0.7, -0.5, -0.4], 'soft'], left: ['chest', [-0.032, -0.235, 0.2], [0.55, 0, 0.85], [0.7, -0.5, -0.4], 'soft'], lean: [26, 0, 0], head: [-13, 4, 0] },
   roll: { right: ['chest', [0.085, -0.1, 0.22], [-0.9, 0.1, 0.4], [0, 0, -1], 'soft'], left: ['chest', [-0.085, -0.15, 0.22], [0.9, 0.1, 0.4], [0, 0, -1], 'soft'], lean: [8, 3, 0], head: [-2, 6, 0], wave: { what: 'roll', much: 0.05, often: 1.6 } },
   listen: { right: ['head', [0.158, 0.012, 0.022], [0.12, 1, 0.12], [-0.25, 0, 1], 'flat', [1, -0.5, -0.1]], lean: [6, 11, 0], head: [0, 11, -16], gaze: [-20, 0], face: 'open' },
+  up: { right: ['chest', [0.135, 0.24, 0.11], [0.1, 1, 0.12], [-0.35, 0, 1], 'point', [0.9, -0.6, 0]], lean: [-9, 4, 0], head: [-6, -5, 0], gaze: [5, 40], face: 'wide' },
+  down: { right: ['chest', [0.115, -0.265, 0.215], [-0.02, -1, 0.3], [-0.3, -0.25, -1], 'point', [1, 0.1, -0.3]], lean: [14, 0, 0], head: [2, 7, 0], gaze: [3, -38], face: 'open' },
+  // He taps on his wrist.
+  time: { right: ['chest', [0.062, -0.058, 0.245], [-0.72, -0.62, -0.1], [-0.3, -0.4, -0.9], 'point', [1, -0.2, 0]], left: ['chest', [0.05, -0.135, 0.19], [1, 0.1, 0.12], [0.05, -1, 0.2], 'fist', [-0.9, -0.5, 0.1]], lean: [8, 0, 0], head: [3, -7, 0], gaze: [-2, -26], face: 'puzzled' },
+  phone: { right: ['head', [0.148, -0.055, 0.03], [-0.12, 1, 0.1], [-1, 0, 0.1], 'grab', [1, -0.7, 0]], lean: [3, 7, 0], head: [0, 12, -6], gaze: [-12, 4], face: 'open' },
+  cold: { right: ['chest', [-0.105, -0.085, 0.095], [-1, 0.45, -0.25], [0, -0.2, -1], 'flat', [0.8, -0.8, 0.3]], left: ['chest', [0.105, -0.115, 0.115], [1, 0.45, -0.2], [0, -0.2, -1], 'flat', [-0.8, -0.8, 0.3]], raise: 0.028, lean: [13, 0, 0], head: [7, 0, 0], face: 'sad', wave: { what: 'shake', much: 0.0045, often: 11 } },
+  hot: { right: ['head', [0.165, 0.005, 0.14], [0, 1, 0.15], [-1, 0, -0.25], 'flat', [0.9, -0.8, 0]], lean: [-9, -5, 0], head: [-7, -7, 0], face: 'bored', wave: { what: 'hand', much: 20, often: 3.6 } },
+  sleep: { right: ['head', [0.078, -0.128, 0.07], [-0.8, 0.6, 0], [-0.55, -0.7, -0.15], 'flat', [0.9, -0.8, 0.2]], left: ['head', [0.02, -0.15, 0.085], [-0.1, 0.95, 0], [0.6, 0.5, -0.4], 'flat', [-0.8, -0.8, 0.3]], lean: [5, 9, 0], head: [6, 17, 0], face: 'shut' },
+  strong: { right: ['chest', [0.255, 0.1, 0.03], [-0.55, 0.85, 0.15], [-0.85, -0.4, -0.2], 'fist', [1, -0.55, 0]], left: 'same', lean: [-9, 0, 0], head: [2, 0, 0], face: 'firm' },
+  love: { right: ['chest', [0.03, -0.1, 0.108], [-1, 0.35, 0.05], [0, 0, -1], 'flat', [0.9, -0.8, 0.1]], left: ['chest', [-0.02, -0.125, 0.1], [1, 0.3, 0.05], [0, 0, -1], 'flat', [-0.9, -0.8, 0.1]], lean: [-5, 5, 0], head: [-2, 12, 0], face: 'happy' },
+  money: { right: ['chest', [0.15, 0.0, 0.225], [-0.05, 0.95, 0.35], [-0.35, 0.1, 1], 'pinch', [0.9, -0.8, 0]], lean: [6, 5, -4], head: [-2, 8, 3], face: 'squint', wave: { what: 'hand', much: 9, often: 4.5 } },
+  push: { right: ['chest', [0.1, -0.03, 0.325], [0.05, 1, -0.05], [0, 0, 1], 'flat', [1, -0.4, 0]], left: 'same', lean: [17, 0, 0], head: [-7, 0, 0], face: 'firm' },
   search: { right: ['head', [0.07, 0.082, 0.15], [-1, 0.1, -0.1], [0, -1, -0.25], 'flat', [1, -0.2, 0]], lean: [17, 0, 0], head: [-4, 0, 0], gaze: [14, 2], face: 'squint' },
 };
 
@@ -188,7 +200,7 @@ const MEANS: Array<[RegExp, string[], string?]> = [
   [/^(think|thinks|thought|wonder|imagine|maybe|perhaps|guess|remember|guessing)$/, ['think']],
   [/^(idea|trick|key|important|rule|fact|note|answer|because|reason)$/, ['idea']],
   [/^(why|how|what|who|whose|really|anyway)$/, ['shrug'], 'asked'],
-  [/^(all|every|everything|everyone|everywhere|world|huge|big|biggest|whole|entire|giant|massive|millions|billions|million|billion|universe|ocean|sky|planet|wide|open|space)$/, ['wide']],
+  [/^(all|every|everything|everyone|everywhere|world|huge|big|biggest|whole|entire|giant|massive|millions|billions|million|billion|universe|ocean|planet|wide|open)$/, ['wide']],
   [/^(small|smaller|tiny|little|thin|slightly|micro\w*|nano\w*|atoms?|bits?|grain|fraction|narrow|close|almost)$/, ['small']],
   [/^(no|not|never|nothing|none|dont|cant|isnt|wont|doesnt|without|neither|wrong|nobody)$/, ['no', 'stop']],
   [/^(stop|stops|wait|but|however|except|until|careful|warning)$/, ['stop']],
@@ -205,6 +217,17 @@ const MEANS: Array<[RegExp, string[], string?]> = [
   [/^(listen|hear|hears|heard|sound|sounds|loud|noise|quiet|ear|ears|music)$/, ['listen']],
   [/^(secret|secretly|whisper|quietly|between us|truth)$/, ['whisper']],
   [/^(find|finds|search|looking|far|distance|away|horizon|hunt)$/, ['search']],
+  [/^(above|up|sky|satellites?|space|high|higher|highest|top|roof|stars?|moon|overhead|rises?|grows?|growing|planes?|clouds?)$/, ['up']],
+  [/^(below|down|under|underneath|ground|floor|falls?|falling|drops?|dropped|sinks?|deep|bottom)$/, ['down']],
+  [/^(time|times|clocks?|late|later|early|seconds?|minutes?|hours?|soon|ticks?|ticking|deadline|microseconds?|milliseconds?)$/, ['time']],
+  [/^(phones?|calls?|calling|rings?|ringing)$/, ['phone']],
+  [/^(cold|colder|freez\w*|frozen|ice|icy|winter|snow|chill\w*)$/, ['cold']],
+  [/^(hot|hotter|heat|heats|warm|warmer|burn\w*|fire|summer|sweat\w*)$/, ['hot']],
+  [/^(sleeps?|sleeping|asleep|tired|bed|dreams?|night|boring|bored)$/, ['sleep']],
+  [/^(strong|stronger|power|powerful|energy|force|forces|muscles?|hard|harder)$/, ['strong']],
+  [/^(love|loves|loved|heart|hearts|dear|cares?|thanks?)$/, ['love']],
+  [/^(money|pays?|paid|costs?|price|cheap|expensive|dollars?|euros?|rich|buy|buys|sells?|bill|bills)$/, ['money']],
+  [/^(push\w*|press\w*|shov\w*|sends?|sent|throws?|launch\w*)$/, ['push']],
   [/^(you|your|yours|yourself|youre|youve|youll)$/, ['you']],
   [/^(i|me|my|mine|myself|im|ive)$/, ['me']],
 ];
@@ -212,7 +235,7 @@ const MEANS: Array<[RegExp, string[], string?]> = [
 const SMALL = /^(a|an|the|of|to|in|and|is|it|its|for|on|with|as|at|by|be|was|are|so|if|then|from|into|has|have|had|will|would|can|could|just|very|too|also|were|been|up|out|off|do|does|did|them|they|their|we|our|us|he|she|his|her|which|when|while|that|this|you|your|i)$/;
 const TURNS = ['explain', 'offer', 'chop', 'explain', 'offer', 'rest', 'weigh', 'lean', 'offer', 'explain'];
 /** How long a pose that says something has to be away before it may come again, in seconds. */
-const AGAIN: Record<string, number> = { you: 7, me: 9, despair: 12, facepalm: 14, cheer: 8, think: 7, shrug: 6, wide: 5, no: 5, stop: 5, idea: 7, small: 5, whisper: 12, listen: 10, search: 9, roll: 8, wave: 20, aside: 3.5 };
+const AGAIN: Record<string, number> = { you: 7, me: 9, despair: 12, facepalm: 14, cheer: 8, think: 7, shrug: 6, wide: 5, no: 5, stop: 5, idea: 7, small: 5, whisper: 12, listen: 10, search: 9, roll: 8, wave: 20, aside: 3.5, up: 6, down: 7, time: 7, phone: 9, cold: 9, hot: 9, sleep: 12, strong: 8, love: 9, money: 8, push: 7 };
 
 const plain = (word: string): string => word.toLowerCase().normalize('NFKD').replace(/[’']/g, '').replace(/[^\p{L}\p{N}]/gu, '');
 
@@ -629,7 +652,11 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
       const { what, much, often } = spec.wave;
       const fade = Math.min(1, Math.max(0, (since - 0.06) / 0.1));
       const swinging = since * often * 2 * Math.PI;
-      if (what === 'hand') {
+      if (what === 'shake') {
+        // All of him trembles, and his teeth would if he had any.
+        const off = Math.sin(swinging) * much * fade;
+        [neck, headAt, ...hands.map(({ at }) => at)].forEach((one) => (one.x += off));
+      } else if (what === 'hand') {
         const which = act.hand === 'left' ? 0 : 1;
         hands[which].turn.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), degrees(much) * Math.sin(swinging) * fade));
         hands[which].at.x += Math.sin(swinging) * 0.012 * fade;
