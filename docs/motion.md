@@ -44,13 +44,21 @@ It's where an edit starts. Throw out what you don't care for, or tell the agent 
 
 ## Styles
 
-A style is a whole way of cutting: how long a shot stands, which type and where, which colours, what kind of pictures, which shot comes after which, what one hears. There are twelve to begin with, on the first page and under Moves, and they play when the mouse is on them. Pick one and it goes along with your wish. Pick none and the agent chooses, or shows you three.
+A style is a whole way of cutting: how long a shot stands, which type and where, which colours, what kind of pictures, which shot comes after which, what one hears. There are fourteen to begin with, on the first page and under Moves, and they play when the mouse is on them. Pick one and it goes along with your wish. Pick none and the agent chooses, or shows you three.
 
 ![Archive and serif, locked and fast, fire and shadow, straight to you, dark documentary, type does it, a picture for every phrase, rooms with words in them, paper and marker, an old voice then you, pictures in the dark, shown and never explained](motion-styles.webp)
 
 They came from watching what people cut for the web right now, shot by shot with a stopwatch. The manner is taken, never the words or the pictures: everything in the previews is made for Rout, out of photos that belong to everybody. The storyboard knows the style too. If a film is supposed to be locked and fast and the shots are three seconds long, it says so before anything is built. And it's held to the style to the last frame: the finished film is timed by it, and the stranger who watches it for the first time knows what kind of film it's meant to be.
 
 Show Rout a video you like and what it learns from it stands next to them.
+
+## Films that explain something
+
+“How does GPS know where I am?” “Show people what our app is for.” These start with the words. The agent writes what is said, has it spoken, and everything after that hangs on that voice: a scene asks for the moment a word is heard, and when the voice is recorded again the pictures move along.
+
+Every phrase gets its own thing to see. We measured eight explainers that people watch to the end, frame by frame: with 70 to 96 of 100 phrases something new comes into the picture. `telling` measures yours the same way, lays each phrase under its picture, and names the ones that have none. Rout does it by itself when a film with a voice is done.
+
+And it's made of things, not of slides. The storyboard says which world each shot plays in (a dark studio, a bright table, a real place, a page of paper, one word) and what stands in it. If it all happens in one world, or most of it is drawn lines on an empty ground, the plan goes back before anything is built.
 
 ## Where people look
 
@@ -64,7 +72,7 @@ It comes from a small model that learned it from sixty-two people whose eyes wer
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 116 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 81 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 135 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 ![A few of them](motion-moves.webp)
 
@@ -80,7 +88,14 @@ For products, devices, logos and whatever should be picked up and turned round t
 
 ![Six shots from it](motion-studio.webp)
 
-Nobody needs Blender for this. The agent builds models from a short script (`model`) and sees them from four sides a second later, takes one of the free ones (`find`), or uses yours: any .glb.
+Nobody needs Blender for this, and nobody needs to have the right model lying around:
+
+- **Shapes** are there at once: balls, blocks, coins, people, keys of a keyboard, a glass dome, drops. Much of what one wants to say can be said with them: a race of two balls, a pile that tips the scales, a key with one word on it that falls in two.
+- **The prop house** has eighty thousand models that people built and gave away: hearts, engines, planes, clocks, animals, food. `find` looks at them and brings the ones that fit, with the name of who made them.
+- **Built**: what nobody has, the agent makes from a short script (`model`) and sees from four sides a second later.
+- **Yours**: any .glb.
+
+And then something is done to them. They are painted into one family, turned to glass, cut open with their parts pulled from each other, broken, turned into one another grain by grain, set up a hundred times. Air can be seen as a field of dots that bunches up, a line goes from one thing to the next and something runs along it, the globe turns to a city. A line on a page comes out with light around it while the rest goes dark.
 
 ## Films about an app
 
@@ -102,6 +117,7 @@ It gets these as MCP tools, whichever agent it is:
 | --- | --- |
 | Know | `craft`: the techniques above, by name, by what they should do, or a new one to keep. `guide` for whole kinds of films |
 | See | `look` at any moment, strip or scene, as real frames in a second or two, with a word about light when a frame is murky and about type when it's too small. On a picture it finds the words you mean and says where they are. `watch` a video from its link: cuts, pace, moves, words. `pace` measures its own film against the reference |
+| Tell | `telling` goes along what is said and looks whether the picture shows it |
 | Hear | `listen` for loudness, beats, silences and every word with its time, or for the mix itself |
 | Check | `check` finds text that's cut off, covered or hard to read, missing files, scripts that break, scenes where nothing moves |
 | Scenes | `scene` writes one, or starts from a technique, puts it on the timeline and shows it, in one call. The kit has cameras, type, cuts, a shutter for fast moves, and a player for painted shots and photos: acting in poses, lamps that go on, focus, haze |
@@ -128,6 +144,8 @@ Rout's installer has none of the big parts in it. The Tools tab fetches each whe
 - [Sculta](https://github.com/wrong-nebula/sculta) builds the models. It's three megabytes and comes by itself when the first one is wanted. The studio draws them with [three.js](https://threejs.org), and that is in Rout.
 - [RIFE](https://github.com/hzwer/Practical-RIFE) draws the frames in between for slow motion. It comes by itself the first time a clip is slowed down.
 - [Foveacast](https://github.com/khawkins98/foveacast-training) knows where people look first. 54 MB, and it comes by itself too.
+- [SigLIP](https://huggingface.co/google/siglip-base-patch16-224) knows what a picture shows, and puts the finds that fit first. 180 MB, the first time something is looked for.
+- The catalogue of the prop house is 8 MB. The models are fetched one by one, from [Objaverse](https://objaverse.allenai.org).
 - FFmpeg is taken from your computer, and Blender if you have it.
 
 Some things go through accounts you already have, and count against those plans:
