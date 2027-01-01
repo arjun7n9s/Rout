@@ -151,11 +151,38 @@ export function Media({ film }: { film: FilmState }) {
   );
 }
 
-const STONE_ICONS: Record<string, IconName> = { engine: 'motion', ffmpeg: 'film', cutout: 'cutout', voice: 'mic', ears: 'ear', 'ears-all': 'ear', depth: 'cube', watch: 'eye', blender: 'cube' };
+const STONE_ICONS: Record<string, IconName> = { engine: 'motion', ffmpeg: 'film', cutout: 'cutout', voice: 'mic', ears: 'ear', 'ears-all': 'ear', depth: 'cube', watch: 'eye', eyes: 'eye', sense: 'eye', shapes: 'cube', props: 'cube', blender: 'cube', 'library-pixabay': 'image', 'library-pexels': 'image', 'library-openverse': 'image' };
+
+/** What a library wants to know before it opens: a key, or an address it can write to. */
+function LibraryDoor({ stone, wants, close }: { stone: Stone; wants: NonNullable<Stone['wants']>; close: () => void }) {
+  const [value, setValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const enter = async () => {
+    setBusy(true);
+    await window.rout.motion.enterLibrary(stone.id, value).then(close).catch(complainInMotion);
+    setBusy(false);
+  };
+  return (
+    <form
+      className="m-door"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void enter();
+      }}
+    >
+      <input autoFocus type={wants.what === 'email' ? 'email' : 'password'} value={value} placeholder={wants.what === 'email' ? 'you@example.com' : 'Paste the key'} onChange={(event) => setValue(event.target.value)} />
+      <button className="btn small primary" type="submit" disabled={!value.trim() || busy}>
+        {busy ? 'Asking' : wants.what === 'email' ? 'Sign up' : 'Keep'}
+      </button>
+      <a onClick={() => useStore.getState().newTab(wants.where)}>{wants.what === 'email' ? 'How this works' : 'Where the key is'}</a>
+    </form>
+  );
+}
 
 function StoneRow({ stone }: { stone: Stone }) {
   const getting = stone.state === 'getting';
   const can = Boolean(stone.megabytes);
+  const [door, setDoor] = useState(false);
   return (
     <div className={`m-stone ${stone.state}`}>
       <span className="m-stone-icon">
@@ -173,8 +200,17 @@ function StoneRow({ stone }: { stone: Stone }) {
             <i style={{ width: `${Math.round((stone.progress ?? 0) * 100)}%` }} />
           </span>
         ) : null}
+        {door && stone.wants ? <LibraryDoor stone={stone} wants={stone.wants} close={() => setDoor(false)} /> : null}
       </div>
-      {stone.state === 'ready' ? (
+      {stone.wants && stone.state === 'ready' ? (
+        <button className="btn small" title="Forget the key" onClick={() => void window.rout.motion.enterLibrary(stone.id, '').catch(complainInMotion)}>
+          Forget
+        </button>
+      ) : stone.wants ? (
+        <button className="btn small" onClick={() => setDoor(!door)}>
+          {stone.wants.what === 'email' ? 'Sign up' : 'Add a key'}
+        </button>
+      ) : stone.state === 'ready' ? (
         <span className="m-ready" title="Ready">
           <Ic name="check" size={14} />
         </span>

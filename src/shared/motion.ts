@@ -270,6 +270,8 @@ export interface Stone {
   progress?: number;
   /** Motion doesn't work without it. */
   needed?: boolean;
+  /** A library that wants to know who asks: what it takes, and where one finds that. */
+  wants?: { what: 'key' | 'email'; where: string };
 }
 
 /** A window or a screen that can be filmed. */

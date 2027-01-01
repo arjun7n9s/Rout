@@ -386,6 +386,11 @@
 .m-stone em { margin-left: 7px; font-style: normal; font-size: 11px; color: var(--amber); }
 .m-stone p { margin: 1px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-2); }
 .m-stone small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-3); }
+.m-door { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 9px; }
+.m-door input { flex: 1 1 150px; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: rgba(var(--edge), .08); color: var(--text); font: inherit; font-size: 12.5px; outline: none; }
+.m-door input:focus { background: rgba(var(--edge), .13); }
+.m-door a { flex-basis: 100%; font-size: 11.5px; color: var(--text-3); cursor: pointer; }
+.m-door a:hover { color: var(--text); }
 .m-stone small.bad { color: #ff9a8f; }
 .m-stone .btn { flex: none; align-self: center; white-space: nowrap; }
 .m-ready { align-self: center; color: var(--accent); }

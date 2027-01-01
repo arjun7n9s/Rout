@@ -21,7 +21,7 @@ import { writeFilm } from './master';
 import { eyesOver } from './onlookers';
 import { roughCut } from './rushes';
 import { serveFilms } from './serve';
-import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
+import { enterLibrary, getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
 import { followed, takeOf } from './takes';
 import { tasteFile } from './tools';
 
@@ -340,6 +340,7 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
   handle('stones', (): Promise<Stone[]> => stones());
   handle('get-stone', (id: string) => getStone(id));
   handle('stop-stone', (id: string) => stopStone(id));
+  handle('enter-library', (id: string, value: string) => enterLibrary(id, value));
   handle('look-again', () => lookAgain());
   handle('tools-size', () => toolsSize());
   handle('taste', async (words?: string) => {

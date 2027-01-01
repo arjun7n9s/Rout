@@ -157,6 +157,7 @@ const api = {
     stones: () => motion<Stone[]>('stones'),
     getStone: (id: string) => motion<void>('get-stone', id),
     stopStone: (id: string) => motion<void>('stop-stone', id),
+    enterLibrary: (id: string, value: string) => motion<void>('enter-library', id, value),
     lookAgain: () => motion<Stone[]>('look-again'),
     toolsSize: () => motion<number>('tools-size'),
     taste: (words?: string) => motion<string>('taste', words),

@@ -5,6 +5,7 @@ import { readdir, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Stone } from '../../shared/motion';
+import { enter, libraries } from './accounts';
 import { engineReady } from './engine';
 import { WHISPER_FOLDER } from './hear';
 import { BLOODMOTION, download, engineFolder, locate, run, toolsHome, unpack } from './programs';
@@ -30,6 +31,7 @@ const MISAKI = 'https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2b
 const EARS = part('https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip', 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b', WHISPER_FOLDER, 'whisper-cli.exe');
 const WHISPER = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1';
 const SCULTA = 'https://cdn.jsdelivr.net/npm/sculta-3d@0.6.0';
+const SIGLIP = 'https://huggingface.co/Xenova/siglip-base-patch16-224/resolve/4649052661e53c7000355844105f8a1792088239';
 
 interface Fetched {
   id: string;
@@ -115,6 +117,25 @@ const FETCHED: Fetched[] = [
       part(`${SCULTA}/wasm/sculta.wasm`, 'b8188da772454b221d22920aca8aee7d3db8b52160c7cad7db439dd3d3265457', 'shapes/sculta.wasm'),
     ],
   },
+  {
+    id: 'props',
+    name: 'Prop house',
+    what: 'The catalogue of eighty thousand 3D models people built and gave away. Each comes when a film wants it. Opens by itself the first time one is looked for. Objaverse',
+    megabytes: 8,
+    parts: [part('https://raw.githubusercontent.com/arjun7n9s/Rout/676b120a4b45f77dda0ed837f52f8c247ca505c8/data/props-1.gz', 'e69155d3fab78ff60f08019902f1b1fda63456cadd9067b4f6caeb5a69670bb6', 'props/props-1.gz')],
+  },
+  {
+    id: 'sense',
+    name: 'Sense for pictures',
+    what: 'Knows what a picture shows, so of a hundred finds the right ones come first. Comes by itself the first time something is looked for. SigLIP',
+    megabytes: 180,
+    parts: [
+      ...RUNNER,
+      part(`${SIGLIP}/onnx/vision_model_q4f16.onnx`, 'c9eb383bddf748212d240d90ca765415137d7994c60dd8be97bdb3adad30c682', 'models/sense-sees.onnx'),
+      part(`${SIGLIP}/onnx/text_model_q4f16.onnx`, '195b9dd5173188e8bd324e90d903d54e85e68a0ff29e1d4e79a7d8a0da053335', 'models/sense-reads.onnx'),
+      part(`${SIGLIP}/tokenizer.json`, '4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08', 'sense/words.json'),
+    ],
+  },
 ];
 
 const YTDLP = part('https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe', '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6', 'yt-dlp-2026.12.12.exe');
@@ -182,7 +203,7 @@ export async function stones(): Promise<Stone[]> {
     const now = running.get(id);
     return now ? { state: 'getting', progress: now.progress } : ready ? { state: 'ready' } : { state: failed.has(id) ? 'failed' : 'missing' };
   };
-  const [ffmpeg, link, three, painting, recording] = await Promise.all([locate('ffmpeg'), watcher(), blender(), painters(), studio()]);
+  const [ffmpeg, link, three, painting, recording, shelves] = await Promise.all([locate('ffmpeg'), watcher(), blender(), painters(), studio(), libraries()]);
   const list: Stone[] = [
     {
       id: 'engine',
@@ -242,11 +263,18 @@ export async function stones(): Promise<Stone[]> {
           },
         ]
       : []),
+    ...shelves,
   ];
   return list;
 }
 
 const announce = async (): Promise<void> => tell(await stones());
+
+/** Hands a library the key it wants, or takes it back. */
+export async function enterLibrary(id: string, value: string): Promise<void> {
+  await enter(id, value);
+  await announce();
+}
 
 export function stopStone(id: string): void {
   running.get(id)?.stop.abort();
