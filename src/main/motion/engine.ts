@@ -51,14 +51,12 @@ export interface Still {
 export interface Looked {
   stills: Still[];
   sheets: string[];
-  notes: string[];
 }
 
 interface SnapshotAnswer {
   outputDir: string;
   frames: Still[];
   contactSheets?: string[];
-  review?: { sheets: { beats?: string[]; seams?: string[]; phone?: string[] }; notes?: string[] };
 }
 
 let looks = 0;
@@ -77,14 +75,14 @@ async function tidy(film: Film): Promise<void> {
   }
 }
 
-/** Pictures of the film: at given moments, evenly over a stretch, or the review sheets (every scene, every cut). */
-export function look(film: Film, what: { at?: number[]; range?: [number, number]; count?: number; review?: boolean; page?: string }, signal?: AbortSignal): Promise<Looked> {
+/** Pictures of the film: at given moments, or evenly over a stretch of it. */
+export function look(film: Film, what: { at?: number[]; range?: [number, number]; count?: number; page?: string }, signal?: AbortSignal): Promise<Looked> {
   return inTurn(async () => {
     const out = newLook(film);
-    // Moments spread over the whole film or a part of it are moments too. Only the sheets of the review need everything.
+    // Moments spread over the whole film or a part of it are moments too: nothing else is drawn.
     const [from, to] = what.range ?? [0, film.timeline?.duration ?? 0];
     const count = what.count ?? 8;
-    const at = what.at?.length ? what.at : !what.review && !what.page && to > from ? Array.from({ length: count }, (_, i) => from + ((i + 0.5) * (to - from)) / count) : null;
+    const at = what.at?.length ? what.at : !what.page && to > from ? Array.from({ length: count }, (_, i) => from + ((i + 0.5) * (to - from)) / count) : null;
     const drawable = await developed(film, what.page ?? null, at ? { at } : {});
     const args = ['snapshot', drawable.page, '--json', '-o', out];
     if (at) {
@@ -93,16 +91,11 @@ export function look(film: Film, what: { at?: number[]; range?: [number, number]
       if (what.range) {
         args.push('--range', what.range.map((time) => String(Math.round(time * 1000) / 1000)).join(','));
       }
-      args.push(...(what.review ? ['--review'] : ['--frames', String(what.count ?? 8)]));
+      args.push('--frames', String(what.count ?? 8));
     }
     const data = answer<SnapshotAnswer>(await engine(film, args, { timeout: 180_000, signal }).finally(drawable.done));
     void tidy(film);
-    const { beats = [], seams = [], phone = [] } = data.review?.sheets ?? {};
-    return {
-      stills: data.frames,
-      sheets: what.review ? [...beats, ...seams.slice(0, 6), ...phone.slice(0, 1)] : (data.contactSheets ?? []),
-      notes: data.review?.notes ?? [],
-    };
+    return { stills: data.frames, sheets: data.contactSheets ?? [] };
   });
 }
 

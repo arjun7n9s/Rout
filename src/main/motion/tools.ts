@@ -18,6 +18,7 @@ import { check, engineReady, look, sample, shrink, soundClips, type Exported, ty
 import { assetKind, motionResources, probe, type Film, stamp } from './films';
 import { GRADES, liftMoving, treat } from './footage';
 import { aboutGaze, aboutJumps, gazes } from './gaze';
+import { glance } from './glance';
 import { handOff } from './handoff';
 import { remember, respeed } from './hands';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
@@ -465,9 +466,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           stage.seek(from);
           return { text: `${made.stills.length} frames from ${round(from)} to ${round(to)} s, left to right. Yellow lines are scene changes${mix ? ', green is the sound' : ''}. ${aboutMurk(made.stills)}`.trim(), images, say: say(`Watched ${round(from)}–${round(to)} s`) };
         }
-        const made = await look(film, { review: true }, signal);
-        const images = made.sheets;
-        return { text: `First every scene just after its start and in its middle, then the frames around the cuts, then how it reads on a phone.${made.notes.length ? ` ${made.notes.join(' ')}` : ''} ${aboutMurk(made.stills)} Judge it like a strict editor: is every frame worth stopping on?`.replaceAll('  ', ' '), images, say: say('Looked through the film') };
+        const made = await glance(film, signal);
+        return { text: `First every shot just after it begins and in its middle, then the frames around the cuts, a row for each. ${aboutMurk(made.stills)} Judge it like a strict editor: is every frame worth stopping on, and does each cut change something?`.replaceAll('  ', ' '), images: made.sheets, say: say('Looked through the film') };
       },
       { looks: true },
     ),
