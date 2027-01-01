@@ -1,0 +1,52 @@
+<!--
+It wakes up
+group: people
+also: mascot, object with a face, arms and legs, comes alive, object character, cartoon object, rubber hose, product mascot, logo character, personification, living battery
+feels: funny, tender, one likes it at once
+use: when a thing has a part in the story: the battery that is always tired, the coin nobody wants, the packet that has to get through. Also a logo, as a mascot. In paint: 'comic' on one flat colour it is a cartoon, with its own material in a real room it is stranger and better
+not: for a thing one has to take seriously, and never all things in a film: one of them has a soul, or two who know each other
+how: first it is only what it is, for a second, large and quiet. Then legs, arms, eyes, all within four frames (studio.alive with wakes), and it is a little surprised itself. From then on it acts like a host: pose, face, looks, talks. Its trouble is the trouble of the film: a battery that gets tired says more than a bar that gets shorter. Let it look at the other thing, and at us
+sound: a pop when it wakes, a small voice without words, rubber when it moves, its own little step
+with: acts-it-out, gets-the-board, on-the-scales, chain
+see: 0.3, 0.95, 1.7, 2.5, 3.5
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #ff7a59; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #ff7a59; }
+</style>
+<div id="root" data-composition-id="comes-alive" data-width="1920" data-height="1080" data-duration="4">
+  <div id="cl-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { cell: 0.7, coin: 1.25, five: 2.05, tired: 2.95 };
+  const studio = kit.stage(tl, '#cl-studio', { look: 'soft', floor: 'matte', back: '#ff7a59', turn: -10, tilt: 6, far: 3.9, x: 0, y: 0.58, lens: 48, blur: 4, paint: 'comic', lines: '#2b0f0a', thick: 3.4, lamps: { key: '#fff3dc', rim: '#ffe3a8' }, edge: 0.18 });
+
+  // A battery and a coin. Nobody suspects anything.
+  const cell = studio.shape('can', { wide: 0.44, high: 0.84, color: '#2f9e7a' });
+  const coin = studio.shape('coin', { size: 0.74, color: '#f7c948' });
+  const max = studio.alive(cell, { x: -0.72, wakes: at.cell, colors: { shoe: '#24324f' } });
+  const eve = studio.alive(coin, { x: 0.68, ry: -6, wakes: at.coin, colors: { shoe: '#2f6fd8' } });
+
+  max.face(at.cell, 'wide');
+  max.looks(at.cell + 0.3, [3, 0.3, 2]);
+  max.looks(at.coin + 0.12, eve.part('body'));
+  eve.face(at.coin, 'wide');
+  eve.looks(at.coin + 0.2, max.part('body'));
+  eve.pose(at.coin + 0.4, 'wave', { hand: 'left' });
+
+  // They know each other. Then it remembers how long the day was.
+  max.pose(at.five, 'cheer');
+  eve.pose(at.five, 'cheer');
+  max.looks(at.tired - 0.15);
+  max.pose(at.tired, 'despair');
+  max.face(at.tired, 'sad');
+  eve.pose(at.tired + 0.3, 'offer', { hand: 'left' });
+  eve.face(at.tired + 0.3, 'puzzled');
+  window.__timelines['comes-alive'] = tl;
+})();
+</script>
+</template>
