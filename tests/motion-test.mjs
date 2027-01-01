@@ -186,6 +186,17 @@ try {
     await use('write', { path: 'compositions/fog.html', text: murk });
     const [dim, plain] = [await use('look', { scene: 'fog', at: [1] }), await use('look', { scene: 'sea', at: [1] })];
     check('it says when a frame is murky, and only then', /Murky/.test(dim) && !/Murky/.test(plain), dim.slice(0, 120));
+    // Frames are drawn in any order. What is in a hidden shot doesn't shine through it because the film was wound back.
+    const wound = `<template><style>#root { position: absolute; inset: 0; background: #000; } #late, #flag { position: absolute; inset: 0; } #flag { background: #fff; }</style><div id="root" data-composition-id="wound" data-width="1920" data-height="1080" data-duration="3"><section id="late" style="visibility:hidden"><div id="flag"></div></section></div><script>(() => { const tl = gsap.timeline({ paused: true }); tl.set('#late', { visibility: 'visible' }, 1); tl.set('#flag', { visibility: 'hidden' }, 2); window.__timelines['wound'] = tl; })();</script></template>`;
+    await use('scene', { name: 'wound', html: wound, at: [0.5, 1.5] });
+    const light = ((await now()).items.findLast((item) => item.type === 'step' && item.images?.length === 2)?.images ?? []).map((name) => spawnSync('ffmpeg', ['-v', 'error', '-i', path.join(film.path, name), '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true }).stdout?.[0]);
+    check('what is hidden stays hidden in whatever order frames are drawn', light[0] < 12 && light[1] > 230, `light ${light.join(' and ')}`);
+    const eyes = await use('look', { at: [1], eyes: true });
+    const here = !/aren't here yet/.test(eyes);
+    await click('.m-side-right [title^="Where people look"]');
+    const ring = here && (await app.waitFor("document.querySelector('.m-eyes .first.on em')?.textContent", 60000));
+    check('it knows where people look first, and shows it', !here || (/- 1 s: .+ \d+%/.test(eyes) && /^\d+%$/.test(ring)), here ? `${eyes.split('\n').at(-1).slice(0, 90)}, ring ${ring}` : 'the eyes are not here');
+    await click('.m-side-right [title^="Where people look"]');
     const faults = await use('check');
     check('it can be checked for faults', /no (errors|faults)|nothing|fine|0 /i.test(faults), faults.slice(0, 120));
     await use('render', { quality: 'standard', name: 'cut' });
@@ -219,6 +230,9 @@ try {
     const used = await use('capture', { url: `http://127.0.0.1:${server.address().port}/`, name: 'used', width: 960, height: 600, steps: [{ do: 'click', on: 'New project' }, { do: 'type', on: 'Name', text: 'Pier' }, { do: 'press', text: 'enter' }] });
     server.close();
     check('it uses a web app and films it', /click “New project” \[/.test(used) && /type “Pier”/.test(used) && /shows \[/.test(used) && existsSync(path.join(film.path, 'assets', 'used.mp4')), used.split('\n').slice(1, 6).join(' · ').slice(0, 200));
+    // A player only winds a video when it's told that it gets parts of it. Otherwise every clip shows its beginning.
+    const stands = await app.evaluate(`new Promise((done) => { const video = document.createElement('video'); video.muted = true; video.src = 'rout-film://${id}/assets/used.mp4'; video.onloadeddata = () => { video.onseeked = () => done(video.currentTime); video.currentTime = 1.5; }; video.onerror = () => done(-1); setTimeout(() => done(-2), 8000); })`);
+    check('a video can be wound in the preview', Math.abs(stands - 1.5) < 0.05, `at ${stands} s`);
     const row = spawnSync('ffmpeg', ['-v', 'error', '-i', path.join(film.path, 'assets', 'used.mp4'), '-vf', 'crop=1920:2:0:682', '-frames:v', '30', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { windowsHide: true, maxBuffer: 1e8 }).stdout;
     const ends = Array.from({ length: Math.floor((row?.length ?? 0) / (1920 * 2 * 3)) }, (_, n) => {
       const at = n * 1920 * 2 * 3;
