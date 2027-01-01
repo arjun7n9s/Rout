@@ -67,6 +67,8 @@ const ROUGH: Grade = { fps: 15, size: 0.5, pictures: 8 };
 const nameOf = ({ fps, size, pictures, at }: Grade): string =>
   at ? `at-${createHash('sha1').update(at.join()).digest('hex').slice(0, 10)}` : pictures === FINE ? `${fps}x${size}` : `rough-${fps}x${size}`;
 
+const stemOf = (src: string): string => basename(src).replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-');
+
 /** The scene's page with its shots developed, or null when it has none. */
 async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | null> {
   const html = await readFile(film.path(src), 'utf8').catch(() => '');
@@ -87,8 +89,7 @@ async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | 
     const placed = film.timeline?.clips.find((clip) => clip.src === src);
     hash.update(JSON.stringify(placed ? heardDuring(film.spoken, placed.start, placed.duration) : film.spoken));
   }
-  const stem = basename(src).replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-');
-  const version = `${stem}.${hash.digest('hex').slice(0, 14)}`;
+  const version = `${stemOf(src)}.${hash.digest('hex').slice(0, 14)}`;
   const key = `${version}-${nameOf(grade)}`;
   const page = film.own('takes', key, 'scene.html');
   if (existsSync(page)) {
@@ -116,21 +117,35 @@ async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | 
     await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, pins, grade.fps, seconds));
     await rm(film.own('takes', key), { recursive: true, force: true });
     await rename(draft, film.own('takes', key));
-    void forget(film, stem);
+    void forget(film);
     return page;
   })();
   making.set(page, work);
   return work.finally(() => making.delete(page));
 }
 
-/** Of every scene, only the takes of its last few versions are worth their space. */
-async function forget(film: Film, stem: string): Promise<void> {
+/** How many versions of a scene are worth their space: a take in full is tens of megabytes. */
+const WORTH = { full: 2, rough: 1, at: 4 };
+
+/** Clears the takes of older versions, and those of scenes the film doesn't have any more. */
+async function forget(film: Film): Promise<void> {
   const folder = film.own('takes');
-  const names = (await readdir(folder).catch(() => [])).filter((name) => name.startsWith(`${stem}.`) && !name.endsWith('.making'));
+  const names = (await readdir(folder).catch(() => [])).filter((name) => !name.endsWith('.making'));
   const dated = await Promise.all(names.map(async (name) => ({ name, at: (await stat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0 })));
-  const newest = dated.sort((a, b) => b.at - a.at);
-  const some = (kind: RegExp, count: number) => newest.filter(({ name }) => kind.test(name)).slice(count);
-  await Promise.all([...some(/-\d+x[\d.]+$/, 3), ...some(/-rough-/, 1), ...some(/-at-/, 4)].map(({ name }) => rm(join(folder, name), { recursive: true, force: true })));
+  const scenes = new Set((film.timeline?.clips ?? []).flatMap((clip) => (clip.src ? [stemOf(clip.src)] : [])));
+  const seen = new Map<string, number>();
+  const old = dated
+    .sort((a, b) => b.at - a.at)
+    .filter(({ name, at }) => {
+      const [, stem, kind] = /^(.+)\.[0-9a-f]{14}-(rough|at)?/.exec(name) ?? [];
+      if (!stem || (!scenes.has(stem) && Date.now() - at > 3_600_000)) {
+        return true;
+      }
+      const group = `${stem} ${kind}`;
+      seen.set(group, (seen.get(group) ?? 0) + 1);
+      return (seen.get(group) as number) > WORTH[(kind ?? 'full') as keyof typeof WORTH];
+    });
+  await Promise.all(old.map(({ name }) => rm(join(folder, name), { recursive: true, force: true })));
 }
 
 export interface Drawable {
