@@ -24,6 +24,8 @@ export function startBench(): void {
   app.setPath('userData', process.env.ROUT_BENCH_DATA || join(app.getPath('temp'), 'rout-bench'));
   app.commandLine.appendSwitch('force_high_performance_gpu');
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+  // Memory several threads share: only Rout's own code runs here, and the narrator is many times faster with it.
+  app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
   protocol.registerSchemesAsPrivileged([{ scheme: 'bench', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }, DARKROOM_SCHEME]);
   app.on('window-all-closed', () => app.exit(0));
 

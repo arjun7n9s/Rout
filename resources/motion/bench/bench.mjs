@@ -45,7 +45,7 @@ async function ortReady(home) {
   runner ??= (async () => {
     const ort = await import(`${file(`${home}/runner/ort.jspi.bundle.min.mjs`)}`);
     ort.env.wasm.wasmPaths = { wasm: file(`${home}/runner/ort-wasm-simd-threaded.jspi.wasm`), mjs: file(`${home}/runner/ort-wasm-simd-threaded.jspi.mjs`) };
-    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.numThreads = typeof SharedArrayBuffer === 'undefined' ? 1 : Math.min(6, Math.max(1, Math.floor(navigator.hardwareConcurrency / 2)));
     ort.env.logLevel = 'error';
     return ort;
   })();
@@ -645,13 +645,13 @@ function breaths(text) {
 }
 
 async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
-  const [ort, model] = await session(home, 'kokoro', false);
+  const [ort, model] = await session(home, 'narrator', false);
   letters ??= await (await fetch('letters.json')).json();
   reader ??= makeReader(await (await read(`${home}/voice/us_gold.json`)).json(), await (await read(`${home}/voice/us_silver.json`)).json());
   const styles = await voice(home, name);
   const pieces = [];
   const unknown = new Set();
-  const lines = [];
+  const [lines, words] = [[], []];
   let length = Math.round(RATE * 0.06);
   for (const breath of breaths(text)) {
     if (breath === '\n') {
@@ -660,7 +660,9 @@ async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
     }
     const said = reader(breath);
     said.unknown.forEach((word) => unknown.add(word));
-    const ids = [...said.sounds].map((sound) => letters[sound]).filter((id) => id !== undefined).slice(0, 500);
+    // Which sounds of the line the voice knows, and where in the line each of them stands.
+    const known = Array.from(said.sounds.matchAll(/./gsu)).flatMap(({ 0: sound, index }) => (letters[sound] === undefined ? [] : [{ id: letters[sound], index }])).slice(0, 500);
+    const ids = known.map(({ id }) => id);
     if (!ids.length) {
       continue;
     }
@@ -670,7 +672,10 @@ async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
       style: new ort.Tensor('float32', style, [1, 256]),
       speed: new ort.Tensor('float32', Float32Array.of(speed), [1]),
     });
-    const wave = made[model.outputNames[0]].data;
+    const wave = made.waveform.data;
+    // How long each sound lasts, in steps of a fortieth of a second. The first and the last are the quiet round the line.
+    const steps = Array.from(made.durations.data, Number);
+    const begins = steps.map((_, i) => steps.slice(0, i).reduce((sum, step) => sum + step, 0) / 40);
     let first = 0;
     let last = wave.length;
     while (first < last && Math.abs(wave[first]) < 0.006) {
@@ -687,6 +692,11 @@ async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
       take[take.length - 1 - i] *= i / 240;
     }
     lines.push({ text: breath, start: length / RATE, end: (length + take.length) / RATE });
+    const moment = (i) => Math.round((length / RATE + Math.min(take.length / RATE, Math.max(0, (begins[i] ?? begins.at(-1)) - first / RATE))) * 1000) / 1000;
+    for (const { text: word, from, to } of said.words) {
+      const inside = known.flatMap(({ index }, i) => (index >= from && index < to ? [i + 1] : []));
+      if (inside.length) words.push({ text: word, start: moment(inside[0]), end: moment(inside.at(-1) + 1) });
+    }
     pieces.push([length, take]);
     length += take.length + Math.round(RATE * (/[.!?…]["')\]]*$/.test(breath) ? 0.2 : 0.09));
   }
@@ -714,7 +724,7 @@ async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
     pcm[i] = Math.round(32767 * (Math.abs(value) > 0.7 ? Math.sign(value) * (0.7 + 0.25 * Math.tanh((Math.abs(value) - 0.7) / 0.25)) : value));
   }
   await write(out, new Blob([wavHeader(pcm.length, RATE), pcm]));
-  return { seconds: all.length / RATE, unknown: [...unknown], lines };
+  return { seconds: all.length / RATE, unknown: [...unknown], lines, words };
 }
 
 function wavHeader(samples, rate) {

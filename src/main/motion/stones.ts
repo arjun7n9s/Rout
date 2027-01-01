@@ -54,11 +54,12 @@ const FETCHED: Fetched[] = [
   {
     id: 'voice',
     name: 'Voices',
-    what: 'Nine English narrators that speak offline. Kokoro',
+    what: 'Nine English narrators that speak offline, with the time of every word. Kokoro',
     megabytes: 121,
     parts: [
       ...RUNNER,
-      part(`${KOKORO}/onnx/model_quantized.onnx`, 'fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478', 'models/kokoro.onnx'),
+      // This one also says how long each sound lasts, so Rout knows when every word is spoken.
+      part('https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped/resolve/dd4401a9add81ac692d20e240d22ec9dda82cc29/onnx/model_quantized.onnx', 'c0c02b3299fd97c34ea92a98e6d41eaa1a739c8f77bf685aac34bd7b34c1132c', 'models/narrator.onnx'),
       part(`${MISAKI}/us_gold.json`, 'dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f', 'voice/us_gold.json'),
       part(`${MISAKI}/us_silver.json`, 'de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475', 'voice/us_silver.json'),
       part(`${KOKORO}/voices/af_heart.bin`, 'd583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b', 'voice/af_heart.bin'),
