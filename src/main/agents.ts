@@ -3,6 +3,7 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,6 +11,9 @@ import * as acp from '@agentclientprotocol/sdk';
 import type { AgentAvailability, AgentEvent, AgentHint, AgentId, AuthMethodInfo, ContextRequest, PromptArgs } from '../shared/types';
 import { hideChildConsole } from './console';
 import { hubServers, previewContext, promptBrief, type McpServer } from './hub';
+
+/** Where Codex keeps its sign-in and plugins: it can be told to live somewhere else. */
+export const codexHome = (): string => process.env.CODEX_HOME || join(homedir(), '.codex');
 
 export interface LaunchSpec {
   label: string;

@@ -5,6 +5,7 @@ import { readdir, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Stone } from '../../shared/motion';
+import { codexHome } from '../agents';
 import { enter, libraries } from './accounts';
 import { engineReady } from './engine';
 import { WHISPER_FOLDER } from './hear';
@@ -177,7 +178,7 @@ export type PainterId = 'codex' | 'antigravity' | 'grok-build';
 export async function painters(): Promise<Array<{ id: PainterId; name: string; ready: boolean; detail: string }>> {
   const home = homedir();
   const list: Array<{ id: PainterId; name: string; command: string; with: string; signedIn: boolean }> = [
-    { id: 'codex', name: 'Codex', command: 'codex', with: 'your ChatGPT plan', signedIn: existsSync(join(home, '.codex', 'auth.json')) },
+    { id: 'codex', name: 'Codex', command: 'codex', with: 'your ChatGPT plan', signedIn: existsSync(join(codexHome(), 'auth.json')) },
     { id: 'antigravity', name: 'Antigravity', command: 'agy', with: 'your Google plan', signedIn: existsSync(join(home, '.gemini')) },
     { id: 'grok-build', name: 'Grok Build', command: 'grok', with: 'your Grok plan', signedIn: existsSync(join(home, '.grok', 'auth.json')) },
   ];
@@ -191,7 +192,7 @@ export async function painters(): Promise<Array<{ id: PainterId; name: string; r
 
 /** Some ChatGPT plans come with a sound studio: music, effects and voices, recorded on request. Codex is the door to it. */
 export async function studio(): Promise<boolean> {
-  const home = join(homedir(), '.codex');
+  const home = codexHome();
   if (!existsSync(join(home, 'auth.json')) || !(await locate('codex'))) {
     return false;
   }

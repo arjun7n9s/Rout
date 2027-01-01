@@ -7,6 +7,7 @@ import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { UsageAccount, UsageReport } from '../shared/types';
+import { codexHome } from './agents';
 import { WEB_PARTITION } from './browser';
 import { getSecret } from './secrets';
 
@@ -155,7 +156,7 @@ async function codex(): Promise<UsageAccount> {
     signIn: 'terminal',
   };
   const auth = await readJson<{ OPENAI_API_KEY?: string | null; tokens?: { access_token?: string; id_token?: string; account_id?: string } }>(
-    join(home, '.codex', 'auth.json'),
+    join(codexHome(), 'auth.json'),
   );
   if (!auth?.tokens?.access_token) {
     if (auth?.OPENAI_API_KEY) {

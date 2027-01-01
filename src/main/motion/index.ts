@@ -7,7 +7,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import type { DirectorInfo, FilmState, FilmSummary, FirstCut, FilmView, MotionEvent, MotionItem, Speeds, Stone, Subject, Technique, TimelineEdit } from '../../shared/motion';
 import type { Righted } from '../../shared/shot';
 import type { AgentId } from '../../shared/types';
-import { LAUNCH } from '../agents';
+import { codexHome, LAUNCH } from '../agents';
 import { restBench } from './bench';
 import { asScene, fitting, GROUPS, techniques, unlearn } from './craft';
 import { balanced } from './desk';
@@ -53,8 +53,7 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     } catch {
       // Nothing chosen yet.
     }
-    const home = homedir();
-    return existsSync(join(home, '.codex', 'auth.json')) || !existsSync(join(home, '.claude', '.credentials.json')) ? 'codex' : 'claude-code';
+    return existsSync(join(codexHome(), 'auth.json')) || !existsSync(join(homedir(), '.claude', '.credentials.json')) ? 'codex' : 'claude-code';
   };
 
   serveFilms(films);
