@@ -196,8 +196,8 @@ export function makeReader(gold, silver) {
   /** The sounds of a sentence. [Rout](/ɹˈWt/) says a word a certain way. */
   return function read(text) {
     const unknown = new Set();
-    const given = [];
-    const marked = text.replace(/\[([^\]]+)\]\(\/([^)]*)\/\)/g, (_, _word, sounds) => `\u0001${given.push(sounds) - 1}\u0001`);
+    const [given, names] = [[], []];
+    const marked = text.replace(/\[([^\]]+)\]\(\/([^)]*)\/\)/g, (_, name, sounds) => `\u0001${names.push(name) && given.push(sounds) - 1}\u0001`);
     const tokens = spellOut(marked.replace(/\u0001(\d+)\u0001/g, (_, index) => ` \u0001${String.fromCharCode(97 + Number(index))} `)).match(/\u0001[a-z]|[A-Za-z]+(?:'[A-Za-z]+)*|[;:,.!?—…"()]/g) ?? [];
     const isWord = (token) => /^[A-Za-z\u0001]/.test(token ?? '');
     const said = new Array(tokens.length);
@@ -218,7 +218,16 @@ export function makeReader(gold, silver) {
       const first = [...said[i]].find((sound) => sound !== 'ˈ' && sound !== 'ˌ');
       next = first ? VOWELS.has(first) || first === 'ɐ' : null;
     }
-    const sounds = said.map((sound, i) => (isWord(tokens[i]) && i ? ` ${sound}` : tokens[i] === '—' ? ' —' : sound)).join('').trim();
-    return { sounds: /[.!?…]$/.test(sounds) ? sounds : `${sounds}.`, unknown: [...unknown] };
+    // Every word with the place where its sounds begin, so that somebody who knows how long each sound lasts knows when it is said.
+    const words = [];
+    let sounds = '';
+    said.forEach((sound, i) => {
+      const gap = (isWord(tokens[i]) && sounds) || tokens[i] === '—' ? ' ' : '';
+      if (isWord(tokens[i])) {
+        words.push({ text: tokens[i][0] === '\u0001' ? names[tokens[i].charCodeAt(1) - 97] : tokens[i], from: sounds.length + gap.length, to: sounds.length + gap.length + sound.length });
+      }
+      sounds += gap + sound;
+    });
+    return { sounds: /[.!?…]$/.test(sounds) ? sounds : `${sounds}.`, unknown: [...unknown], words };
   };
 }
