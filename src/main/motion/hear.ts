@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
+import { settled } from './breath';
 import { engineReady, soundClips, writeSound } from './engine';
 import type { Film } from './films';
 import { probe } from './films';
@@ -115,7 +116,7 @@ export function transcribe(path: string, folder: string, language = 'auto', sign
     throw new Error("Rout can't write down speech yet. Get Ears from the Tools panel in Motion.");
   }
   const small = /-en\.bin$/.test(model);
-  return kept(path, folder, `words ${language} ${small ? 'en' : 'all'}`, async () => {
+  return kept(path, folder, `said ${language} ${small ? 'en' : 'all'}`, async () => {
     const stem = join(folder, `words-${randomUUID()}`);
     await mkdir(folder, { recursive: true });
     try {
@@ -203,11 +204,10 @@ export function alignTo(script: string, heard: Word[]): Word[] {
   });
 }
 
-/** Whisper lets each word run until the next begins. Listen where the voice really starts and stops. */
+/** The transcriber is up to half a second off. Lay what it heard on the recording itself. */
 async function settle(path: string, words: Word[]): Promise<Word[]> {
-  const rate = 16_000;
   const step = 160;
-  const wave = await samples(path, rate);
+  const wave = await samples(path, 16_000);
   const level = Array.from({ length: Math.ceil(wave.length / step) }, (_, i) => {
     let power = 0;
     for (let j = i * step; j < Math.min(wave.length, (i + 1) * step); j++) {
@@ -216,7 +216,7 @@ async function settle(path: string, words: Word[]): Promise<Word[]> {
     return Math.sqrt(power / step);
   });
   const quiet = Math.max(0.003, (level.toSorted((a, b) => a - b)[Math.floor(level.length * 0.9)] ?? 0) * 0.07);
-  return words.map((word) => {
+  return settled(words, level).map((word) => {
     let start = Math.round(word.start * 100);
     let end = Math.max(start + 1, Math.round(word.end * 100));
     while (start < end - 5 && (level[start] ?? 0) < quiet) {

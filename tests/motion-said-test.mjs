@@ -1,5 +1,6 @@
 // What is said and when, and whether the picture goes along. Usage: node --import ./tests/ts-hooks.mjs tests/motion-said-test.mjs
 import assert from 'node:assert/strict';
+import { settled } from '../src/main/motion/breath.ts';
 import { arrivals, findSaid, fitting, newness, phrasesOf, saidScript, SMALL, spanOf, spokenIn, spreadOver } from '../src/main/motion/said.ts';
 
 const clip = (more) => ({ id: 'voice', kind: 'audio', src: 'assets/voice.wav', start: 2, duration: 4, from: 0, rate: 1, hidden: false, ...more });
@@ -37,6 +38,17 @@ const spread = spreadOver([{ text: 'A very long sentence, here.', start: 1, end:
 assert.equal(spread.length, 5);
 assert.ok(spread[0][1] === 1 && spread.at(-1)[2] <= 3 && spread.every(([, a, b], i) => b > a && (i === 0 || a >= spread[i - 1][1])));
 console.log('PASS  what is said comes in phrases, and words without times get some');
+
+// Three breaths: where they are is in the sound, and what was heard is up to half a second off.
+const breaths = [[20, 110], [160, 200], [260, 330]];
+const level = Array.from({ length: 400 }, (_, i) => (breaths.some(([a, b]) => i >= a && i < b) ? 0.1 + 0.03 * Math.sin(i) : 0.0005));
+const heard = [['Two', 0, 0.3], ['people', 0.3, 0.7], ['met.', 0.7, 1.5], ['Copy.', 1.9, 2.3], ['Then', 2.3, 2.9], ['paste.', 2.9, 3.6]].map(([text, start, end]) => ({ text, start, end }));
+const now = settled(heard, level);
+assert.deepEqual([now[0].start, now[3].start, now[4].start], [0.2, 1.6, 2.6], JSON.stringify(now));
+assert.ok(now.every(({ start, end }, i) => end > start && (i === 0 || start >= now[i - 1].start)));
+// Music under it: it never gets quiet, and what was heard stands.
+assert.deepEqual(settled(heard, Array.from({ length: 3000 }, (_, i) => 0.1 + 0.02 * Math.sin(i / 5))), heard);
+console.log('PASS  words start where the voice starts after a breath');
 
 // Grey, then something appears at one second, then the camera slides, then a cut at three.
 const size = SMALL.wide * SMALL.high * 3;
