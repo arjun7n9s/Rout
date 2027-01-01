@@ -47,8 +47,8 @@ import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
-import { aboutKickers, aboutManners, aboutScript, habitsOf, wornMusic } from './habits';
-import { aboutDraft, draftsUnder, insteadOf, layOut, standIns, takePlace, tidyExamples, unmarked } from './draft';
+import { aboutKickers, aboutManners, aboutScript, habitsOf, headlineOf, headlinesSoFar, wornMusic } from './habits';
+import { aboutDraft, aboutHanding, draftsUnder, HELD, insteadOf, layOut, standIns, takePlace, tidyExamples, unmarked, type Laid } from './draft';
 import { astray, beginnings, drawnSeconds, isStudio, madeOf, planOf, refused, sharesIn, strays, wantedDrawn, WORLDS } from './worlds';
 
 export interface StepEnd {
@@ -65,6 +65,10 @@ export interface Stage {
   board: (plan: Plan) => void;
   movie: (made: Exported) => void;
   seek: (time: number) => void;
+  /** Has the shots of a plan made one by one, each in a conversation of its own. False: whoever plans them makes them too. */
+  hand?: (laid: Laid[], weak: string[]) => boolean;
+  /** Whether a scene, or anything in this stretch of the film, waits for that. */
+  held?: (src?: string, start?: number, seconds?: number) => boolean;
   /** What the person asked for lately, and which agent works on it. */
   wish: () => { agent: AgentId; wish: string };
 }
@@ -222,6 +226,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
   const knows = new Set<string>();
   /** Whether the first lines of a studio scene were handed out. */
   let begun = false;
+  /** The headline each scene has that was looked at, and '' for one without. */
+  const headlines = new Map<string, string>();
   const shares = async (): Promise<{ line: string; note: string }> => sharesIn(film, (await styleOf(film))?.style?.drawn || undefined);
   let nextFind = 1;
   const shown = (name: string): string => film.own('looks', 'shown', `${stamp()}-${name}.jpg`);
@@ -520,6 +526,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           html = html.replace(/(data-composition-id\s*=\s*["'][^"']*["'][^>]*?data-duration\s*=\s*["'])[\d.]+/i, (_, before: string) => `${before}${length}`);
         }
         const placed = film.timeline?.clips.find((clip) => clip.src === src);
+        if (stage.held?.(src, start, length ?? placed?.duration)) {
+          throw new Error(HELD);
+        }
         // A drawing where the plan has a thing doesn't get into the film. Small changes to one that is there already do.
         if (!text(args.from) && typeof args.html === 'string' && !wantedDrawn(film) && !(await styleOf(film))?.style?.drawn) {
           const from = start ?? placed?.start;
@@ -565,7 +574,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const off = clip ? astray(madeOf(html), clip.start, clip.duration, await planOf(film)) : '';
           const errors = [...(off ? [off] : []), ...slips.faults, ...found.errors];
           const head = aboutKickers(read, film.timeline?.width ?? 1920, 1);
-          const weigh = [...(head ? [head] : []), ...slips.weigh, ...warnings.slice(0, 6), ...aboutManners(html)];
+          const titles = read.map((still) => headlineOf(still)).filter(Boolean);
+          headlines.set(src, titles.length > read.length / 3 ? titles[0] : '');
+          const talk = film.spoken.length && clip ? headlinesSoFar((film.timeline?.clips ?? []).flatMap((one) => (one.kind === 'scene' && one.src ? [headlines.get(one.src)] : [])), headlines.get(src) ?? '') : '';
+          const weigh = [...(head ? [head] : []), ...(talk ? [talk] : []), ...slips.weigh, ...warnings.slice(0, 6), ...aboutManners(html)];
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));
@@ -1749,6 +1761,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       async (args, signal) => {
         const all = (Array.isArray(args.edits) ? args.edits : []) as Array<TimelineEdit | ({ op: 'speed'; id: string } & Speeds)>;
         const edits = all.filter((edit): edit is TimelineEdit => edit.op !== 'speed');
+        if (all.some((edit) => 'id' in edit && stage.held?.(film.timeline?.clips.find(({ id }) => id === edit.id)?.src))) {
+          throw new Error(`${HELD} Other shots, or other times for them: storyboard again, with all of it.`);
+        }
         if (edits.length) {
           await film.edit(edits, 'agent', 'Changed the timeline');
         }
@@ -1884,15 +1899,16 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         // Whoever plans a studio has to know what it can do before the plan stands.
         const studio = shots.filter(({ world }) => isStudio(world)).length;
         const laid = await layOut(film, shots, voice);
-        const draft = laid.length ? `\n\n${aboutDraft(laid, shots)}` : '';
+        const handed = laid.length > 0 && Boolean(stage.hand?.(laid, weak));
+        const draft = laid.length ? `\n\n${handed ? aboutHanding(laid, shots) : aboutDraft(laid, shots)}` : '';
         const begin = studio && !begun && !laid.length ? `\n\n${beginnings(shots)}\nscene with from starts from one that moves already. What is planned as lab or table and comes as a drawing is a fault.` : '';
         begun ||= studio > 0;
-        const how = studio && !knows.has('3d') ? `\n\n${plural(studio, 'shot')} in the studio. This is what it can do:\n\n${await guide('3d')}` : '';
+        const how = studio && !handed && !knows.has('3d') ? `\n\n${plural(studio, 'shot')} in the studio. This is what it can do:\n\n${await guide('3d')}` : '';
         if (how) {
           knows.add('3d');
         }
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures and models now, all in one go, then go through it scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + draft + there + more + begin + how,
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures and models now, all in one go${handed ? '' : ', then go through it scene by scene, the peak first'}.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + draft + there + more + begin + how,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },

@@ -17,7 +17,7 @@ type Thought = Extract<MotionItem, { type: 'thought' }>;
 type Of<T extends MotionItem['type']> = Extract<MotionItem, { type: T }>;
 
 const ICONS: Record<string, IconName> = {
-  film: 'motion', scene: 'motion', look: 'eye', check: 'check', listen: 'ear', watch: 'film', find: 'search', get: 'download', imagine: 'palette', cutout: 'cutout', depth: 'cube', footage: 'scissors',
+  film: 'motion', scene: 'motion', shot: 'film', look: 'eye', check: 'check', listen: 'ear', watch: 'film', find: 'search', get: 'download', imagine: 'palette', cutout: 'cutout', depth: 'cube', footage: 'scissors',
   capture: 'globe', speak: 'mic', sound: 'wave', music: 'music', blender: 'cube', timeline: 'motion', render: 'film', ask: 'help', storyboard: 'openPanes', pace: 'gauge', stranger: 'eye', mix: 'sliders', craft: 'film', track: 'pin', talk: 'mic', remember: 'brain', edit: 'mark', read: 'file', run: 'terminal', web: 'globe', think: 'brain',
 };
 

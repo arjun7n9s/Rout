@@ -289,6 +289,23 @@ shade = revolve([(0.2,1.5),(0.55,1.0),(0.53,1.0),(0.18,1.5)], segs=48) | mat("li
     check('whoever works on it takes the mark off', /phone\.html is written and plays from 8 to 10/.test(own) && !touched.includes('kit-draft') && touched.includes('Home in'), own.slice(0, 110));
     await use('timeline', { edits: [{ op: 'remove', id: 'coins' }, { op: 'remove', id: 'phone' }] });
     await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
+
+    // Five shots and more are made one by one, each in a conversation of its own, and then the film comes back.
+    const wishes = [['Two clocks run apart', 'clocks', 'out-of-step'], ['A signal runs to the phone', 'signal', 'how-far'], ['Balls of glass meet', 'balls', 'where-they-meet'], ['The same clock again', 'clock', 'out-of-step'], ['Coins pile up', 'coins', 'growing']];
+    const before = (await now()).items.length;
+    const five = { shots: wishes.map(([see, thing, technique], i) => ({ from: 6 + i, to: 7 + i, see, world: 'lab', things: [thing], technique })) };
+    await app.evaluate("document.getElementById('m-say').focus()");
+    await app.send('Input.insertText', { text: `storyboard ${JSON.stringify(five)}` });
+    await enter();
+    const shots = await app.waitFor(`window.rout.motion.open('${id}').then(({ items }) => { const made = items.slice(${before}).filter((item) => item.type === 'step' && item.tool === 'shot'); return made.length >= 5 && made.every(({ state }) => state !== 'running') && made; })`, 420000, 500);
+    await app.evaluate(`window.rout.motion.stop('${id}')`);
+    await app.waitFor(`window.rout.motion.open('${id}').then(({ director }) => director.state === 'idle')`, 30000);
+    const names = shots.map(({ title }) => title.split(': ')[1]);
+    const pages = names.map((name) => readFileSync(path.join(film.path, 'compositions', `${name}.html`), 'utf8'));
+    check('every shot of a plan is made by itself', shots.length === 5 && shots.every(({ state, images }) => state === 'done' && images?.length === 1) && pages.every((html) => html.includes('made by itself') && !html.includes('kit-draft')), shots.map(({ title, detail }) => `${title}: ${detail}`).join(' | ').slice(0, 160));
+    check('what the others wait for is made first', names[0] === 'clocks' && names.indexOf('clock') > 2, names.join(', '));
+    await use('timeline', { edits: names.map((name) => ({ op: 'remove', id: name })) });
+    await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
   } else {
     console.log("SKIP  drawing, checking and writing: Motion's tools aren't here (set ROUT_MOTION_TOOLS)");
   }

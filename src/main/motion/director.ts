@@ -2,7 +2,7 @@
 // carries what they point at, keeps a way back before every turn, and looks the work over before calling it done.
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import type { ContentBlock, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionNotification } from '@agentclientprotocol/sdk';
 import type { DirectorInfo, MotionEvent, MotionItem, MotionOption } from '../../shared/motion';
@@ -10,6 +10,7 @@ import type { AgentId } from '../../shared/types';
 import { describeError, explain, isAuthError, LAUNCH } from '../agents';
 import { onBench } from './bench';
 import type { Plan } from './board';
+import { backInHand, Crew, FEWEST, type Row, type Task } from './crew';
 import { clarity, HEARD, seats } from './desk';
 import { check, engineReady, look, shrink, type Checked, type Exported } from './engine';
 import { assetKind, motionResources, type Film, stamp } from './films';
@@ -19,6 +20,7 @@ import { stones } from './stones';
 import type { Take } from './takes';
 import { backAt } from '../later';
 import { aboutReading, aboutTemplate, ownWords, readStills } from './reader';
+import { opinionInWords, secondOpinion } from './second';
 import { remarksInWords, strangersView, understood } from './stranger';
 import { judge, paceOfFilm, paceOfReference } from './study';
 import { hints, styleOf } from './craft';
@@ -26,7 +28,7 @@ import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd 
 import { aboutMood, aboutMurk } from './values';
 import { tellingInWords, tellingOf } from './telling';
 import { standIns } from './draft';
-import { aboutKickers, habitsOf, inTheMiddle } from './habits';
+import { aboutHeadlines, aboutKickers, habitsOf, inTheMiddle } from './habits';
 import { planOf, sharesIn, strays } from './worlds';
 
 interface Kept {
@@ -37,6 +39,8 @@ interface Kept {
   briefs?: Partial<Record<AgentId, string>>;
   trusted: boolean;
   items: MotionItem[];
+  /** The shots of the plan that are made one by one, and how far they are. */
+  crew?: Task[];
 }
 
 interface Message {
@@ -44,6 +48,8 @@ interface Message {
   files: string[];
   /** Rout's own words, not the person's: what the turn is about, for the list of versions. */
   about?: string;
+  /** The plan was used up in between, and it goes on where it stopped. */
+  goesOn?: boolean;
 }
 
 const OWN_TOOL = /\bmotion\b|mcp__motion/i;
@@ -68,8 +74,12 @@ export class Director {
   private live: { agent?: string; thought?: string } = {};
   private saving: NodeJS.Timeout | null = null;
   private stopped = false;
-  /** While somebody else watches the film. */
+  /** While somebody else watches the film, or reads its plan. */
   private watching: AbortController | null = null;
+  /** While the shots are made. */
+  private crew: Crew | null = null;
+  /** What Rout still has to say about a plan that came in this turn. */
+  private planned: string[] | null = null;
   private busy: Promise<void> | null = null;
   /** Until a used-up plan is good again. */
   private later: NodeJS.Timeout | null = null;
@@ -254,6 +264,13 @@ export class Director {
       movie: (movie) => this.showMovie(movie),
       wish: () => this.wish(),
       seek: (time) => this.emit({ type: 'seek', film: this.film.id, time }),
+      hand: (laid, weak) => {
+        this.kept.crew = laid.length < FEWEST ? undefined : laid.map(({ shot, name, from, to, technique }): Task => ({ shot, name, from, to, ...(technique ? { technique } : {}), state: 'open' }));
+        this.planned = this.kept.crew ? weak : null;
+        this.save();
+        return Boolean(this.kept.crew);
+      },
+      held: (src, start, seconds = 0) => this.toMake.some(({ name, from, to }) => src === `compositions/${name}.html` || (start !== undefined && Math.min(to, start + seconds) - Math.max(from, start) > (to - from) / 2)),
     });
     await describeGuides(tools);
     this.server?.close();
@@ -371,6 +388,17 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
 
   // ---- turns ---------------------------------------------------------------------------------------------------------
 
+  /** Shots of the plan nobody has made yet. */
+  private get toMake(): Task[] {
+    return (this.kept.crew ?? []).filter(({ state }) => state === 'open');
+  }
+
+  /** What the last plan says about itself. */
+  private plan(): { idea?: string; thread?: string } {
+    const board = this.kept.items.findLast((item) => item.type === 'board');
+    return board?.type === 'board' ? { ...(board.idea ? { idea: board.idea } : {}), ...(board.thread ? { thread: board.thread } : {}) } : {};
+  }
+
   /** A message from the person. While the agent works it waits its turn, or goes in at once with `now`. */
   async send(text: string, files: string[], now = false): Promise<void> {
     const placed = await this.film.bringIn(files);
@@ -414,7 +442,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       this.forget();
       if (!this.busy) {
         this.note('There is room in the plan again. Going on.');
-        this.begin({ text: `<rout>\nThe person's plan was used up in the middle of your turn, and it is good again. See with film how far it got, and finish what you were asked for: “${this.wish().wish.slice(-1200)}” Don't start over, and don't talk about the break.\n</rout>`, files: [], about: 'Went on by itself' });
+        this.begin({ text: `<rout>\nThe person's plan was used up in the middle of your turn, and it is good again. See with film how far it got, and finish what you were asked for: “${this.wish().wish.slice(-1200)}” Don't start over, and don't talk about the break.\n</rout>`, files: [], about: 'Went on by itself', goesOn: true });
       }
     }, process.env.ROUT_TEST ? 3000 : Math.max(30_000, at - Date.now() + 40_000));
   }
@@ -518,21 +546,35 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     const { film } = this;
     this.stopped = false;
     const startVersion = film.version;
-    const before = await this.scenesNow();
-    let [judged, held] = [0, false];
+    let before = await this.scenesNow();
+    let [judged, held, mended] = [0, false, 0];
+    this.planned = null;
     try {
       const made = await this.open();
       film.agentWorking = true;
       this.status('working', this.nameOf(made));
-      let blocks = await this.blocks(message, true);
-      for (let round = 0; ; round++) {
-        const answer = await made.agent.request('session/prompt', { sessionId: this.session as string, prompt: blocks });
-        this.endLive();
-        if (answer.stopReason === 'refusal') {
-          this.note('The agent declined this.', 'bad');
+      // Shots that were being made go on first. Whoever planned them has nothing to do until they are there.
+      let blocks = message.goesOn && this.toMake.length ? null : await this.blocks(message, true);
+      for (;;) {
+        if (blocks) {
+          const answer = await made.agent.request('session/prompt', { sessionId: this.session as string, prompt: blocks });
+          this.endLive();
+          if (answer.stopReason === 'refusal') {
+            this.note('The agent declined this.', 'bad');
+          }
+          if (this.stopped || answer.stopReason === 'cancelled' || film.version === startVersion || this.kept.items.at(-1)?.type === 'choice') {
+            break;
+          }
         }
-        if (this.stopped || answer.stopReason === 'cancelled' || film.version === startVersion || this.kept.items.at(-1)?.type === 'choice') {
-          break;
+        if (this.toMake.length) {
+          blocks = this.planned ? await this.readAgain(this.planned) : null;
+          this.planned = null;
+          blocks ??= await this.handOut(made);
+          if (!blocks) {
+            break;
+          }
+          before = new Map();
+          continue;
         }
         // Nobody marks their own homework: Rout checks the film itself.
         const faults = await this.inspect();
@@ -551,7 +593,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
           blocks = [{ type: 'text', text: `<rout>\n${judged > 1 ? 'It was measured again, and somebody else watched the new cut for the first time.' : "The film works. Then it was measured, with a stopwatch and a light meter, and watched by somebody who had never seen it and doesn't know your plan."} This is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film. Where a remark says that something is only named, the idea of the shot is the problem, not its timing: throw the shot away and show it happening, with a technique that does it (craft). Don't explain a weak picture with more words, and don't stretch or slow what is there to hide it. But whoever has the sound off still has to know what this is: the few big words that say it stay. You know the wish better than the stranger: what misses the point you leave, and what the person asked for in so many words stays, however the stranger finds it. Make it work instead of taking it out.${manner} Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
           continue;
         }
-        if (round >= ROUNDS) {
+        if (mended++ >= ROUNDS) {
           this.note(`Rout still finds ${faults.errors.length} fault${faults.errors.length === 1 ? '' : 's'}:\n${faults.errors.slice(0, 4).join('\n')}`, 'bad');
           break;
         }
@@ -573,6 +615,96 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
         void this.poster();
       }
     }
+  }
+
+  /** Somebody else reads the plan before it is built, and it is made better once. Null when it stands as it is. */
+  private async readAgain(weak: string[]): Promise<ContentBlock[] | null> {
+    this.watching = new AbortController();
+    const done = this.startStep('stranger', 'Somebody else reads the plan');
+    let said: string[] = [];
+    try {
+      const opinion = await secondOpinion(this.film, { ...this.wish(), ...this.plan() }, this.watching.signal);
+      said = opinionInWords(opinion);
+      await done({ title: opinion.holds ? 'Somebody else read the plan, and would stay' : 'Somebody else read the plan, and has better ideas', detail: said.join('\n') });
+    } catch (error) {
+      await done({ failed: true, title: 'Nobody else could read the plan', detail: this.stopped ? 'Stopped' : error instanceof Error ? error.message.slice(0, 300) : undefined });
+    } finally {
+      this.watching = null;
+    }
+    if (this.stopped || !(said.length || weak.length)) {
+      return null;
+    }
+    const list = (lines: string[]): string => lines.map((line) => `- ${line}`).join('\n');
+    return [{ type: 'text', text: `<rout>\nBefore the shots are handed out, the plan was read again.${said.length ? `\n\nSomebody who directs films and doesn't know you says:\n${list(said)}` : ''}${weak.length ? `\n\nRout still finds:\n${list(weak)}` : ''}\n\nYou know the wish better than they do. Take what makes the film stronger, leave what doesn't, and where a remark is right but its idea isn't, have a better one. Then storyboard once more, with all the shots, get what the new ones need, and end your turn with one short sentence. After that they are made.\n</rout>` }];
+  }
+
+  /** Every shot of the plan is made by itself. Then the film goes back to the one who planned it, with what there is to know. */
+  private async handOut(made: Link): Promise<ContentBlock[] | null> {
+    const { film } = this;
+    const tasks = this.kept.crew ?? [];
+    const count = (): void => {
+      this.status('working', `${tasks.filter(({ state }) => state !== 'open').length} of ${tasks.length} shots are made`);
+      this.save();
+    };
+    this.note('The plan stands. Every shot is made by itself now, three at a time.');
+    count();
+    this.crew = new Crew(film, made, {
+      about: { ...this.wish(), ...this.plan(), taste: await tasteOf(film) },
+      options: this.info.options.map(({ id, value }) => ({ id, value })),
+      row: (task, all) => this.shotRow(`Making shot ${task.shot} of ${all}`),
+      tools: async (row) => {
+        const tools = filmTools(film, {
+          step: (_tool, title) => {
+            row.now(title);
+            return async (end) => row.now(end.title ?? title, end.images);
+          },
+          choice: () => undefined,
+          board: () => undefined,
+          movie: () => undefined,
+          seek: () => undefined,
+          wish: () => this.wish(),
+        });
+        await describeGuides(tools);
+        return tools;
+      },
+      changed: count,
+      there: ({ from, to }) => this.emit({ type: 'seek', film: film.id, time: from + (to - from) * 0.4 }),
+    });
+    try {
+      await this.crew.run(tasks);
+    } finally {
+      this.crew = null;
+      this.status('working', this.nameOf(made));
+    }
+    if (this.stopped) {
+      return null;
+    }
+    const next = this.waiting.splice(0);
+    this.tell();
+    return [{ type: 'text', text: backInHand(tasks, next.length ? '\nAnd the person said something meanwhile. It comes first:' : '') }, ...(next.length ? await this.blocks({ text: next.map((one) => one.text).join('\n\n'), files: next.flatMap((one) => one.files) }, false) : [])];
+  }
+
+  /** One line in the chat for a shot that is being made: what happens to it just now, and its newest picture. */
+  private shotRow(title: string): Row {
+    const item = this.add<'step'>({ type: 'step', tool: 'shot', title, state: 'running' });
+    let last = Promise.resolve();
+    const show = (change: Partial<Extract<MotionItem, { type: 'step' }>>, pictures: string[] = []): Promise<void> => {
+      // One after the other: the newest picture is the one that stays.
+      last = last.then(async () => {
+        const before = item.images ?? [];
+        const images = await this.keepPictures(pictures.slice(0, 1));
+        Object.assign(item, change, images.length ? { images } : {});
+        this.change(item);
+        if (images.length) {
+          await Promise.all(before.flatMap((rel) => [rel, rel.replace(/(\.\w+)$/, '.s$1')]).map((rel) => rm(this.film.path(rel), { force: true }).catch(() => undefined)));
+        }
+      });
+      return last;
+    };
+    return {
+      now: (detail, pictures) => void show({ detail }, pictures),
+      end: ({ title: words = title, detail, images, failed }) => show({ state: failed ? 'failed' : 'done', title: words, detail: detail ?? '' }, images),
+    };
   }
 
   private async inspect(): Promise<Checked | null> {
@@ -612,7 +744,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       notes.push((await sharesIn(film, style?.style?.drawn || undefined)).note, ...judge(own, model, style).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
       // Somebody speaks: then the eye gets something for every phrase.
       const along = await tellingOf(film).catch(() => null);
-      notes.push(...(along ? tellingInWords(along).notes : []), ...habitsOf(film, own), aboutKickers(read, film.timeline?.width ?? 1920), inTheMiddle(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
+      notes.push(...(along ? tellingInWords(along).notes : []), ...habitsOf(film, own), film.spoken.length ? aboutHeadlines(read) : '', aboutKickers(read, film.timeline?.width ?? 1920), inTheMiddle(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
       const everybody = await seats(film);
       const hidden = (await clarity(film, everybody)).filter(({ over }) => over < HEARD);
       notes.push(hidden.length ? `The voice is hard to follow at ${hidden.slice(0, 5).map(({ start, end }) => `${start}–${end} s`).join(', ')}: something else is about as loud. mix sets that right.` : '');
@@ -714,6 +846,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     this.stopped = true;
     this.waiting.length = 0;
     this.watching?.abort();
+    this.crew?.stop();
     this.server?.stopJobs();
     this.asked.forEach((answer) => answer(null));
     if (this.line && this.session) {
@@ -739,8 +872,9 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
 
   // ---- what the agent sends ------------------------------------------------------------------------------------------
 
-  private onUpdate({ sessionId, update }: SessionNotification): void {
-    if (this.replaying || (this.session && sessionId !== this.session)) {
+  private onUpdate(said: SessionNotification): void {
+    const { sessionId, update } = said;
+    if (this.crew?.hear(said) || this.replaying || (this.session && sessionId !== this.session)) {
       return;
     }
     switch (update.sessionUpdate) {
@@ -1004,6 +1138,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
     const back = await this.film.restore(item.restore, `went back to before “${item.text.slice(0, 50)}”`);
     if (back) {
+      this.kept.crew = undefined;
       this.note(`The film is as it was before “${item.text.split('\n')[0].slice(0, 60)}”. Undo brings the later one back.`);
     }
     return back;
@@ -1016,6 +1151,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     this.session = null;
     this.kept.sessions = {};
     this.kept.items = [];
+    this.kept.crew = undefined;
     this.calls.clear();
     this.status('off', '');
     this.emit({ type: 'items', film: this.film.id, items: [] });

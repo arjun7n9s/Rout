@@ -1,6 +1,6 @@
 // Stands in for an agent in tests: speaks just enough ACP, starts the MCP servers it's given, and does what the prompt
 // says instead of thinking. "folder_context {}" calls that tool; the tool's answer is the agent's answer. "write {}"
-// is the one tool of its own: it writes a file in its folder.
+// is the one tool of its own: it writes a file in its folder. Given one shot of a film to make, it changes a line of it.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,18 +32,17 @@ function connect(server) {
   return { request: (method, params) => ready.then(() => request(method, params)) };
 }
 
-const servers = [];
-let folder = process.cwd();
+const sessions = new Map();
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, method, params } = JSON.parse(line);
   if (method === 'initialize') {
     say({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: false }, agentInfo: { name: 'test-agent', version: '1' } } });
   } else if (method === 'session/new') {
-    folder = params.cwd;
-    servers.push(...params.mcpServers.map(connect));
+    const sessionId = sessions.size ? `test-session-${sessions.size + 1}` : 'test-session';
+    sessions.set(sessionId, { folder: params.cwd, servers: params.mcpServers.map(connect) });
     // Real agents need a moment for this. What comes in meanwhile has to wait.
-    setTimeout(() => say({ id, result: { sessionId: 'test-session' } }), 700);
-  } else if (method === 'session/prompt' && params.sessionId !== 'test-session') {
+    setTimeout(() => say({ id, result: { sessionId } }), 700);
+  } else if (method === 'session/prompt' && !sessions.has(params.sessionId)) {
     say({ id, error: { code: -32602, message: 'Invalid params' } });
   } else if (method === 'session/prompt' && params.prompt.at(-1)?.text === 'limit') {
     // A plan that is used up, the way one of them says it.
@@ -52,6 +51,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     say({ id, error: { code: -32603, message } });
   } else if (method === 'session/prompt') {
     const asked = params.prompt.at(-1)?.text ?? '';
+    const { folder, servers } = sessions.get(params.sessionId);
+    const shot = /^Make shot \d+ of \d+: the scene ([\w-]+),/.exec(asked)?.[1];
     let answer = 'no tools';
     if (asked.startsWith('inspect:')) {
       // Echo the wire shape to the isolated test profile, not to another tool.
@@ -61,6 +62,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       mkdirSync(dirname(join(folder, path)), { recursive: true });
       writeFileSync(join(folder, path), text);
       answer = `Wrote ${path}`;
+    } else if (shot) {
+      await servers[0].request('tools/call', { name: 'scene', arguments: { name: shot, changes: [{ find: '</template>', with: '<!-- made by itself -->\n</template>' }] } });
+      answer = `This is ${shot}.\n0.4 a thud\nnothing`;
+    } else if (/^(Here are both|Still to be mended)/.test(asked)) {
+      answer = 'It stays as it is.\n0.4 a thud\nnothing';
     } else if (asked.startsWith('<rout>')) {
       answer = 'Noted.';
     } else if (servers.length) {
