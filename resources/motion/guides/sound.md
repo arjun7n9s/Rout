@@ -8,6 +8,7 @@ Half of what a film feels like. Work with times and numbers: `speak`, `listen`, 
 3. **Effects** (`sound` with `at`). They land on the frame of the thing you see.
 
 ## Which sound
+- **Real things sound like themselves.** `find` kind sound has four thousand recordings from the archives of film studios (a baby cries, a jet from inside, glass breaks, a crowd gasps, clocks, doors, paper, engines, heartbeats) next to seven thousand whooshes, hits and clicks. `sound` with from brings one in, without the announcer, as loud as the rest; where a tape has the thing five times it takes the best and names the others (take). What one sees is heard for real, what only moves gets one of the made ones:
 - something big lands, a title slams: `hit`, with a quiet `boom` under it when it's the biggest; 0.5 to 0.8
 - the camera whips, a thing flies through: `whoosh` or `flyby`, 0.3 to 0.5, landing on the fastest frame; small type and cards: `swish`, 0.25
 - something is put down, pinned, stamped: `thud`; a small thing appears: `pop`; a photo is taken: `shutter`
@@ -16,6 +17,7 @@ Half of what a film feels like. Work with times and numbers: `speak`, `listen`, 
 - a pen draws, paper slides or tears: `paper`, `tear`; an error `wrong` or `glitch`, a win `ding` or `done`
 - under a scene that would be dead: `air` or `static`, 0.1
 Not every move has one. About one every 1.5 s in a lively film, and never the same file three times running: change pitch and power.
+**A place hums, and the hum can carry the story**: there from the first picture, louder where it hurts, dull when the headphones go on (`mix`, muffle), and gone on the very word that says it is gone. Nobody notices it until it stops.
 
 ## The desk (`mix`)
 Call it without anything once every sound is on the timeline. The voices get one level, the music its own and 12 dB less while somebody speaks (it comes up again in every pause longer than a second), nothing drowns the rest, and it tells you which line is hard to understand. It keeps doing that when a voice is moved, so never cut a hole into the music by hand and never write your own filters.
