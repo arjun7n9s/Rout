@@ -160,19 +160,13 @@ function rightsOf({ collection = [], licenseurl = '', creator }: OldFilm): strin
 /** Old films nobody owns: advertising, newsreels, classroom films. The look of half the documentaries there are. */
 async function archive(what: string, count: number): Promise<Bare[]> {
   const words = wordsOf(what);
-  const ask = async (said: string): Promise<OldFilm[]> => {
-    const fields = ['identifier', 'title', 'year', 'collection'].map((name) => `fl[]=${name}`).join('&');
-    const wanted = `(${said}) AND collection:(${Object.keys(ARCHIVES).join(' OR ')}) AND mediatype:(movies)`;
-    return (await json<{ response: { docs: OldFilm[] } }>(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(wanted)}&${fields}&rows=${count}&output=json`)).response.docs;
-  };
-  let films = words.length ? await ask(words.join(' AND ')) : [];
-  // Nothing has all the words, but something may have two of them.
-  if (films.length < 4 && words.length > 2) {
-    const pairs = words.flatMap((one, i) => words.slice(i + 1).map((other) => `(${one} AND ${other})`));
-    const more = await ask(pairs.join(' OR '));
-    films = [...films, ...more.filter(({ identifier }) => !films.some((film) => film.identifier === identifier))].slice(0, count);
+  if (!words.length) {
+    return [];
   }
-  return films.map((item) => ({
+  const fields = ['identifier', 'title', 'year', 'collection'].map((name) => `fl[]=${name}`).join('&');
+  const wanted = `(${words.join(' AND ')}) AND collection:(${Object.keys(ARCHIVES).join(' OR ')}) AND mediatype:(movies)`;
+  const data = await json<{ response: { docs: OldFilm[] } }>(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(wanted)}&${fields}&rows=${count}&output=json`);
+  return data.response.docs.map((item) => ({
     title: short(plain(item.title)),
     thumb: `https://archive.org/services/img/${item.identifier}`,
     url: `archive:${item.identifier}`,
@@ -327,7 +321,8 @@ function mix(lists: Bare[][], count: number): Bare[] {
   return out;
 }
 
-export async function search(kind: FindKind, what: string, count: number, tall = false): Promise<{ items: Bare[]; quiet: string[] }> {
+/** quiet: who didn't answer. loose: nothing has all the words, these have two of them. */
+export async function search(kind: FindKind, what: string, count: number, tall = false): Promise<{ items: Bare[]; quiet: string[]; loose?: boolean }> {
   const quiet: string[] = [];
   const ask = async (name: string, work: Promise<Bare[]>): Promise<Bare[]> =>
     work.catch((error: Error) => {
@@ -345,13 +340,16 @@ export async function search(kind: FindKind, what: string, count: number, tall =
     '3d': () => [ask('Poly Haven', threeD(what, count))],
   };
   const items = mix(await Promise.all(sources[kind]()), count);
-  // Every library wants all of the words. Too many of them, and the best picture there is stays where it is.
+  // Every library wants all of the words. Too many of them, and the best picture there is stays where it is. Two that stand
+  // next to each other belong together.
   const words = wordsOf(what);
-  if (items.length || words.length < 3 || !/photo|video|music|sound/.test(kind)) {
+  if (items.length > 2 || words.length < 3 || !/photo|video|music|sound/.test(kind)) {
     return { items, quiet };
   }
-  const again = await search(kind, words.slice(0, words.length > 3 ? 3 : 2).join(' '), count, tall);
-  return { items: again.items, quiet: [...new Set([...quiet, ...again.quiet])] };
+  const pairs = words.slice(1, 6).map((word, i) => `${words[i]} ${word}`);
+  const again = await Promise.all(pairs.map((pair) => search(kind, pair, Math.ceil(count / 2), tall)));
+  const all = [...items, ...mix(again.map((one) => one.items), count * 2)];
+  return { items: all.filter(({ url }, i) => all.findIndex((other) => other.url === url) === i).slice(0, count), quiet: [...new Set([...quiet, ...again.flatMap((one) => one.quiet)])], loose: true };
 }
 
 /** The small pictures of what was found, on disk, for the sheet an agent looks at. */

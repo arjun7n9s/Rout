@@ -679,7 +679,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       async (args) => {
         const kind = text(args.kind) as FindKind;
         const tall = Boolean(film.timeline && film.timeline.height > film.timeline.width);
-        const { items, quiet } = await search(kind, text(args.what), Math.min(24, num(args.count) ?? 12), tall);
+        const { items, quiet, loose } = await search(kind, text(args.what), Math.min(24, num(args.count) ?? 12), tall);
         if (!items.length) {
           return { text: `Nothing found for "${text(args.what)}".${quiet.length ? ` Didn't answer: ${quiet.join('; ')}.` : ' Try a plainer word, or make it with imagine.'}`, say: { title: `Found no ${kind} of ${text(args.what)}` } };
         }
@@ -693,7 +693,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           images.push(out);
         }
         return {
-          text: `${found.map((item) => `${item.id}: ${item.title} · ${item.detail}${kind === 'photo' || kind === 'video' ? ` · ${item.credit.split(',')[0]}` : ''}`).join('\n')}${quiet.length ? `\nDidn't answer: ${quiet.join('; ')}.` : ''}\n\nget with from: "${found[0].id}" brings one in.`,
+          text: `${loose ? 'Hardly anything has all of these words. Most of this has two of them:\n' : ''}${found.map((item) => `${item.id}: ${item.title} · ${item.detail}${kind === 'photo' || kind === 'video' ? ` · ${item.credit.split(',')[0]}` : ''}`).join('\n')}${quiet.length ? `\nDidn't answer: ${quiet.join('; ')}.` : ''}\n\nget with from: "${found[0].id}" brings one in.`,
           images,
           say: { title: `Found ${plural(found.length, kind === '3d' ? 'model' : kind === 'music' ? 'track' : kind)}: ${text(args.what)}` },
         };
