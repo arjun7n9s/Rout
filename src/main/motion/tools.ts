@@ -1403,10 +1403,12 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const which = Math.min(takes.length, Math.max(1, Math.round(num(args.take) ?? takes.findIndex(({ loud }) => loud > loudest - 4) + 1)));
           const { from: begin, to: end } = takes[which - 1] ?? { from: 0, to: wave.length / 4000 };
           const long = Math.min(end - begin, num(args.seconds) ?? end - begin);
-          if (takes.length > 1 || long < wave.length / 4000 - 0.2) {
+          // Every tape was recorded as loud as it was. Here they all come as loud as what Rout makes itself.
+          const gain = Number.isFinite(loudest) ? Math.min(26, Math.max(-8, -12 - (takes[which - 1]?.loud ?? loudest))) : 0;
+          if (takes.length > 1 || long < wave.length / 4000 - 0.2 || Math.abs(gain) > 3) {
             const credit = film.assets.find(({ path }) => path === rel);
             const part = film.freeName(`${basename(rel, extname(rel))}-${takes.length > 1 ? `take${which}` : 'part'}.wav`);
-            await ffmpeg(['-ss', String(begin), '-t', String(round(long, 3)), '-i', film.path(rel), '-af', `afade=t=in:d=0.006,afade=t=out:st=${Math.max(0, round(long - 0.08, 3))}:d=0.08`, '-ar', '48000', film.path(part)], { signal });
+            await ffmpeg(['-ss', String(begin), '-t', String(round(long, 3)), '-i', film.path(rel), '-af', `volume=${round(gain, 1)}dB,alimiter=limit=0.89:level=false,afade=t=in:d=0.006,afade=t=out:st=${Math.max(0, round(long - 0.08, 3))}:d=0.08`, '-ar', '48000', film.path(part)], { signal });
             await film.credit(part, from?.credit ?? credit?.credit ?? '', from?.page ?? '');
             heard = takes.length > 1 ? ` The tape (${rel}) has it ${takes.length} times: ${takes.slice(0, 12).map((one, i) => `${i + 1} at ${one.from}–${one.to} s`).join(', ')}. This is ${which}; take picks another.` : '';
             rel = part;
