@@ -271,6 +271,12 @@ export async function drawn(list: Technique[], out: string, signal?: AbortSignal
 
 // ---- into a film, and out of one -------------------------------------------------------------------------------------
 
+/** The style a film is cut in, once it has one. */
+export async function styleOf(film: Film): Promise<Technique | undefined> {
+  const wanted = (await readFile(film.own('style'), 'utf8').catch(() => '')).trim();
+  return wanted ? (await techniques()).find((one) => one.id === wanted && one.style) : undefined;
+}
+
 /** A technique as a scene of a film, under the scene's own name, its example pictures beside it. */
 export async function asScene(film: Film, id: string, name: string): Promise<{ html: string; examples: string[] }> {
   const one = (await techniques()).find((other) => other.id === id);

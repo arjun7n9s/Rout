@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
+import type { StyleSheet } from '../../shared/motion';
 import { onBench } from './bench';
 import { probe, type Film } from './films';
 import { gazes, jumpsBetween, type Jump } from './gaze';
@@ -199,19 +200,26 @@ export async function paceOfReference(film: Film): Promise<(Pace & { title: stri
 
 const spans = (list: Array<[number, number]>): string => list.slice(0, 10).map(([from, to]) => `${from}–${to}`).join(', ');
 
-/** What a strict editor would say after watching with a stopwatch. The notes are only what's below the bar. */
-export function judge(own: Pace, model: (Pace & { title: string }) | null): { table: string; notes: string[] } {
+/** What a strict editor would say after watching with a stopwatch. The notes are only what's below the bar: the style's, if the film has one. */
+export function judge(own: Pace, model: (Pace & { title: string }) | null, style?: { title: string; style?: StyleSheet }): { table: string; notes: string[] } {
   const row = (name: string, pace: Pace): string => `${name}: ${pace.things} things in ${pace.seconds} s, half of them shorter than ${pace.middle} s, longest ${pace.longest} s; nothing moves for ${Math.round(pace.stillShare * 100)}% of the time; ${Math.round(pace.emptyShare * 100)}% of the time one flat colour fills the frame.`;
   const table = [row('This film', own), model ? row(`The reference ("${model.title.slice(0, 60)}")`, model) : ''].filter(Boolean).join('\n');
   const notes: string[] = [];
-  const goal = model ? Math.max(1, model.middle * 1.35) : 2.1;
+  const cut = style?.style?.cut;
+  const goal = cut ? cut[1] * 1.6 : model ? Math.max(1, model.middle * 1.35) : 2.1;
   // The very end may rest.
   const still = own.still.filter(([from, to]) => to - Math.max(from, 0) > 1.5 && from < own.seconds - 2.6).map(([from, to]): [number, number] => [from, Math.min(to, own.seconds - 1.6)]).filter(([from, to]) => to - from > 1.3);
   if (still.length) {
     notes.push(`Nothing moves at ${spans(still)} s. Something new has to happen there: a word lands, a thing joins, the camera goes on.`);
   }
   if (own.middle > goal && own.things > 1) {
-    notes.push(`It shows a new thing only every ${own.middle} s${model ? `; the reference does it every ${model.middle} s` : ''}. Split the long ones: ${own.things < own.seconds / 3 ? 'about twice as many pictures' : 'a few more pictures'}.`);
+    notes.push(`It shows a new thing only every ${own.middle} s${cut ? `; ${style.title} does it every ${cut[0]} to ${cut[1]} s` : model ? `; the reference does it every ${model.middle} s` : ''}. Split the long ones: ${own.things < own.seconds / 3 ? 'about twice as many pictures' : 'a few more pictures'}.`);
+  }
+  // One shot may go on, and the end may. Half a film without a cut is another film.
+  const marks = [0, ...(own.cuts ?? []).map(({ at }) => at), own.seconds];
+  const uncut = marks.slice(1).map((to, i): [number, number] => [marks[i], to]).filter(([from, to]) => cut && own.cuts && to - from > Math.max(4, cut[1] * 4.5) && to < own.seconds);
+  if (uncut.length) {
+    notes.push(`There isn't a single cut at ${spans(uncut)} s. ${style?.title} lives on them: tell that part in its manner too, with its own kind of pictures, one thought each.`);
   }
   const bare = own.empty.filter(([from]) => from < own.seconds - 1);
   if (own.emptyShare > Math.max(0.28, (model?.emptyShare ?? 0) + 0.18) && bare.length) {

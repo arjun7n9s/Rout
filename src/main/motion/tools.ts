@@ -10,7 +10,7 @@ import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
 import { objections, type Plan, shows } from './board';
 import { capture } from './capture';
-import { answerTo, asScene, drawn, everything, fitting, forget, GROUPS, learn, stylesFolder, techniques } from './craft';
+import { answerTo, asScene, drawn, everything, fitting, forget, GROUPS, learn, styleOf, stylesFolder, techniques } from './craft';
 import { EFFECTS, STYLES, type Score } from './compose';
 import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from './desk';
 import { rehearsed } from './develop';
@@ -325,8 +325,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await film.rename(text(args.name));
         }
         const see = whatTheySee(film);
-        const wanted = (await readFile(film.own('style'), 'utf8').catch(() => '')).trim();
-        const style = wanted ? (await techniques()).find((one) => one.id === wanted) : undefined;
+        const style = await styleOf(film);
         const manner = style ? `Cut in the style ${style.title} (${style.id}): craft with its name has all of it.` : '';
         return { text: [await outline(film), manner, see].filter(Boolean).join('\n\n'), say: { title: 'Read the film' } };
       },
@@ -566,8 +565,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         if (!film.timeline?.clips.some((clip) => clip.kind !== 'audio')) {
           throw new Error('There is no picture to measure yet.');
         }
-        const [own, model] = await Promise.all([paceOfFilm(film, signal), paceOfReference(film).catch(() => null)]);
-        const { table, notes } = judge(own, model);
+        const [own, model, style] = await Promise.all([paceOfFilm(film, signal), paceOfReference(film).catch(() => null), styleOf(film)]);
+        const { table, notes } = judge(own, model, style);
         const eyes = aboutJumps(await jumpsOf(film, own, signal).catch(() => []));
         return { text: `${table}${eyes ? `\n${eyes}` : ''}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
       },
