@@ -1,6 +1,7 @@
 // What a film is made of: things one could touch, the real thing, or drawn lines and type. Left alone, every machine that
 // makes films draws: thin lines on an empty ground, small type, a headline top left. It is quick to write, and nobody watches
 // it. This counts the seconds, in the plan and in the film, and says what stands on the table instead.
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import type { BoardShot, FilmTimeline, World } from '../../shared/motion';
 import type { Film } from './films';
@@ -100,6 +101,31 @@ export function aboutShares({ studio, picture, drawn }: Record<Made, number>, { 
   };
 }
 
+/**
+ * Whether a drawn scene may go into the film at all: not where the plan has a studio, and not when more than a third of the
+ * film would be drawn. Said before it is written: once seven such scenes stand, nobody tears them down again.
+ */
+export function refused(html: string, span: { start: number; seconds: number }, plan: BoardShot[], drawnAlready: number, length: number): string {
+  if (madeOf(html) !== 'drawn' || !plan.length) {
+    return '';
+  }
+  const under = plan.filter(({ from, to }) => Math.min(to, span.start + span.seconds) - Math.max(from, span.start) > Math.min(to - from, span.seconds) * 0.5);
+  const studio = under.filter(({ world }) => isStudio(world));
+  const begin = studio.length ? `\n\n${beginnings(studio, plan)}` : '';
+  const how = 'In a studio everything is a thing one could touch: find kind 3d has eighty thousand, studio.shape has balls, blocks, people, coins and keys at once, studio.line and studio.field are signals, waves and paths, studio.globe is the earth, labels stick to parts. Guide 3d has all of it, and scene with from starts from one that moves already: inside-it, connected, who-is-first, how-big, on-the-scales, air-moves.';
+  if (studio.length && lasting(studio) >= lasting(under) * 0.4) {
+    const things = [...new Set(studio.flatMap((shot) => shot.things ?? []))].slice(0, 5);
+    return `Not written. Your storyboard has this in the studio${things.length ? ` with ${things.join(', ')}` : ''}, and this is a drawing: lines and type on an empty ground are a slide, however well they are drawn. ${how} ${IN_SO_MANY_WORDS}${begin}`;
+  }
+  const much = drawnAlready + span.seconds;
+  if (length >= 15 && much > length * 0.36) {
+    return `Not written. With it ${clock(much)} of ${clock(length)} s would be drawn lines and type, and a third is the most people sit through. Make this one a thing. ${how} ${IN_SO_MANY_WORDS}${begin}`;
+  }
+  return '';
+}
+
+const IN_SO_MANY_WORDS = 'Only if the person asked for a drawn or flat film in so many words, say drawn: true in the storyboard.';
+
 /** A scene that isn't what the storyboard says it is. */
 export function astray(made: Made, start: number, seconds: number, plan: BoardShot[]): string {
   const under = plan.filter(({ from, to }) => Math.min(to, start + seconds) - Math.max(from, start) > Math.min(to - from, seconds) * 0.5);
@@ -114,8 +140,8 @@ export function astray(made: Made, start: number, seconds: number, plan: BoardSh
 const shortName = (thing: string): string => (/[a-z][\w-]*/i.exec(thing.split(/[,(]/)[0].trim().split(/\s+/).at(-1) ?? '')?.[0] ?? 'thing').toLowerCase().replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
 
 /** The first lines of a studio shot with its own things in it, so that nobody starts with an empty page and draws. */
-export function beginnings(shots: BoardShot[]): string {
-  const first = (['lab', 'table'] as const).flatMap((world) => shots.flatMap((shot, i) => (shot.world === world ? [{ shot, i }] : [])).slice(0, 1));
+export function beginnings(shots: BoardShot[], plan = shots): string {
+  const first = (['lab', 'table'] as const).flatMap((world) => shots.flatMap((shot) => (shot.world === world ? [{ shot, i: plan.indexOf(shot) }] : [])).slice(0, 1));
   return first
     .map(({ shot, i }) => {
       const room = shot.world === 'lab' ? "look: 'dark', floor: 'gloss', back: '#0a0f1e', turn: -24, tilt: 8, far: 4, y: 0.7" : "look: 'soft', floor: 'matte', back: '#2f5bff', turn: -18, tilt: 12, far: 5, y: 0.8";
@@ -146,8 +172,18 @@ export async function strays(film: Film): Promise<string[]> {
   return found.filter(Boolean);
 }
 
+/** How many seconds of the film are scenes that are only drawn, without one of them. */
+export async function drawnSeconds(film: Film, without: string): Promise<number> {
+  const scenes = (film.timeline?.clips ?? []).filter(({ kind, src, hidden }) => kind === 'scene' && src && src !== without && !hidden);
+  const made = await Promise.all(scenes.map(async ({ src, duration }) => (madeOf(await readFile(film.path(src as string), 'utf8').catch(() => '')) === 'drawn' ? duration : 0)));
+  return made.reduce((sum, seconds) => sum + seconds, 0);
+}
+
+/** The person wanted a drawn film, in so many words. */
+export const wantedDrawn = (film: Film): boolean => existsSync(film.own('drawn'));
+
 /** What the film on the timeline is made of. */
-export async function sharesIn(film: Film, drawn = false): Promise<{ line: string; note: string }> {
+export async function sharesIn(film: Film, drawn = wantedDrawn(film)): Promise<{ line: string; note: string }> {
   const sources = [...new Set((film.timeline?.clips ?? []).flatMap(({ src }) => (src && /\.html$/i.test(src) ? [src] : [])))];
   const pages = new Map(await Promise.all(sources.map(async (src): Promise<[string, string]> => [src, await readFile(film.path(src), 'utf8').catch(() => '')])));
   return aboutShares(sharesOf(film.timeline, pages), { spoken: film.spoken.length > 0, drawn });

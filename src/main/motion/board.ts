@@ -22,6 +22,8 @@ export interface Plan {
   spoken?: boolean;
   /** The style it's cut in, by its title. */
   style?: string;
+  /** The person wants it drawn. */
+  drawn?: boolean;
 }
 
 /** What a style asks for: its numbers, and the techniques it is made of. */
@@ -76,7 +78,7 @@ function unlike(shots: BoardShot[], { title, cut, techniques }: Manner): string[
   return weak;
 }
 
-export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, pace: number | null, families: Map<string, string>, manner?: Manner): string[] {
+export function objections({ shots, idea, thread, dropped = [], spoken, drawn }: Plan, pace: number | null, families: Map<string, string>, manner?: Manner): string[] {
   const weak: string[] = [];
   const end = Math.max(...shots.map((shot) => shot.to));
   const nth = (shot: BoardShot): string => `shot ${shots.indexOf(shot) + 1} (${clock(shot.from)}–${clock(shot.to)} s)`;
@@ -101,7 +103,7 @@ export function objections({ shots, idea, thread, dropped = [], spoken }: Plan, 
     }
   }
   if (whole) {
-    weak.push(...aboutWorlds(shots, nth, { spoken: spoken || shots.filter((shot) => shot.words).length > shots.length / 2, drawn: manner?.drawn }));
+    weak.push(...aboutWorlds(shots, nth, { spoken: spoken || shots.filter((shot) => shot.words).length > shots.length / 2, drawn: drawn ?? manner?.drawn }));
   }
   const peak = shots.filter((shot) => shot.peak);
   if (whole && (!peak.length || peak.length > 2)) {

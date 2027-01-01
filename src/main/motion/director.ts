@@ -607,7 +607,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       const { stills } = await look(film, { range: [0, length], count: 16 });
       const said = await Promise.all((film.timeline?.clips ?? []).map((clip) => (clip.kind === 'scene' && clip.src ? readFile(film.path(clip.src), 'utf8').then(ownWords, () => []) : [])));
       const read = await readStills(stills);
-      notes.push((await sharesIn(film, style?.style?.drawn)).note, ...judge(own, model, style).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
+      notes.push((await sharesIn(film, style?.style?.drawn || undefined)).note, ...judge(own, model, style).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
       // Somebody speaks: then the eye gets something for every phrase.
       const along = await tellingOf(film).catch(() => null);
       notes.push(...(along ? tellingInWords(along).notes : []));

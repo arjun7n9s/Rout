@@ -1,6 +1,6 @@
 // What a film is made of, in its plan and on the timeline. Usage: node --import ./tests/ts-hooks.mjs tests/motion-worlds-test.mjs
 import assert from 'node:assert/strict';
-import { aboutShares, aboutWorlds, astray, beginnings, madeOf, sharesOf } from '../src/main/motion/worlds.ts';
+import { aboutShares, aboutWorlds, astray, beginnings, madeOf, refused, sharesOf } from '../src/main/motion/worlds.ts';
 
 const nth = (shot) => `shot at ${shot.from}`;
 const plan = (worlds, seconds = 2) => worlds.map((world, i) => ({ from: i * seconds, to: (i + 1) * seconds, see: 'something', world, ...(world === 'line' || world === 'word' ? {} : { things: ['engine'] }) }));
@@ -48,3 +48,15 @@ for (const code of begin.split('\n\n').map((part) => part.split('\n').slice(2).j
 assert.equal(made.length, 5);
 assert.ok(made.every((src) => /^assets\/[a-z0-9][\w-]*\.glb$|^assets\/\.glb$/.test(src)), made.join(', '));
 console.log('PASS  the first lines of a studio scene are handed out with its own things, and they run');
+
+const long = plan(['lab', 'lab', 'line', 'place', 'line', 'table', 'word', 'line'], 5);
+const may = (html, start, seconds, already = 0) => refused(html, { start, seconds }, long, already, 40);
+assert.match(may(lines, 0, 5), /Not written.*with engine.*drawn: true/s);
+assert.match(may(lines, 5, 5), /Shot 2 \(lab\) begins like this/);
+assert.equal(may(studio, 0, 5), '');
+assert.equal(may(lines, 10, 5), '');
+assert.equal(may(lines, 10, 5, 9), '');
+assert.match(may(lines, 10, 5, 10), /15 of 40 s would be drawn/);
+assert.equal(may(photo, 10, 5, 30), '');
+assert.equal(refused(lines, { start: 0, seconds: 5 }, [], 0, 40), '');
+console.log('PASS  a drawing is turned away where a studio was planned, and when too much is drawn already');

@@ -47,7 +47,7 @@ import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
-import { astray, beginnings, isStudio, madeOf, planOf, sharesIn, strays, WORLDS } from './worlds';
+import { astray, beginnings, drawnSeconds, isStudio, madeOf, planOf, refused, sharesIn, strays, wantedDrawn, WORLDS } from './worlds';
 
 export interface StepEnd {
   title?: string;
@@ -220,7 +220,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
   const knows = new Set<string>();
   /** Whether the first lines of a studio scene were handed out. */
   let begun = false;
-  const shares = async (): Promise<{ line: string; note: string }> => sharesIn(film, (await styleOf(film))?.style?.drawn);
+  const shares = async (): Promise<{ line: string; note: string }> => sharesIn(film, (await styleOf(film))?.style?.drawn || undefined);
   let nextFind = 1;
   const shown = (name: string): string => film.own('looks', 'shown', `${stamp()}-${name}.jpg`);
   const cache = film.own('cache');
@@ -516,9 +516,21 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           // The scene is as long as its words.
           html = html.replace(/(data-composition-id\s*=\s*["'][^"']*["'][^>]*?data-duration\s*=\s*["'])[\d.]+/i, (_, before: string) => `${before}${length}`);
         }
+        const placed = film.timeline?.clips.find((clip) => clip.src === src);
+        // A drawing where the plan has a thing doesn't get into the film. Small changes to one that is there already do.
+        if (!text(args.from) && typeof args.html === 'string' && !wantedDrawn(film) && !(await styleOf(film))?.style?.drawn) {
+          const from = start ?? placed?.start;
+          if (from !== undefined) {
+            const seconds = length ?? placed?.duration ?? (Number(/data-duration\s*=\s*["']([\d.]+)["']/i.exec(html)?.[1]) || 4);
+            const plan = await planOf(film);
+            const no = refused(html, { start: from, seconds }, plan, await drawnSeconds(film, src), Math.max(film.timeline?.duration ?? 0, plan.at(-1)?.to ?? 0));
+            if (no) {
+              throw new Error(no);
+            }
+          }
+        }
         await mkdir(film.path('compositions'), { recursive: true });
         await writeFile(film.path(src), html);
-        const placed = film.timeline?.clips.find((clip) => clip.src === src);
         if (start !== undefined || length !== undefined) {
           const own = Number(/data-duration\s*=\s*["']([\d.]+)["']/i.exec(html)?.[1]) || 4;
           await film.edit(
@@ -1749,6 +1761,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         dropped: { type: 'array', items: { type: 'string' }, maxItems: 8 },
         thread: { type: 'string' },
         style: { type: 'string', description: 'The style the whole film is cut in, by its name in craft (group style). "own" when it has a manner of its own' },
+        drawn: { type: 'boolean', description: 'Only when the person asked for a drawn, flat or 2D film in so many words. Then lines and type may be all of it' },
         shots: {
           type: 'array',
           minItems: 2,
@@ -1796,10 +1809,11 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await writeFile(film.own('style'), `${style.id}\n`);
         }
         await writeFile(film.own('board.json'), JSON.stringify(shots));
+        await (args.drawn === true ? writeFile(film.own('drawn'), '') : rm(film.own('drawn'), { force: true }));
         const model = await paceOfReference(film).catch(() => null);
         const dropped = (Array.isArray(args.dropped) ? args.dropped : []).map(text).filter(Boolean);
         const spoken = Boolean(film.timeline?.clips.some((clip) => clip.kind === 'audio' && clip.mix?.role === 'voice'));
-        const weak = objections({ shots, idea, thread, dropped, spoken }, model?.middle ?? null, families, manner);
+        const weak = objections({ shots, idea, thread, dropped, spoken, ...(args.drawn === true ? { drawn: true } : {}) }, model?.middle ?? null, families, manner);
         if (!style && wanted !== 'own' && !model && shots.length >= 5) {
           const near = (await fitting(`${wanted} ${idea} ${thread} ${stage.wish().wish}`, { count: 3, group: 'style' })).map(({ one }) => one);
           const some = (near.length ? near : all.filter((one) => one.style)).slice(0, 6);
