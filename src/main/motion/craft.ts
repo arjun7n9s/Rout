@@ -181,8 +181,10 @@ export async function hints(said: string, count = 5): Promise<string> {
 /** Everything that is known, by name. For the tool's description. */
 export async function everything(): Promise<string> {
   const all = await techniques();
+  // A style is chosen for the whole film, so it says what it is for: its name alone has been taken for more than it is.
+  const called = ({ id, use, style }: Technique): string => (style ? `${id} (${use.split(/[;:]|, (?:when|for)\b/)[0].slice(0, 90).trim()})` : id);
   return Object.entries(GROUPS)
-    .map(([group, title]) => [title, all.filter((one) => one.group === group).map((one) => one.id)] as const)
+    .map(([group, title]) => [title, all.filter((one) => one.group === group).map(called)] as const)
     .filter(([, ids]) => ids.length)
     .map(([title, ids]) => `${title}: ${ids.join(', ')}`)
     .join('. ');

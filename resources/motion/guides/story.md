@@ -5,6 +5,11 @@ A topic isn't a film. "Coffee" is a topic. "The same bean, four hours, four owne
 - a question nobody asks but everybody has; the moment just before it went wrong; one object that saw it all; what it cost; what you'd see if it were a hundred times bigger; the thing everybody gets wrong.
 Write five, one line each. Throw away the first two: they're the ones everybody has. Keep the one you can see.
 
+## Who tells it, and where
+Two questions that decide more than any shot, and both before the script, because the script sounds different then.
+- **Who?** The thing itself, a voice over it: when there is something to see. Somebody: when there isn't, or when it is dry, or when he can be wrong about it. Rout draws him (studio.host), with hands and eyes, in a room of his own; he acts to every word, draws what he means on a blackboard, and the film goes into the drawing for the real thing. Then the script is his: first person, short, he is surprised, he corrects himself. "I thought my phone asks the satellites. It doesn't. It only listens." Or the thing wakes up and tells it: a battery, a coin, a blue dot that is tired of being wrong (studio.alive).
+- **Where?** Write down three places for the film: a room, a table in a loud colour, a street at night, the sky. An empty dark studio is not a place.
+
 ## The thread
 What runs through the whole film and changes. It turns shots into one film, and it's why somebody waits for the end:
 - a number on screen that only goes one way (a height that falls, seconds, money), a line that grows, a pile, a light that wanders through a day
