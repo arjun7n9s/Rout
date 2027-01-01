@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 import { DARKROOM_SCHEME, develop, rehearse, type Order } from './darkroom';
 
 export const BENCH_FLAG = '--rout-bench';
+/** Without a graphics card a model may keep the page busy for a minute. Longer than this, and it never comes back. */
+const FROZEN_AFTER = Number(process.env.ROUT_BENCH_FROZEN) || 150_000;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json' };
 
 export function startBench(): void {
@@ -59,16 +61,37 @@ export function startBench(): void {
     await window.loadURL('bench://pages/index.html');
     await window.webContents.executeJavaScript("new Promise((done) => { const wait = () => (window.bench ? done(true) : setTimeout(wait, 10)); wait(); })");
 
+    let heard = Date.now();
+    let asking = false;
+    // A new workbench does what was waiting here (bench.ts), so nobody gets an answer from this one.
+    let stuck = false;
+    const giveUp = (): void => {
+      stuck = true;
+      app.exit(4);
+    };
+    setInterval(() => {
+      if (!asking) {
+        asking = true;
+        void window.webContents.executeJavaScript('1').then(() => {
+          asking = false;
+          heard = Date.now();
+        }, () => undefined);
+      }
+      if (Date.now() - heard > FROZEN_AFTER) {
+        giveUp();
+      }
+    }, 4000);
+
     const socket = net.connect(pipe);
-    socket.on('close', () => app.exit(0));
-    socket.on('error', () => app.exit(0));
-    const say = (message: unknown) => socket.write(`${JSON.stringify(message)}\n`);
+    socket.on('close', () => app.exit(stuck ? 4 : 0));
+    socket.on('error', () => app.exit(stuck ? 4 : 0));
+    const say = (message: unknown) => stuck || socket.write(`${JSON.stringify(message)}\n`);
     createInterface({ input: socket }).on('line', (line) => {
       const { id, name, args } = JSON.parse(line) as { id: number; name: string; args: unknown };
       // A scene's scripts are an agent's: they run in a sealed window, not on the workbench's own page.
       const sealed = name === 'develop' ? develop : name === 'rehearse' ? rehearse : null;
       const work = sealed ? sealed(args as Order).then((result: unknown) => ({ result })) : (window.webContents.executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`) as Promise<{ result?: unknown; error?: string }>);
-      work.then((answer) => say({ id, ...answer })).catch((error: Error) => say({ id, error: error.message }));
+      work.then((answer) => ((answer as { error?: string }).error === 'stuck' ? giveUp() : say({ id, ...answer }))).catch((error: Error) => say({ id, error: error.message }));
     });
     socket.on('connect', () => say({ ready: true }));
   });

@@ -11,6 +11,7 @@ import { motionResources } from './films';
 import { toolsHome } from './programs';
 
 const REST_AFTER = 4 * 60_000;
+const STUCK = "Rout's workbench got stuck.";
 
 interface Bench {
   child: ChildProcess;
@@ -87,7 +88,7 @@ function start(): Promise<Bench> {
       if (code) {
         console.error('The workbench stopped', code, lastWords);
       }
-      fail(code === 3 ? 'The model ran out of memory.' : "Rout's workbench stopped.");
+      fail(code === 3 ? 'The model ran out of memory.' : code === 4 ? STUCK : "Rout's workbench stopped.");
     });
   });
 }
@@ -98,10 +99,19 @@ export async function onBench<T>(name: string, args: Record<string, unknown>): P
     clearTimeout(resting);
     resting = null;
   }
-  bench ??= start();
+  const ask = async (): Promise<T> => {
+    bench ??= start();
+    return (await (await bench).ask(name, { home: toolsHome(), ...args })) as T;
+  };
   busy++;
   try {
-    return (await (await bench).ask(name, { home: toolsHome(), ...args })) as T;
+    // Stuck because of something else that was going on: a new one does it.
+    return await ask().catch((error: Error) => {
+      if (error.message !== STUCK) {
+        throw error;
+      }
+      return ask();
+    });
   } finally {
     busy--;
     if (!busy) {
