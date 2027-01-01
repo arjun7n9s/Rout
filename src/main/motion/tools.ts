@@ -21,7 +21,7 @@ import { aboutGaze, aboutJumps, gazes } from './gaze';
 import { handOff } from './handoff';
 import { remember, respeed } from './hands';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
-import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile, search, thumbs, type Found, type FindKind } from './library';
+import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile, meant, search, thumbs, type Found, type FindKind } from './library';
 import { wordsIn } from './markup';
 import { writeFilm } from './master';
 import type { Reply, Tool } from './mcp';
@@ -703,7 +703,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'get',
-      'Brings something into the film\'s assets and tells you how to use it. from: an id from find (p3), an address of a file, a path on this computer, something you made with a tool of your own (its path, or the download link it came with: Rout can fetch what your sandbox can\'t, and keeps the link to itself), "font:Bebas Neue" (add weights like "font:Inter:400;900"), "block:whip-pan", or a library: "lib:three", "lib:gsap/SplitText", "lib:d3". start and end cut a piece out of a long video. Credits are kept for you.',
+      'Brings something into the film\'s assets and tells you how to use it. from: an id from find (p3), an address of a file or of its page at archive.org, Wikimedia Commons or NASA, a path on this computer, something you made with a tool of your own (its path, or the download link it came with: Rout can fetch what your sandbox can\'t, and keeps the link to itself), "font:Bebas Neue" (add weights like "font:Inter:400;900"), "block:whip-pan", or a library: "lib:three", "lib:gsap/SplitText", "lib:d3". start and end cut a piece out of a long video. Credits are kept for you.',
       {
         from: { type: 'string' },
         name: { type: 'string', description: 'What to call it, like "red-phone"' },
@@ -724,6 +724,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const start = num(args.start);
         const end = num(args.end);
         let rel: string;
+        let credit = found?.credit;
         if (isAbsolute(from) && existsSync(from)) {
           rel = film.freeName(`${name}${extname(from)}`);
           await mkdir(dirname(film.path(rel)), { recursive: true });
@@ -732,7 +733,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           // A signed link opens a private file: neither the chat nor the credits get to see it.
           const address = new URL(from);
           const signed = !found && address.search.length > 40;
-          rel = await bringUrl(film, from, name, found?.credit ?? (signed ? 'Made for this film by the agent' : address.hostname), found?.page ?? (signed ? '' : from), start !== undefined || end !== undefined ? [start ?? 0, end ?? (start ?? 0) + 20] : undefined, signal);
+          const file = found ?? (signed ? { url: from, credit: 'Made for this film by the agent', page: '' } : await meant(from));
+          credit = signed ? undefined : file.credit;
+          rel = await bringUrl(film, file.url, name, file.credit ?? address.hostname, file.page ?? from, start !== undefined || end !== undefined ? [start ?? 0, end ?? (start ?? 0) + 20] : undefined, signal);
         }
         const images: string[] = [];
         const info = await probe(film.path(rel));
@@ -743,7 +746,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           await onBench('sheet', { cells: frames.map((src) => ({ src, label: '', checker: !moving })), width: moving ? 1300 : 760, ratio: Math.min(2.2, Math.max(0.6, info.width / info.height)), out });
           images.push(out);
         }
-        return { text: `${await describeFile(film, rel)} is in the film.${found ? ` Credit: ${found.credit}` : ''}`, images, say: { title: `Brought in ${found?.title ?? basename(rel)}`, detail: found?.credit } };
+        return { text: `${await describeFile(film, rel)} is in the film.${credit ? ` Credit: ${credit}` : ''}`, images, say: { title: `Brought in ${found?.title ?? basename(rel)}`, detail: credit } };
       },
       { needs: ['from'], outside: true },
     ),
