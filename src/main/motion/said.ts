@@ -102,7 +102,9 @@ export function spanOf(words: Spoken[], says: string): { start: number; end: num
     return null;
   }
   const next = words.find(([, start]) => start >= to.end - 0.02);
-  return { start: Math.max(0, round(from.start - (from.start > 0.35 ? 0.12 : from.start))), end: round(next ? Math.max(to.end, next[1] - 0.12) : to.end + 0.6) };
+  // Under the first words of a film the picture is there from its first frame: nobody waits in front of a black one.
+  const opens = from.start < 0.35 || (from.start < 1.5 && from.start <= words[0][1] + 0.01);
+  return { start: opens ? 0 : round(from.start - 0.12), end: round(next ? Math.max(to.end, next[1] - 0.12) : to.end + 0.6) };
 }
 
 /** The words of a film as a script its pages load: what kit.said looks things up in. */

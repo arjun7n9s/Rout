@@ -25,7 +25,11 @@ assert.deepEqual(spanOf(words, 'armored doors'), { start: 0, end: 1.88 });
 assert.deepEqual(spanOf(words, 'and the … Gone.'), { start: 1.88, end: 5.9 });
 assert.deepEqual(spanOf(words, 'the armored doors, painted green, and the towers'), { start: 0, end: 4.88 });
 assert.equal(spanOf(words, 'wooden doors'), null);
-console.log('PASS  a scene is as long as its words');
+// A voice that waits half a second at the start: the picture doesn't.
+const later = words.map(([text, a, b]) => [text, a + 0.5, b + 0.5]);
+assert.equal(spanOf(later, 'armored doors').start, 0);
+assert.ok(spanOf(later, 'and the … Gone.').start > 2);
+console.log('PASS  a scene is as long as its words, and the first one is there from the first frame');
 
 assert.deepEqual(phrasesOf(words).map(({ text }) => text), ['The armored doors,', 'and the towers.', 'Gone.']);
 assert.deepEqual(phrasesOf([['Oh,', 0, 0.2], ['that', 0.3, 0.4], ['one.', 0.5, 0.8]]).map(({ text }) => text), ['Oh, that one.']);
