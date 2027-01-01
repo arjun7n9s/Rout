@@ -897,6 +897,11 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       case 'agent_message_chunk':
       case 'agent_thought_chunk': {
         const content = update.content as { type: string; text?: string };
+        // What its program says about its own connection is nothing the film's editor says to anybody.
+        if (/^\s*Warning: .*(stream|transport|retry|reconnect|disconnected)/i.test(content.text ?? '')) {
+          console.warn(content.text);
+          return;
+        }
         if (content.type === 'text' && content.text) {
           this.stream(update.sessionUpdate === 'agent_message_chunk' ? 'agent' : 'thought', content.text);
         }
