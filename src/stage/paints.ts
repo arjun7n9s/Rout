@@ -2,7 +2,7 @@
 // family, a cut that opens them, a line that runs over them and leaves another paint behind, and grains they fall into.
 // Every material of the studio goes through worked(), so all of this goes together with all of the rest.
 import {
-  BackSide, Color, CustomBlending, DoubleSide, FrontSide, Matrix4, MeshDepthMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NoBlending, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial,
+  BackSide, Color, CustomBlending, DoubleSide, FrontSide, Matrix4, MeshDepthMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NoBlending, OneFactor, OneMinusSrcAlphaFactor, MeshLambertMaterial, ShaderChunk, ShaderMaterial,
   SrcAlphaFactor, type Material, type Texture, Vector3, Vector4, ZeroFactor,
 } from 'three';
 
@@ -142,6 +142,7 @@ export const PAINTS: Record<string, string> = {
   palette: 'its lights and darks in your colours: makes models from anywhere one family',
   clay: 'one matt colour, its shape alone',
   flat: 'like a drawing: a light and a shaded tone in your colours, with lines if you want them',
+  comic: 'its own colours the way they are printed: light and shade with a hard edge, dots where they meet, strokes in the dark, a bright rim',
   ink: 'paper with lines on it',
   blueprint: 'light lines on a blue ground',
   xray: 'only its edges shine, and one sees what is inside',
@@ -170,8 +171,19 @@ const SHADED = `
   #endif
   float litUp = smoothstep(.04, .1, much) * free;`;
 
-/** Where the key lamp stands, for the whole studio. */
+/** Where the key lamp stands, for the whole studio, and the one that draws edges. */
 export const keyFrom = { value: new Vector3(-0.5, 0.75, 0.45) };
+export const rimFrom = { value: new Vector3(0.5, 0.4, -0.7) };
+/** How many pixels high the picture is: dots and strokes are as large on every one. */
+export const tall = { value: 1080 };
+/** Light and shade for paints that know where the lamps are, and what colour. */
+export const lampColors = { key: { value: new Color(1, 1, 1) }, rim: { value: new Color(1, 1, 1) } };
+
+/** The light of what shines in the studio itself, a window, a lamp on a desk, apart from that of the big lamps. */
+const LAMPS_APART = ShaderChunk.lights_fragment_begin.replace('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', 'vec3 nearLamps = reflectedLight.directDiffuse;\n#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )');
+
+const COMIC = `uniform vec3 keyFrom, rimFrom, keyColor, rimColor, dark; uniform float tall;
+  float grid(vec2 p, float turn, float wide) { float c = cos(turn), s = sin(turn); vec2 q = mat2(c, -s, s, c) * p / wide; return length(fract(q) - .5); }`;
 /** Whether the page shows through the studio: light that is added has to cover then. */
 export const overPage = { value: false };
 
@@ -221,6 +233,44 @@ export function paintOf(paint: Paint, was: MeshStandardMaterial, touch: Touch, k
           outgoingLight = fill * mix(vec3(shade * .94, shade * .96, shade * 1.06), vec3(1.), litUp);
           #include <opaque_fragment>`);
     }, 'flat');
+  }
+  if (name === 'comic') {
+    // Print doesn't mirror anything, so this needs less work than what the rest is made of.
+    const same = new MeshLambertMaterial({ color: was.color, map: was.map, vertexColors: was.vertexColors, emissive: was.emissive, emissiveMap: was.emissiveMap, emissiveIntensity: was.emissiveIntensity, alphaMap: was.alphaMap, alphaTest: was.alphaTest, transparent: was.transparent && was.opacity < 0.98, opacity: was.opacity, side });
+    same.userData.glows = was.userData.glows;
+    const own = { keyFrom, rimFrom, tall, keyColor: lampColors.key, rimColor: lampColors.rim, dark: { value: new Color(paint.color || '#23284a') } };
+    return worked(same, touch, keep, (shader) => {
+      Object.assign(shader.uniforms, own);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\n${COMIC}`)
+        .replace('#include <lights_fragment_begin>', LAMPS_APART)
+        .replace('#include <opaque_fragment>', `${SHADED}
+          vec3 own = diffuseColor.rgb;
+          vec2 spot = gl_FragCoord.xy * 1080. / tall;
+          // The brush isn't even: a little lighter here, a little darker there, along the thing.
+          float daub = speck(spotAt * grain * vec3(.5, .16, .5)) * .6 + speck(spotAt * grain * vec3(1.6, .5, 1.6)) * .4;
+          float day = (much * .5 + .5) * mix(.45, 1., free) + (daub - .5) * .13;
+          // Three tones: in the light, half way, in the dark. Where the light goes over into the next one there are dots.
+          float dots = grid(spot, .42, 7.5);
+          float high = smoothstep(-.07, .07, (day - .62) * 2.3 - (dots - .36)), low = smoothstep(-.06, .06, (day - .4) * 2.6 - (dots - .36));
+          vec3 shade = own * mix(vec3(.3), dark * 1.5 + .06, .62);
+          // Strokes of a pen in the dark, never quite the same length.
+          float stroke = abs(fract((spot.x * .82 + spot.y * .57) / 11. + speck(spotAt * grain * .9) * .8) - .5) * 2.;
+          shade *= 1. - .3 * smoothstep(.72, .9, stroke) * smoothstep(.62, .4, speck(spotAt * grain * .5 + 7.)) * (1. - low);
+          vec3 half1 = mix(shade, own * keyColor, .64);
+          vec3 tone = mix(mix(shade, half1, low), own * keyColor * 1.12, high);
+          // In the light the paper has its dots too, hardly seen.
+          tone *= 1. + .1 * high * smoothstep(.3, .22, grid(spot, .42, 7.5));
+          vec3 eye = normalize(vViewPosition);
+          float edge = 1. - clamp(dot(normal, eye), 0., 1.);
+          float behind = dot(normal, normalize((viewMatrix * vec4(rimFrom, 0.)).xyz));
+          // Only what is round has a rim: a floor seen from the side is no edge, and the corner of a board is too small for one.
+          float turns = length(fwidth(normal)) * tall / 1080.;
+          float rim = smoothstep(.56, .64, edge * (.62 + .6 * behind)) * smoothstep(-.1, .2, behind) * smoothstep(.0012, .005, turns) * (1. - smoothstep(.1, .22, turns));
+          // What shines in the room itself falls on everything as it is, without steps.
+          outgoingLight = tone + nearLamps * 1.5 + outgoingLight * .12 + rimColor * rim * (.18 + .82 * own) * .95 + totalEmissiveRadiance;
+          #include <opaque_fragment>`);
+    }, 'comic');
   }
   if (name === 'ramp') {
     const same = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.6, specularIntensity: 0.3, metalness: 0, ...relief, side });
