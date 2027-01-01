@@ -52,6 +52,16 @@ They came from watching what people cut for the web right now, shot by shot with
 
 Show Rout a video you like and what it learns from it stands next to them.
 
+## Where people look
+
+Press `E` and the picture goes dark except where people look first. The first three places have a number and their share of all looks, and it goes along while the film plays. If the light isn't on what the shot is about, something else is louder.
+
+![A rower on dark water, with the light on him and a ring around him that says 69%](motion-eyes.webp)
+
+An eye on the timeline marks a cut that throws people's eyes across the frame when the next shot is over before they've arrived. The agent hears all of this too, for every frame it looks at.
+
+It comes from a small model that learned it from sixty-two people whose eyes were followed. It's good with faces, people and things, gives words a little too much, and knows still pictures only: what moves pulls harder than it thinks. Take it as what a stranger would say, not as a rule.
+
 ## What it knows
 
 Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 116 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 81 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
@@ -117,6 +127,7 @@ Rout's installer has none of the big parts in it. The Tools tab fetches each whe
 - BEN2 cuts subjects out, Depth Anything sees depth in photos, Whisper writes down speech, Kokoro speaks. On the graphics card where that helps.
 - [Sculta](https://github.com/wrong-nebula/sculta) builds the models. It's three megabytes and comes by itself when the first one is wanted. The studio draws them with [three.js](https://threejs.org), and that is in Rout.
 - [RIFE](https://github.com/hzwer/Practical-RIFE) draws the frames in between for slow motion. It comes by itself the first time a clip is slowed down.
+- [Foveacast](https://github.com/khawkins98/foveacast-training) knows where people look first. 54 MB, and it comes by itself too.
 - FFmpeg is taken from your computer, and Blender if you have it.
 
 Some things go through accounts you already have, and count against those plans:
