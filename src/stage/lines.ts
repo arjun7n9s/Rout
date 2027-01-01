@@ -68,7 +68,7 @@ export function lineOf({ color, thick, arrow, glow, dots, ring }: LineLook): Lin
     uniforms,
     defines: { MOST: MOST_POINTS },
     vertexShader: `uniform vec3 points[MOST]; uniform float count, ring, from, to, thick, head, length1, dots, run; varying float along, dot1; varying vec3 normalAt, seenAt;
-      vec3 pointAt(float i) { float n = count; float k = ring > .5 ? mod(i, n) : clamp(i, 0., n - 1.); return points[int(k + .5)]; }
+      vec3 pointAt(float i) { int n = int(count + .5), k = int(floor(i + .5)); return points[ring > .5 ? (k + n) % n : clamp(k, 0, n - 1)]; }
       vec3 curve(float u) {
         float parts = ring > .5 ? count : count - 1.; float x = clamp(u, 0., .99999) * parts; float i = floor(x), t = x - i;
         vec3 b = pointAt(i), c = pointAt(i + 1.);
@@ -88,8 +88,11 @@ export function lineOf({ color, thick, arrow, glow, dots, ring }: LineLook): Lin
         float wide = thick * .5;
         // Its ends are round, and an arrow's head is four times as wide as the line.
         float tip = thick * 6.;
-        wide *= head > .5 ? (gone < tip ? 4.4 * gone / tip : 1.) : sqrt(clamp(gone / wide, 0., 1.));
-        wide *= sqrt(clamp(share * (to - from) * length1 / (thick * .5), 0., 1.));
+        // A closed ring has none.
+        if (ring < .5 || to - from < .999) {
+          wide *= head > .5 ? (gone < tip ? 4.4 * gone / tip : 1.) : sqrt(clamp(gone / wide, 0., 1.));
+          wide *= sqrt(clamp(share * (to - from) * length1 / (thick * .5), 0., 1.));
+        }
         dot1 = 0.;
         if (dots > 0.) { float x = fract(u * dots - run * dots); dot1 = exp(-pow((x - .5) * 7., 2.)); wide *= 1. + 1.1 * dot1; }
         if (to - from < .0005) wide = 0.;
