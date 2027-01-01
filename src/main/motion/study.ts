@@ -144,25 +144,25 @@ const paceOf = (shots: Shot[], weak: Weak, seconds: number): Pace => {
   return { ...weak, seconds: round(seconds), things: shots.length, middle: round(middle(lengths)), longest: round(Math.max(...lengths)), stillShare: share(weak.still), emptyShare: share(weak.empty), cuts: shots.slice(1).filter(({ by }) => by === 'cut').map(({ start, end }) => ({ at: round(start), seconds: round(end - start) })) };
 };
 
-const paces = new Map<string, Promise<Pace>>();
+const paces = new Map<string, { of: string; made: Promise<Pace> }>();
 
-/** The film's own pace, measured on its real frames the way a reference is measured. */
+/** The film's own pace, measured on its real frames the way a reference is measured. Leaves a small film of it, cache/pace.mp4. */
 export async function paceOfFilm(film: Film, signal?: AbortSignal): Promise<Pace> {
-  const key = `${film.id}|${await film.fingerprint()}`;
-  let made = paces.get(key);
-  if (!made) {
-    made = (async () => {
-      const file = await sketch(film, film.own('cache', 'pace.mp4'), signal);
-      const seconds = film.timeline?.duration ?? 0;
-      const small = await smallFrames(file, signal);
-      return paceOf(scenes(small, seconds), weakness(small), seconds);
-    })();
-    paces.set(key, made);
-    made.catch(() => paces.delete(key));
-    if (paces.size > 12) {
-      paces.delete(paces.keys().next().value as string);
-    }
+  const of = await film.fingerprint();
+  const last = paces.get(film.id);
+  if (last?.of === of) {
+    return last.made;
   }
+  const made = (async () => {
+    // Both write the same file.
+    await last?.made.catch(() => undefined);
+    const file = await sketch(film, film.own('cache', 'pace.mp4'), signal);
+    const seconds = film.timeline?.duration ?? 0;
+    const small = await smallFrames(file, signal);
+    return paceOf(scenes(small, seconds), weakness(small), seconds);
+  })();
+  paces.set(film.id, { of, made });
+  made.catch(() => paces.get(film.id)?.made === made && paces.delete(film.id));
   return made;
 }
 

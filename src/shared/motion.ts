@@ -151,6 +151,19 @@ export interface FilmState extends FilmSummary {
   canRedo: boolean;
 }
 
+/** Where people look first, all through a film. Shares and places come from a model that learned it from real eyes. */
+export interface EyeTrack {
+  /** Seconds between two looks. */
+  every: number;
+  /** The places eyes go to at each, the strongest first: in percent of the picture, with their share of all looks. */
+  looks: Array<Array<{ x: number; y: number; share: number }>>;
+  /** The same as small maps one after the other, row by row, 0 to 255. */
+  heat: { across: number; down: number; cells: Uint8Array };
+  cuts: number[];
+  /** Cuts that send the eye too far for a shot that short, and what to say about them. */
+  far: Array<{ at: number; words: string }>;
+}
+
 /** What the person is looking at. Goes along with every message, so "this" and "here" mean something. */
 export interface FilmView {
   time: number;

@@ -1,6 +1,6 @@
 // The only bridge between the UI and the system. The renderer has no Node access.
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { DirectorInfo, Filmed, FilmState, FilmSummary, FilmView, FirstCut, MotionEvent, MotionItem, Paced, Speeds, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
+import type { DirectorInfo, EyeTrack, Filmed, FilmState, FilmSummary, FilmView, FirstCut, MotionEvent, MotionItem, Paced, Speeds, Stone, Subject, Technique, TimelineEdit } from '../shared/motion';
 import type { Righted } from '../shared/shot';
 import type { AgentEvent, AgentId, AimlEvent, Chat, ContextRequest, DockEvent, DockLayoutItem, FilesStatus, FolderChanges, ProjectContext, PromptArgs, Settings, ShelfItem, UpdateState, UsageReport } from '../shared/types';
 
@@ -134,6 +134,8 @@ const api = {
     reveal: (id: string, rel = '') => motion<void>('reveal', id, rel),
     playFile: (id: string, rel: string) => motion<string>('play-file', id, rel),
     stills: (id: string, times: number[]) => motion<Array<string | null>>('stills', id, times),
+    /** Where people look, all through the film. Takes a few seconds, more the first time. */
+    eyes: (id: string) => motion<EyeTrack | null>('eyes', id),
     export: (id: string, options: { quality: 'draft' | 'standard' | 'high'; resolution?: string; fps?: number }) => motion<string>('export', id, options),
     handOff: (id: string, options: { resolution?: string; fps?: number }) => motion<string>('hand-off', id, options),
     stopExport: (id: string) => motion<void>('stop-export', id),

@@ -18,6 +18,7 @@ import { Films, type Film } from './films';
 import { asFilmed, filmedOf, rawsOf, remoment, respeed, rightOf, speedsOf, subjectOf } from './hands';
 import { handOff } from './handoff';
 import { writeFilm } from './master';
+import { eyesOver } from './onlookers';
 import { roughCut } from './rushes';
 import { serveFilms } from './serve';
 import { getStone, lookAgain, onStones, stones, stopStone, toolsSize } from './stones';
@@ -180,6 +181,9 @@ export function registerMotion(getWindow: () => BrowserWindow | null): { close: 
     }
     return times.map((time) => (existsSync(join(folder, name(time))) ? `rout-film://${id}/.rout/stills/${mark}/${name(time)}` : null));
   });
+
+  /** Where people look, all through the film as it is now. */
+  handle('eyes', (id: string) => eyesOver(films.must(id)));
 
   /** What the panel for one clip needs: its pictures as they were filmed, its light measured, and other speeds for it. */
   handle('as-filmed', (id: string, clip: string, shares: number[]): Promise<string[]> => asFilmed(films.must(id), clip, shares.slice(0, 8)));
