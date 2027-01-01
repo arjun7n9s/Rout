@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { aboutDraft, draftsUnder, foreign, inWords, isDraft, layOut, standIn, standIns, takePlace, tidyExamples, unmarked } from '../src/main/motion/draft.ts';
+import { aboutDraft, draftsUnder, foreign, insteadOf, inWords, isDraft, layOut, standIn, standIns, takePlace, tidyExamples, unmarked } from '../src/main/motion/draft.ts';
 
 const scene = '<template><div id="root" data-composition-id="phone" data-width="1920" data-height="1080" data-duration="4.6"><p>Words</p></div><script>1</script></template>';
 const marked = standIn(scene, 2.714, '3');
@@ -63,6 +63,11 @@ const first = join(root, 'compositions/laptop.html');
 writeFileSync(first, unmarked(readFileSync(first, 'utf8')));
 assert.match((await standIns(film, plan)).join('\n'), /laptop\.html still shows what belongs to the example.*example-/);
 assert.match(await draftsUnder(film, 6.2, 2.9), /shot-3\.html \(6 to 9 s\)/);
+// A scene from nothing where a draft lies gets the draft's code back. Words on a card and scenes somebody made are nothing to start from.
+assert.match(await insteadOf(film, 'compositions/other.html', 3.1, 2.8), /as the scene satellite, and it moves.*anew: true\.\n\n<template>.*kit\.stage/s);
+assert.ok(!(await insteadOf(film, 'compositions/satellite.html', 20, 2)).includes('kit-draft'));
+assert.equal(await insteadOf(film, 'compositions/laptop.html', 0, 3), '');
+assert.equal(await insteadOf(film, 'compositions/new.html', 6, 3), '');
 writeFileSync(join(root, 'compositions/own.html'), scene);
 await film.edit([{ op: 'add', src: 'compositions/own.html', start: 5.9, duration: 3.1 }]);
 assert.deepEqual(await takePlace(film, 'compositions/own.html'), ['shot-3']);

@@ -163,6 +163,18 @@ export async function draftsUnder(film: Film, start: number, seconds: number): P
     : '';
 }
 
+/** What somebody hears who writes a scene from nothing where a draft lies: its code, and what to do with it. */
+export async function insteadOf(film: Film, src: string, start: number, seconds: number): Promise<string> {
+  const drafts = (await shownIn(film)).filter(({ html }) => isDraft(html) && from(html));
+  const lies = drafts.find(({ clip }) => clip.src === src) ?? drafts.find(({ clip }) => shared({ from: start, to: start + seconds }, clip) >= clip.duration * 0.5);
+  if (!lies) {
+    return '';
+  }
+  const one = (await techniques()).find(({ id }) => id === from(lies.html));
+  const name = (lies.clip.src as string).replace(/^.*\/|\.html$/g, '');
+  return `Not written: this shot is there already, as the scene ${name}, and it moves. It does ${one ? `${one.id} (${one.title.toLowerCase()})` : 'what its technique does'}, with a camera, a light and a rhythm somebody has worked on. Make it yours: scene with name "${name}" and changes, your things for its stand-ins, your words, your colours, and its moments on the words that are noted in its script. Do the same with the other drafts. Another technique fits better? scene with from. Only if nothing of it fits this shot, send your html again with anew: true.\n\n${unmarked(lies.html).trim()}`;
+}
+
 /** The technique a scene was taken from. */
 const from = (html: string): string | null => {
   const root = rootOf(parse(html));

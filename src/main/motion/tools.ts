@@ -48,7 +48,7 @@ import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
 import { aboutKickers, aboutManners, aboutScript, habitsOf, wornMusic } from './habits';
-import { aboutDraft, draftsUnder, layOut, standIns, takePlace, tidyExamples, unmarked } from './draft';
+import { aboutDraft, draftsUnder, insteadOf, layOut, standIns, takePlace, tidyExamples, unmarked } from './draft';
 import { astray, beginnings, drawnSeconds, isStudio, madeOf, planOf, refused, sharesIn, strays, wantedDrawn, WORLDS } from './worlds';
 
 export interface StepEnd {
@@ -474,6 +474,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         html: { type: 'string' },
         from: { type: 'string', description: 'Start from one of Rout\'s techniques instead of html: its name in craft, like whip-pan. Give your words, pictures and times as changes in the same call. Or a recording of an app, like assets/figma.mp4: a scene whose camera and pointer follow what was done in it' },
         changes: { type: 'array', maxItems: 60, items: { type: 'object', properties: { find: { type: 'string' }, with: { type: 'string' } }, required: ['find', 'with'] } },
+        anew: { type: 'boolean', description: 'With html, where a draft lies: its idea doesn\'t fit this shot at all, and this takes its place' },
         says: { type: 'string', description: 'What is spoken over it, or how that begins and ends: "when you put them on … the cabin is gone"' },
         start: { type: 'number' },
         duration: { type: 'number' },
@@ -528,6 +529,11 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             const no = refused(html, { start: from, seconds }, plan, await drawnSeconds(film, src), Math.max(film.timeline?.duration ?? 0, plan.at(-1)?.to ?? 0));
             if (no) {
               throw new Error(`${no}${await draftsUnder(film, from, seconds)}`);
+            }
+            // What lies there moves already, with a camera and a light that are right. Nobody starts from nothing beside it.
+            const draft = args.anew === true ? '' : await insteadOf(film, src, from, seconds);
+            if (draft) {
+              throw new Error(draft);
             }
           }
         }
