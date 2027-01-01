@@ -1669,6 +1669,42 @@
         monitor: (how) => studio.shape('monitor', { size: 2, color: '#16181d', ...how }),
       };
 
+      /** What somebody can be asked to do. acts is where it is written down. */
+      const actor = (acts, seat, own, tall) => {
+        const goal = (to) => (!to ? null : Array.isArray(to) ? () => to : (t) => middle(to.on, t));
+        const act = (when, what, more) => (acts.push({ at: when, do: what, ...more }), when + (more.seconds ?? 0));
+        return {
+          /** A pose, there on the moment you name. Each stays until the next. */
+          pose(when, name, { to = null, hand = '', seconds: long } = {}) {
+            if (['point', 'grab', 'foot'].includes(name) && !to) throw new Error(`${name} needs to: a thing, a part, a place. host.pose(2, '${name}', { to: board }).`);
+            return act(when, 'pose', { name, to: goal(to), hand, seconds: long });
+          },
+          face: (when, name, { seconds: long } = {}) => act(when, 'face', { name, seconds: long }),
+          /** He looks at it, and with nothing named at you. */
+          looks: (when, to = null, { seconds: long } = {}) => act(when, 'look', { to: goal(to), seconds: long }),
+          sits: (when, high = 0.44, name = 'sit', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: seat(high), seconds: long }),
+          stands: (when, name = 'stand', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: 0, seconds: long }),
+          /** He walks there, step by step, and his feet don't slide: sam.walks(0, { x: 0.6 }). Put him outside the picture, and he comes in. */
+          walks(when, { x, z, steps, seconds: long } = {}) {
+            const [fromX, fromZ] = [own.value('x', when), own.value('z', when)];
+            const [toX, toZ] = [x ?? fromX, z ?? fromZ];
+            const count = steps ?? Math.max(1, Math.round(Math.hypot(toX - fromX, toZ - fromZ) / (tall * 0.36)));
+            const time = long ?? count * 0.3;
+            own.move('x', when, toX, { seconds: time, ease: 'none' });
+            own.move('z', when, toZ, { seconds: time, ease: 'none' });
+            return act(when, 'walk', { seconds: time, steps: count, path: (t) => ['x', 'y', 'z'].map((name) => own.value(name, t)) });
+          },
+          /**
+           * He talks with his hands to what is said: a pose on words that mean one, and on those that count, each held until the next.
+           * about: what he points at when it says "this" or "here". lively: 0 is calm, 1 can't sit still. words: [['When', 0.1, 0.3], …] for as long as nobody speaks in the film.
+           */
+          talks({ from = 0, to: until = seconds, about = null, lively = 0.6, seed = 1, words = null } = {}) {
+            const heard = window.__said?.words?.length || !words ? kit.said() : words;
+            return act(from, 'talk', { words: heard, until, to: goal(about), lively, seed });
+          },
+        };
+      };
+
       const studio = {
         model: (src, how = {}) => add('model', called(src), { src }, how),
         card: (src, { from = 0, speed = 1, ...how } = {}) => add('card', called(src), { src }, how).screen(src, { from, speed }),
@@ -1720,11 +1756,11 @@
          *   sam.talks();                                    he acts to every word that is spoken in this scene, all by himself
          *   sam.pose(said('tiny'), 'small');                what you ask for goes before that. hand: 'left', seconds: 0.4 for a slow one
          *   sam.pose(said('here'), 'point', { to: board });  sam.pose(2, 'grab', { to: board.side('right') }): his arm gets as long as it has to
-         *   sam.face(3, 'sad');  sam.looks(4, board);  sam.looks(5) is back at you;  sam.sits(6, 0.44, 'cross');  sam.stands(7)
+         *   sam.face(3, 'sad');  sam.looks(4, board);  sam.looks(5) is back at you;  sam.sits(6, 0.44, 'cross');  sam.stands(7);  sam.walks(8, { x: -1 })
          * hair: curls, tufts, short, bob, long, bun, puffs, cap, beanie, none. top: tee, long, hood. extras: glasses, headphones, headband, scarf, backpack.
          * colors: skin, hair, top, sleeve, legs, shoe, sole, accent, eyes. His parts: head, chest, left hand, right hand, left foot, right foot.
          */
-        host({ size = 1.7, hair = 'curls', top = 'tee', extras = [], colors: wears = {}, sits = null, ...how } = {}) {
+        host({ size = 1.7, hair = 'curls', top = 'tee', extras = [], mouth = false, colors: wears = {}, sits = null, ...how } = {}) {
           const KNOWN = { hair: ['curls', 'tufts', 'short', 'bob', 'long', 'bun', 'puffs', 'cap', 'beanie', 'none'], top: ['tee', 'long', 'hood'], extras: ['glasses', 'headphones', 'headband', 'scarf', 'backpack'], colors: ['skin', 'hair', 'top', 'sleeve', 'legs', 'shoe', 'sole', 'accent', 'eyes'] };
           Object.entries({ hair: [hair], top: [top], extras, colors: Object.keys(wears) }).forEach(([what, ones]) => ones.filter((one) => !KNOWN[what].includes(one)).forEach((one) => {
             throw new Error(`A host has no ${what} called ${one}. There is ${KNOWN[what].join(', ')}.`);
@@ -1742,31 +1778,26 @@
             Object.assign(how, { x: px + dx * cos + dz * sin, z: pz - dx * sin + dz * cos, ry: turn + (how.ry ?? 0) });
             high = own.value('y', 0) + share * spec.shape.high;
           }
-          const handle = add('host', 'The host', { host: { hair, top, extras, colors: wears, acts, you: (t) => eyeAt(t).eye } }, { size, ...how });
-          const goal = (to) => (!to ? null : Array.isArray(to) ? () => to : (t) => middle(to.on, t));
-          const act = (when, what, more) => (acts.push({ at: when, do: what, ...more }), when + (more.seconds ?? 0));
+          const handle = add('host', 'The host', { host: { hair, top, extras, mouth, colors: wears, acts, you: (t) => eyeAt(t).eye } }, { size, ...how });
           const seat = (high) => Number(high) / size;
-          if (sits !== null) act(-1, 'stand', { name: 'sit', seat: seat(high) });
-          return Object.assign(handle, {
-            /** A pose, there on the moment you name. Each stays until the next. */
-            pose(when, name, { to = null, hand = '', seconds: long } = {}) {
-              if (['point', 'grab', 'foot'].includes(name) && !to) throw new Error(`${name} needs to: a thing, a part, a place. host.pose(2, '${name}', { to: board }).`);
-              return act(when, 'pose', { name, to: goal(to), hand, seconds: long });
-            },
-            face: (when, name, { seconds: long } = {}) => act(when, 'face', { name, seconds: long }),
-            /** He looks at it, and with nothing named at you. */
-            looks: (when, to = null, { seconds: long } = {}) => act(when, 'look', { to: goal(to), seconds: long }),
-            sits: (when, high = 0.44, name = 'sit', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: seat(high), seconds: long }),
-            stands: (when, name = 'stand', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: 0, seconds: long }),
-            /**
-             * He talks with his hands to what is said: a pose on words that mean one, and on those that count, each held until the next.
-             * about: what he points at when it says "this" or "here". lively: 0 is calm, 1 can't sit still. words: [['When', 0.1, 0.3], …] for as long as nobody speaks in the film.
-             */
-            talks({ from = 0, to: until = seconds, about = null, lively = 0.6, seed = 1, words = null } = {}) {
-              const heard = window.__said?.words?.length || !words ? kit.said() : words;
-              return act(from, 'talk', { words: heard, until, to: goal(about), lively, seed });
-            },
-          });
+          if (sits !== null) acts.push({ at: -1, do: 'stand', name: 'sit', seat: seat(high) });
+          return Object.assign(handle, actor(acts, seat, handle.on.thing.own, size));
+        },
+        /**
+         * A thing wakes up: it gets arms, legs, eyes and a mouth, and acts like a host does, with the same poses, faces and talks(). Before that it is only what it was.
+         *   const cell = studio.shape('can', { size: 0.6, color: '#3a8f5c' });
+         *   const bob = studio.alive(cell, { x: 1, wakes: said('battery') });  bob.pose(3, 'cheer')
+         * Where it stands is said here, with x, z and ry: the thing itself stays at 0. legs: how long they are, as a share of its height. face: how high its face is on it, big: how large.
+         * colors: limb, glove, shoe, eyes. A logo made solid, a model, a ball, a phone: whatever stands upright and has a front.
+         */
+        alive(what, { wakes = 0, legs = 0.42, arms = true, face = 0.6, big = 1, colors: wears = {}, ...how } = {}) {
+          const thing = what?.on?.thing;
+          if (!thing || ['host', 'line', 'field', 'globe'].includes(thing.spec.kind)) throw new Error('What should wake up? studio.alive(thing) takes a shape, a model, a card or something solid of this studio.');
+          const acts = [];
+          const handle = add('host', `${thing.name}, awake`, { host: {}, creature: { legs, arms, wakes, face, big, colors: wears, acts, you: (t) => eyeAt(t).eye }, rides: thing.index }, { size: thing.spec.size * (1 + legs), ...how });
+          return Object.assign(handle, actor(acts, () => {
+            throw new Error(`${thing.name} can't sit down. It stands and walks.`);
+          }, handle.on.thing.own, thing.spec.size * (1 + legs)));
         },
         /**
          * A simple thing that is there at once: ball, box, can, pill, cone, plate, coin, ring, pipe, dome, person, key, arrow, drop. size is its longest side, or give

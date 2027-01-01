@@ -4,7 +4,9 @@
 import assert from 'node:assert/strict';
 import { Matrix4, Object3D, Vector3 } from 'three';
 import { acting, arrived, POSES, STANCES, talk } from '../src/stage/acting.ts';
-import { hostOf, HAIRS, jointOf } from '../src/stage/host.ts';
+import { creatureOf } from '../src/stage/creature.ts';
+import { hostOf, HAIRS } from '../src/stage/host.ts';
+import { jointOf } from '../src/stage/limbs.ts';
 import { MeshPhysicalMaterial } from 'three';
 
 let passed = 0;
@@ -135,6 +137,45 @@ check('he has a body: everything has a place, and his hands are where they say',
     assert.equal(host.sign(2.5), host.sign(3.5), 'still is still');
     assert.notEqual(host.sign(0.5), host.sign(3.5));
   }
+});
+
+check('he walks step by step, and no foot slides', () => {
+  const long = 1.5;
+  const path = (time) => [Math.min(1, Math.max(0, time / long)) * 2, 0, 0];
+  const one = acting([{ at: 0, do: 'walk', seconds: long, steps: 5, path }]);
+  const rest = { at: (time) => one.at(time, new Matrix4().makeTranslation(-path(time)[0], 0, 0)) };
+  const foot = (time, which) => rest.at(time).feet[which].at.x + path(time)[0];
+  let [moved1, still] = [0, 0];
+  for (let time = 0.15; time < long - 0.05; time += 0.02) {
+    const [left, right] = [0, 1].map((which) => Math.abs(foot(time + 0.01, which) - foot(time, which)));
+    // One of them stands while the other one is in the air.
+    assert.ok(Math.min(left, right) < 1e-6, `${time}: ${left} ${right}`);
+    still += Math.min(left, right);
+    moved1 += Math.max(left, right);
+  }
+  assert.ok(moved1 > 0.9 && still < 1e-4);
+  assert.ok(Math.abs(foot(long + 0.6, 0) - 2) < 0.1 && Math.abs(foot(long + 0.6, 1) - 2) < 0.1, 'then he stands there');
+  assert.equal(JSON.stringify(rest.at(long + 1).hips), JSON.stringify(rest.at(long + 2).hips));
+});
+check('a thing is only a thing until it wakes up, and then stands on its own legs', () => {
+  const size = new Vector3(0.44, 0.84, 0.44);
+  const made = creatureOf({ legs: 0.42, arms: true, wakes: 1, face: 0.6, big: 1, colors: {}, acts: [pose(3, 'cheer')] }, size, false, () => new MeshPhysicalMaterial());
+  const home = new Object3D();
+  made.group.scale.setScalar(made.high);
+  home.add(made.group);
+  const thing = new Object3D();
+  made.seat.add(thing);
+  const at = (time, node = thing) => {
+    made.put(time);
+    home.updateMatrixWorld(true);
+    return new Vector3().setFromMatrixPosition(node.matrixWorld);
+  };
+  assert.ok(at(0.5).length() < 1e-9, 'it stands where it stood');
+  assert.ok(Math.abs(new Vector3().setFromMatrixScale(thing.matrixWorld).y - 1) < 1e-9, 'and is as large as it was');
+  assert.ok(Math.abs(at(2.5).y - 0.42 * 0.84) < 0.02, 'its legs are as long as they should be');
+  assert.ok(at(3.5, made.parts.get('right hand')).y > 1, 'it cheers');
+  made.group.traverse((node) => node.isMesh && node.geometry.attributes.position.array.forEach((value) => assert.ok(Number.isFinite(value))));
+  assert.notEqual(made.sign(0.9), made.sign(1.05));
 });
 
 console.log(`${passed} passed`);

@@ -21,6 +21,8 @@ export interface Face {
   brows: Brows;
   /** How much light is in them. */
   shine: number;
+  /** For those who have a mouth: how it is bent (1 laughs, -1 is sad), how wide it is, how far open. */
+  mouth: Three;
 }
 export interface Hand {
   /** The middle of the palm. Its fingers go along its y, its palm looks along its z. */
@@ -31,10 +33,13 @@ export interface Hand {
   /** How far the thumb stands off, and how much it lies over the palm. */
   thumb: [number, number];
   elbow: Vector3;
+  /** It holds something: then it is there and nowhere else, whoever's hand it is. */
+  exact?: boolean;
 }
 export interface Foot {
   at: Vector3;
   turn: Quaternion;
+  exact?: boolean;
 }
 /** Where everything of him is, in shares of his height, from between his feet. */
 export interface State {
@@ -56,7 +61,7 @@ export interface State {
 type Spot = (time: number) => Three;
 export interface Act {
   at: number;
-  do: 'pose' | 'face' | 'look' | 'stand' | 'talk';
+  do: 'pose' | 'face' | 'look' | 'stand' | 'talk' | 'walk';
   name?: string;
   /** The hand that does it, as seen in the picture: left or right. */
   hand?: string;
@@ -66,6 +71,9 @@ export interface Act {
   seconds?: number;
   /** stand: how high the seat is, in shares of his height. */
   seat?: number;
+  /** walk: in how many steps, and where he stands in the studio at a moment. */
+  steps?: number;
+  path?: Spot;
   /** talk: the words with their times, until when, and how lively he is from 0 to 1. */
   words?: Array<[string, number, number]>;
   until?: number;
@@ -158,18 +166,18 @@ const LIDS: Record<string, (s: number, inner: number) => [up: number, low: numbe
     sad: (s, inner) => [Math.min(round(s), 0.5 + 0.42 * s * inner), -round(s)],
   };
 })();
-const FACES: Record<string, { eyes: [string, string]; wide?: number; high?: [number, number]; slant?: [number, number]; bow?: number; thick?: number; shine?: number }> = {
-  open: { eyes: ['open', 'open'], bow: 0.5 },
-  wide: { eyes: ['open', 'open'], wide: 1.14, high: [0.75, 0.75], bow: 1 },
-  happy: { eyes: ['happy', 'happy'], wide: 1.25, high: [0.3, 0.3], bow: 1, shine: 0 },
-  shut: { eyes: ['shut', 'shut'], wide: 1.15, high: [-0.5, -0.5], bow: 0.4, shine: 0 },
-  firm: { eyes: ['firm', 'firm'], high: [-0.75, -0.75], slant: [-0.5, -0.5], bow: 0, thick: 1.15 },
-  sad: { eyes: ['sad', 'sad'], high: [-0.1, -0.1], slant: [0.55, 0.55], bow: 0.2 },
-  bored: { eyes: ['half', 'half'], high: [-0.62, -0.62], bow: 0 },
-  squint: { eyes: ['squint', 'squint'], wide: 1.1, high: [-0.7, -0.35], slant: [-0.2, 0], bow: 0.2, shine: 0 },
-  think: { eyes: ['open', 'open'], wide: 0.96, high: [-0.3, 0.7], slant: [-0.25, 0.1], bow: 0.7 },
-  puzzled: { eyes: ['open', 'open'], high: [0.75, 0.1], slant: [0.3, 0.3], bow: 0.7 },
-  wink: { eyes: ['happy', 'open'], wide: 1.1, high: [-0.3, 0.5], bow: 0.9 },
+const FACES: Record<string, { eyes: [string, string]; mouth: Three; wide?: number; high?: [number, number]; slant?: [number, number]; bow?: number; thick?: number; shine?: number }> = {
+  open: { eyes: ['open', 'open'], mouth: [0.55, 0.9, 0], bow: 0.5 },
+  wide: { eyes: ['open', 'open'], mouth: [0, 0.42, 1], wide: 1.14, high: [0.75, 0.75], bow: 1 },
+  happy: { eyes: ['happy', 'happy'], mouth: [1, 1.15, 0.6], wide: 1.25, high: [0.3, 0.3], bow: 1, shine: 0 },
+  shut: { eyes: ['shut', 'shut'], mouth: [-0.45, 0.7, 0], wide: 1.15, high: [-0.5, -0.5], bow: 0.4, shine: 0 },
+  firm: { eyes: ['firm', 'firm'], mouth: [-0.35, 0.75, 0], high: [-0.75, -0.75], slant: [-0.5, -0.5], bow: 0, thick: 1.15 },
+  sad: { eyes: ['sad', 'sad'], mouth: [-1, 0.8, 0], high: [-0.1, -0.1], slant: [0.55, 0.55], bow: 0.2 },
+  bored: { eyes: ['half', 'half'], mouth: [-0.1, 0.7, 0], high: [-0.62, -0.62], bow: 0 },
+  squint: { eyes: ['squint', 'squint'], mouth: [-0.15, 0.55, 0], wide: 1.1, high: [-0.7, -0.35], slant: [-0.2, 0], bow: 0.2, shine: 0 },
+  think: { eyes: ['open', 'open'], mouth: [-0.1, 0.45, 0], wide: 0.96, high: [-0.3, 0.7], slant: [-0.25, 0.1], bow: 0.7 },
+  puzzled: { eyes: ['open', 'open'], mouth: [-0.4, 0.6, 0], high: [0.75, 0.1], slant: [0.3, 0.3], bow: 0.7 },
+  wink: { eyes: ['happy', 'open'], mouth: [0.9, 1, 0], wide: 1.1, high: [-0.3, 0.5], bow: 0.9 },
 };
 
 // ---- words -------------------------------------------------------------------------------------------------------------
@@ -341,6 +349,55 @@ function groundOf(name: string, seat: number): Ground {
   };
 }
 
+/**
+ * On his way. Each foot stands where it was put down until the other one is past it: nothing slides, however fast he goes. His
+ * arms swing against his legs, and he goes down a little with every step. much: 0 is how he stands, 1 is walking.
+ */
+function walking(ground: Ground, { at, seconds, steps, path }: Required<Act>, time: number, inward: Matrix4, much: number): Ground {
+  const [from, to, here] = [at, at + seconds, Math.min(time, at + seconds)].map((when) => new Vector3(...path(when)));
+  const far = from.distanceTo(to);
+  if (far < 1e-4) {
+    return ground;
+  }
+  const along = to.clone().sub(from).divideScalar(far);
+  const step = far / steps;
+  const done = Math.min(steps - 1e-6, here.distanceTo(from) / step);
+  const [n, u] = [Math.floor(done), done % 1];
+  const local = (point: Vector3): Vector3 => point.clone().applyMatrix4(inward);
+  const way = local(from.clone().add(along)).sub(local(from)).setY(0).normalize();
+  const aside = new Vector3(way.z, 0, -way.x);
+  const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), way);
+  const swing = u * u * (3 - 2 * u);
+  // A foot comes down in front of him, and he goes over it. Only the first and the last one are where he stands.
+  const down = (k: number): number => (k <= 0 ? 0 : k >= steps ? far : (k + 0.42) * step);
+  const feet = [0, 1].map((which): Foot => {
+    // The right one goes first. What a foot has under it is where it came down last.
+    const mine = (n + which) % 2 === 1;
+    const spot = local(from.clone().addScaledVector(along, mine ? lerp(down(n - 1), down(n + 1), swing) : down(n)));
+    const side = aside.x < 0 ? -1 : 1;
+    spot.addScaledVector(aside, (which ? 1 : -1) * 0.042 * side);
+    spot.y = 0.056 + (mine ? 0.06 * Math.sin(Math.PI * u) : 0);
+    // Heel first, then off the toes.
+    const toes = mine ? 26 * (u - 0.35) : -14 * Math.max(0, u - 0.55);
+    return { at: spot, turn: turn.clone().multiply(new Quaternion().setFromEuler(new Euler(degrees(-toes), 0, 0))) };
+  }) as [Foot, Foot];
+  const arm = Math.cos(Math.PI * u) * (n % 2 ? -1 : 1);
+  const half = new Quaternion().slerp(turn, 0.62);
+  const handAt = (which: 0 | 1): HandSpec => {
+    const [flip, out] = [which ? 1 : -1, way.clone().multiplyScalar(0.135 * arm * (which ? 1 : -1)).applyQuaternion(half.clone().invert())];
+    return ['hips', [flip * 0.135 + out.x, -0.05 + Math.abs(out.z) * 0.35, out.z + 0.03], [flip * 0.05, -1, 0.25 + out.z * 3], [-flip, 0, 0.2], 'soft', [flip * 0.7, -0.1, -0.9]];
+  };
+  const mix1 = (a: Vector3, b: Vector3): Vector3 => a.clone().lerp(b, much);
+  return {
+    hips: mix1(ground.hips, new Vector3(ground.hips.x, Math.max(0.452, ground.hips.y - 0.022) + 0.02 * Math.sin(Math.PI * u), ground.hips.z)),
+    pelvis: ground.pelvis.clone().slerp(half, much),
+    lean: [lerp(ground.lean[0], 7, much), lerp(ground.lean[1], 2.5 * arm, much), lerp(ground.lean[2], -5 * arm, much)],
+    feet: [0, 1].map((which) => ({ at: mix1(ground.feet[which].at, feet[which].at), turn: ground.feet[which].turn.clone().slerp(feet[which].turn, much) })) as [Foot, Foot],
+    knees: [0, 1].map((which) => mix1(ground.knees[which], new Vector3((which ? 1 : -1) * 0.05, 0.1, 1))) as [Vector3, Vector3],
+    rest: much > 0.5 ? [handAt(0), handAt(1)] : ground.rest,
+  };
+}
+
 /** How far something has come that was let go a moment ago: after that many seconds it is there for the first time, then a little too far. */
 export function arrived(time: number, seconds: number): number {
   if (time <= 0) {
@@ -356,7 +413,7 @@ export function arrived(time: number, seconds: number): number {
 const lerp = (a: number, b: number, much: number): number => a + (b - a) * much;
 const both = <T>(a: T[], b: T[], make: (one: T, other: T) => T): [T, T] => [make(a[0], b[0]), make(a[1], b[1])];
 function faceOf(name: string): Face {
-  const { eyes, wide = 1, high = [0, 0], slant = [0, 0], bow = 0, thick = 1, shine = 1 } = FACES[name] ?? FACES.open;
+  const { eyes, mouth, wide = 1, high = [0, 0], slant = [0, 0], bow = 0, thick = 1, shine = 1 } = FACES[name] ?? FACES.open;
   return {
     eyes: eyes.map((lid, which) => {
       const points = Array.from({ length: FACE_POINTS }, (_, i) => LIDS[lid]((i / (FACE_POINTS - 1)) * 2 - 1, which ? -1 : 1));
@@ -364,6 +421,7 @@ function faceOf(name: string): Face {
     }),
     brows: { high, slant, bow, thick },
     shine,
+    mouth,
   };
 }
 const faceBetween = (a: Face, b: Face, much: number): Face => ({
@@ -374,6 +432,7 @@ const faceBetween = (a: Face, b: Face, much: number): Face => ({
   })),
   brows: { high: both(a.brows.high, b.brows.high, (one, other) => lerp(one, other, much)), slant: both(a.brows.slant, b.brows.slant, (one, other) => lerp(one, other, much)), bow: lerp(a.brows.bow, b.brows.bow, much), thick: lerp(a.brows.thick, b.brows.thick, much) },
   shine: lerp(a.shine, b.shine, much),
+  mouth: a.mouth.map((value, i) => lerp(value, b.mouth[i], much)) as Three,
 });
 
 /** From one pose to another. Hands go in an arc round him, not through him. */
@@ -395,13 +454,14 @@ function between(a: State, b: State, much: number, out = 0): State {
       spread: lerp(one.spread, other.spread, near),
       thumb: [lerp(one.thumb[0], other.thumb[0], near), lerp(one.thumb[1], other.thumb[1], near)] as [number, number],
       elbow: one.elbow.clone().lerp(other.elbow, near),
+      exact: other.exact,
     };
   });
   return {
     hips: spot(a.hips, b.hips), pelvis: turn(a.pelvis, b.pelvis), chest: turn(a.chest, b.chest), neck: spot(a.neck, b.neck), head: turn(a.head, b.head), headAt: spot(a.headAt, b.headAt),
     raise: [lerp(a.raise[0], b.raise[0], much), lerp(a.raise[1], b.raise[1], much)],
     hands,
-    feet: both(a.feet as Foot[], b.feet as Foot[], (one, other) => ({ at: spot(one.at, other.at), turn: turn(one.turn, other.turn) })),
+    feet: both(a.feet as Foot[], b.feet as Foot[], (one, other) => ({ at: spot(one.at, other.at), turn: turn(one.turn, other.turn), exact: other.exact })),
     knees: both(a.knees as Vector3[], b.knees as Vector3[], (one, other) => one.clone().lerp(other, near)),
     face: a.face, looking: [lerp(a.looking[0], b.looking[0], near), lerp(a.looking[1], b.looking[1], near)],
   };
@@ -429,6 +489,7 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
   grounds.sort(byTime);
   const faces = own.filter((act) => act.do === 'face').sort(byTime);
   const looks = own.filter((act) => act.do === 'look').sort(byTime);
+  const walks = own.filter((act) => act.do === 'walk').sort(byTime);
   for (const { name = '' } of poses) {
     if (!POSES[name]) {
       throw new Error(`There is no pose called ${name}. It is ${Object.keys(POSES).join(', ')}.`);
@@ -443,7 +504,7 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
   const longOf = ({ seconds }: Act): number => Math.max(0.03, seconds ?? SNAP);
 
   /** How he stands: from one way to another he takes his time. */
-  const standing = (time: number): { ground: Ground; seat: number } => {
+  const standing = (time: number, inward: Matrix4): { ground: Ground; seat: number } => {
     const all = grounds.length ? grounds : [{ at: -1, do: 'stand', name: 'stand' } as Act];
     let now = groundOf(all[0].name ?? 'stand', all[0].seat ?? 0.26);
     all.slice(1).forEach((act) => {
@@ -457,6 +518,13 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
         };
       }
     });
+    for (const walk of walks) {
+      const since = time - walk.at;
+      const long = walk.seconds ?? 1;
+      if (walk.path && since > 0 && since < long + 0.4) {
+        now = walking(now, walk as Required<Act>, time, inward, since < long ? Math.min(1, since / 0.07) : 1 - Math.min(1, arrived(since - long, 0.1)));
+      }
+    }
     return { ground: now, seat: 0 };
   };
 
@@ -473,7 +541,7 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
 
   /** One pose, as it is at a moment. */
   const goal = (act: Act, time: number, inward: Matrix4): State => {
-    const { ground } = standing(time);
+      const { ground } = standing(time, inward);
     const since = time - startOf(act);
     const base = POSES[act.name ?? 'rest'];
     const [hips, pelvis] = [ground.hips.clone(), ground.pelvis];
@@ -539,7 +607,7 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
       if (spec.aims === 'foot') {
         const way = target.clone().sub(hips).normalize();
         // His sole is against it, and his toes look up.
-        feet[asked] = { at: target.clone().addScaledVector(way, -0.05), turn: facing(way.clone().negate(), UP) };
+        feet[asked] = { at: target.clone().addScaledVector(way, -0.05), turn: facing(way.clone().negate(), UP), exact: true };
         knees[asked].set(side * 0.1, 1, 0.3);
       } else {
         const shoulder = new Vector3(side * 0.08, -0.038, 0).applyQuaternion(chest).add(neck);
@@ -553,6 +621,7 @@ export function acting(given: Act[], you: Spot | null = null): Acting {
           turn: facing(way, spec.aims === 'grab' ? new Vector3(-side * 0.2, 0.15, 1) : new Vector3(-side * 0.5, -1, 0.1)),
           ...GRIPS[spec.aims === 'grab' ? 'grab' : 'point'],
           elbow: new Vector3(side * 0.5, -1, -0.15),
+          exact: spec.aims === 'grab',
         };
       }
     }
