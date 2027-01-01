@@ -1,0 +1,58 @@
+<!--
+Its way is measured
+group: studio
+also: distance, range, length, measure, ruler, how long, travel time, speed, speed of light, signal, radar, sonar, echo, from here to there, metres, kilometres
+feels: now I can count it
+use: a distance nobody can see, a time that is a distance, how far something gets
+not: two sizes next to each other. That is how-big
+how: something small and bright runs from one thing to the other at one speed, without easing, because light and sound have none. Behind it posts stand up out of the track, one after the other, every fifth one higher: its way has become a ruler. The camera runs along beside it, a little behind, so that one sees how long it takes. When it arrives, what it meets answers (here a clock stops on the screen of a phone), the camera goes back, and only then the whole length is there with its number
+sound: a thin tone that runs along and gets higher, a tick for every fifth post, a stop
+with: out-of-step, connected, who-is-first
+see: 0.5, 1.4, 2.3, 3.0, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0b1020; }
+  #hf-app { width: 390px; height: 844px; display: grid; place-content: center; text-align: center; background: #ffb13d; color: #10131c; font-family: var(--text, Inter, sans-serif); }
+  #hf-app b { font-size: 128px; line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+  #hf-app span { margin-top: 10px; font-size: 38px; font-weight: 600; }
+</style>
+<div id="root" data-composition-id="how-far" data-width="1920" data-height="1080" data-duration="4.9">
+  <div id="how-far-studio" class="kit-shot kit-stage"></div>
+  <div id="hf-app"><b id="hf-time">0</b><span>milliseconds</span></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#how-far-studio', { look: 'dark', floor: 'gloss', back: '#0b1020', turn: -34, tilt: 11, far: 3, x: -2.9, y: 0.35, lens: 42, blur: 7, bloom: 0.7, key: 1.6 });
+  const [from, to, leaves, arrives] = [-3, 3, 0.55, 2.55];
+  const at = (t) => from + (to - from) * Math.min(1, Math.max(0, (t - leaves) / (arrives - leaves)));
+  studio.shape('box', { wide: 6.3, high: 0.06, deep: 0.5, y: 0, color: '#26304d', stuff: 'matte', edge: 0.02 });
+  // Who sends, and who gets it. The clock on the screen runs as long as it is on its way.
+  studio.shape('can', { wide: 0.34, high: 0.42, x: from - 0.12, y: 0.06, color: '#e9e2d2' });
+  const lamp = studio.shape('ball', { size: 0.26, x: from - 0.12, y: 0.5, stuff: 'glow', color: '#ffb13d', glow: 0.25 });
+  lamp.to(leaves - 0.06, { glow: 1.6, scale: 1.15, seconds: 0.06 });
+  lamp.to(leaves, { glow: 0.5, scale: 1, seconds: 0.5 });
+  const phone = studio.device('phone', { size: 1.15, x: to + 0.3, y: 0.06, ry: -48, screen: '#hf-app', glow: 0.35 });
+  phone.to(arrives, { glow: 1.15, seconds: 0.05 });
+  kit.count(tl, '#hf-time', leaves, { from: 0, to: 20, seconds: arrives - leaves, ease: 'none' });
+  // What runs there, its trail, and the posts that stand up behind it.
+  const spark = studio.shape('ball', { size: 0.1, x: from, y: 0.3, stuff: 'glow', color: '#ffe2b0', glow: 1.8 });
+  spark.show(leaves);
+  spark.to(leaves, { x: to, seconds: arrives - leaves, ease: 'none' });
+  spark.hide(arrives + 0.03);
+  const trail = studio.line([[from, 0.35, 0], [to, 0.35, 0]], { color: '#ffb13d', thick: 0.022, glow: 1.4 });
+  trail.draw(leaves, { seconds: arrives - leaves, ease: 'none' });
+  const posts = Array.from({ length: 41 }, (_, i) => [from + (i * (to - from)) / 40, i % 5 ? -0.06 : 0.06, 0.16]);
+  const ruler = studio.shape('box', { wide: 0.022, high: 0.2, deep: 0.05, edge: 0.004, color: '#f3ead8', many: posts });
+  ruler.each(leaves + 0.04, { y: -0.34, seconds: 0.22, gap: (arrives - leaves) / 40, order: 'left', ease: 'back.out(2)' });
+  // The camera runs along, a little behind, and when it is there it goes back until all of it is in the picture.
+  studio.to(leaves, { x: 2.3, turn: -22, seconds: arrives - leaves, ease: 'none' });
+  studio.to(arrives, { far: '*=0.95', seconds: 0.07, ease: 'power3.out' });
+  studio.to(arrives + 0.2, { x: 0.55, y: 0.44, turn: -30, tilt: 10, far: 6.1, blur: 3, seconds: 0.95, ease: 'power3.inOut' });
+  studio.to(arrives + 1.15, { turn: -23, seconds: 1.2, ease: 'none' });
+  window.__timelines['how-far'] = tl;
+})();
+</script>
+</template>
