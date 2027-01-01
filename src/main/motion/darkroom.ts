@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import { mkdir } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { fromDisk } from '../disk';
 import { FROM_JPEG } from './colour';
 
 export const DARKROOM_SCHEME = {
@@ -152,18 +153,16 @@ function sealed(order: Order): Session {
       return new Response('No', { status: 403 });
     }
     // A film on a screen is read in pieces, wherever it is wound to.
-    const range = request.headers.get('range');
-    const file = await net.fetch(pathToFileURL(path).toString(), range ? { headers: { range } } : undefined).catch(() => null);
+    const file = await fromDisk(path, request).catch(() => null);
     if (!file) {
       return new Response('Not found', { status: 404 });
     }
-    for (const name of ['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges']) {
-      const value = (name === 'Content-Type' && TYPES[extname(path).toLowerCase()]) || file.headers.get(name);
-      if (value) {
-        headers.set(name, value);
-      }
+    const type = TYPES[extname(path).toLowerCase()];
+    if (type) {
+      file.headers.set('Content-Type', type);
     }
-    return new Response(file.body, { status: file.status, headers });
+    headers.forEach((value, name) => file.headers.set(name, value));
+    return file;
   });
   return own;
 }

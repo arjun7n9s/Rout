@@ -1,10 +1,10 @@
 // Films run in the window at rout-film://<film>/, sealed off: their scripts are written by agents, so they get their own
 // files and nothing else. No network, no other folder, no way to the rest of Rout.
-import { net, protocol } from 'electron';
+import { protocol } from 'electron';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fromDisk } from '../disk';
 import { CRAFT_HOST, posterOf, previewPage, roomRoot } from './craft';
 import { motionResources, type Films } from './films';
 import { fontFile, fontStyles } from './fonts';
@@ -42,7 +42,7 @@ export function serveFilms(films: Films): void {
       const url = new URL(request.url);
       let rel = decodeURIComponent(url.pathname.replace(/^\/+/, '')) || 'index.html';
       if (url.hostname === CRAFT_HOST) {
-        return (await ofCraft(rel, url, headers)) ?? missing();
+        return (await ofCraft(rel, url, request, headers)) ?? missing();
       }
       const root = films.rootOf(url.hostname);
       if (!root) {
@@ -71,11 +71,9 @@ export function serveFilms(films: Films): void {
       if (text !== null) {
         return new Response(text, { headers: { ...headers, 'Content-Type': type ?? 'text/plain; charset=utf-8' } });
       }
-      const range = request.headers.get('range');
-      const file = await net.fetch(pathToFileURL(path).toString(), range ? { headers: { range } } : undefined);
-      const answer = new Headers(file.headers);
-      Object.entries({ ...headers, ...(type ? { 'Content-Type': type } : {}) }).forEach(([name, value]) => answer.set(name, value));
-      return new Response(file.body, { status: file.status, statusText: file.statusText, headers: answer });
+      const file = await fromDisk(path, request);
+      Object.entries({ ...headers, ...(type ? { 'Content-Type': type } : {}) }).forEach(([name, value]) => file.headers.set(name, value));
+      return file;
     } catch {
       return missing();
     }
@@ -83,7 +81,7 @@ export function serveFilms(films: Films): void {
 }
 
 /** Rout's techniques, playing: a page for each, and the few files they all use. */
-async function ofCraft(rel: string, url: URL, headers: Record<string, string>): Promise<Response | null> {
+async function ofCraft(rel: string, url: URL, request: Request, headers: Record<string, string>): Promise<Response | null> {
   if (rel === '__rout/technique') {
     const html = await previewPage(url.searchParams.get('id') ?? '');
     return html ? new Response(readable(dressed(html, fontStyles(html))), { headers: { ...headers, 'Content-Type': TYPES['.html'], 'Content-Security-Policy': POLICY } }) : null;
@@ -97,9 +95,10 @@ async function ofCraft(rel: string, url: URL, headers: Record<string, string>): 
   if (!path || !existsSync(path)) {
     return null;
   }
-  const file = await net.fetch(pathToFileURL(path).toString());
+  const file = await fromDisk(path, request);
   const type = font ? 'font/woff2' : (TYPES[extname(path).toLowerCase()] ?? file.headers.get('Content-Type') ?? 'application/octet-stream');
-  return new Response(file.body, { status: file.status, headers: { ...headers, 'Content-Type': type } });
+  Object.entries({ ...headers, 'Content-Type': type }).forEach(([name, value]) => file.headers.set(name, value));
+  return file;
 }
 
 async function sceneWords(root: string, sources: string[]): Promise<string> {

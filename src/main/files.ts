@@ -1,11 +1,12 @@
 // Files for the IDE's viewers (images, PDFs, video, 3D models...): served to Rout's own page over rout-file://, only
 // from folders you've added, with range requests so video can seek. The browser tabs live in another session and
 // can't reach it.
-import { app, ipcMain, net, protocol, shell } from 'electron';
+import { app, ipcMain, protocol, shell } from 'electron';
 import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { fromDisk } from './disk';
 import { insideFolder, isKnownFolder } from './folders';
 import { FILM_SCHEME } from './motion/serve';
 
@@ -68,16 +69,14 @@ export function registerFileIpc(): void {
     if (!path) {
       return new Response('Not found', { status: 404, headers: CORS });
     }
-    const range = request.headers.get('range');
-    const file = await net.fetch(pathToFileURL(path).toString(), range ? { headers: { range } } : undefined);
-    const headers = new Headers(file.headers);
+    const file = await fromDisk(path, request).catch(() => new Response('Not found', { status: 404 }));
     for (const [name, value] of Object.entries(CORS)) {
-      headers.set(name, value);
+      file.headers.set(name, value);
     }
-    if (/^text\/html/i.test(headers.get('content-type') ?? '') || /\.html?$/i.test(path)) {
-      headers.set('Content-Security-Policy', PAGE_POLICY);
+    if (/^text\/html/i.test(file.headers.get('content-type') ?? '') || /\.html?$/i.test(path)) {
+      file.headers.set('Content-Security-Policy', PAGE_POLICY);
     }
-    return new Response(file.body, { status: file.status, statusText: file.statusText, headers });
+    return file;
   });
   // Files dropped onto a folder in the IDE (from Explorer, or the shelf): moved or copied in, never over anything.
   ipcMain.handle('files:place', async (_event, request: { root: string; rel: string; paths: string[]; mode: 'move' | 'copy' }) => {
