@@ -1,0 +1,48 @@
+<!--
+One thing leads to the next
+group: studio
+also: because of that, chain reaction, domino, dominoes, consequence, step by step, sequence, led to, causes, butterfly effect, small cause big effect, cascade
+feels: it had to come like this
+use: how something small became something big, processes with steps, one mistake after the other
+how: a small push, and every stone is a sixth bigger than the one before (change 1.165 for an even row). They fall faster than one expects, a tenth of a second apart, and the camera runs along at their speed. The last one has another colour, and the camera jumps when it lands. Put names on the stones with words, when each of them is a step
+sound: clicks that get deeper from stone to stone, and one thud at the end that the music waits for
+with: pull-back, impact, negative-beat
+see: 0.3, 1.1, 1.9, 2.6, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #2b53e6; }
+
+</style>
+<div id="root" data-composition-id="chain" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="chain-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#chain-studio', { look: 'soft', back: '#2b53e6', floor: 'matte', turn: -16, tilt: 9, far: 2.7, x: -3.3, y: 0.34, lens: 38, blur: 5 });
+  // Every stone is a sixth bigger than the one before: a small push, a big fall.
+  const [first, count] = [0.7, 12];
+  let x = -3.3;
+  let hit = first;
+  for (let i = 0; i < count; i++) {
+    const high = 0.5 * 1.165 ** i;
+    const last = i === count - 1;
+    const stone = studio.shape('box', { wide: high * 0.15, high, deep: high * 0.56, x, color: last ? '#ffce3a' : '#f6f2ea' }).part('box', { hinge: 'bottom right' });
+    stone.to(hit, { rz: last ? -90 : -66, seconds: last ? 0.42 : 0.26 + i * 0.008, ease: 'power2.in' });
+    if (!last) stone.to(hit + 0.27 + i * 0.008, { rz: -69, seconds: 0.3, ease: 'power1.out' });
+    x += high * 0.52;
+    hit += 0.1 + i * 0.004;
+  }
+  const ball = studio.shape('ball', { size: 0.26, x: -5.2, y: 0, color: '#ff5a36', stuff: 'gloss' });
+  ball.to(0, { x: -3.47, rz: -760, seconds: first, ease: 'none' });
+  ball.to(first, { x: -3.56, seconds: 0.5, ease: 'power2.out' });
+  studio.to(first, { x: 2.6, y: 1.15, turn: 20, tilt: 7, far: 7.4, seconds: 1.6, ease: 'power1.inOut' });
+  const end = hit + 0.3;
+  studio.to(end, { far: '*=0.95', seconds: 0.08, ease: 'power3.out' });
+  studio.to(end + 0.1, { turn: 27, seconds: 2, ease: 'none' });
+  window.__timelines['chain'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,47 @@
+<!--
+Goes in like this, comes out like that
+group: studio
+also: machine, black box, process, factory, conversion, transforms, turns into, input output, algorithm, ai model, recipe, pipeline, automation, function
+feels: click, click, click
+use: what a program, a law, a company or an organ does to what it gets: raw into ready, text into pictures, sugar into energy
+how: in on the left in one shape and colour, out on the right in another, on the beat, six times, so that one understands it at the second and enjoys the rest. The machine feels each of them. Its name or a question mark stands on it (words). Open it afterwards with a cut, if the film says how
+sound: a plop going in, a knock inside, a ping coming out, always the same three
+with: inside-it, flows-into-one, chain
+see: 0.3, 1.2, 2.0, 2.9, 3.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #ffb9c6; }
+
+</style>
+<div id="root" data-composition-id="in-and-out" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="in-and-out-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#in-and-out-studio', { look: 'soft', back: '#ffb9c6', floor: 'matte', turn: -16, tilt: 11, far: 7, x: 0, y: 0.95, lens: 42, blur: 4 });
+  const machine = studio.shape('box', { wide: 1.9, high: 1.9, deep: 1.6, edge: 0.16, color: '#2a2140', stuff: 'gloss', words: '?', ink: '#ffb9c6', font: '900 Archivo' });
+  [-1, 1].forEach((side) => studio.shape('pipe', { wide: 0.86, high: 0.5, wall: 0.1, set: [0, 0, 90], x: side * 1.1, y: 0.4, color: '#4b3d70', stuff: 'gloss' }));
+  studio.shape('box', { wide: 9.6, high: 0.12, deep: 0.9, edge: 0.04, y: 0.34, color: '#ffffff' });
+  const lamp = studio.shape('ball', { size: 0.3, y: 1.86, color: '#7cf5b0', stuff: 'glow', glow: 0.25 });
+  // What goes in on the left comes out as something else on the right.
+  for (let i = 0; i < 6; i++) {
+    const at = 0.1 + i * 0.72;
+    const ball = studio.shape('ball', { size: 0.5, x: -4.6, y: 0.46, color: '#ff6a3d', stuff: 'gloss' });
+    ball.to(at - 0.6, { x: -0.6, rz: -917, seconds: 1.1, ease: 'none' });
+    ball.hide(at + 0.5);
+    const cube = studio.shape('box', { size: 0.5, x: 0.6, y: 0.46, color: '#2b6bff', stuff: 'gloss' });
+    cube.show(at + 0.72);
+    cube.to(at + 0.72, { x: 4.9, seconds: 1.25, ease: 'none' });
+    machine.to(at + 0.5, { scale: 1.05, seconds: 0.08, ease: 'power2.out' });
+    machine.to(at + 0.58, { scale: 1, seconds: 0.3, ease: 'elastic.out(1, 0.35)' });
+    lamp.to(at + 0.5, { glow: 1.6, y: 1.96, seconds: 0.06 });
+    lamp.to(at + 0.58, { glow: 0.25, y: 1.86, seconds: 0.35 });
+  }
+  studio.to(0, { turn: 14, seconds: 4.8, ease: 'sine.inOut' });
+  window.__timelines['in-and-out'] = tl;
+})();
+</script>
+</template>

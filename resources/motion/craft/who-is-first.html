@@ -1,0 +1,42 @@
+<!--
+Who is first
+group: studio
+also: race, versus, faster, slower, compare speed, latency, competition, overtakes, catches up, benchmark, light against sound, finish line
+feels: come on!
+use: two things that are not equally fast, or not equally good at the end: methods, products, habits, light and sound
+not: when nobody can lose
+how: two balls, two lanes, one line. They don't run evenly: one is off first, the other never stops getting faster, and it is decided in the last fifth. The camera runs along between them and waits at the line. Put the names on the track (studio.label on a ball) before they start, never while they run
+sound: two rolling sounds, one higher than the other, a click at the line, nothing for a beat
+with: before-after, underdog, bars
+see: 0.3, 1.1, 1.9, 2.8, 3.3, 4.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #3a63f0; }
+
+</style>
+<div id="root" data-composition-id="who-is-first" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="who-is-first-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#who-is-first-studio', { look: 'soft', back: '#3a63f0', floor: 'matte', turn: -34, tilt: 17, far: 4.9, x: -3.9, y: 0.35, lens: 40, blur: 5 });
+  studio.shape('box', { wide: 13, high: 0.3, deep: 2.3, edge: 0.08, x: 0.3, color: '#f4f0e8' });
+  [-1.1, 0, 1.1].forEach((z) => studio.shape('box', { wide: 13, high: 0.14, deep: 0.08, edge: 0.03, x: 0.3, y: 0.28, z, color: '#16224a' }));
+  // The line they run for, in black and white.
+  for (let i = 0; i < 16; i++) studio.shape('box', { wide: 0.16, high: 0.012, deep: 0.136, edge: 0.003, x: 4.3 + (i % 2) * 0.16, y: 0.298, z: -1.02 + i * 0.136, color: '#16224a' });
+  const start = 0.7;
+  const one = studio.shape('ball', { size: 0.74, x: -4.6, y: 0.3, z: -0.55, color: '#ff5a36', stuff: 'gloss' });
+  const two = studio.shape('ball', { size: 0.74, x: -4.6, y: 0.3, z: 0.55, color: '#ffd23f', stuff: 'gloss' });
+  // The red one is off first, the yellow one never stops getting faster.
+  one.to(start, { x: 3.7, rz: -1290, seconds: 2.75, ease: 'power1.out' });
+  two.to(start, { x: 5.9, rz: -1630, seconds: 2.5, ease: 'power2.in' });
+  two.to(start + 2.5, { x: 6.3, rz: -1690, seconds: 0.5, ease: 'power2.out' });
+  studio.to(start, { x: 3.6, turn: -14, far: 6, seconds: 2.3, ease: 'power1.inOut' });
+  studio.to(3, { turn: 4, x: 4.6, far: 4.9, seconds: 1.6, ease: 'power1.out' });
+  window.__timelines['who-is-first'] = tl;
+})();
+</script>
+</template>
