@@ -332,8 +332,9 @@
 .m-picker > button:hover, .m-picker > button[aria-expanded="true"] { background: rgba(var(--edge), .09); color: var(--text); }
 .m-picker > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Four of them have to fit beside the preview. */
-.m-prompt:not(.big) .m-picker > button { gap: 5px; padding: 0 7px; }
-.m-prompt:not(.big) .m-picker + .m-picker > button > svg:last-child { display: none; }
+.m-prompt:not(.big) .m-prompt-bar { gap: 2px; }
+.m-prompt:not(.big) .m-picker > button { gap: 5px; padding: 0 5px; }
+.m-prompt:not(.big) .m-picker > button > svg:last-child { display: none; }
 .m-brand { width: 15px; height: 15px; flex: none; }
 .m-picker-menu { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; min-width: 220px; max-width: 320px; max-height: 340px; overflow-y: auto; padding: 5px; animation: pop-in .16s cubic-bezier(.22, 1, .36, 1) both; }
 .m-picker-menu button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 8px; text-align: left; font-size: 12.5px; }
