@@ -1,7 +1,7 @@
 // What the catalogue of film sounds finds.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { bare, readReels, reelsFor, takesOn } from '../src/main/motion/reels.ts';
+import { afterSlate, bare, readReels, reelsFor, takesOn } from '../src/main/motion/reels.ts';
 
 const pass = (name) => console.log(`PASS  ${name}`);
 const all = readReels(await readFile(new URL('../resources/motion/reels.txt', import.meta.url), 'utf8'));
@@ -35,3 +35,14 @@ assert.deepEqual(knocks.map(({ from }) => Math.round(from * 10) / 10), [0.5, 2, 
 assert.ok(knocks.every(({ from, to }) => to - from > 0.15 && to - from < 0.6));
 assert.equal(takesOn(tape.map((_, i) => 0.4 * Math.sin(i / 7)), rate).length, 1);
 pass('the takes on a tape are heard one by one, and a hum is one');
+
+// Somebody says what is on the tape, then there is a breath, then it hums for eight seconds.
+const spoken = Float32Array.from({ length: rate * 10 }, (_, i) => {
+  const t = i / rate;
+  return t > 0.4 && t < 1.5 ? 0.5 * Math.sin(t * 1700) * (0.6 + 0.4 * Math.sin(t * 30)) : t > 1.7 ? 0.05 * Math.sin(t * 700) : 0.0004 * Math.sin(t * 3000);
+});
+const slate = afterSlate(spoken, rate);
+assert.ok(slate > 1.49 && slate < 1.72, `${slate}`);
+const [hum, ...others] = takesOn(spoken.slice(Math.round(slate * rate)), rate);
+assert.ok(!others.length && hum.to - hum.from > 8.2);
+pass('the announcer is left out, and what hums is there from its first moment to its last');

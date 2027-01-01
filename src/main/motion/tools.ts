@@ -29,7 +29,7 @@ import type { Reply, Tool } from './mcp';
 import { MOVES, planInWords, ROLES, type Span, THROUGH } from './mix';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
-import { takesOn } from './reels';
+import { afterSlate, ANNOUNCED, takesOn } from './reels';
 import { aboutReading, ownWords, readStills, written } from './reader';
 import { record, type Take } from './record';
 import { build, languageOf, type Painted, portray, scriptFor, shapedInWords, show } from './shapes';
@@ -1388,7 +1388,15 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const from = finds.get(text(args.from));
           const name = text(args.name) || from?.name || '';
           rel = from ? await bringUrl(film, from.url, name.slice(0, 48), from.credit, from.page, undefined, signal) : text(args.from).replace(/^\/+/, '');
-          const wave = await samples(asset(rel), 4000);
+          let wave = await samples(asset(rel), 4000);
+          const slate = from && ANNOUNCED.test(from.url) ? afterSlate(wave, 4000) : 0;
+          if (slate) {
+            const tape = film.freeName(`${basename(rel, extname(rel))}-tape.wav`);
+            await ffmpeg(['-ss', String(slate), '-i', film.path(rel), film.path(tape)], { signal });
+            await film.credit(tape, from?.credit ?? '', from?.page ?? '');
+            await rm(film.path(rel), { force: true });
+            [rel, wave] = [tape, wave.slice(Math.round(slate * 4000))];
+          }
           // On a tape from a studio the same thing is heard several times. One of them is wanted, or a stretch of what goes on and on.
           const takes = takesOn(wave, 4000);
           const loudest = Math.max(...takes.map(({ loud }) => loud));

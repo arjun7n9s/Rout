@@ -54,7 +54,7 @@ export function readReels(text: string): Reel[] {
 
 /** What fits some words, the best first. Every word has to be somewhere. */
 export function reelsFor(reels: Reel[], what: string): Reel[] {
-  const words = [...new Set((what.match(/[\p{L}\p{N}]+/gu) ?? []).map(bare))].filter((word) => word.length > 1 && !/^(sound|effect|sfx|noise|the|of|in|on|an|and|with|from|inside|interior)$/.test(word));
+  const words = [...new Set((what.match(/[\p{L}\p{N}]+/gu) ?? []).map(bare))].filter((word) => word.length > 1 && !/^(sound|effect|sfx|noise|the|of|in|on|an|and|with|from)$/.test(word));
   const found = reels.flatMap((reel) => {
     let score = 0;
     for (const word of words) {
@@ -70,11 +70,8 @@ export function reelsFor(reels: Reel[], what: string): Reel[] {
   return words.length ? found.sort((a, b) => b.score - a.score).map(({ reel }) => reel) : [];
 }
 
-/**
- * Where on a recording something is heard: sound editors record a thing five times in a row. In seconds, in order, each with
- * how loud it gets. What never falls silent is one. wave: numbers from -1 to 1, rate of them a second.
- */
-export function takesOn(wave: Float32Array, rate: number): Array<{ from: number; to: number; loud: number }> {
+/** How loud a recording is, a hundred times a second, in dB. */
+function levelsOf(wave: Float32Array, rate: number): number[] {
   const step = Math.max(1, Math.round(rate / 100));
   const levels: number[] = [];
   for (let i = 0; i + step <= wave.length; i += step) {
@@ -84,29 +81,80 @@ export function takesOn(wave: Float32Array, rate: number): Array<{ from: number;
     }
     levels.push(10 * Math.log10(sum / step + 1e-9));
   }
+  return levels;
+}
+
+/** On these tapes somebody says first what is coming: "R twenty-eight, fifty-two, baby cries". */
+export const ANNOUNCED = /GOLD_TAPE_|Red_Library_/;
+
+/**
+ * When he has finished, in seconds, 0 when nobody spoke. He takes a breath between the number and the name, so it is the last
+ * of his longer pauses in the first seconds that counts.
+ */
+export function afterSlate(wave: Float32Array, rate: number): number {
+  const levels = levelsOf(wave, rate).slice(0, 700);
+  const loudest = Math.max(...levels.slice(0, 300));
+  const begins = levels.findIndex((level) => level > loudest - 14);
+  if (begins < 0 || begins > 200) {
+    return 0;
+  }
+  const pauses: Array<{ from: number; to: number }> = [];
+  levels.forEach((level, i) => {
+    if (i < begins + 45 || level > loudest - 20) {
+      return;
+    }
+    const last = pauses.at(-1);
+    if (last && last.to === i) {
+      last.to = i + 1;
+    } else {
+      pauses.push({ from: i, to: i + 1 });
+    }
+  });
+  const real = pauses.filter(({ from, to }) => to - from >= 5 && from < 360);
+  const longest = Math.max(0, ...real.map(({ from, to }) => to - from));
+  const end = real.findLast(({ from, to }) => to - from >= longest * 0.6);
+  return end ? Math.max(end.from + 2, end.to - 3) / 100 : 0;
+}
+
+/**
+ * Where on a recording something is heard: sound editors record a thing five times in a row. In seconds, in order, each with
+ * how loud it gets. What never falls silent is one. wave: numbers from -1 to 1, rate of them a second.
+ */
+export function takesOn(wave: Float32Array, rate: number): Array<{ from: number; to: number; loud: number }> {
+  const levels = levelsOf(wave, rate);
   if (!levels.length) {
     return [];
   }
   const sorted = [...levels].sort((a, b) => a - b);
-  const [floor, peak] = [sorted[Math.floor(sorted.length * 0.12)], sorted[sorted.length - 1]];
+  const [floor, middle, peak] = [0.12, 0.5, 0.998].map((share) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))]);
   const gate = Math.max(floor + 9, peak - 30);
-  const all = [{ from: 0, to: wave.length / rate, loud: peak }];
-  if (peak - floor < 14) {
+  const heard = levels.map((level) => level > middle - 12);
+  const all = [{ from: heard.indexOf(true) / 100, to: Math.min(wave.length / rate, (heard.lastIndexOf(true) + 1) / 100), loud: peak }];
+  if (peak - floor < 16) {
     return all;
   }
-  const takes: Array<{ from: number; to: number; loud: number }> = [];
-  levels.forEach((level, i) => {
-    if (level < gate) {
-      return;
-    }
-    const last = takes.at(-1);
-    if (last && i / 100 - last.to < 0.3) {
-      last.to = (i + 1) / 100;
-      last.loud = Math.max(last.loud, level);
-    } else {
-      takes.push({ from: i / 100, to: (i + 1) / 100, loud: level });
-    }
-  });
+  const gathered = (pause: number): Array<{ from: number; to: number; loud: number }> => {
+    const takes: Array<{ from: number; to: number; loud: number }> = [];
+    levels.forEach((level, i) => {
+      if (level < gate) {
+        return;
+      }
+      const last = takes.at(-1);
+      if (last && i / 100 - last.to < pause) {
+        last.to = (i + 1) / 100;
+        last.loud = Math.max(last.loud, level);
+      } else {
+        takes.push({ from: i / 100, to: (i + 1) / 100, loud: level });
+      }
+    });
+    return takes;
+  };
+  let takes = gathered(0.3);
+  // A clock ticks: that is one thing, however many ticks it has.
+  const pauses = takes.slice(1).map(({ from }, i) => from - takes[i].to).sort((a, b) => a - b);
+  if (pauses.length > 4 && pauses[Math.floor(pauses.length / 2)] < 0.5) {
+    takes = gathered(0.8);
+  }
   const real = takes.filter(({ from, to, loud }) => to - from >= 0.03 && loud > peak - 22);
   return real.length ? real.map(({ from, to, loud }) => ({ from: Math.max(0, Math.round((from - 0.02) * 100) / 100), to: Math.min(wave.length / rate, Math.round((to + 0.12) * 100) / 100), loud })) : all;
 }
@@ -120,7 +168,7 @@ export async function reels(what: string, count: number): Promise<Bare[]> {
     url: `https://archive.org/download/${shelf}/${file.split('/').map(encodeURIComponent).join('/')}.${seconds < 50 ? 'flac' : 'mp3'}`,
     page: `https://archive.org/details/${shelf}`,
     credit: `${title}, USC Optical Sound Effects Library, CC0, via the Internet Archive`,
-    detail: `${Math.round(seconds * 10) / 10} s · recorded from life, ${[...new Set(drawer)].slice(0, 2).join(' ')} · CC0`,
+    detail: `${Math.round(seconds * 10) / 10} s · film sound, ${[...new Set(drawer)].slice(0, 2).join(' ')} · CC0`,
     name: title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36).replace(/-+$/, '') || 'sound',
   }));
 }
