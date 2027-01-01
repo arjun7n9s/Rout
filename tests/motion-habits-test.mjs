@@ -1,6 +1,6 @@
 // What gives a film away as machine-made. Usage: node --import ./tests/ts-hooks.mjs tests/motion-habits-test.mjs
 import assert from 'node:assert/strict';
-import { aboutAir, aboutJoins, aboutManners, aboutScript, aboutVoice, inTheMiddle, metronome, wornMusic, wornOut } from '../src/main/motion/habits.ts';
+import { aboutAir, aboutJoins, aboutKickers, aboutManners, aboutScript, aboutVoice, inTheMiddle, metronome, wornMusic, wornOut } from '../src/main/motion/habits.ts';
 
 assert.deepEqual(wornOut("In today's fast-paced world, let's dive in. It's not just a phone, it's a revolution."), ["in today's fast-paced world", "let's dive in", "it's not just a phone, it's"]);
 assert.equal(aboutScript('Your phone never tells anyone where it is. It only listens. Four satellites, and it knows.'), '');
@@ -49,6 +49,13 @@ const middle = (n) => ({ time: n, size: [1920, 1080], lines: [line(`Line ${n}`, 
 assert.match(inTheMiddle([1, 2, 3, 4, 5].map(middle), 1920, 1080), /5 of 5 big lines stand dead in the middle/);
 assert.equal(inTheMiddle([middle(1), middle(2), ...[3, 4, 5].map((n) => ({ time: n, lines: [line(`Left ${n}`, 100, 500)] }))], 1920, 1080), '');
 console.log('PASS  lines that all stand in the middle are noticed');
+
+const slide = (small, big) => ({ time: 1, size: [1920, 1080], lines: [{ text: small, size: 26, words: 2, phone: false, box: [160, 380, 300, 26] }, { text: big, size: 120, words: 2, phone: true, box: [162, 430, 800, 120] }] });
+const heads = [slide('GPS / RADIO', 'One-way signal'), slide('01 / RANGE', 'Sphere'), slide('RECEIVER CLOCK', '+1 µs')];
+assert.match(aboutKickers(heads, 1920), /“GPS \/ RADIO” over “One-way signal”.*3 times/);
+assert.equal(aboutKickers(heads.slice(0, 2), 1920), '');
+assert.equal(aboutKickers([slide('a quiet line', 'One'), slide('another one', 'Two'), slide('and a third', 'Three')], 1920), '');
+console.log('PASS  the head of a slide is recognised');
 
 const page = (script, text = '') => `<div>${text}</div><script>${script}</script>`;
 assert.match(aboutManners(page("tl.to(a, { ease: 'elastic.out(1, .3)' });".repeat(4))).join(), /4 things bounce/);

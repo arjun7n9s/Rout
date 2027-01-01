@@ -125,6 +125,25 @@ export function inTheMiddle(stills: ReadStill[], width: number, height: number):
   return titles.size >= 5 && middle > titles.size * 0.7 ? `${middle} of ${titles.size} big lines stand dead in the middle. That is where a slide puts them. Hang them on the thing they are about: beside it, behind it, on it, cut off by the edge of the frame.` : '';
 }
 
+/** A small line in capitals, and under it a big one: how a slide begins. */
+export function aboutKickers(stills: ReadStill[], width: number): string {
+  const found = new Set<string>();
+  for (const { lines } of stills) {
+    for (const big of lines) {
+      const over = lines.find(({ text, size, box }) => {
+        const letters = text.match(/\p{L}/gu) ?? [];
+        const loud = letters.length > 3 && letters.filter((letter) => letter === letter.toUpperCase()).length > letters.length * 0.85;
+        const gap = big.box[1] - (box[1] + box[3]);
+        return loud && size < big.size * 0.5 && gap > -big.size * 0.2 && gap < big.size * 1.3 && Math.abs(box[0] - big.box[0]) < width * 0.04;
+      });
+      if (over) {
+        found.add(`“${over.text.slice(0, 24)}” over “${big.text.slice(0, 24)}”`);
+      }
+    }
+  }
+  return found.size >= 3 ? `${[...found].slice(0, 4).join(', ')}: a small line in capitals with a big one under it, ${found.size} times. That is the head of a slide. Say it in one line of three to five words, or let the thing itself say it and put the name on the thing.` : '';
+}
+
 /** What a page does that everybody has seen: things that bounce, come out of nothing, or smile. */
 export function aboutManners(html: string): string[] {
   const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(([, code]) => code).join('\n');
