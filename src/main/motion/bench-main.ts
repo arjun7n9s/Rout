@@ -16,6 +16,21 @@ export const BENCH_FLAG = '--rout-bench';
 const FROZEN_AFTER = Number(process.env.ROUT_BENCH_FROZEN) || 150_000;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.json': 'application/json' };
 
+/** Scenes are drawn two at a time. Each has a room of its own in the card's memory, and an agent may ask for ten at once. */
+const drawing = { now: 0, line: [] as Array<() => void> };
+async function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  while (drawing.now >= 2) {
+    await new Promise<void>((go) => drawing.line.push(go));
+  }
+  drawing.now++;
+  try {
+    return await work();
+  } finally {
+    drawing.now--;
+    drawing.line.shift()?.();
+  }
+}
+
 export function startBench(): void {
   const pipe = process.env.ROUT_BENCH_PIPE;
   const pages = process.env.ROUT_BENCH_PAGES;
@@ -90,7 +105,7 @@ export function startBench(): void {
       const { id, name, args } = JSON.parse(line) as { id: number; name: string; args: unknown };
       // A scene's scripts are an agent's: they run in a sealed window, not on the workbench's own page.
       const sealed = name === 'develop' ? develop : name === 'rehearse' ? rehearse : null;
-      const work = sealed ? sealed(args as Order).then((result: unknown) => ({ result })) : (window.webContents.executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`) as Promise<{ result?: unknown; error?: string }>);
+      const work = sealed ? inTurn(() => sealed(args as Order) as Promise<unknown>).then((result) => ({ result })) : (window.webContents.executeJavaScript(`window.bench(${JSON.stringify(name)}, ${JSON.stringify(args)})`) as Promise<{ result?: unknown; error?: string }>);
       work.then((answer) => ((answer as { error?: string }).error === 'stuck' ? giveUp() : say({ id, ...answer }))).catch((error: Error) => say({ id, error: error.message }));
     });
     socket.on('connect', () => say({ ready: true }));
