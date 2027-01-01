@@ -65,12 +65,13 @@ let looks = 0;
 const newLook = (film: Film): string => film.own('looks', `${Date.now().toString(36)}-${(looks++).toString(36)}`);
 
 /** Old looks aren't worth their space: the frames go when a few newer ones are there, the sheets a little later. The
- * chat keeps the ones it shows in a folder of its own. */
+ * chat keeps the ones it shows in a folder of its own. A look of the last minutes stays whole however many came after
+ * it: an agent asks for six at once, and whoever asked for the first may still be reading it. */
 async function tidy(film: Film): Promise<void> {
   const folder = film.own('looks');
-  const names = (await readdir(folder).catch(() => [])).filter((name) => name !== 'shown').sort();
+  const names = (await readdir(folder).catch(() => [])).filter((name) => name !== 'shown' && !(Date.now() - parseInt(name, 36) < 600_000)).sort();
   await Promise.all(names.slice(0, -40).map((name) => rm(join(folder, name), { recursive: true, force: true })));
-  for (const name of names.slice(-40, -6)) {
+  for (const name of names.slice(-40)) {
     const frames = (await readdir(join(folder, name)).catch(() => [])).filter((file) => file.endsWith('.png'));
     await Promise.all(frames.map((file) => rm(join(folder, name, file), { force: true })));
   }
