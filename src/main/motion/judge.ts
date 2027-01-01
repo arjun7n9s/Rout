@@ -32,10 +32,13 @@ export async function canJudge(wait = false): Promise<boolean> {
   return hasStone('sense');
 }
 
-/** Says of each picture how well a description fits it. Null for what can't be opened. */
-export async function judged(files: string[], shows: string, { like }: { like?: string } = {}): Promise<Array<Verdict | null>> {
-  const made = await onBench<Array<{ sure: number[]; twin?: number; like?: number } | null>>('sense', { files, texts: [shows, `a photo of ${shows}`], ...(like ? { like } : {}) });
-  return made.map((one) => one && { sure: one.sure.reduce((sum, value) => sum + value, 0) / one.sure.length, ...(one.twin === undefined ? {} : { twin: one.twin }), ...(one.like === undefined ? {} : { like: one.like }) });
+/**
+ * Says of each picture how well a description fits it. Null for what can't be opened. plain: the thing itself in a few words.
+ * The longer a description, the less any picture is all of it, so what is at least that thing isn't doubted.
+ */
+export async function judged(files: string[], shows: string, { like, plain = shows }: { like?: string; plain?: string } = {}): Promise<Array<Verdict | null>> {
+  const made = await onBench<Array<{ sure: number[]; twin?: number; like?: number } | null>>('sense', { files, texts: [shows, `a photo of ${shows}`, plain], ...(like ? { like } : {}) });
+  return made.map((one) => one && { sure: Math.max((one.sure[0] + one.sure[1]) / 2, one.sure[2] * 0.5), ...(one.twin === undefined ? {} : { twin: one.twin }), ...(one.like === undefined ? {} : { like: one.like }) });
 }
 
 /** Under this nothing in a picture speaks for what was asked for. */

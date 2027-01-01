@@ -739,7 +739,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         if (seen && pictures.size) {
           const shows = text(args.shows) || `${kind === '3d' ? 'a 3d model of ' : ''}${text(args.what)}`;
           const files = found.flatMap(({ id }) => pictures.get(id) ?? []);
-          const verdicts = await judged(files, shows, { like }).catch((error: Error) => (console.error('Nobody looked through the finds', error), []));
+          const verdicts = await judged(files, shows, { like, plain: `${kind === '3d' ? 'a 3d model of a ' : kind === 'sky' ? '' : 'a '}${text(args.what)}` }).catch((error: Error) => (console.error('Nobody looked through the finds', error), []));
           if (verdicts.length) {
             const byFile = new Map(files.map((file, i) => [file, verdicts[i]]));
             found = inOrder(found, found.map(({ id }) => byFile.get(pictures.get(id) ?? '') ?? null), count).map(({ find, sure }) => ({ ...find, sure }));
