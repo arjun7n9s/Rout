@@ -79,7 +79,9 @@ export function lineOf({ color, thick, arrow, glow, dots, ring }: LineLook): Lin
         float share = position.x, turn = position.y;
         float u = mix(from, to, share);
         vec3 here = curve(u), way = normalize(curve(min(1., u + .002)) - curve(max(0., u - .002)) + vec3(1e-6));
-        vec3 side = normalize(cross(way, abs(way.y) > .95 ? vec3(1., 0., 0.) : vec3(0., 1., 0.)));
+        // Round it is wherever one looks from, so its sides are taken from there: nothing twists when the line turns upwards.
+        vec3 across = cross(way, normalize((inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz - here));
+        vec3 side = normalize(dot(across, across) > .0004 ? across : cross(way, vec3(.31, .86, .4)));
         vec3 up = cross(side, way);
         vec3 out1 = side * cos(turn) + up * sin(turn);
         float gone = (1. - share) * (to - from) * length1;
