@@ -104,6 +104,8 @@ export interface ThingSpec {
   shards?: number;
   /** Parts of a model that stay away, and whether it keeps the ground it was photographed on. */
   without?: string[];
+  /** Parts that no cut goes through: what is inside a case stays whole when the case is cut open. */
+  whole?: string[];
   ground?: boolean;
   /** Where each of many stands: x, y, z, its turn in degrees, its size. */
   many?: Array<[number, number, number, number, number]> | null;
@@ -558,6 +560,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   const parts: Thing['parts'] = new Map();
   const faces: Thing['faces'] = new Map();
   const touch = touchOf(spec.size);
+  const whole = new Set<string>();
   const extra: Pick<Thing, 'also' | 'left' | 'moves' | 'clips' | 'line' | 'field'> = { also: new Map(), left: [], moves: null, clips: [], line: null, field: null };
   /** Takes stock of what has been built: every mesh in every paint it wears at some time. */
   const bodied = (): Body[] => {
@@ -583,6 +586,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
         base.material = Array.isArray(base.material) ? base.material.map((material) => material.clone()) : base.material.clone();
       }
       const own = [base.material].flat() as MeshStandardMaterial[];
+      const mine = [...names].some((name) => whole.has(name)) ? { ...touch, cutOn: { value: 0 } } : touch;
       const skins = paints.map((paint, i): Skin => {
         const keep = keepAll();
         const kept = plain || (paint.name === 'own' && i === paints.findIndex((one) => one.name === 'own'));
@@ -590,9 +594,9 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
           return { mesh: base, keep, pen: null };
         }
         if (kept && !plain) {
-          own.forEach((material) => lit(material, touch, keep));
+          own.forEach((material) => lit(material, mine, keep));
         }
-        const mesh = kept ? base : twin(base, own.length > 1 ? own.map((material) => paintOf(paint, material, touch, keep, stuffOf, axis(paint.axis))) : paintOf(paint, own[0], touch, keep, stuffOf, axis(paint.axis)));
+        const mesh = kept ? base : twin(base, own.length > 1 ? own.map((material) => paintOf(paint, material, mine, keep, stuffOf, axis(paint.axis))) : paintOf(paint, own[0], mine, keep, stuffOf, axis(paint.axis)));
         if (spec.many) {
           [mesh.material].flat().forEach((material) => (material.defines = { ...material.defines, MARKED: '' }));
         }
@@ -602,11 +606,11 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
           base.add(mesh);
         }
         if (solidly && !plain) {
-          mesh.customDepthMaterial = shadowOf(touch, keep);
+          mesh.customDepthMaterial = shadowOf(mine, keep);
         }
         let pen: Mesh | null = null;
         if (lined) {
-          pen = twin(base, penOf(touch, keep, paint.lines, paint.thick, (number * 0.618) % 1 + number));
+          pen = twin(base, penOf(mine, keep, paint.lines, paint.thick, (number * 0.618) % 1 + number));
           pen.layers.set(1);
           base.add(pen);
         }
@@ -815,13 +819,15 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     return { parts: all, also: new Map() };
   };
   const named = library && !spec.pieces ? partsOf(scene) : exact();
-  for (const name of spec.without ?? []) {
-    const node = named.parts.get(named.also.get(name) ?? name);
-    if (!node) {
-      throw new Error(`There is no part "${name}" to leave out. It has ${[...named.parts.keys()].slice(0, 30).join(', ')}.`);
+  const found = (name: string, why: string): string => {
+    const own = named.also.get(name) ?? name;
+    if (!named.parts.has(own)) {
+      throw new Error(`There is no part "${name}" to ${why}. It has ${[...named.parts.keys()].slice(0, 30).join(', ')}.`);
     }
-    node.removeFromParent();
-  }
+    return own;
+  };
+  (spec.without ?? []).forEach((name) => named.parts.get(found(name, 'leave out'))?.removeFromParent());
+  (spec.whole ?? []).forEach((name) => whole.add(found(name, 'keep whole')));
   [...named.parts].forEach(([name, node]) => {
     let root: Object3D | null = node;
     while (root && root !== scene) {

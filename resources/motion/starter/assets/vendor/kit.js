@@ -1193,7 +1193,7 @@
      *   heart.paint(2, 'xray', { color: '#7fd4ff', seconds: 1.2, along: 'up' });     a line runs over it and leaves the new one behind
      *   heart.paint(3, 'xray', { parts: ['case'] });                                only these parts
      * What can be done with it:
-     *   heart.cut(2, { side: 'front', to: 0.5, seconds: 1, inside: '#ff6a3d' });    side: 'front right' takes a corner out. to: 0 closes it
+     *   heart.cut(2, { side: 'front', to: 0.5, seconds: 1, inside: '#ff6a3d' });    side: 'front right' takes a corner out. to: 0 closes it. whole: ['motor'] stays in one piece
      *   heart.shatter(3, { from: 'left', power: 1 });  heart.gather(4, { seconds: 0.8 });
      *   egg.become(3, chick, { seconds: 1.6, blocks: false });                      falls into grains, and they are the other one
      *   fan.play(0, 'Spin', { speed: 1, loop: true });                              a movement it came with
@@ -1385,7 +1385,7 @@
         const thing = {
           index: things.length, own, name, parts: new Map(), screens: [], shown: [], paints: [], cuts: [], blows: [], plays: [], marks: [], arrivals: [], counts: false, spots,
           surface: numbers(name, { cut: 0 }), rule: more.rule, route: more.route,
-          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0 },
+          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0, whole: [] },
         };
         things.push(thing);
         const pieceCount = spec.words ? spec.words.replace(/\s/g, '').length : 40;
@@ -1444,8 +1444,12 @@
           hide: (when) => handle.show(when, false),
           /** A place on it, in its own metres from its foot: for labels, lines and the camera. It goes wherever the thing goes. */
           spot: (x, y, z) => ({ on: { thing, names: [], inside: [x, y, z] } }),
-          /** Cuts it open from a side, as far as you say: 0.5 is to its middle. What one sees inside is flat in one colour, or with full: false what is really there. */
-          cut(when, { side, to = 0.5, seconds: long = 0, ease = 'power2.inOut', inside, full } = {}) {
+          /**
+           * Cuts it open from a side, as far as you say: 0.5 is to its middle. What one sees inside is flat in one colour, or with full: false what is really there.
+           * whole: ['chip', 'motor'] are parts no cut goes through, like in a drawing of a machine.
+           */
+          cut(when, { side, to = 0.5, seconds: long = 0, ease = 'power2.inOut', inside, full, whole = [] } = {}) {
+            thing.spec.whole = [...new Set([...thing.spec.whole, ...[whole].flat()])];
             const before = thing.cuts.findLast(({ at: then }) => then <= when)?.how ?? { sides: ['front'], color: '#ff6a3d', full: true };
             thing.cuts.push({ at: when, how: { sides: side ? sidesOf(side) : before.sides, color: inside ?? before.color, full: full ?? before.full } });
             thing.cuts.sort((a, b) => a.at - b.at);
