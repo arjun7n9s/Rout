@@ -1578,7 +1578,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'model',
-      'A thing in three dimensions for a studio (kit.stage, guide 3d), built from a script within seconds and shown to you from four sides with the names of its parts. The script is Sculta-Pipe: every name = … in it is a part that can be moved, pulled apart and given a picture. To change a model, give changes instead: a piece of its script and what it becomes. With file alone it shows you a model that is in the film already, from find 3d for example, and tells you its parts. With file and draw it makes a picture of it with nothing behind it, for a page without a studio: seen from turn and tilt, in a paint (ink, flat with your colours and lines, clay, palette, own), so that every picture in a drawn film comes from one hand. With topic alone it says more about the language: patterns, deform, curves, uv, scene, stdlib, limits.',
+      'A thing in three dimensions for a studio (kit.stage, guide 3d), built from a script (guide model) within seconds and shown to you from four sides with the names of its parts. The script is Sculta-Pipe: every name = … in it is a part that can be moved, pulled apart and given a picture. To change a model, give changes instead: a piece of its script and what it becomes. With file alone it shows you a model that is in the film already, from find 3d for example, and tells you its parts. With file and draw it makes a picture of it with nothing behind it, for a page without a studio: seen from turn and tilt, in a paint (ink, flat with your colours and lines, clay, palette, own), so that every picture in a drawn film comes from one hand. With topic alone it says more about the language: patterns, deform, curves, uv, scene, stdlib, limits.',
       {
         name: { type: 'string', description: 'One word. The model becomes assets/<name>.glb' },
         script: { type: 'string' },
@@ -1613,7 +1613,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const script = text(args.script) || changed(await scriptFor(film, name), args.changes, 'its script');
         if (!script) {
-          throw new Error(`There is no script for "${name}" yet. Give one; guide 3d shows how.`);
+          throw new Error(`There is no script for "${name}" yet. Give one; guide model shows how.`);
         }
         const made = await build(film, name, script, out);
         return { text: shapedInWords(made), images: [out], say: { title: `${text(args.script) ? 'Built' : 'Changed'} the model ${name}`, detail: plural(made.parts.length, 'part') } };
