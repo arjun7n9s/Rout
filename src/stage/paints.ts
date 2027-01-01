@@ -92,6 +92,8 @@ type Shader = { vertexShader: string; fragmentShader: string; uniforms: Record<s
 
 /** Lets a material of three.js be cut, scanned and taken apart. more: what this paint does in the shader besides. */
 export function worked<T extends Material>(material: T, touch: Touch, keep: Keep, more?: (shader: Shader) => void, key = ''): T {
+  // How much it shines in the colour it has. In the material's own data, because copies of it have that too.
+  const shines = Number(material.userData.shines ?? 0);
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, touch, keep);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${SPOT_VERTEX}`).replace('#include <project_vertex>', `#include <project_vertex>\n${SPOT_PLACED}`);
@@ -107,9 +109,12 @@ export function worked<T extends Material>(material: T, touch: Touch, keep: Keep
       #include <alphahash_fragment>`)
       .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\niblIrradiance *= .1;')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (capOn > .5 && inside()) gl_FragColor = vec4(capped(), 1.);\ngl_FragColor.rgb = lined(gl_FragColor.rgb, nearLine);');
+    if (shines) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${shines.toFixed(3)};`);
+    }
     more?.(shader);
   };
-  material.customProgramCacheKey = () => `worked ${key}`;
+  material.customProgramCacheKey = () => `worked ${key} ${shines}`;
   return material;
 }
 

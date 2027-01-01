@@ -34,13 +34,8 @@ export function fieldOf({ as, wide, deep, cols, rows, fill, colors, glow }: Fiel
   const ramped = (colors.length ? colors : ['#8fb7ff', '#ffffff']).map((color) => new Color(color));
   const tone = new Color();
   const material = new MeshStandardMaterial({ roughness: 0.55, metalness: 0, ...(as === 'sheet' ? { vertexColors: true, side: 2 } : {}) });
-  // Instances have a colour each; what shines takes it too.
-  if (glow > 0) {
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${glow.toFixed(3)};`);
-    };
-    material.customProgramCacheKey = () => `field ${glow}`;
-  }
+  // Each has a colour of its own, and shines in it.
+  material.userData.shines = glow;
   const [dx, dz] = [wide / Math.max(1, cols - 1), deep / Math.max(1, rows - 1)];
   if (as === 'sheet') {
     const cloth = new PlaneGeometry(wide, deep, cols - 1, rows - 1).rotateX(-Math.PI / 2);
