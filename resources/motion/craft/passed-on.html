@@ -1,0 +1,50 @@
+<!--
+Said here, known there
+group: studio
+also: shared memory, sync, context, connected apps, one line highlighted, thread of light, data flows, integration, handoff, collaboration
+feels: clever, one's own, a small click in the head
+use: to show that two things know of each other: what is written in one place is there in another. Apps, chats, papers, people
+not: for how many things are connected (who-knows-whom), for one detail of one screen (lifted-out)
+how: two pages stand in the dark, each turned a little to the other. One line comes out of the first with an edge of light round it and everything else goes dark. A thread of the same light runs to the other page and the camera runs with it. There another line comes out, and in the last second one sees both and what joins them. Two real lines, short enough to be read in a second, and the second one has to be the answer to the first: that is the whole trick. lift does the line, its edge and the dark
+sound: a soft pull, one low note when the light goes round the line; a string that is drawn while the thread runs; the same note again, higher, when it arrives
+with: lifted-out, side-by-side, who-knows-whom
+see: 0.2, 0.8, 1.5, 2.2, 3.1, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #06070b; }
+  #passed-on-words { position: absolute; left: 0; right: 0; top: 858px; margin: 0; text-align: center; font: 700 96px/1 Inter; letter-spacing: -.045em; color: #f4f1ea; }
+</style>
+<div id="root" data-composition-id="passed-on" data-width="1920" data-height="1080" data-duration="5.4">
+  <div id="passed-on-studio" class="kit-shot kit-stage"></div>
+  <h2 id="passed-on-words">Said once.</h2>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [gold, at] = ['#f2b04a', { said: 0.35, goes: 1.25, known: 1.95, both: 3.2, words: 3.75 }];
+  const studio = kit.stage(tl, '#passed-on-studio', { look: 'dark', floor: 'none', back: '#06070b', lens: 46, blur: 10, bloom: 0.5, rim: 1.8 });
+  // Two places that have nothing to do with each other.
+  const chat = studio.card('stock/pane-chat.webp', { size: 1.8, x: -1.12, ry: 12, round: 0.03, cuts: { said: [3.95, 13.5, 75.5, 12.1] } });
+  const plan = studio.card('stock/pane-plan.webp', { size: 1.8, x: 1.12, ry: -12, round: 0.03, cuts: { known: [3.95, 46, 92.1, 8.4] } });
+  const [said, known] = [chat.part('said'), plan.part('known')];
+  studio.see(0, said, { fill: 0.52, turn: -12, tilt: 2 });
+  studio.to(0, { turn: -4, seconds: at.goes, ease: 'none' });
+  // What is said here
+  chat.lift(at.said, 'said', { edge: gold });
+  plan.dim(at.said, { to: 0.3 });
+  // goes over
+  const thread = studio.line([said.side('front right'), known.side('front left')], { color: gold, thick: 0.012, dots: 2, bend: 0.1 });
+  thread.draw(at.goes, { seconds: 0.65, ease: 'power2.in' });
+  thread.run(at.goes + 0.5, { speed: 0.8 });
+  studio.see(at.goes + 0.08, known, { fill: 0.5, turn: 14, tilt: 2, seconds: 0.72, ease: 'power3.inOut' });
+  // and is known there.
+  plan.lift(at.known, 'known', { edge: gold, scale: 1.18 });
+  studio.to(at.known + 0.1, { turn: 8, far: '*=0.95', seconds: at.both - at.known - 0.1, ease: 'none' });
+  studio.to(at.both, { x: 0, y: 0.8, z: 0, far: 5.9, turn: 0, tilt: 3, seconds: 0.85, ease: 'power3.inOut' });
+  kit.enter(tl, '#passed-on-words', at.words, 'rise', { by: 'words', each: 0.07 });
+  window.__timelines['passed-on'] = tl;
+})();
+</script>
+</template>
