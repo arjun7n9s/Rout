@@ -4,8 +4,9 @@ You know what happens; the viewer sees it once, at full speed, on a phone. Do th
 
 1. `look` without arguments: every scene, every cut, and the phone sheet. For each picture ask: would someone stop scrolling here? What is it, said by a stranger in one sentence? Is it a picture or a slide?
 2. `look` with from/to over every important move and every change of scene. Watch the middle frames: is anything half off the frame, two things colliding, a hole, a jump, a crawl?
-3. `listen` without a file: loud enough, no clipping, no silence nobody meant.
-4. `check`: everything broken, unreadable or missing. Fix every error; decide about every warning.
+3. `look` at the moment of every shot that has to be understood: where do people look first, and is that what the shot is about? If it isn't, take contrast, sharpness or colour from what is louder. `pace` names the cuts at which their eyes have too far to go.
+4. `listen` without a file: loud enough, no clipping, no silence nobody meant.
+5. `check`: everything broken, unreadable or missing. Fix every error; decide about every warning.
 
 Write yourself a list, worst first, as `second · what's wrong · the exact change`. Look for these:
 - the subject is small, or everything is in the middle
