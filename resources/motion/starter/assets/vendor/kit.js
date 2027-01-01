@@ -18,6 +18,28 @@
     render: (ratio, { style, from, to }) => (style.visibility = ratio === 0 ? from : ratio === 1 ? to : 'inherit'),
   });
 
+  // From "inset(0 100% 0 0)" to "inset(0 0 0 0)" GSAP writes "inset(0 45 0 0)" on the way. 45 without a unit means nothing, so
+  // the browser keeps what was there, and a wipe is a jump. A zero gets the unit that the others have.
+  const UNITS = { clipPath: '%', webkitClipPath: '%', filter: 'px', backdropFilter: 'px', boxShadow: 'px', textShadow: 'px', backgroundPosition: 'px', backgroundSize: 'px', borderRadius: 'px', inset: 'px', margin: 'px', padding: 'px', maskPosition: 'px', maskSize: 'px', objectPosition: 'px' };
+  const measured = (value, unit) => {
+    const inside = [];
+    return value.replace(/([\w-]*)\(|\)|(?<![\w.%#-])0(?![\w.%])/g, (found, name) => {
+      if (name !== undefined) inside.push(name);
+      else if (found === ')') inside.pop();
+      // Shares and colours have none.
+      else if (!inside.length || /^(inset|polygon|circle|ellipse|rect|xywh|blur|drop-shadow)$/.test(inside[inside.length - 1])) return `0${unit}`;
+      return found;
+    });
+  };
+  const css = gsap.core.globals().CSSPlugin.prototype;
+  const { init } = css;
+  css.init = function (target, vars, tween, ...more) {
+    for (const some of [vars, tween.vars.startAt]) {
+      for (const name in some) if (UNITS[name] && typeof some[name] === 'string') some[name] = measured(some[name], UNITS[name]);
+    }
+    return init.call(this, target, vars, tween, ...more);
+  };
+
   const dice = (seed) => () => {
     seed = (seed * 16807 + 11) % 2147483647;
     return seed / 2147483647;

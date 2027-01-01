@@ -189,8 +189,13 @@ try {
     // Frames are drawn in any order. What is in a hidden shot doesn't shine through it because the film was wound back.
     const wound = `<template><style>#root { position: absolute; inset: 0; background: #000; } #late, #flag { position: absolute; inset: 0; } #flag { background: #fff; }</style><div id="root" data-composition-id="wound" data-width="1920" data-height="1080" data-duration="3"><section id="late" style="visibility:hidden"><div id="flag"></div></section></div><script>(() => { const tl = gsap.timeline({ paused: true }); tl.set('#late', { visibility: 'visible' }, 1); tl.set('#flag', { visibility: 'hidden' }, 2); window.__timelines['wound'] = tl; })();</script></template>`;
     await use('scene', { name: 'wound', html: wound, at: [0.5, 1.5] });
-    const light = ((await now()).items.findLast((item) => item.type === 'step' && item.images?.length === 2)?.images ?? []).map((name) => spawnSync('ffmpeg', ['-v', 'error', '-i', path.join(film.path, name), '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true }).stdout?.[0]);
+    const lightOf = async () => ((await now()).items.findLast((item) => item.type === 'step' && item.images?.length === 2)?.images ?? []).map((name) => spawnSync('ffmpeg', ['-v', 'error', '-i', path.join(film.path, name), '-vf', 'scale=1:1:flags=area', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true }).stdout?.[0]);
+    const light = await lightOf();
     check('what is hidden stays hidden in whatever order frames are drawn', light[0] < 12 && light[1] > 230, `light ${light.join(' and ')}`);
+    const wiped = `<template><style>#root { position: absolute; inset: 0; background: #000; } #flag { position: absolute; inset: 0; background: #fff; }</style><div id="root" data-composition-id="wiped" data-width="1920" data-height="1080" data-duration="2"><div id="flag"></div></div><script>(() => { const tl = gsap.timeline({ paused: true }); tl.fromTo('#flag', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)', duration: 2, ease: 'none' }, 0); window.__timelines['wiped'] = tl; })();</script></template>`;
+    await use('scene', { name: 'wiped', html: wiped, at: [0.5, 1.5] });
+    const wipe = await lightOf();
+    check('a wipe to plain zeros wipes instead of jumping', Math.abs(wipe[0] - 64) < 25 && Math.abs(wipe[1] - 191) < 25, `light ${wipe.join(' and ')}`);
     const eyes = await use('look', { at: [1], eyes: true });
     const here = !/aren't here yet/.test(eyes);
     await click('.m-side-right [title^="Where people look"]');
