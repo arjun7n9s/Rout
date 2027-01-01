@@ -125,8 +125,8 @@ export function inTheMiddle(stills: ReadStill[], width: number, height: number):
   return titles.size >= 5 && middle > titles.size * 0.7 ? `${middle} of ${titles.size} big lines stand dead in the middle. That is where a slide puts them. Hang them on the thing they are about: beside it, behind it, on it, cut off by the edge of the frame.` : '';
 }
 
-/** A small line in capitals, and under it a big one: how a slide begins. */
-export function aboutKickers(stills: ReadStill[], width: number): string {
+/** A small line in capitals, and under it a big one: how a slide begins. least: how often it takes to say so. */
+export function aboutKickers(stills: ReadStill[], width: number, least = 3): string {
   const found = new Set<string>();
   for (const { lines } of stills) {
     for (const big of lines) {
@@ -141,7 +141,7 @@ export function aboutKickers(stills: ReadStill[], width: number): string {
       }
     }
   }
-  return found.size >= 3 ? `${[...found].slice(0, 4).join(', ')}: a small line in capitals with a big one under it, ${found.size} times. That is the head of a slide. Say it in one line of three to five words, or let the thing itself say it and put the name on the thing.` : '';
+  return found.size >= least ? `${[...found].slice(0, 4).join(', ')}: a small line in capitals with a big one under it${found.size > 2 ? `, ${found.size} times` : ''}. That is the head of a slide, and it makes everything beside it one. No line above, no line below, no bar: one line of two to five words, in another place in every scene, or none, and the name on the thing itself (studio.label).` : '';
 }
 
 /** What a page does that everybody has seen: things that bounce, come out of nothing, or smile. */

@@ -54,6 +54,7 @@ const slide = (small, big) => ({ time: 1, size: [1920, 1080], lines: [{ text: sm
 const heads = [slide('GPS / RADIO', 'One-way signal'), slide('01 / RANGE', 'Sphere'), slide('RECEIVER CLOCK', '+1 µs')];
 assert.match(aboutKickers(heads, 1920), /“GPS \/ RADIO” over “One-way signal”.*3 times/);
 assert.equal(aboutKickers(heads.slice(0, 2), 1920), '');
+assert.match(aboutKickers(heads.slice(0, 1), 1920, 1), /“One-way signal”: a small line in capitals with a big one under it\. That is the head of a slide/);
 assert.equal(aboutKickers([slide('a quiet line', 'One'), slide('another one', 'Two'), slide('and a third', 'Three')], 1920), '');
 console.log('PASS  the head of a slide is recognised');
 

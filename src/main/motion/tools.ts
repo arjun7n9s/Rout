@@ -47,7 +47,7 @@ import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
-import { aboutManners, aboutScript, habitsOf, wornMusic } from './habits';
+import { aboutKickers, aboutManners, aboutScript, habitsOf, wornMusic } from './habits';
 import { aboutDraft, draftsUnder, layOut, standIns, takePlace, tidyExamples, unmarked } from './draft';
 import { astray, beginnings, drawnSeconds, isStudio, madeOf, planOf, refused, sharesIn, strays, wantedDrawn, WORLDS } from './worlds';
 
@@ -558,7 +558,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const { warnings } = found;
           const off = clip ? astray(madeOf(html), clip.start, clip.duration, await planOf(film)) : '';
           const errors = [...(off ? [off] : []), ...slips.faults, ...found.errors];
-          const weigh = [...slips.weigh, ...warnings.slice(0, 6), ...aboutManners(html)];
+          const head = aboutKickers(read, film.timeline?.width ?? 1920, 1);
+          const weigh = [...(head ? [head] : []), ...slips.weigh, ...warnings.slice(0, 6), ...aboutManners(html)];
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));

@@ -32,7 +32,7 @@ Good enough isn't. Hold every shot against this:
 - **Cuts and landings sit on words and beats**, to the frame. Fast against slow, big against small, loud against silent.
 - **One surprise** in the film that nobody could have guessed from the topic.
 
-What gives a film away as made by a machine, and is never good enough: everything fading and sliding up; small centred text on a dark gradient; three cards with icons; rounded boxes with a glow; floating dots for decoration; the topic as the title; the same move in every scene; a list read out loud; empty space where a picture should be; stickers pasted over a painting. If a frame could come from a template, change it. A person's own reference or wish overrules all of this.
+What gives a film away as made by a machine, and is never good enough: the head of a slide in the corner of every scene (a bar, a small line in capitals, a title, a smaller line); everything fading and sliding up; small centred text on a dark gradient; three cards with icons; rounded boxes with a glow; floating dots for decoration; the topic as the title; the same move in every scene; a list read out loud; empty space where a picture should be; stickers pasted over a painting. If a frame could come from a template, change it. A person's own reference or wish overrules all of this.
 
 # The film's files
 - `index.html` is the timeline: its root holds one element for each scene, and the footage, music and sounds. Change what is on it with the tool `timeline`; the page's head holds the film's colours and fonts as variables.
