@@ -1338,12 +1338,13 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const voice = VOICES[text(args.voice) || 'narrator'] ?? VOICES.narrator;
         const rel = film.freeName(`${text(args.name) || 'voice'}.wav`);
         const raw = film.own('cache', `voice-${stamp()}.wav`);
-        const made = await onBench<{ seconds: number; unknown: string[]; lines: Array<{ text: string; start: number; end: number }> }>('speak', { text: text(args.text), name: voice[0], speed: Math.min(1.5, Math.max(0.6, num(args.speed) ?? 1)), out: raw });
+        const made = await onBench<{ seconds: number; unknown: string[]; lines: Word[]; words: Word[] }>('speak', { text: text(args.text), name: voice[0], speed: Math.min(1.5, Math.max(0.6, num(args.speed) ?? 1)), out: raw });
         await mkdir(dirname(film.path(rel)), { recursive: true });
         // A little like a studio: no rumble, some presence, even level.
         await ffmpeg(['-i', raw, '-af', 'highpass=f=75,equalizer=f=220:t=q:w=1:g=-1.5,equalizer=f=3400:t=q:w=1.1:g=2.2,equalizer=f=9500:t=q:w=0.8:g=2,acompressor=threshold=-20dB:ratio=2.6:attack=8:release=120,loudnorm=I=-16:TP=-1.5:LRA=9', '-ar', '48000', film.path(rel)], { signal });
         await rm(raw, { force: true });
-        const heard = earsFor('en') ? alignTo(text(args.text), await transcribe(film.path(rel), cache, 'en', signal).catch(() => [] as Word[])) : [];
+        // The voice knows when it says what. Nobody has to listen for it.
+        const heard = alignTo(text(args.text), made.words);
         await film.learnSound(rel, { role: 'voice', speech: spansOf(heard.length ? heard : made.lines), words: heard.length ? clocked(heard) : spreadOver(made.lines) });
         const times = heard.length ? `Every word with its start:\n${wordTimes(heard)}` : `Lines:\n${made.lines.map((line) => `${line.start.toFixed(2)}–${line.end.toFixed(2)}  ${line.text}`).join('\n')}`;
         return {
