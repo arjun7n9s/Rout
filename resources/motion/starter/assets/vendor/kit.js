@@ -3,6 +3,21 @@
 //
 // A scene starts with   const kit = window.kit(document);   so that '#root' and '.card' mean its own.
 (() => {
+  // Frames are drawn in any order, and GSAP winds back by putting back what it found. What it finds on a thing in a shown scene
+  // is "visible", and something visible shines through a scene that is hidden. So things here are hidden, or as visible as
+  // what they are in.
+  gsap.registerPlugin({
+    name: 'visibility',
+    init(target, to, { vars }) {
+      const plain = (value) => (value === 'visible' ? 'inherit' : value);
+      const from = vars.startAt?.visibility;
+      Object.assign(this, { style: target.style, from: plain(from ?? target.style.visibility), to: plain(to) });
+      this._props.push('visibility');
+    },
+    // On the way from one to the other a thing is there, like in CSS.
+    render: (ratio, { style, from, to }) => (style.visibility = ratio === 0 ? from : ratio === 1 ? to : 'inherit'),
+  });
+
   const dice = (seed) => () => {
     seed = (seed * 16807 + 11) % 2147483647;
     return seed / 2147483647;
@@ -964,7 +979,7 @@
         const image = images.get(pose);
         const { gl, face, spot, show, picture: upload } = lens();
         if (!gl) {
-          images.forEach((one, name) => (one.style.visibility = name === pose ? 'visible' : 'hidden'));
+          images.forEach((one, name) => (one.style.visibility = name === pose ? 'inherit' : 'hidden'));
           return;
         }
         const on = lights.map((name) => ({ name, much: value(`light ${name}`, t) })).filter(({ much }) => much > 0.002).sort((a, b) => b.much - a.much).slice(0, 2);
@@ -2162,7 +2177,7 @@
         const [left, top] = [(box.offsetWidth * x) / 100, (box.offsetHeight * y) / 100];
         for (const { group, parts, places, start, end } of thoughts) {
           const on = t >= start - 0.001 && t < end - 0.001;
-          group.style.visibility = on ? 'visible' : 'hidden';
+          group.style.visibility = on ? 'inherit' : 'hidden';
           if (!on) continue;
           const share = Math.min(1, (t - start) / Math.max(0.3, end - start));
           group.style.transform = `translate(${px(left)}px, ${px(top + rise * (0.5 - share))}px)`;
@@ -2453,7 +2468,7 @@
       tl.fromTo(run, { k: 0 }, { k: 1, duration: seconds, ease: 'none', onUpdate: () => {
         const going = run.k > 0 && run.k < 1;
         if (going) same();
-        broken.style.visibility = going ? 'visible' : 'hidden';
+        broken.style.visibility = going ? 'inherit' : 'hidden';
         // The sheet goes, not the thing on it: its pieces look the way it does.
         whole.style.opacity = run.k > 0 ? 0 : 1;
       } }, at);
@@ -2715,7 +2730,7 @@
           const lead = run.k * (1 + thick);
           rod.style.clipPath = band(lead - thick, lead);
           b.style.clipPath = run.k >= 1 ? 'none' : band(0, lead - thick / 2);
-          rod.style.visibility = run.k > 0 && run.k < 1 ? 'visible' : 'hidden';
+          rod.style.visibility = run.k > 0 && run.k < 1 ? 'inherit' : 'hidden';
         } }, show(at));
         tl.to(a, { autoAlpha: 0, duration: 0.001 }, at + time);
         return at + time;
