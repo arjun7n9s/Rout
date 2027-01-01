@@ -4,14 +4,20 @@
 // it stands still, or is written, for all of them.
 // kit.stage() in the film's kit says what is in the studio and where it is at a moment. This only draws it.
 import {
-  AddEquation, AdditiveBlending, AmbientLight, BackSide, Box3, BoxGeometry, BufferAttribute, CircleGeometry, Color, CustomBlending, DataTexture, DirectionalLight, DoubleSide, Euler,
-  ExtrudeGeometry, FloatType, FrontSide, GLSL3, Group, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial,
-  MeshStandardMaterial, NearestFilter, NoBlending, NormalBlending, NoToneMapping, type Object3D, OneFactor, OrthographicCamera, PCFShadowMap, PerspectiveCamera, Plane,
-  PlaneGeometry, PMREMGenerator, RawShaderMaterial, Scene, Shape, ShapeGeometry, SpotLight, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3,
-  WebGLRenderer, WebGLRenderTarget,
+  AddEquation, AdditiveBlending, AmbientLight, AnimationMixer, BackSide, Box3, BoxGeometry, BufferAttribute, CircleGeometry, Color, CustomBlending, DataTexture, DirectionalLight, DoubleSide,
+  EquirectangularReflectionMapping, Euler, ExtrudeGeometry, FloatType, Fog, FrontSide, GLSL3, Group, HalfFloatType, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, type Material, Matrix4,
+  Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NearestFilter, NoBlending, NoColorSpace, NormalBlending, NoToneMapping, type Object3D, OneFactor, OrthographicCamera,
+  PCFShadowMap, PerspectiveCamera, Plane, PlaneGeometry, PMREMGenerator, Quaternion, RawShaderMaterial, RepeatWrapping, Scene, Shape, ShapeGeometry, SkinnedMesh, SpotLight, SRGBColorSpace,
+  Texture, TextureLoader, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import { dustOf, type Dust, scattered } from './dust';
+import { type Field, type FieldLook, fieldOf, type GlobeLook, globeOf } from './field';
+import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
+import { DRAW_LINES, type Keep, keepAll, keyFrom, overPage, type Paint, paintOf, penOf, shadowOf, type Touch, touchOf, worked } from './paints';
+import { breakUp, groundsIn, partsOf, pullPieces, type Shard } from './pieces';
 
 /** Where something is, how it stands and how big it is. Metres and degrees. */
 export interface Pose {
@@ -41,11 +47,29 @@ export interface ThingNow {
   /** How far its parts are pulled from each other: at 1 the outermost have gone half the size of the thing. */
   apart: number;
   hidden: boolean;
+  /** Which of its paints is where: on all of it or on some parts, and how far one has run over the other, and which way. */
+  paint: Array<{ names: string[]; from: number; to: number; share: number; along: [number, number, number]; line: string }>;
+  /** It is cut open: what of it is away, from which side, and what one sees there. */
+  cut: { sides: string[]; much: number; color: string; full: boolean } | null;
+  /** So many seconds ago it was hit there (-0.5 to 0.5 each way), so hard. */
+  burst: { time: number; from: [number, number, number]; power: number } | null;
+  /** How much of it has fallen into grains. */
+  gone: number;
+  /** A movement it came with, and where in it we are. */
+  play: { name: string; time: number; loop: boolean } | null;
+  /** Of many: where each has gone from its place. Five numbers for one: x, y, z, its turn, its size. */
+  each: Float32Array | null;
+  /** Of many: some in another colour, and how much of it. */
+  marks: Array<{ which: number[]; color: string; much: number }>;
+  /** A line: where it goes now. */
+  way: LineNow | null;
+  /** A field: how high each is, its colour from 0 to 1, and its size. */
+  field: { high: Float32Array; tint: Float32Array; size: Float32Array | null } | null;
 }
 
 export interface ThingSpec {
-  /** A GLB with named parts, a picture that floats like a pane of glass, or something flat made solid: a logo, words. */
-  kind: 'model' | 'card' | 'solid';
+  /** A GLB with named parts, a picture that floats like a pane of glass, or something flat made solid: a logo, words. Or a line, a field, a globe. */
+  kind: 'model' | 'card' | 'solid' | 'line' | 'field' | 'globe';
   src: string;
   words: string;
   /** For words, as CSS says it: 900 Anton. */
@@ -72,13 +96,29 @@ export interface ThingSpec {
   part?: [number, number, number, number] | null;
   /** Parts of its picture that can come out of it, by name, in percent of the picture too. */
   cuts?: Record<string, [number, number, number, number]> | null;
+  /** All paints it has on at some time. The first is the one it starts with. */
+  paints?: Paint[];
+  /** A model in one piece: into how many it is taken where nothing holds it together. */
+  pieces?: number;
+  /** How many shards it can break into. */
+  shards?: number;
+  /** Parts of a model that stay away, and whether it keeps the ground it was photographed on. */
+  without?: string[];
+  ground?: boolean;
+  /** Where each of many stands: x, y, z, its turn in degrees, its size. */
+  many?: Array<[number, number, number, number, number]> | null;
+  line?: LineLook;
+  field?: FieldLook;
+  globe?: GlobeLook;
 }
 
 /** Everything the studio needs to know about one moment. */
 export interface Moment {
   camera: { x: number; y: number; z: number; tx: number; ty: number; tz: number; lens: number; roll: number; focus: number; blur: number };
-  light: { key: number; rim: number; fill: number; wall: number; warm: number; turn: number; exposure: number; contrast: number; bloom: number; grain: number; edge: number };
+  light: { key: number; rim: number; fill: number; wall: number; warm: number; turn: number; exposure: number; contrast: number; bloom: number; grain: number; edge: number; fog: number; skyTurn: number; skyShown: number };
   things: ThingNow[];
+  /** How far each thing that becomes another has come. */
+  dust: number[];
 }
 
 export interface Studio {
@@ -92,6 +132,14 @@ export interface Studio {
   back: string | null;
   /** The colour of the light on the wall. Without one it is that of the screens. */
   tone?: string | null;
+  /** A place all round, as a .hdr: it lights the things, and is seen behind them. */
+  sky?: string | null;
+  /** What the ground is made of: a folder with color.jpg, normal.jpg and rough.jpg, and how many metres one piece of it is. */
+  ground?: { folder: string; tile: number } | null;
+  /** Things that become others: which, which, the size of a grain in metres, cubes or balls, and how far they fly. */
+  dust?: Array<{ from: number; to: number; grain: number; blocks: boolean; lift: number; count: number }>;
+  /** How much a hand trembles that draws the lines, in pixels. */
+  wobble?: number;
   at: (time: number) => Moment;
 }
 
@@ -298,15 +346,41 @@ function roomOf(look: string): Texture {
 }
 
 /** Things take from the room what they mirror. The light that comes from everywhere is a lamp of its own, with shadows. */
-function lit<T extends MeshStandardMaterial>(material: T): T {
+function lit<T extends MeshStandardMaterial>(material: T, touch: Touch, keep: Keep = keepAll()): T {
   // Both sides are drawn, except of glass: its back would be seen through its front.
   const clear = ((material as unknown as MeshPhysicalMaterial).transmission ?? 0) > 0;
   material.side = clear ? FrontSide : DoubleSide;
   material.shadowSide = DoubleSide;
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\niblIrradiance *= .1;');
-  };
-  return material;
+  return worked(material, touch, keep, undefined, 'own');
+}
+
+/** Some models have their light painted on and want none. In a studio they get some all the same. */
+function standard(material: Material): MeshStandardMaterial {
+  if ((material as MeshStandardMaterial).isMeshStandardMaterial) {
+    return material as MeshStandardMaterial;
+  }
+  const { color, map, vertexColors, transparent, opacity, alphaTest, name } = material as MeshBasicMaterial;
+  return Object.assign(new MeshStandardMaterial({ color, map, vertexColors, transparent, opacity, alphaTest, roughness: 0.75, metalness: 0 }), { name });
+}
+
+/** The same shape once more, in something else. */
+function twin(mesh: Mesh, material: Material | Material[]): Mesh {
+  const skinned = mesh as SkinnedMesh;
+  if (skinned.isSkinnedMesh) {
+    const made = new SkinnedMesh(mesh.geometry, material);
+    made.bind(skinned.skeleton, skinned.bindMatrix);
+    made.frustumCulled = false;
+    return made;
+  }
+  const many = mesh as InstancedMesh;
+  if (many.isInstancedMesh) {
+    const made = new InstancedMesh(mesh.geometry, material, many.count);
+    made.instanceMatrix = many.instanceMatrix;
+    made.instanceColor = many.instanceColor;
+    made.frustumCulled = false;
+    return made;
+  }
+  return new Mesh(mesh.geometry, material);
 }
 
 /** What things can be made of. */
@@ -354,8 +428,36 @@ interface Part {
   way: Vector3;
 }
 
+/** A mesh in one of its paints, and the side of a line that runs over it on which that is seen. */
+interface Skin {
+  mesh: Mesh;
+  keep: Keep;
+  /** The same once more, for the lines that are drawn round it. */
+  pen: Mesh | null;
+}
+
+interface Body {
+  base: Mesh;
+  /** The parts it belongs to. */
+  names: Set<string>;
+  skins: Skin[];
+  /** How it lies in its thing, when there are many of it. */
+  lies: Matrix4;
+}
+
 interface Thing {
   holder: Group;
+  touch: Touch;
+  bodies: Body[];
+  /** Other names its parts go by. */
+  also: Map<string, string>;
+  /** What was left out because it was only the ground it stood on. */
+  left: string[];
+  moves: AnimationMixer | null;
+  clips: Array<{ name: string; seconds: number }>;
+  broken: { group: Group; shards: Shard[] } | null;
+  line: Line | null;
+  field: Field | null;
   /** Parts by name, with how they stand when nobody moves them. */
   parts: Map<string, Part>;
   faces: Map<string, Mesh>;
@@ -451,10 +553,68 @@ function rounded(width: number, height: number, round: number): Shape {
   return outline;
 }
 
-async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture): Promise<Thing> {
+async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture, lined: boolean): Promise<Thing> {
   const holder = new Group();
   const parts: Thing['parts'] = new Map();
   const faces: Thing['faces'] = new Map();
+  const touch = touchOf(spec.size);
+  const extra: Pick<Thing, 'also' | 'left' | 'moves' | 'clips' | 'line' | 'field'> = { also: new Map(), left: [], moves: null, clips: [], line: null, field: null };
+  /** Takes stock of what has been built: every mesh in every paint it wears at some time. */
+  const bodied = (): Body[] => {
+    const box = new Box3().setFromObject(holder);
+    const axis = (name: string): { low: number; high: number } => {
+      const k = name === 'x' ? 'x' : name === 'z' ? 'z' : 'y';
+      return { low: box.min[k], high: box.max[k] };
+    };
+    const meshes: Mesh[] = [];
+    holder.traverse((node) => {
+      if ((node as Mesh).isMesh) {
+        meshes.push(node as Mesh);
+      }
+    });
+    const back = holder.matrixWorld.clone().invert();
+    const paints = spec.paints?.length ? spec.paints : [{ name: 'own', color: '', colors: [], lines: '', thick: 2, axis: 'y' }];
+    return meshes.map((base, number) => {
+      const names = new Set([...parts].filter(([, { node }]) => node === base || node.getObjectById(base.id)).map(([name]) => name));
+      // A screen stays a screen, whatever its thing is painted with.
+      const plain = Boolean(base.userData.panel) || ![base.material].flat().every((material) => (material as MeshStandardMaterial).isMeshStandardMaterial);
+      if (!plain && paints.length > 1) {
+        // Parts made of the same stuff can be painted one by one.
+        base.material = Array.isArray(base.material) ? base.material.map((material) => material.clone()) : base.material.clone();
+      }
+      const own = [base.material].flat() as MeshStandardMaterial[];
+      const skins = paints.map((paint, i): Skin => {
+        const keep = keepAll();
+        const kept = plain || (paint.name === 'own' && i === paints.findIndex((one) => one.name === 'own'));
+        if (kept && i) {
+          return { mesh: base, keep, pen: null };
+        }
+        if (kept && !plain) {
+          own.forEach((material) => lit(material, touch, keep));
+        }
+        const mesh = kept ? base : twin(base, own.length > 1 ? own.map((material) => paintOf(paint, material, touch, keep, stuffOf, axis(paint.axis))) : paintOf(paint, own[0], touch, keep, stuffOf, axis(paint.axis)));
+        if (spec.many) {
+          [mesh.material].flat().forEach((material) => (material.defines = { ...material.defines, MARKED: '' }));
+        }
+        const solidly = paint.name !== 'xray';
+        Object.assign(mesh, { castShadow: solidly && base.castShadow, receiveShadow: solidly });
+        if (!kept) {
+          base.add(mesh);
+        }
+        if (solidly && !plain) {
+          mesh.customDepthMaterial = shadowOf(touch, keep);
+        }
+        let pen: Mesh | null = null;
+        if (lined) {
+          pen = twin(base, penOf(touch, keep, paint.lines, paint.thick, (number * 0.618) % 1 + number));
+          pen.layers.set(1);
+          base.add(pen);
+        }
+        return { mesh, keep, pen };
+      });
+      return { base, names, skins, lies: back.clone().multiply(base.matrixWorld) };
+    });
+  };
   const part = (name: string, node: Object3D): void => {
     node.updateMatrix();
     node.updateWorldMatrix(true, true);
@@ -488,7 +648,20 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     // The lowest part stays where it is, so nothing goes through the ground.
     const lowest = spec.kind === 'card' ? 0 : Math.min(0, ...own.map(({ way }) => way.y));
     own.forEach(({ way, node }) => (way.y -= inside(node.parent) ? 0 : lowest));
-    return { holder, parts, faces, size, centre, lift };
+    touch.deep.value = 1.6 / Math.max(size.x, size.y, size.z, 1e-3);
+    touch.grain.value = 30 / Math.max(size.x, size.y, size.z, 1e-3);
+    const bodies = bodied();
+    let broken: Thing['broken'] = null;
+    if (spec.shards) {
+      const group = new Group();
+      const shards = breakUp(bodies.map(({ base }) => base), spec.shards, holder);
+      // A shard is painted like what it was a part of.
+      shards.forEach((shard) => group.add(shard.group));
+      group.visible = false;
+      holder.add(group);
+      broken = { group, shards };
+    }
+    return { holder, parts, faces, size, centre, lift, touch, bodies, broken, ...extra };
   };
   if (spec.kind === 'card') {
     const texture = pictureFor('card', spec.src);
@@ -496,7 +669,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     const whole = (spec.part ?? [0, 0, 100, 100]).map((value) => value / 100);
     const width = spec.size;
     const height = (spec.size * image.height * whole[3]) / (image.width * whole[2]);
-    const edge = (): MeshStandardMaterial => lit(new MeshStandardMaterial({ color: '#8d949e', roughness: 0.3, metalness: 0.9 }));
+    const edge = (): MeshStandardMaterial => lit(new MeshStandardMaterial({ color: '#8d949e', roughness: 0.3, metalness: 0.9 }), touch);
     /** A pane with a part of the picture on its front, exactly from edge to edge. Its front is at 0. */
     const pane = ([across, down, wide, high]: number[], w: number, h: number, thick: number): Mesh => {
       const round = Math.min(spec.round * spec.size, h / 2, w / 2);
@@ -506,7 +679,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
         uv.setXY(i, across + (place.getX(i) / w + 0.5) * wide, 1 - down - high + (place.getY(i) / h + 0.5) * high);
       }
       body.translate(0, 0, -thick);
-      const mesh = new Mesh(body, [screenOf(texture, spec.gloss), edge()]);
+      const mesh = new Mesh(body, [screenOf(texture, spec.gloss, touch), edge()]);
       mesh.castShadow = true;
       mesh.userData.panel = { middle: new Vector3(), right: new Vector3(w, 0, 0), up: new Vector3(0, h, 0), front: new Vector3(0, 0, 1) } satisfies Panel;
       return mesh;
@@ -552,9 +725,9 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     stand.scale.setScalar(factor);
     stand.position.set((-(left + right) / 2) * factor, -low * factor, 0);
     holder.add(stand);
-    const side = lit(stuffOf(spec.stuff, spec.color));
+    const side = lit(stuffOf(spec.stuff, spec.color), touch);
     // A logo without a colour of its own choice keeps the ones it was drawn in.
-    const front = spec.src && !spec.color && !['chrome', 'steel', 'gold', 'copper', 'glass', 'frost'].includes(spec.stuff) ? lit(stuffOf(spec.stuff, '#ffffff')) : side;
+    const front = spec.src && !spec.color && !['chrome', 'steel', 'gold', 'copper', 'glass', 'frost'].includes(spec.stuff) ? lit(stuffOf(spec.stuff, '#ffffff'), touch) : side;
     if (front !== side) {
       const texture = await pictureOf(spec.src);
       const own = [front.emissive, front.userData.glows ? 'emissiveMap' : 'map'] as const;
@@ -582,9 +755,84 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     }
     return done();
   }
-  const { scene } = await new GLTFLoader().loadAsync(url(spec.src));
-  // It stands on the ground, in the middle, as big as it was asked for.
+  if (spec.kind === 'line' || spec.kind === 'field' || spec.kind === 'globe') {
+    if (spec.kind === 'line') {
+      extra.line = lineOf(spec.line as LineLook);
+      holder.add(extra.line.mesh);
+    } else if (spec.kind === 'field') {
+      extra.field = fieldOf(spec.field as FieldLook);
+      holder.add(extra.field.mesh);
+    } else {
+      const ball = globeOf(spec.globe as GlobeLook, holder);
+      holder.updateMatrixWorld(true);
+      part('earth', ball);
+      lit(ball.material as MeshStandardMaterial, touch);
+    }
+    holder.updateMatrixWorld(true);
+    return done();
+  }
+  const file = await new GLTFLoader().loadAsync(url(spec.src));
+  const { scene, animations } = file;
+  // Models from a library have names and grounds of their own. What was built for a film is taken by its word.
+  const library = /sketchfab/i.test(String((file.asset as { generator?: string }).generator ?? ''));
+  scene.traverse((node) => {
+    const mesh = node as Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(standard) : standard(mesh.material);
+    }
+  });
+  if (library && !spec.ground) {
+    groundsIn(scene).forEach((mesh) => {
+      extra.left.push((mesh.userData.name as string | undefined) ?? (mesh.name || 'a plane'));
+      mesh.removeFromParent();
+    });
+  }
   const [sx, sy, sz] = spec.set.map(radians);
+  if (animations.length) {
+    extra.moves = new AnimationMixer(scene);
+    extra.clips = animations.map(({ name, duration }) => ({ name, seconds: duration }));
+    animations.forEach((clip) => {
+      const action = (extra.moves as AnimationMixer).clipAction(clip);
+      action.play();
+      action.weight = 0;
+    });
+    // It stands the way its first movement begins: before that, people hold their arms out like a cross.
+    (extra.moves as AnimationMixer).clipAction(animations[0]).weight = 1;
+    extra.moves.setTime(0);
+  }
+  if (spec.pieces) {
+    pullPieces(scene, spec.pieces);
+  }
+  const exact = (): { parts: Map<string, Object3D>; also: Map<string, string> } => {
+    const all = new Map<string, Object3D>();
+    scene.traverse((node) => {
+      if (node.name && node !== scene && !all.has(node.name)) {
+        all.set(node.name, node);
+      }
+    });
+    return { parts: all, also: new Map() };
+  };
+  const named = library && !spec.pieces ? partsOf(scene) : exact();
+  for (const name of spec.without ?? []) {
+    const node = named.parts.get(named.also.get(name) ?? name);
+    if (!node) {
+      throw new Error(`There is no part "${name}" to leave out. It has ${[...named.parts.keys()].slice(0, 30).join(', ')}.`);
+    }
+    node.removeFromParent();
+  }
+  [...named.parts].forEach(([name, node]) => {
+    let root: Object3D | null = node;
+    while (root && root !== scene) {
+      root = root.parent;
+    }
+    if (!root) {
+      named.parts.delete(name);
+    }
+  });
+  extra.also = named.also;
+  // It stands on the ground, in the middle, as big as it was asked for.
   scene.rotation.set(sx, sy, sz, 'YXZ');
   scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene);
@@ -596,26 +844,48 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   stand.add(scene);
   holder.add(stand);
   holder.updateMatrixWorld(true);
-  scene.traverse((node) => {
-    const mesh = node as Mesh;
-    if (mesh.isMesh) {
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      [mesh.material].flat().forEach((material) => lit(material as MeshStandardMaterial));
-    }
-    if (node.name && node !== scene && !parts.has(node.name)) {
-      part(node.name, node);
-      if (mesh.isMesh) {
-        faces.set(node.name, mesh);
+  if (spec.many) {
+    const meshes: Mesh[] = [];
+    scene.traverse((node) => (node as Mesh).isMesh && meshes.push(node as Mesh));
+    for (const mesh of meshes) {
+      const many = new InstancedMesh(mesh.geometry, mesh.material, spec.many.length);
+      many.name = mesh.name;
+      many.applyMatrix4(mesh.matrix);
+      Object.assign(many, { castShadow: true, receiveShadow: true, frustumCulled: false });
+      many.userData = mesh.userData;
+      [...mesh.children].forEach((child) => many.add(child));
+      mesh.parent?.add(many);
+      mesh.removeFromParent();
+      for (const [name, node] of named.parts) {
+        if (node === mesh) {
+          named.parts.set(name, many);
+        }
+      }
+      for (let i = 0; i < spec.many.length; i++) {
+        many.setColorAt(i, new Color('#ffffff'));
       }
     }
-  });
+    holder.updateMatrixWorld(true);
+  }
+  for (const [name, node] of named.parts) {
+    part(name, node);
+    if ((node as Mesh).isMesh) {
+      faces.set(name, node as Mesh);
+    } else {
+      // A group with one mesh in it can carry a picture too.
+      const inside: Mesh[] = [];
+      node.traverse((below) => (below as Mesh).isMesh && inside.push(below as Mesh));
+      if (inside.length === 1) {
+        faces.set(name, inside[0]);
+      }
+    }
+  }
   return done();
 }
 
 /** A picture that shines by itself like a screen, with a little of the room in its glass. */
-function screenOf(texture: Texture, gloss: number): MeshPhysicalMaterial {
-  return lit(new MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: texture, roughness: 0.6, specularIntensity: 0.25, clearcoat: gloss, clearcoatRoughness: 0.09 }));
+function screenOf(texture: Texture, gloss: number, touch: Touch): MeshPhysicalMaterial {
+  return lit(new MeshPhysicalMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: texture, roughness: 0.6, specularIntensity: 0.25, clearcoat: gloss, clearcoatRoughness: 0.09 }), touch);
 }
 
 /** The colour a picture throws into the room. */
@@ -639,7 +909,7 @@ function tintOf(texture: Texture): Color {
 }
 
 /** Lays a picture over the biggest flat side of a part: a screen, a label, a page. */
-function dress(mesh: Mesh, texture: Texture, gloss: number): void {
+function dress(mesh: Mesh, texture: Texture, gloss: number, touch: Touch): void {
   const known = mesh.userData as { dressed?: Texture; plain?: boolean; panel?: Panel };
   if (known.dressed === texture) {
     return;
@@ -714,7 +984,301 @@ function dress(mesh: Mesh, texture: Texture, gloss: number): void {
     front: normal.clone(),
   };
   mesh.geometry = geometry;
-  mesh.material = [screenOf(texture, gloss), old];
+  mesh.material = [screenOf(texture, gloss, touch), old];
+}
+
+/** What a paint makes of a colour, for the grains a thing falls into. */
+function colourOf(paint?: Paint): ((was: Color) => Color) | undefined {
+  if (!paint || paint.name === 'own') {
+    return undefined;
+  }
+  const colors = (paint.name === 'palette' || paint.name === 'flat' || paint.name === 'ramp') && paint.colors.length ? paint.colors : [paint.color || '#dcd8d0'];
+  const stops = colors.map((color) => new Color(color));
+  return (was) => {
+    const much = Math.min(1, Math.max(0, 0.2126 * was.r + 0.7152 * was.g + 0.0722 * was.b)) ** 0.42 * (stops.length - 1);
+    const low = Math.floor(much);
+    return stops[low].clone().lerp(stops[Math.min(stops.length - 1, low + 1)], much - low);
+  };
+}
+
+/** Plays a movement a model came with, as it is at a moment. */
+function play(thing: Thing, { name, time, loop }: NonNullable<ThingNow['play']>): void {
+  const player = thing.moves as AnimationMixer;
+  const chosen = thing.clips.find((clip) => clip.name === name) ?? thing.clips[0];
+  const root = player.getRoot() as Object3D;
+  for (const { name: one } of thing.clips) {
+    const clip = player.existingAction(one, root);
+    if (clip) {
+      clip.weight = one === chosen.name ? 1 : 0;
+      clip.enabled = true;
+    }
+  }
+  // What plays moves by itself, and its parts go along.
+  thing.parts.forEach(({ node }) => (node.matrixAutoUpdate = true));
+  player.setTime(loop ? time % Math.max(0.01, chosen.seconds) : Math.min(time, chosen.seconds - 0.001));
+}
+
+const SIDES: Record<string, [0 | 1 | 2, 1 | -1]> = { left: [0, -1], right: [0, 1], bottom: [1, -1], top: [1, 1], back: [2, -1], front: [2, 1] };
+
+/** Everything about the surface of a thing at a moment: its paints, where it is cut, what it has broken into. */
+function wear(thing: Thing, now: ThingNow, spec: ThingSpec, ground: boolean): void {
+  const { holder, touch, bodies, size, centre, broken, lift } = thing;
+  const [low, high] = [new Vector3(centre.x - size.x / 2, centre.y - size.y / 2, centre.z - size.z / 2), new Vector3(centre.x + size.x / 2, centre.y + size.y / 2, centre.z + size.z / 2)];
+  const longest = Math.max(size.x, size.y, size.z);
+  holder.updateMatrixWorld(true);
+  touch.intoThing.value.copy(holder.matrixWorld).invert();
+  touch.gone.value = now.gone;
+  touch.lineWide.value = now.gone > 0 && now.gone < 1 ? 0.004 * longest : 0;
+  touch.lineColor.value.set('#ffffff');
+
+  // A cut takes away what lies on one side, or the corner between two.
+  const planes = now.cut ? now.cut.sides.map((side) => SIDES[side]) : [];
+  touch.cutOn.value = now.cut && now.cut.much > 0.001 ? planes.length : 0;
+  if (now.cut) {
+    planes.forEach(([axis, sign], i) => {
+      const plane = i ? touch.cutB.value : touch.cutA.value;
+      const edge = sign > 0 ? high.getComponent(axis) - now.cut!.much * size.getComponent(axis) : low.getComponent(axis) + now.cut!.much * size.getComponent(axis);
+      plane.set(Number(axis === 0) * sign, Number(axis === 1) * sign, Number(axis === 2) * sign, edge * sign);
+    });
+    touch.capColor.value.set(now.cut.color);
+    touch.capOn.value = now.cut.full ? 1 : 0;
+    touch.lineColor.value.set(now.cut.color).lerp(new Color('#ffffff'), 0.35);
+    touch.lineWide.value = 0.0045 * longest;
+  }
+
+  const burst = now.burst && broken ? now.burst : null;
+  for (const body of bodies) {
+    const change = now.paint.findLast(({ names }) => !names.length || names.some((name) => body.names.has(name)));
+    const { from, to, share, along, line } = change ?? { from: 0, to: 0, share: 1, along: [0, 1, 0], line: '' };
+    const running = share > 0 && share < 1 && body.skins[from].mesh !== body.skins[to].mesh;
+    if (running) {
+      const way = new Vector3(...(along as [number, number, number]));
+      const corners = [low, high].map((corner) => corner.toArray().map((value, k) => value * way.getComponent(k)));
+      const [a, b] = [corners[0].reduce((sum, value, k) => sum + Math.min(value, corners[1][k]), 0), corners[0].reduce((sum, value, k) => sum + Math.max(value, corners[1][k]), 0)];
+      const edge = a + (b - a) * (share * 1.02 - 0.01);
+      body.skins[to].keep.keep.value.set(way.x, way.y, way.z, edge);
+      body.skins[from].keep.keep.value.set(-way.x, -way.y, -way.z, -edge);
+      if (line) {
+        touch.lineColor.value.set(line);
+        touch.lineWide.value = 0.011 * longest;
+      }
+    }
+    const seen = new Set(running ? [from, to] : [share >= 1 ? to : from]);
+    const meshes = new Set([...seen].map((i) => body.skins[i].mesh));
+    if (!meshes.has(body.base)) {
+      // Its skins hang on it, so it can't be hidden: it steps out of the camera's sight.
+      body.base.layers.mask = 0;
+    }
+    body.skins.forEach(({ mesh, keep, pen }, i) => {
+      const on = seen.has(i) && !burst && now.gone < 0.999;
+      keep.keepOn.value = running && seen.has(i) ? 1 : 0;
+      if (mesh === body.base) {
+        mesh.layers.mask = meshes.has(mesh) && !burst && now.gone < 0.999 ? 1 : 0;
+      } else {
+        mesh.visible = on;
+      }
+      if (pen) {
+        pen.visible = on;
+      }
+    });
+    const many = body.base as InstancedMesh;
+    if (many.isInstancedMesh && spec.many) {
+      place(many, body, holder, spec.many, now);
+    }
+  }
+  if (broken) {
+    broken.group.visible = Boolean(burst);
+    if (burst) {
+      const wearing = (mesh: Mesh): Skin['mesh'] => {
+        const body = bodies.find(({ base }) => base === mesh.userData.of);
+        const change = body && now.paint.findLast(({ names }) => !names.length || names.some((name) => body.names.has(name)));
+        return body?.skins[change?.to ?? 0].mesh ?? mesh;
+      };
+      const hit = new Vector3(...burst.from).multiply(size).add(centre);
+      const scale = Math.max(1e-4, now.pose.scale);
+      // The ground, seen from the thing. Turned things fall past it a little, which nobody sees.
+      const under = ground ? -(now.pose.y + lift) / scale : -1e6;
+      broken.shards.forEach((shard) => {
+        fling(shard, burst.time, hit, burst.power, longest, scale, under);
+        shard.group.children.forEach((child) => {
+          const mesh = child as Mesh;
+          mesh.material = [wearing(mesh).material].flat()[mesh.userData.stuff as number] ?? mesh.material;
+        });
+      });
+    }
+  }
+}
+
+const [flight, spinning, turnNow] = [new Vector3(), new Vector3(), new Quaternion()];
+/** Where a shard is so many seconds after the blow. It flies, comes down, slides a little and lies still. */
+function fling(shard: Shard, time: number, hit: Vector3, power: number, size: number, scale: number, under: number): void {
+  const { group, middle, reach, chance: [a, b, c, d] } = shard;
+  flight.copy(middle).sub(hit);
+  const far = flight.length() / size;
+  // The crack runs through it first.
+  const t = Math.max(0, time - far * 0.09);
+  flight.normalize().add(spinning.set(a - 0.5, b * 0.5, c - 0.5).multiplyScalar(0.7));
+  const speed = (power * size * (1.1 + 1.7 * d)) / (0.55 + far * 1.4);
+  const [vx, vy, vz] = [flight.x * speed, flight.y * speed * 0.75 + speed * 0.34, flight.z * speed];
+  const pull = 9.8 / scale;
+  const floor = under + reach * 0.35;
+  // When it reaches the ground, if it does.
+  const drop = middle.y - floor;
+  const landing = drop > 0 ? (vy + Math.sqrt(vy * vy + 2 * pull * drop)) / pull : 0;
+  const air = Math.min(t, landing);
+  const slide = t > landing ? 0.16 * (1 - Math.exp(-(t - landing) / 0.16)) : 0;
+  group.position.set(middle.x + vx * (air + slide), Math.max(Math.min(middle.y, floor), middle.y + vy * air - 0.5 * pull * air * air), middle.z + vz * (air + slide));
+  const turn = (air + slide * 0.7) * (3 + 9 * b) * Math.min(1.4, power);
+  group.quaternion.copy(turnNow.setFromAxisAngle(spinning.set(a - 0.5, c - 0.5, d - 0.5).normalize(), turn));
+}
+
+const [placed, sized, offset, upright] = [new Matrix4(), new Vector3(), new Vector3(), new Vector3(0, 1, 0)];
+/** Puts each of many where it stands. */
+function place(mesh: InstancedMesh, body: Body, holder: Group, spots: NonNullable<ThingSpec['many']>, now: ThingNow): void {
+  const lies = body.lies.copy(holder.matrixWorld).invert().multiply(mesh.matrixWorld);
+  const back = lies.clone().invert();
+  const white = new Color('#ffffff');
+  const own = now.each;
+  spots.forEach(([x, y, z, turn, scale], i) => {
+    const k = i * 5;
+    offset.set(x + (own?.[k] ?? 0), y + (own?.[k + 1] ?? 0), z + (own?.[k + 2] ?? 0));
+    turnNow.setFromAxisAngle(upright, radians(turn + (own?.[k + 3] ?? 0)));
+    placed.compose(offset, turnNow, sized.setScalar(Math.max(1e-5, scale * (own?.[k + 4] ?? 1)))).premultiply(back).multiply(lies);
+    mesh.setMatrixAt(i, placed);
+    if (now.marks.length) {
+      const tint = white.clone();
+      now.marks.forEach(({ which, color, much }) => which.includes(i) && tint.lerp(new Color(color), much));
+      mesh.setColorAt(i, tint);
+    }
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor && now.marks.length) {
+    mesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/** A place all round, photographed: its picture, what things mirror of it, and where its light comes from. */
+interface Sky {
+  picture: Texture;
+  room: Texture;
+  /** A direction its light comes from, for two numbers by chance, and the colour of that light. Bright places come often. */
+  lamp: (a: number, b: number, at: Vector3, color: Color) => void;
+  /** All of its light together, and how it has to be exposed to be seen well. */
+  power: number;
+  shown: number;
+}
+const skies = new Map<string, Promise<Sky>>();
+function skyOf(src: string): Promise<Sky> {
+  const known = skies.get(src);
+  if (known) {
+    return known;
+  }
+  const made = new HDRLoader().setDataType(FloatType).loadAsync(url(src)).catch(() => {
+    throw new Error(`${src} can't be opened as a sky.`);
+  }).then((picture): Sky => {
+    picture.mapping = EquirectangularReflectionMapping;
+    const maker = new PMREMGenerator(machine());
+    const room = maker.fromEquirectangular(picture).texture;
+    maker.dispose();
+    const { data, width, height } = picture.image as { data: Float32Array; width: number; height: number };
+    const [wide, high] = [96, 48];
+    const light = new Float32Array(wide * high * 3);
+    const bright = (i: number): number => data[i] * 0.3 + data[i + 1] * 0.6 + data[i + 2] * 0.1;
+    // How bright it is where one looks: from a little under the horizon to half way up.
+    const seen: number[] = [];
+    for (let y = Math.floor(height * 0.22); y < height * 0.56; y += 6) {
+      for (let x = 0; x < width; x += 6) {
+        seen.push(bright((y * width + x) * 4));
+      }
+    }
+    seen.sort((a, b) => a - b);
+    const sunny = Math.max(1e-6, seen[Math.floor(seen.length * 0.97)]) * 8;
+    // The sun is a hundred thousand times as bright as the sky next to it. Here it gives twice as much light as all the rest.
+    const [rest, sun] = [0, 0].map((_, which) => {
+      let much = 0;
+      for (let y = 0; y < height; y++) {
+        const around = Math.sin(((y + 0.5) / height) * Math.PI);
+        for (let x = 0; x < width; x++) {
+          const value = bright((y * width + x) * 4);
+          much += value > sunny === Boolean(which) ? value * around : 0;
+        }
+      }
+      return much;
+    });
+    const less = Math.min(1, (2.2 * rest) / Math.max(1e-9, sun));
+    for (let y = 0; y < height; y++) {
+      const around = Math.sin(((y + 0.5) / height) * Math.PI) / (height * width);
+      for (let x = 0; x < width; x++) {
+        const from = (y * width + x) * 4;
+        const cell = (Math.floor((y / height) * high) * wide + Math.floor((x / width) * wide)) * 3;
+        const much = bright(from) > sunny ? around * less : around;
+        for (let c = 0; c < 3; c++) {
+          light[cell + c] += data[from + c] * much;
+        }
+      }
+    }
+    const sums = new Float64Array(wide * high);
+    let sum = 0;
+    for (let i = 0; i < wide * high; i++) {
+      // From below only what the ground throws back.
+      const up = Math.floor(i / wide) < high / 2 ? 1 : 0.25;
+      sum += (light[i * 3] * 0.3 + light[i * 3 + 1] * 0.6 + light[i * 3 + 2] * 0.1) * up;
+      sums[i] = sum;
+    }
+    return {
+      picture,
+      room,
+      power: sum,
+      shown: 0.62 / Math.max(1e-6, seen[Math.floor(seen.length * 0.8)]),
+      lamp(a, b, at, color) {
+        const wanted = a * sum;
+        let [low, top] = [0, sums.length - 1];
+        while (low < top) {
+          const middle = (low + top) >> 1;
+          if (sums[middle] < wanted) {
+            low = middle + 1;
+          } else {
+            top = middle;
+          }
+        }
+        const [row, col] = [Math.floor(low / wide), low % wide];
+        const left = low ? sums[low - 1] : 0;
+        const inside = (wanted - left) / Math.max(1e-12, sums[low] - left);
+        const [theta, phi] = [((row + b) / high) * Math.PI, ((col + inside) / wide - 0.5) * 2 * Math.PI];
+        at.set(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi));
+        const [red, green, blue] = [light[low * 3], light[low * 3 + 1], light[low * 3 + 2]];
+        const much = Math.max(1e-12, red * 0.3 + green * 0.6 + blue * 0.1);
+        color.setRGB(red / much, green / much, blue / much);
+      },
+    };
+  });
+  skies.set(src, made);
+  return made;
+}
+
+const grounds = new Map<string, Promise<{ color: Texture; normal: Texture | null; rough: Texture | null }>>();
+/** A ground to stand on: its colour, its relief, how rough it is. Only the first has to be there. */
+function groundOf(folder: string): Promise<{ color: Texture; normal: Texture | null; rough: Texture | null }> {
+  const at = folder.replace(/\/$/, '');
+  const known = grounds.get(at);
+  if (known) {
+    return known;
+  }
+  const one = async (name: string, needed = false): Promise<Texture | null> => {
+    try {
+      const texture = await new TextureLoader().loadAsync(url(`${at}/${name}.jpg`));
+      Object.assign(texture, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 16, colorSpace: needed ? SRGBColorSpace : NoColorSpace });
+      return texture;
+    } catch {
+      if (needed) {
+        throw new Error(`There is no ground in ${at}: it needs a color.jpg. find kind ground brings one.`);
+      }
+      return null;
+    }
+  };
+  const made = Promise.all([one('color', true), one('normal'), one('rough')]).then(([color, normal, rough]) => ({ color: color as Texture, normal, rough }));
+  grounds.set(at, made);
+  return made;
 }
 
 const FULL = `in vec3 position; out vec2 v; void main() { v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }`;
@@ -756,13 +1320,21 @@ export interface Drawn {
   draw(canvas: HTMLCanvasElement, time: number, width: number, height: number, pictures: number, shutter: number): void;
   /** Winds the films on screens to a moment, and says whether there was anything to wind. Everything else is there already. */
   ready(time: number): Promise<boolean>;
-  /** Where a point of a thing, or beside some of its parts, is in the picture: 0 to 1 from left and top, and how far off. */
-  where(time: number, shape: number, thing: number, names: string[], point: [number, number, number]): { x: number; y: number; far: number; seen: boolean };
-  /** The parts of each thing by name. */
+  /**
+   * Where a point of a thing, or beside some of its parts, is in the picture: 0 to 1 from left and top, and how far off.
+   * inside: a place on it, in its own metres, that goes wherever it goes.
+   */
+  where(time: number, shape: number, thing: number, names: string[], point: [number, number, number], inside?: [number, number, number]): { x: number; y: number; far: number; seen: boolean };
+  /** The parts of each thing by name, the movements it came with, and what of it was left out. */
   parts: string[][];
+  clips: Array<Array<{ name: string; seconds: number }>>;
+  left: string[][];
+  /** What a part is called here, for a name its maker gave it. null when there is none. */
+  called(thing: number, name: string): string | null;
   /** How big a thing or some of its parts are and where their middle is, from its foot, and where that is with it in a pose. */
   box(thing: number, names: string[]): { size: number[]; middle: number[] };
-  spot(thing: number, names: string[], pose: Pose): number[];
+  /** Where the middle of a thing or its parts, or a place on them, is in the world when it stands like that. */
+  spot(now: ThingNow, thing: number, names: string[], inside?: [number, number, number]): number[];
 }
 
 /** Builds a studio. It can be drawn once everything in it is here. */
@@ -783,9 +1355,12 @@ export async function open(studio: Studio): Promise<Drawn> {
       pictures.set(name, await pictureOf(src));
     }
   }));
-  const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture).catch((error: Error) => {
+  overPage.value = studio.back === null;
+  const lined = studio.things.some(({ paints }) => paints?.some(({ lines }) => lines));
+  const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined).catch((error: Error) => {
     throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
   })));
+  const sky = studio.sky ? await skyOf(studio.sky) : null;
 
   const boxes = new Map<string, { size: number[]; middle: number[] }>();
   /** The room some parts take up together, or the whole thing: how big it is, and its middle from the thing's foot. */
@@ -803,23 +1378,32 @@ export async function open(studio: Studio): Promise<Drawn> {
   };
 
   const scene = new Scene();
-  scene.environment = roomOf(look);
+  scene.environment = sky ? sky.room : roomOf(look);
   things.forEach(({ holder }) => scene.add(holder));
-  const [key, sky, rim, fill] = [new DirectionalLight(), new DirectionalLight(), new DirectionalLight(), new AmbientLight(0xffffff, 0)];
-  for (const [lamp, pixels] of [[key, 2048], [sky, 1024]] as const) {
+  const dusts = (studio.dust ?? []).map(({ from, to, grain, blocks, lift, count }, n): Dust => {
+    const grains = (i: number, seed: number): ReturnType<typeof scattered> => scattered(things[i].bodies.map(({ base }) => base), things[i].holder, count, seed, colourOf(studio.things[i].paints?.[0]));
+    const made = dustOf(grains(from, n * 2 + 3), grains(to, n * 2 + 4), { grain, blocks, lift });
+    scene.add(made.mesh);
+    return made;
+  });
+  const [key, around, rim, fill] = [new DirectionalLight(), new DirectionalLight(), new DirectionalLight(), new AmbientLight(0xffffff, 0)];
+  for (const [lamp, pixels] of [[key, 2048], [around, 1024]] as const) {
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(pixels, pixels);
     lamp.shadow.radius = 1.6;
     lamp.shadow.bias = -0.0006;
     lamp.shadow.normalBias = 0.014;
   }
-  scene.add(key, key.target, sky, sky.target, rim, rim.target, fill);
+  scene.add(key, key.target, around, around.target, rim, rim.target, fill);
   // A screen that is on lights what stands around it.
   const shining = Array.from({ length: Math.min(3, studio.things.filter(({ kind, stuff }) => kind !== 'solid' || stuff === 'glow').length) }, () => new SpotLight(0xffffff, 0, 0, 1.5, 1, 2));
   shining.forEach((lamp) => scene.add(lamp, lamp.target));
 
   const seeThrough = studio.back === null;
   const back = new Color(studio.back ?? '#000000');
+  // What is far off goes over into the air.
+  const fog = new Fog(back.getHex(), 1, 2);
+  scene.fog = null;
   const gloss = !seeThrough && studio.floor === 'gloss';
   const mirror = gloss ? new WebGLRenderTarget(16, 16, { type: HalfFloatType }) : null;
   // Behind things the back is a little lighter, as if a lamp stood there. The ground takes that over where it ends.
@@ -832,7 +1416,27 @@ export async function open(studio: Studio): Promise<Drawn> {
   // Where the camera looks, and how far round there things have shadows.
   const reach = { value: new Vector3(0, 0, 4) };
   let floor: Mesh | null = null;
-  if (studio.floor !== 'none') {
+  const laid = studio.ground ? await groundOf(studio.ground.folder) : null;
+  if (laid && studio.ground) {
+    // A real ground. Far off it goes over into the back, or lets the sky be seen.
+    const { tile } = studio.ground;
+    const material = new MeshStandardMaterial({ map: laid.color, normalMap: laid.normal, roughnessMap: laid.rough, roughness: 1, metalness: 0, transparent: true });
+    for (const texture of [laid.color, laid.normal, laid.rough]) {
+      texture?.repeat.set(80 / tile, 80 / tile);
+    }
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { reach });
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 floorAt;').replace('#include <project_vertex>', '#include <project_vertex>\nfloorAt = (modelMatrix * vec4(transformed, 1.)).xyz;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 floorAt; uniform vec3 reach;')
+        .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\niblIrradiance *= .1;')
+        .replace('#include <opaque_fragment>', `diffuseColor.a = 1. - smoothstep(reach.z * ${sky ? '2.4' : '.9'}, reach.z * ${sky ? '6.' : '2.6'}, length(floorAt.xz - reach.xy));\n#include <opaque_fragment>`);
+    };
+    floor = new Mesh(new PlaneGeometry(80, 80).rotateX(-Math.PI / 2), material);
+    floor.receiveShadow = true;
+    floor.renderOrder = -1;
+    scene.add(floor);
+  } else if (studio.floor !== 'none') {
     const material = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, metalness: 0, blending: NoBlending });
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, {
@@ -889,6 +1493,10 @@ export async function open(studio: Studio): Promise<Drawn> {
     new RawShaderMaterial({ glslVersion: GLSL3, vertexShader: FULL, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending, ...more });
   const add = pass(ADD, { one: { value: null }, share: { value: 1 } }, { transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendEquation: AddEquation });
   const one = new WebGLRenderTarget(16, 16, { type: HalfFloatType, samples: 0 });
+  // For lines: what is seen once more, as shapes and pens, and then the picture with the lines in it.
+  const shapes = lined ? new WebGLRenderTarget(16, 16, { type: HalfFloatType, count: 2, minFilter: NearestFilter, magFilter: NearestFilter }) : null;
+  const inked = lined ? new WebGLRenderTarget(16, 16, { type: HalfFloatType, depthBuffer: false }) : null;
+  const draw = shapes ? pass(DRAW_LINES, { one: { value: one.texture }, shape: { value: shapes.textures[0] }, pen: { value: shapes.textures[1] }, size: { value: new Vector2(1, 1) }, wobble: { value: studio.wobble ?? 0 }, tick: { value: 0 } }) : null;
   const sum = new WebGLRenderTarget(16, 16, { type: FloatType, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter });
   const halo = new WebGLRenderTarget(8, 8, { type: HalfFloatType, depthBuffer: false, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
   const bright = pass(BRIGHT, { sum: { value: sum.texture } });
@@ -911,22 +1519,35 @@ export async function open(studio: Studio): Promise<Drawn> {
     gl.setViewport(0, 0, width, height);
     gl.render(sheet, flat);
   };
-  const [eye, aim, side, up, away, spot, turned, step, place] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Matrix4(), new Matrix4(), new Matrix4()];
+  const [eye, aim, side, up, away, spot, turned, step, hinged] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Matrix4(), new Matrix4(), new Matrix4()];
 
-  const put = ({ things: now }: Moment): void => {
-    now.forEach(({ pose, parts, screens, apart, hidden }, i) => {
-      const { holder, parts: known, faces, lift } = things[i];
+  const put = ({ things: now }: Pick<Moment, 'things'>): void => now.forEach(set);
+  /** Puts one thing where it is now, and its parts, paints and pieces. */
+  const set = (now: ThingNow, i: number): void => {
+      const { pose, parts, screens, apart, hidden } = now;
+      const { holder, parts: known, faces, lift, moves: player } = things[i];
       holder.visible = !hidden;
       holder.position.set(pose.x, pose.y + lift, pose.z);
       holder.rotation.set(radians(pose.rx), radians(pose.ry), radians(pose.rz), 'YXZ');
       holder.scale.setScalar(Math.max(1e-4, pose.scale));
+      if (now.way) {
+        things[i].line?.put(now.way);
+        return;
+      }
+      if (now.field) {
+        things[i].field?.put(now.field.high, now.field.tint, now.field.size);
+        return;
+      }
+      if (player && now.play) {
+        play(things[i], now.play);
+      }
       const moves = new Map<string, Matrix4>();
       for (const { names, hinge, pose: own } of parts) {
         // Round the hinge, then along, in metres of the thing.
         const { size, middle } = boxOf(i, names);
         const [hx, hy, hz] = middle.map((value, k) => value + size[k] * hinge[k]);
         step.makeRotationFromEuler(new Euler(radians(own.rx), radians(own.ry), radians(own.rz), 'YXZ')).scale(spot.setScalar(Math.max(1e-4, own.scale)));
-        const move = new Matrix4().makeTranslation(hx + own.x, hy + own.y, hz + own.z).multiply(step).multiply(place.makeTranslation(-hx, -hy, -hz));
+        const move = new Matrix4().makeTranslation(hx + own.x, hy + own.y, hz + own.z).multiply(step).multiply(hinged.makeTranslation(-hx, -hy, -hz));
         for (const name of names) {
           const before = moves.get(name);
           moves.set(name, before ? move.clone().multiply(before) : move);
@@ -934,7 +1555,7 @@ export async function open(studio: Studio): Promise<Drawn> {
       }
       for (const [name, part] of known) {
         const move = moves.get(name);
-        if (!move && !apart && !part.node.userData.moved) {
+        if (part.node.matrixAutoUpdate || (!move && !apart && !part.node.userData.moved)) {
           continue;
         }
         part.node.userData.moved = Boolean(move ?? apart);
@@ -950,7 +1571,7 @@ export async function open(studio: Studio): Promise<Drawn> {
         if (mesh && texture && studio.things[i].kind === 'card') {
           ([mesh.material].flat()[0] as MeshPhysicalMaterial).emissiveMap = texture;
         } else if (mesh && texture) {
-          dress(mesh, texture, studio.things[i].gloss);
+          dress(mesh, texture, studio.things[i].gloss, things[i].touch);
         }
       }
       for (const mesh of faces.values()) {
@@ -960,7 +1581,13 @@ export async function open(studio: Studio): Promise<Drawn> {
           }
         }
       }
-    });
+      wear(things[i], now, studio.things[i], studio.floor !== 'none' || Boolean(studio.ground));
+  };
+
+  /** From where a part was at rest to where it is now, in the world. */
+  const carried = (thing: number, name: string): Matrix4 => {
+    const part = things[thing].parts.get(name);
+    return part ? turned.copy(part.home).multiply(part.rest).invert().premultiply(part.node.matrixWorld) : turned.copy(things[thing].holder.matrixWorld);
   };
 
   /** Puts the camera where it is now. The light goes through another point of its lens each time: that is what blurs. */
@@ -1025,10 +1652,15 @@ export async function open(studio: Studio): Promise<Drawn> {
   return {
     parts: things.map(({ parts }) => [...parts.keys()]),
     box: boxOf,
-    spot(thing, names, pose) {
-      const { lift } = things[thing];
-      const [x, y, z] = boxOf(thing, names).middle;
-      return new Vector3(x, y - lift, z).multiplyScalar(pose.scale).applyEuler(new Euler(radians(pose.rx), radians(pose.ry), radians(pose.rz), 'YXZ')).add(new Vector3(pose.x, pose.y + lift, pose.z)).toArray();
+    clips: things.map(({ clips }) => clips),
+    left: things.map(({ left }) => left),
+    called: (thing, name) => (things[thing].parts.has(name) ? name : (things[thing].also.get(name) ?? null)),
+    spot(now, thing, names, inside) {
+      set(now, thing);
+      const { holder, lift } = things[thing];
+      holder.updateMatrixWorld(true);
+      const [x, y, z] = inside ?? boxOf(thing, names).middle;
+      return new Vector3(x, y - (names.length ? 0 : lift), z).applyMatrix4(names.length ? carried(thing, names[0]) : holder.matrixWorld).toArray();
     },
     async ready(time) {
       const wound = await Promise.all(studio.at(time).things.flatMap(({ screens }, i) => screens.map(({ part, src, time: at }) => {
@@ -1037,17 +1669,19 @@ export async function open(studio: Studio): Promise<Drawn> {
       })));
       return wound.some(Boolean);
     },
-    where(time, shape, thing, names, point) {
+    where(time, shape, thing, names, point, inside) {
       const now = studio.at(time);
       put(now);
       frame(now.camera, shape);
       const { holder, parts, lift } = things[thing];
       holder.updateWorldMatrix(true, true);
-      const part = parts.get(names[0]);
-      const at = part
-        ? // Beside the middle of the parts, wherever they have gone.
-          new Vector3(...boxOf(thing, names).middle).applyMatrix4(turned.copy(part.home).multiply(part.rest).invert().premultiply(part.node.matrixWorld)).add(holder.localToWorld(new Vector3(...point)).sub(holder.localToWorld(new Vector3())))
-        : holder.localToWorld(new Vector3(point[0], point[1] - lift, point[2]));
+      const aside = holder.localToWorld(new Vector3(...point)).sub(holder.localToWorld(new Vector3()));
+      const at = parts.has(names[0])
+        ? // Beside the middle of the parts, or a place on them, wherever they have gone.
+          new Vector3(...(inside ?? (boxOf(thing, names).middle as [number, number, number]))).applyMatrix4(carried(thing, names[0])).add(aside)
+        : inside
+          ? holder.localToWorld(new Vector3(inside[0], inside[1] - lift, inside[2])).add(aside)
+          : holder.localToWorld(new Vector3(point[0], point[1] - lift, point[2]));
       const far = at.clone().applyMatrix4(camera.matrixWorldInverse).z;
       at.project(camera);
       return { x: at.x / 2 + 0.5, y: 0.5 - at.y / 2, far: -far, seen: far < 0 && holder.visible };
@@ -1058,6 +1692,10 @@ export async function open(studio: Studio): Promise<Drawn> {
         sum.setSize(width, height);
         halo.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
         mirror?.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
+      }
+      if (shapes && (shapes.width !== width || shapes.height !== height)) {
+        shapes.setSize(width, height);
+        inked?.setSize(width, height);
       }
       if (gl.domElement.width < width || gl.domElement.height < height) {
         gl.setSize(Math.max(gl.domElement.width, width), Math.max(gl.domElement.height, height), false);
@@ -1075,6 +1713,14 @@ export async function open(studio: Studio): Promise<Drawn> {
         now = studio.at(Math.max(0, time + (chance(2) - 0.5) * shutter));
         put(now);
         const { camera: lens, light } = now;
+        dusts.forEach((dust, n) => {
+          const { from, to } = (studio.dust ?? [])[n];
+          const share = now.dust[n] ?? 0;
+          dust.mesh.visible = share > 0 && share < 1;
+          if (dust.mesh.visible) {
+            dust.place(share, things[from].holder.matrixWorld, things[to].holder.matrixWorld);
+          }
+        });
         if (i === 0 && light.wall > 0) {
           haze.value.add(wallTone().multiplyScalar(0.12 * light.wall));
           spill.value = 0.55 * Math.min(1, light.wall);
@@ -1090,10 +1736,14 @@ export async function open(studio: Studio): Promise<Drawn> {
           return spot.add(new Vector3(dx * soft, dy * soft * 0.6, -dx * soft * 0.7)).normalize().multiplyScalar(14);
         };
         const tint = new Color(1 + light.warm * 0.22, 1, 1 - light.warm * 0.3);
-        const middle = new Vector3(lens.tx, 0.6, lens.tz);
+        const middle = new Vector3(lens.tx, Math.max(0.6, lens.ty * 0.6), lens.tz);
         const far = Math.min(9, Math.max(2.2, eye.distanceTo(aim) * 0.9));
+        keyFrom.value.set(...rig.key.at).applyAxisAngle(upright, spin).normalize();
+        scene.fog = light.fog > 0 && !seeThrough ? fog : null;
+        fog.near = eye.distanceTo(aim) * (1.5 - 0.9 * Math.min(1, light.fog));
+        fog.far = eye.distanceTo(aim) * (1.5 + 5 / Math.max(0.05, light.fog));
         reach.value.set(lens.tx, lens.tz, far);
-        for (const lamp of [key, sky]) {
+        for (const lamp of [key, around]) {
           Object.assign(lamp.shadow.camera, { left: -far, right: far, top: far, bottom: -far, near: 0.5, far: 30 });
           lamp.shadow.camera.updateProjectionMatrix();
         }
@@ -1106,10 +1756,22 @@ export async function open(studio: Studio): Promise<Drawn> {
         const everywhere = rig.sky.power * light.fill * Math.PI * 0.75;
         const [h, round] = [0.12 + 0.88 * chance(19), 2 * Math.PI * chance(23)];
         const flatness = Math.sqrt(1 - h * h);
-        sky.position.copy(middle).add(spot.set(Math.cos(round) * flatness, h, Math.sin(round) * flatness).multiplyScalar(14));
-        sky.target.position.copy(middle);
-        sky.color.copy(low).lerp(high, h);
-        sky.intensity = everywhere;
+        around.position.copy(middle).add(spot.set(Math.cos(round) * flatness, h, Math.sin(round) * flatness).multiplyScalar(14));
+        around.target.position.copy(middle);
+        around.color.copy(low).lerp(high, h);
+        around.intensity = everywhere;
+        if (sky) {
+          // Under a real sky each picture has the light come from another place of it, the bright ones most often.
+          sky.lamp(chance(19), chance(23), spot, around.color);
+          spot.applyAxisAngle(upright, radians(light.skyTurn));
+          around.position.copy(middle).addScaledVector(spot, 14);
+          around.intensity = light.fill * Math.PI * 1.15;
+          scene.environmentRotation.y = radians(light.skyTurn);
+          scene.background = light.skyShown > 0 && !seeThrough ? sky.picture : null;
+          scene.backgroundRotation.y = scene.environmentRotation.y;
+          // Photographs of places differ a hundredfold in how bright they are.
+          scene.backgroundIntensity = sky.shown * light.skyShown * light.fill;
+        }
         rim.position.copy(middle).add(lampAt(rig.rim.at, 0.8, chance(29), chance(31)));
         rim.target.position.copy(middle);
         rim.color.set(rig.rim.color);
@@ -1122,8 +1784,10 @@ export async function open(studio: Studio): Promise<Drawn> {
           open.value.add(low.clone().lerp(high, level).multiplyScalar((level * everywhere) / 8));
         }
         open.value.add(key.color.clone().multiplyScalar(key.intensity * down(key))).add(rim.color.clone().multiplyScalar(rim.intensity * down(rim))).multiplyScalar(1 / Math.PI);
-        scene.environmentIntensity = 0.55 + 0.45 * light.fill;
-        scene.environmentRotation.y = spin;
+        scene.environmentIntensity = sky ? (1.15 / Math.max(1e-9, sky.power * Math.PI * 2)) * light.fill : 0.55 + 0.45 * light.fill;
+        if (!sky) {
+          scene.environmentRotation.y = spin;
+        }
         shine(chance(43), chance(47));
         gl.shadowMap.needsUpdate = true;
 
@@ -1155,8 +1819,23 @@ export async function open(studio: Studio): Promise<Drawn> {
         gl.setViewport(0, 0, width, height);
         wipe();
         gl.render(scene, camera);
-
         add.uniforms.one.value = one.texture;
+        if (shapes && inked && draw) {
+          // The same once more for the lines: only what has a pen is seen now.
+          const [air, backdrop] = [scene.fog, scene.background];
+          Object.assign(scene, { fog: null, background: null });
+          camera.layers.set(1);
+          gl.setRenderTarget(shapes);
+          gl.setViewport(0, 0, width, height);
+          wipe();
+          gl.render(scene, camera);
+          camera.layers.set(0);
+          Object.assign(scene, { fog: air, background: backdrop });
+          draw.uniforms.size.value.set(width, height);
+          draw.uniforms.tick.value = Math.floor(time * 8);
+          render(draw, inked, width, height);
+          add.uniforms.one.value = inked.texture;
+        }
         add.uniforms.share.value = 1 / count;
         render(add, sum, width, height);
       }
