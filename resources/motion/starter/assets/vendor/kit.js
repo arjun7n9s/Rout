@@ -452,6 +452,35 @@
   };
 
   /**
+   * The studios of a film open one after the other, the one on screen first: thirty at once would keep everybody waiting
+   * for all of them. While the film plays, only those open that are seen soon.
+   */
+  const line = (window.__kitLine ??= { waiting: [], busy: false, timer: 0 });
+  const advance = () => {
+    clearTimeout(line.timer);
+    if (line.busy || !line.waiting.length) return;
+    const needs = line.waiting.map(({ need }) => need());
+    const soonest = Math.min(...needs);
+    if (soonest > 5 && window.__player?.isPlaying?.()) {
+      line.timer = setTimeout(advance, 400);
+      return;
+    }
+    line.busy = true;
+    line.waiting.splice(needs.indexOf(soonest), 1)[0].go();
+  };
+  const inTurn = (need) => new Promise((go) => {
+    line.waiting.push({ need, go });
+    clearTimeout(line.timer);
+    line.timer = setTimeout(advance, 40);
+  });
+  const nextInTurn = () => {
+    line.busy = false;
+    clearTimeout(line.timer);
+    // The page gets a breath in between, so that a click is heard.
+    line.timer = setTimeout(advance, 30);
+  };
+
+  /**
    * Numbers that change over time, each with its own list of moves. What one is at a moment follows from the list alone, never
    * from the last frame. A move goes to a value, by one ('+=90'), or to so many times what it is ('*=0.9').
    */
@@ -1754,8 +1783,18 @@
         stick(spots());
         hideWith(box, pinned);
       };
-      // While it plays there is time for a few pictures. When it stands still, for all of them.
-      let [few, waiting, resting, winding] = [6, false, 0, false];
+      const shown = () => box.checkVisibility({ visibilityProperty: true });
+      /** How many pictures fit between two frames on this computer. */
+      const measured = () => {
+        paint(4);
+        const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+        const drawn = () => (dot.drawImage(picture, 0, 0, 1, 1), dot.getImageData(0, 0, 1, 1), performance.now());
+        const began = drawn();
+        paint(8);
+        return Math.max(1, Math.min(12, Math.floor((9 * 8) / Math.max(1, drawn() - began))));
+      };
+      // While it plays there is time for a few pictures. When it stands still, for all of them. What nobody sees isn't drawn.
+      let [few, waiting, resting, winding] = [0, false, 0, false];
       const soon = () => {
         if (!made || window.__kitPictures) return;
         clearTimeout(resting);
@@ -1763,7 +1802,9 @@
           waiting = true;
           queueMicrotask(() => {
             waiting = false;
-            paint(few);
+            if (!shown()) return;
+            if (few) paint(few);
+            else few = measured();
           });
         }
         if (!winding) {
@@ -1774,13 +1815,23 @@
           });
         }
         resting = setTimeout(() => {
+          if (!shown()) return;
           paint(14);
-          resting = setTimeout(() => paint(48), 60);
+          resting = setTimeout(() => shown() && paint(48), 60);
         }, 140);
+      };
+      /** How soon it will be seen, in seconds of the film. What was seen already can wait. */
+      const need = () => {
+        if (shown()) return -1;
+        let from = 0;
+        for (let node = box; node; node = node.parentElement) from += Number(node.dataset.start) || 0;
+        const now = window.__player?.getTime?.() ?? 0;
+        return now < from ? from - now : 1000 + now - from;
       };
       const ready = (async () => {
         // Whatever the scene still has to say about the studio, it has said once its script is through.
         await null;
+        if (!window.__kitPictures) await inTurn(need);
         const { open } = await import(new URL('assets/vendor/stage.js', document.baseURI).href);
         const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src }) => ({ thing, part, src })));
         const dust = dusts.map(({ from, to, grain, blocks, lift, count }) => ({ from, to, grain, blocks, lift, count }));
@@ -1801,16 +1852,9 @@
           }
         });
         made = opened;
-        if (window.__kitPictures) return;
-        // How many pictures fit between two frames on this computer.
-        paint(4);
-        const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
-        const drawn = () => (dot.drawImage(picture, 0, 0, 1, 1), dot.getImageData(0, 0, 1, 1), performance.now());
-        const began = drawn();
-        paint(8);
-        few = Math.max(1, Math.min(12, Math.floor((9 * 8) / Math.max(1, drawn() - began))));
         soon();
       })();
+      ready.finally(nextInTurn).catch(() => undefined);
       // Rout's darkroom waits for these, and has each frame drawn in full.
       (window.__kitStages ??= []).push({ box, ready, settle: async () => {
         await made.ready(clock.t);
