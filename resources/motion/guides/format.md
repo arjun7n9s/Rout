@@ -31,6 +31,7 @@ Hand it to `scene`: name deep, html, start 0, duration 4. It comes back with pic
 - The script starts with `const kit = window.kit(document);` so that selectors mean this scene.
 - Times are the scene's own, starting at 0. Everything visible is a function of the timeline. Use `fromTo`, not `from`, and place tweens at absolute seconds.
 - A `fromTo` shows its from-state from the first frame on. That hides entrances, as wanted. For a second `fromTo` on the same thing give `immediateRender: false`.
+- Frames are drawn in any order, several at once, and the person winds the film back and forth. So a frame may depend on its time and on nothing else: give a movement both its ends, don't let two movements of one property overlap, count nothing in callbacks. `scene` and `check` play every scene forwards and backwards and name what isn't the same.
 - Animate transforms, opacity, filter, clip-path. Not left, top, width. What GSAP moves has no CSS `transform` of its own (use `translate`, `rotate`, `scale` properties, or a wrapper).
 - Scenes on the timeline may overlap: the later one lies on top. For a move from one to the next, let them overlap by its length and animate the new one's root in (it needs its own edge or cover), or put both worlds in one scene and use `kit.cut`.
 - Addresses are written from the film's folder: `assets/plane.webp`, in scenes too.
