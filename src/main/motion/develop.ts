@@ -10,6 +10,7 @@ import type { Film } from './films';
 import { fontPack, fontStyles } from './fonts';
 import { attr, parse, seconds as written } from './markup';
 import { locate } from './programs';
+import { heardDuring } from './said';
 
 const SHOT = /class\s*=\s*["'][^"']*\bkit-shot\b/;
 const STUDIO = /class\s*=\s*["'][^"']*\bkit-stage\b/;
@@ -70,6 +71,11 @@ async function sceneOf(film: Film, src: string, fps: number, size: number): Prom
   for (const [, picture] of html.matchAll(/["'`(]((?:\.\/)?(?:assets|stock)\/(?!vendor\/)[^"'`()]+\.\w+)["'`)]/gi)) {
     const info = await stat(film.path(decodeURIComponent(picture))).catch(() => null);
     hash.update(`${picture} ${info?.size} ${info?.mtimeMs}`);
+  }
+  // Pictures that hang on words move when those do.
+  if (/\bsaid\s*\(/.test(html) || /\.said\b/.test(html)) {
+    const placed = film.timeline?.clips.find((clip) => clip.src === src);
+    hash.update(JSON.stringify(placed ? heardDuring(film.spoken, placed.start, placed.duration) : film.spoken));
   }
   const stem = basename(src).replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-');
   const key = `${stem}.${hash.digest('hex').slice(0, 14)}`;

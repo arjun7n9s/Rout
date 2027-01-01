@@ -521,6 +521,8 @@
   };
 
   const make = (page) => {
+  /** Where a scene begins that isn't in the film yet: what it asks for first says it. */
+  let aside = null;
   const all = (what) => {
     const found = typeof what === 'string' ? [...page.querySelectorAll(what)] : what?.nodeType ? [what] : [...(what ?? [])];
     if (!found.length) throw new Error(`kit: there is no ${typeof what === 'string' ? what : 'element'} in this scene`);
@@ -1201,7 +1203,8 @@
      * Things that need no model:
      *   const flow = studio.line([[0, 1, 0], [1, 1.4, 0], heart.part('aorta')], { color: '#ff5a5a', thick: 0.04, arrow: true, bend: 0.3, dots: 5 });
      *     flow.draw(1, { seconds: 0.8 });  flow.run(1.8, { speed: 0.6 });  flow.erase(4, { seconds: 0.5 });
-     *   studio.field({ as: 'dots', wide: 7, deep: 4, cols: 70, rows: 40, colors: [dark, light], high: (x, z, t) => 0.2 * Math.sin(3 * x - 4 * t), tint: (x, z, t) => 0.5 });   as: 'bars', 'sheet'
+     *     or a curve that follows a rule: studio.line((s, t) => [s * 4 - 2, 0.3 * Math.sin(9 * s - 6 * t), 0])      s runs from 0 to 1 along it
+     *   studio.field({ as: 'dots', wide: 7, deep: 4, cols: 70, rows: 40, colors: [dark, light], high: (x, z, t) => 0.2 * Math.sin(3 * x - 4 * t), tint: (x, z, t) => 0.5 });   as: 'bars', 'sheet'. big: how large one is, aside: how far it goes sideways (air that is pressed together)
      *   const earth = studio.globe({ size: 2, as: 'dots', land: '#8fd0ff', sea: '#0b1a33' });  earth.face(1, 48, 2, { seconds: 1.5 });  earth.place(48, 2) for lines and labels
      * Names beside things: studio.label(2, heart.part('aorta'), 'Aorta', { side: 'right', far: 170, until: 5 });
      * A real place: sky: 'assets/x.hdr', skyTurn, skyShown, ground: 'assets/wood', tile: 2 (find kinds sky and ground). fog: 0 to 1, for depth in large scenes.
@@ -1508,10 +1511,11 @@
         model: (src, how = {}) => add('model', called(src), { src }, how),
         card: (src, { from = 0, speed = 1, ...how } = {}) => add('card', called(src), { src }, how).screen(src, { from, speed }),
         solid: (from, how = {}) => (typeof from === 'string' ? add('solid', called(from), { src: from }, how) : add('solid', `"${from.words}"`, { words: from.words, font: from.font ?? '800 Inter' }, how)),
-        /** A line through points, each a place or a thing, a part, a spot on it. It isn't there until it is drawn. */
-        line(points, { color = '#ffffff', thick: wide = 0.03, arrow = false, glow = day ? 0 : 1, dots = 0, ring = false, bend = 0 } = {}) {
+        /** A line through points, each a place or a thing, a part, a spot on it, or a curve by a rule (s, t) => [x, y, z]. It isn't there until it is drawn. */
+        line(points, { color = '#ffffff', thick: wide = 0.03, arrow = false, glow = day ? 0 : 1, dots = 0, ring = false, bend = 0, fine = 100 } = {}) {
           const route = {
             points: (t) => {
+              if (typeof points === 'function') return Array.from({ length: fine }, (_, i) => points(i / (fine - 1), t));
               const all = points.map((point) => (Array.isArray(point) ? point : middle(point.on, t)));
               if (!bend || all.length !== 2) return all;
               // From one to the other in an arc, as high as a share of the way.
@@ -1534,16 +1538,17 @@
           };
         },
         /** Dots, bars or a cloth that follow a rule. high(x, z, t) is how high one is, tint(x, z, t) which colour it has from 0 to 1, big(x, z, t) how big it is. */
-        field({ as = 'dots', wide = 6, deep = 4, cols = 60, rows = 40, fill = 0.55, colors = palette, glow = day ? 0.1 : 0.6, high = () => 0, tint = () => 0.5, big = null, ...pose } = {}) {
-          const [count, highs, tints, bigs] = [cols * rows, new Float32Array(cols * rows), new Float32Array(cols * rows), big && new Float32Array(cols * rows)];
+        field({ as = 'dots', wide = 6, deep = 4, cols = 60, rows = 40, fill = 0.55, colors = palette, glow = day ? 0.1 : 0.8, high = () => 0, tint = () => 0.5, big = null, aside = null, ...pose } = {}) {
+          const [count, highs, tints, bigs, sides] = [cols * rows, new Float32Array(cols * rows), new Float32Array(cols * rows), big && new Float32Array(cols * rows), aside && new Float32Array(cols * rows)];
           const places = Array.from({ length: count }, (_, i) => [-wide / 2 + ((i % cols) * wide) / Math.max(1, cols - 1), -deep / 2 + (Math.floor(i / cols) * deep) / Math.max(1, rows - 1)]);
           const rule = (t) => {
             places.forEach(([x, z], i) => {
               highs[i] = high(x, z, t);
               tints[i] = tint(x, z, t);
               if (bigs) bigs[i] = big(x, z, t);
+              if (sides) sides[i] = aside(x, z, t);
             });
-            return { high: highs, tint: tints, size: bigs };
+            return { high: highs, tint: tints, size: bigs, aside: sides };
           };
           return add('field', 'The field', { field: { as, wide, deep, cols, rows, fill, colors, glow } }, { size: Math.max(wide, deep), ...pose }, { rule });
         },
@@ -1936,6 +1941,41 @@
       stage.append(plane);
       one(host).append(stage);
       return plane;
+    },
+
+    /**
+     * When something is said, in the scene's seconds: kit.said('armored doors') is the moment these words begin. end: true is
+     * when they are over, nth: 2 the second time. What hangs on words stays on them when the voice is recorded anew or the
+     * scene moves:   const at = kit.said;   heart.cut(at('cut it open'), { to: 0.5, seconds: 0.8 });
+     * kit.said() is every word of the scene, [['When', 0.1, 0.3], …], for kit.captions and kit.speak.
+     */
+    said(what, { nth = 1, end = false } = {}) {
+      const { words = [], scenes = {} } = window.__said ?? {};
+      if (!words.length) throw new Error('Nobody speaks in this film yet. Make the voice first and put it on the timeline: then kit.said knows when each word comes.');
+      const root = page.querySelector('[data-composition-id]');
+      const id = root?.dataset.compositionId;
+      const seconds = Number(root?.dataset.duration ?? 10);
+      const plain = (text) => text.toLowerCase().normalize('NFKD').replace(/[’']/g, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+      const all = words.flatMap(([text, start, stop]) => plain(text).map((word) => ({ word, start, stop })));
+      const find = (text) => {
+        const wanted = plain(text);
+        return wanted.length ? all.flatMap((_, i) => (wanted.every((word, k) => all[i + k]?.word === word) ? [{ start: all[i].start, stop: all[i + wanted.length - 1].stop }] : [])) : [];
+      };
+      const found = what === undefined ? [] : find(what);
+      // A scene that isn't in the film yet begins a little before the first thing it asks for.
+      if (!scenes[id] && id !== 'main' && aside === null && found[0]) aside = found[nth - 1]?.start - 0.4;
+      const [from, long] = scenes[id] ?? (id === 'main' ? [0, Infinity] : [aside ?? words[0][1], seconds]);
+      const here = words.filter(([, start]) => start >= from - 0.05 && start < from + long);
+      const local = (time) => Math.round((time - from) * 1000) / 1000;
+      if (what === undefined) return here.map(([text, start, stop]) => [text, local(start), local(stop)]);
+      const inside = found.filter(({ start }) => start >= from - 0.6 && start < from + long + 0.3);
+      const one = inside[nth - 1];
+      if (!one) {
+        const heard = here.map(([text]) => text).join(' ');
+        const where = found.length ? `It is said at ${found.map(({ start }) => `${Math.round(start * 100) / 100} s`).slice(0, 3).join(', ')}, and this scene runs from ${from} to ${Math.round((from + long) * 100) / 100} s.` : '';
+        throw new Error(`“${what}” isn't said ${nth > 1 ? `${nth} times ` : ''}in this scene. ${where} One hears: “${heard.slice(0, 400)}”`);
+      }
+      return local(end ? one.stop : one.start);
     },
 
     /**

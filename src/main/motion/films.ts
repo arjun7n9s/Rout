@@ -11,6 +11,7 @@ import type { Treatment } from './footage';
 import type { Span } from './mix';
 import { download, locate, run, toolsHome } from './programs';
 import { rateOf } from './retime';
+import { saidScript, type Spoken, spokenIn } from './said';
 
 export const motionResources = (): string => (app.isPackaged ? join(process.resourcesPath, 'motion') : join(app.getAppPath(), 'resources', 'motion'));
 
@@ -155,6 +156,8 @@ export interface Recipe {
 export interface KnownSound {
   role?: SoundPlan['role'];
   speech?: Span[];
+  /** Every word in it, on its own clock. */
+  words?: Spoken[];
   /** The size of the file this was true for. */
   bytes?: number;
 }
@@ -322,6 +325,30 @@ export class Film {
     this.timeline = readTimeline(html, (src) => this.lengths.get(src) ?? null);
     this.problem = this.timeline ? null : 'index.html has no film in it yet.';
     this.assets = await this.findAssets();
+    await this.writeSaid(html).catch((error) => console.error('Could not write down what is said', error));
+  }
+
+  /** Every word that is spoken in the film, on the film's clock. */
+  get spoken(): Spoken[] {
+    return spokenIn(this.timeline, (src) => this.knownSound(src).words);
+  }
+
+  /** Scenes can ask when something is said (kit.said). For that the words lie beside the kit, and the film's page loads them. */
+  private async writeSaid(html: string): Promise<void> {
+    const words = this.spoken;
+    const file = this.path('assets/vendor/said.js');
+    const here = await readFile(file, 'utf8').catch(() => '');
+    if (!words.length && !here) {
+      return;
+    }
+    const script = saidScript(words, this.timeline);
+    if (script !== here) {
+      await writeWhole(file, script);
+    }
+    const end = html.search(/<\/head>/i);
+    if (end >= 0 && !html.includes('vendor/said.js')) {
+      await writeWhole(join(this.root, 'index.html'), `${html.slice(0, end)}<script src="assets/vendor/said.js"></script>\n${html.slice(end)}`);
+    }
   }
 
   /** Frames a second: as many as its footage has, so that nothing in it stutters. */
@@ -557,6 +584,9 @@ export class Film {
     const info = await stat(this.path(rel)).catch(() => null);
     this.sounds[rel] = { ...this.knownSound(rel), ...more, ...(info ? { bytes: info.size } : {}) };
     await this.writeOwn('sounds.json', this.sounds);
+    if (more.words) {
+      await this.queue(() => this.read());
+    }
   }
 
   /** The film's page with nothing but its sound, or with the part of it that `heard` picks. */
