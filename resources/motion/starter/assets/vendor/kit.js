@@ -1519,11 +1519,30 @@
         return handle;
       };
       const called = (src) => src.split('/').pop();
+      /** How wide, high and deep the simple things are when nobody says, for a longest side of one. */
+      const SHAPES = {
+        ball: [1, 1, 1], box: [1, 1, 1], can: [0.7, 1, 0.7], pill: [0.4, 1, 0.4], cone: [0.8, 1, 0.8], plate: [1, 0.08, 1], coin: [1, 1, 0.1], ring: [1, 1, 0.14],
+        pipe: [0.5, 1, 0.5], dome: [0.72, 1, 0.72], person: [0.42, 1, 0.3], key: [1, 0.52, 1], arrow: [1, 0.5, 0.16], drop: [0.68, 1, 0.68],
+      };
 
       const studio = {
         model: (src, how = {}) => add('model', called(src), { src }, how),
         card: (src, { from = 0, speed = 1, ...how } = {}) => add('card', called(src), { src }, how).screen(src, { from, speed }),
         solid: (from, how = {}) => (typeof from === 'string' ? add('solid', called(from), { src: from }, how) : add('solid', `"${from.words}"`, { words: from.words, font: from.font ?? '800 Inter' }, how)),
+        /**
+         * A simple thing that is there at once: ball, box, can, pill, cone, plate, coin, ring, pipe, dome, person, key, arrow, drop. size is its longest side, or give
+         * wide, high and deep in metres. edge: how round its edges are, wall: how thick a ring or a pipe is. words stand on a key, a coin or a box, in the colour ink.
+         */
+        shape(name, { size, wide, high, deep, edge = null, wall = null, words = '', font = '700 Inter', ink = '#15171c', ...how } = {}) {
+          const like = SHAPES[name];
+          if (!like) throw new Error(`There is no shape called ${name}. It is ${Object.keys(SHAPES).join(', ')}.`);
+          const given = [wide, high, deep];
+          const known = given.filter((one) => one !== undefined);
+          // A beam is as deep as it is high. Everything else keeps its shape.
+          const rest = name === 'box' && known.length ? () => Math.min(...known) : (i) => like[i] * (size ?? (known.length ? Math.max(...given.map((one, k) => (one === undefined ? 0 : one / like[k]))) : 1));
+          const [w, h, d] = given.map((one, i) => one ?? rest(i));
+          return add('shape', `The ${name}`, { shape: { name, wide: w, high: h, deep: d, round: edge, thick: wall, words: String(words), font, ink } }, { size: Math.max(w, h, d), ...how });
+        },
         /** A line through points, each a place or a thing, a part, a spot on it, or a curve by a rule (s, t) => [x, y, z]. It isn't there until it is drawn. */
         line(points, { color = '#ffffff', thick: wide = 0.03, arrow = false, glow = day ? 0 : 1, dots = 0, ring = false, bend = 0, fine = 100 } = {}) {
           const route = {

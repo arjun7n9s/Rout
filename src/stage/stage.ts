@@ -19,6 +19,7 @@ import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
 import { DRAW_LINES, type Keep, keepAll, keyFrom, overPage, type Paint, paintOf, penOf, shadowOf, type Touch, touchOf, worked } from './paints';
 import { breakUp, groundsIn, partsOf, pullPieces, type Shard } from './pieces';
+import { type ShapeLook, shapeOf } from './shapes';
 
 /** Where something is, how it stands and how big it is. Metres and degrees. */
 export interface Pose {
@@ -69,8 +70,8 @@ export interface ThingNow {
 }
 
 export interface ThingSpec {
-  /** A GLB with named parts, a picture that floats like a pane of glass, or something flat made solid: a logo, words. Or a line, a field, a globe. */
-  kind: 'model' | 'card' | 'solid' | 'line' | 'field' | 'globe';
+  /** A GLB with named parts, a picture that floats like a pane of glass, or something flat made solid: a logo, words. A simple shape, a line, a field, a globe. */
+  kind: 'model' | 'card' | 'solid' | 'shape' | 'line' | 'field' | 'globe';
   src: string;
   words: string;
   /** For words, as CSS says it: 900 Anton. */
@@ -110,6 +111,7 @@ export interface ThingSpec {
   ground?: boolean;
   /** Where each of many stands: x, y, z, its turn in degrees, its size. */
   many?: Array<[number, number, number, number, number]> | null;
+  shape?: ShapeLook;
   line?: LineLook;
   field?: FieldLook;
   globe?: GlobeLook;
@@ -778,7 +780,10 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     holder.updateMatrixWorld(true);
     return done();
   }
-  const file = await new GLTFLoader().loadAsync(url(spec.src));
+  const file =
+    spec.kind === 'shape'
+      ? { scene: await shapeOf(spec.shape as ShapeLook, (name = spec.stuff, color = spec.color) => stuffOf(name, color)), animations: [], asset: {} }
+      : await new GLTFLoader().loadAsync(url(spec.src));
   const { scene, animations } = file;
   // Models from a library have names and grounds of their own. What was built for a film is taken by its word.
   const library = /sketchfab/i.test(String((file.asset as { generator?: string }).generator ?? ''));
@@ -1406,7 +1411,7 @@ export async function open(studio: Studio): Promise<Drawn> {
   }
   scene.add(key, key.target, around, around.target, rim, rim.target, fill);
   // A screen that is on lights what stands around it.
-  const shining = Array.from({ length: Math.min(3, studio.things.filter(({ kind, stuff }) => kind !== 'solid' || stuff === 'glow').length) }, () => new SpotLight(0xffffff, 0, 0, 1.5, 1, 2));
+  const shining = Array.from({ length: Math.min(3, studio.things.filter(({ kind, stuff }) => (kind !== 'solid' && kind !== 'shape') || stuff === 'glow').length) }, () => new SpotLight(0xffffff, 0, 0, 1.5, 1, 2));
   shining.forEach((lamp) => scene.add(lamp, lamp.target));
 
   const seeThrough = studio.back === null;
