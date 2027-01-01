@@ -13,6 +13,7 @@ Nothing is built before the script is done and spoken. The voice is the clock.
 ## 2. One event for each phrase
 Write the script down phrase by phrase and give each its own event before you think about how it looks. An event is a thing that does something: not "microphone" but "the microphone comes off the cup and rings close in on it".
 - The noun of the phrase is on screen while it is said, large, from its first syllable. The verb happens on the verb.
+- **A scene fills up.** Each phrase adds one thing to what is there, and what is there stays: the ship, then the submarine below it, then the radio that listens, then the telegram with the letters that change. After three to five it is full, and the next sentence gets a new scene. One thing alone for three phrases is poor, six that come at once are a mess.
 - What was explained stays true: same colour, same side, same object whenever it comes back.
 - What can't be photographed gets a body: sound is air that is pressed together, heat is a colour, data are balls, time is a race, a rule is a line that bends.
 
@@ -25,6 +26,11 @@ Write the script down phrase by phrase and give each its own event before you th
 | adds up, cancels | both, one above the other, slide together; then what is left |
 | so small, so fast, so many | one of them alone, then all of them around it while the camera pulls back: one-of-many |
 | so big, so much | something everybody knows, then the thing next to it: how-big, growing |
+| is somewhere, gets somewhere | a drawn map becomes a town, a way runs through it, a pin falls: on-the-map |
+| takes time, is so far | a signal runs, and its way stands there as a ruler: how-far |
+| is a little off, and more and more | two of the same thing move as one until one of them slips: out-of-step |
+| narrows down, is in both | balls of glass that cut each other, and the ring they share: where-they-meet |
+| happens on their phone | the page itself, alive on a phone one can walk round: on-its-screen |
 | has to be first | a race with two balls and something real at the finish: who-is-first |
 | weighs more, is worth more | many on one side, one on the other, and it tips: on-the-scales |
 | gets through, is kept out | the same wall for both: through-it |
@@ -38,7 +44,7 @@ Write the script down phrase by phrase and give each its own event before you th
 | therefore, but | one or two words, big, or nothing at all |
 
 ## 3. Where the pictures come from, in this order
-What every machine does first is the last thing to do: thin lines on an empty ground, a small headline top left, a label in capitals, two bars. It is a slide, and nobody watches slides. If you are about to write an `<svg>` for something one could hold, stop: a clock is a clock (`find` 3d), a satellite is a satellite, three distances are three glass balls that cut each other, an error of a microsecond is a hand that is ahead.
+What every machine does first is the last thing to do: thin lines on an empty ground, a small headline top left, a label in capitals, two bars. It is a slide, and nobody watches slides. If you are about to write an `<svg>` for something one could hold, stop: a clock is a clock (`find` 3d), a satellite is a satellite, three distances are three glass balls that cut each other, an error of a microsecond is a hand that is ahead. And what you can only draw, a map, a dial, an interface, you draw and lay on a thing (guide 3d).
 0. **Shapes that are there at once.** `studio.shape`: balls, blocks, coins, people, keys, rings, a glass dome. Guide 3d lists scenes that start from them; the style opened-up is a whole film of this kind.
 1. **A thing in the studio.** `find` kind 3d has eighty thousand: planes, hearts, clocks, ears, animals. `shows` picks the right one. Paint all of them into one family, cut them open, let air, light and lines run through them (guide 3d).
 2. **Built.** What nobody has (this ear cup with its chip, a track for two balls) `model` builds from twelve lines. Two minutes, and it is exactly what the sentence says.
