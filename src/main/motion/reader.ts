@@ -130,13 +130,15 @@ export function linesOf(page: Page): Line[] {
 export interface ReadStill {
   time: number;
   lines: Line[];
+  /** The frame's own size, which the boxes of its lines are given in. */
+  size?: [number, number];
 }
 
 /** Frames of a film, read as they are and as a phone shows them. */
 export async function readStills(stills: Array<{ path: string; time: number }>, signal?: AbortSignal): Promise<ReadStill[]> {
   const some = stills.slice(0, 16);
   const pages = await readPictures(some.map(({ path }) => ({ path, wide: [0, PHONE] })), signal);
-  return pages.flatMap((page, i) => (page ? [{ time: some[i].time, lines: linesOf(page) }] : []));
+  return pages.flatMap((page, i) => (page ? [{ time: some[i].time, lines: linesOf(page), size: [page.width, page.height] as [number, number] }] : []));
 }
 
 /** What a scene itself says, in its page and in its script. Everything else one can read in it is on a picture. */
