@@ -1,0 +1,44 @@
+<!--
+What nobody sees
+group: studio
+also: how it works, inside, cut open, cross section, cutaway, layers, core, hidden, mechanism, under the hood, anatomy, explain a machine, a planet, a body, a cell
+feels: aha
+use: machines, planets, bodies, software, companies: anything that works behind a surface
+not: with more than three names on it, and not before one knows from outside what it is
+how: it stands there whole for a second. Then a blade goes through it (cut, side: 'front right' takes a corner out), half a second, and what is inside has other colours than the outside. The camera never stops going round while three names come, one at a time, from the outside in. Put your own thing in its place: a model from find, or shapes in each other like here. Parts that must stay whole: whole: ['chip']
+sound: a breath of quiet, one clean slice, a soft click for each name, a low hum for the core
+with: taken-apart, into-it, through-it
+see: 0.4, 1.3, 2.3, 3.2, 4.2, 5.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #060914; }
+
+</style>
+<div id="root" data-composition-id="inside-it" data-width="1920" data-height="1080" data-duration="5.6">
+  <div id="inside-it-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#inside-it-studio', { look: 'dark', floor: 'none', back: '#060914', turn: -58, tilt: 16, far: 5.9, x: 0, y: 1, blur: 4, bloom: 0.7, key: 1.5 });
+  // Four balls in each other. The outer ones are opened at a corner, and each shows its own colour inside.
+  const ball = (size, color, more) => studio.shape('ball', { size, y: 1 - size / 2, color, ...more });
+  const crust = ball(2, '#2f78c4');
+  const mantle = ball(1.9, '#d8552b');
+  const outer = ball(1.1, '#ffa63a');
+  const core = ball(0.5, '#ffe9b0', { stuff: 'glow' });
+  [[crust, '#1d4f86'], [mantle, '#c9421f'], [outer, '#ff9a2e']].forEach(([one, inside], i) => one.cut(1 + i * 0.16, { side: 'front right', to: 0.5, seconds: 0.5, ease: 'power3.inOut', inside }));
+  studio.to(0, { turn: 18, seconds: 1.5, ease: 'power2.out' });
+  studio.to(1, { far: '*=0.94', seconds: 0.1, ease: 'power3.out' });
+  // It makes room for its names.
+  studio.to(1.55, { x: 0.78, z: -0.35, far: 5, seconds: 0.8, ease: 'power2.inOut' });
+  studio.to(1.5, { turn: 50, seconds: 4.1, ease: 'none' });
+  studio.label(2.2, crust.spot(0.5, 1.7, -0.5), 'Crust', { side: 'top right', size: 64, far: 250 });
+  studio.label(2.9, mantle.spot(0.72, 0.72, 0.01), 'Mantle', { side: 'right', size: 64, far: 420 });
+  studio.label(3.6, core, 'Core', { side: 'bottom right', size: 64, far: 560, color: '#ffd27a' });
+  window.__timelines['inside-it'] = tl;
+})();
+</script>
+</template>

@@ -1,0 +1,35 @@
+<!--
+In we go
+group: studio
+also: fly through, tunnel, dive, journey inside, enter, portal, wormhole, cable, vessel, fibre, zoom in, deep inside, down the rabbit hole
+feels: carried along
+use: the way into something: a cable, a vein, a tunnel, a processor; also as the door between two worlds of a film
+how: from outside one sees what it is, for most of a second. Then the camera turns until it looks straight into it, and falls: slow, then very fast, a wide lens for speed. Something waits at the end, and the next shot begins with its light. Bends of a real pipe: rings along a curve
+sound: air that gets louder and higher, and is cut off at the end
+with: zoom-through, type-portal, inside-it
+see: 0.3, 1.0, 1.8, 2.5, 3.3, 4.0
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #04070f; }
+
+</style>
+<div id="root" data-composition-id="into-it" data-width="1920" data-height="1080" data-duration="4.2">
+  <div id="into-it-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#into-it-studio', { look: 'dark', floor: 'none', back: '#04070f', turn: -32, tilt: 10, far: 7, y: 1, lens: 38, blur: 4, bloom: 0.8 });
+  // Rings in a row, and a light at their end. The camera looks at it from outside, then goes in.
+  const tube = Array.from({ length: 16 }, (_, i) => studio.shape('ring', { size: 2.1 - i * 0.02, wall: 0.16, z: 1.6 - i * 0.95, color: i % 4 ? '#223a73' : '#5f8dff', stuff: 'gloss' }));
+  tube.forEach((ring, i) => ring.to(0, { rz: (i % 2 ? 1 : -1) * 40, seconds: 4.2, ease: 'none' }));
+  studio.shape('ball', { size: 0.9, y: 0.6, z: -14.4, stuff: 'glow', color: '#ffb45c' });
+  studio.to(0.9, { turn: 0, tilt: 0, y: 1.05, far: 3.2, seconds: 0.75, ease: 'power2.inOut' });
+  studio.to(1.65, { z: -12.4, far: 0.9, lens: 24, seconds: 1.5, ease: 'power3.in' });
+  studio.to(3.15, { far: 1.5, seconds: 1, ease: 'power3.out' });
+  window.__timelines['into-it'] = tl;
+})();
+</script>
+</template>
