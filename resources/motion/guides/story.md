@@ -20,8 +20,17 @@ Photos and footage are strongest where they prove: that is the man, that is the 
 ## The peak
 One shot the film is made for, the one they tell a friend about. It's bigger, longer or quieter than all others, it is where the thread ends, and it gets half of the work. Build it first.
 
-## The first two seconds
+## The first three seconds
 Frame one is already interesting: a picture with a question in it, a strange object, a face, a sentence that breaks off. Never the topic as a title, never a logo, never "Have you ever wondered".
+The hook is one sentence and one picture that contradict what one knows, and a promise that it will be explained. Pick the kind that is true for this film:
+- **The impossible thing about something you own**: "These headphones are screaming at you. You just can't hear it."
+- **What would happen if**: and it happens, at once, in the picture.
+- **The moment before**: the last second in which nobody knew. Then back to how it came.
+- **The number that can't be**, next to something from the kitchen, at its true size.
+- **Two that don't belong together**, in one frame: a baby and a jet engine.
+- **The mistake everybody makes**, made in front of us.
+It hits in the first second (something lands, opens, bursts), changes in the second (what was there is gone, or is something else), and leaves the question open in the third. Sound does half of it: loud, then nothing.
+What was promised comes back at the end and means something else now.
 
 ## The shape
 1. **Hook** (0 to 3 s): the strange thing.
@@ -31,7 +40,9 @@ Frame one is already interesting: a picture with a question in it, a strange obj
 5. **Out**: one line or one picture that rhymes with the start. No summary.
 
 ## Words
-- Spoken: 2.3 to 2.7 words a second. 30 seconds are 70 to 80 words. Sentences of 4 to 12 words, one thought each. Concrete nouns, real numbers, names, dates. Read it aloud in your head and cut a fifth.
+- Spoken: 2.3 to 2.7 words a second. 30 seconds are 70 to 80 words. Sentences of 3 to 10 words, one thought each. Concrete nouns, verbs one can see, real numbers, names, dates. Read it aloud in your head and cut a fifth.
+- **So that it sounds like somebody talking**: sentences of different length, every fourth one very short ("Easy." "Too sudden."). Contractions. A new breath before "but" and "so". Lists come as threes, and the third is the odd one. The word that counts stands at the end of the sentence. No "imagine", no "in today's world", no "let's dive in", no sentence that only announces the next one.
+- **Pace is change of pace.** Quick where things are listed, slow where something is understood. After the peak nothing for a second. Two fast phrases, then a slow one; three cuts on three words, then one shot that stays.
 - On screen: never the sentence that is spoken. The one word that hits, a number, a name, a date, a joke.
 - True: facts you know or found; if you're not sure, look it up or leave it out. Never invent a number, a quote or a customer.
 
