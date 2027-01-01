@@ -30,6 +30,9 @@ Write the script down phrase by phrase and give each its own event before you th
 | gets through, is kept out | the same wall for both: through-it |
 | gets less | one glass that empties, again and again from the same side: running-out |
 | is the same as | a copy lifts off and is laid on the other one |
+| what is here is there too | a line comes out of one page, its light runs over, the answer comes out of the other: passed-on |
+| comes together | they fly in from three sides and land next to each other: side-by-side |
+| is over, never again | the thing that hurt falls in two: never-again |
 | is not the same | the twin shot: same place, same size, other thing, other line |
 | everybody knows it | a real photo or footage, hard cut, one to two seconds |
 | therefore, but | one or two words, big, or nothing at all |

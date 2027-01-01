@@ -20,7 +20,7 @@ Where to start from. Your film may have reasons of its own; know them.
 |---|---|---|---|
 | How it works, 60 s | lab 50% | table 22%, one chapter | place 12%, line and word 13%, burst 3% |
 | Product with a body, 30 s | lab 45% | its use in real places 20% | its parts very near 15%, word on colour 15%, burst 5% |
-| App or service, 30 s | screens in space 45% | word on colour 25% | things that stand for the problem 20%, people 10% |
+| App or service, 30 s | its screens in space 40% | its idea as things on a black stage 25%, first and last | what hurts on one loud colour 20%, a heap of nobody's windows 15% |
 | Story of a person or a thing, 60 s | photos and footage 45% | map or timeline 15% | objects in the studio 20%, paper 10%, word 10% |
 | News, money, numbers, 60 s | charts made of things 40% | footage 25% | map 15%, word 15%, burst 5% |
 | Made for the phone, 30 s | the person or the place 50% | things and drawings over them 30% | burst 10%, word 10% |
