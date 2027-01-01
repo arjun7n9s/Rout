@@ -674,8 +674,20 @@ async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
     });
     const wave = made.waveform.data;
     // How long each sound lasts, in steps of a fortieth of a second. The first and the last are the quiet round the line.
-    const steps = Array.from(made.durations.data, Number);
+    // The voice speaks whole steps, one at least, but tells what it had in mind before it rounded.
+    const steps = Array.from(made.durations.data, (step) => Math.max(1, Math.round(Number(step))));
     const begins = steps.map((_, i) => steps.slice(0, i).reduce((sum, step) => sum + step, 0) / 40);
+    // In fluent speech the first consonant of a word is heard in the gap before it already: back to where it starts.
+    const level = (at) => Math.sqrt(wave.subarray(Math.round(at * RATE), Math.round(at * RATE) + 120).reduce((sum, value) => sum + value * value, 0) / 120);
+    const quiet = 0.025 * Array.from({ length: Math.floor(wave.length / 1200) }, (_, i) => level(i / 20)).sort((a, b) => a - b).at(-3);
+    const heardFrom = (i) => {
+      const earliest = i < 2 ? Math.max(0, begins[i] - 0.1) : said.sounds[known[i - 2].index] === ' ' ? begins[i - 1] : begins[i];
+      let at = begins[i];
+      while (at - 0.005 >= earliest && level(at - 0.005) > quiet) {
+        at -= 0.005;
+      }
+      return at;
+    };
     let first = 0;
     let last = wave.length;
     while (first < last && Math.abs(wave[first]) < 0.006) {
@@ -692,10 +704,10 @@ async function speak({ home, text, name = 'af_heart', speed = 1, out }) {
       take[take.length - 1 - i] *= i / 240;
     }
     lines.push({ text: breath, start: length / RATE, end: (length + take.length) / RATE });
-    const moment = (i) => Math.round((length / RATE + Math.min(take.length / RATE, Math.max(0, (begins[i] ?? begins.at(-1)) - first / RATE))) * 1000) / 1000;
+    const moment = (time) => Math.round((length / RATE + Math.min(take.length / RATE, Math.max(0, time - first / RATE))) * 1000) / 1000;
     for (const { text: word, from, to } of said.words) {
       const inside = known.flatMap(({ index }, i) => (index >= from && index < to ? [i + 1] : []));
-      if (inside.length) words.push({ text: word, start: moment(inside[0]), end: moment(inside.at(-1) + 1) });
+      if (inside.length) words.push({ text: word, start: moment(heardFrom(inside[0])), end: moment(begins[inside.at(-1) + 1] ?? begins.at(-1)) });
     }
     pieces.push([length, take]);
     length += take.length + Math.round(RATE * (/[.!?…]["')\]]*$/.test(breath) ? 0.2 : 0.09));
