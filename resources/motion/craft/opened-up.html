@@ -1,0 +1,81 @@
+<!--
+Open it up
+group: style
+also: explainer, how it works, how does it work, explain, science video, 3d explainer, educational, kurzgesagt, vox, tech explainer, documentary short, what is inside, infographic video, youtube essay, physics, biology, engineering, economics explained
+feels: curious, exact, as if one held it in one's hands
+use: explaining how something works, why it happens, what nobody can see: technology, the body, nature, money, software; 30 s to 3 min, with a voice
+not: for a mood, a portrait, a song
+how: whatever the voice names stands there as a thing: found, built, or made of simple shapes. And it doesn't stand there, something is done to it: opened, hit, weighed, raced, counted, filled, let go. Home is one dark room with a lamp along the edges. One chapter, a little after the middle, is a bright table in one loud flat colour with toys on it. Real photos and footage come in hard, for a second, as proof. One colour is one thing in all of them
+cut: 1.2, 3.2
+pace: quick and never in a hurry: something new with every phrase, 1 to 3 s for a shot, one of 5 to 7 s where a thing is taken apart and the camera goes from part to part. After the peak half a second of nothing
+type: one bold grotesk. Names with a fine line on the thing itself, 60 px and more, three at most at a time. Two or three times in a film a number or one word as large as the frame. Never what the voice says anyway
+colours: a tinted near black, cream, and two that mean something: this is the problem, this is the answer. The table has a flat colour of its own: cobalt, vermilion, yellow, mint
+pictures: things in one family of paints, cut open and with their parts pulled from each other; fields of dots for what is invisible; crowds of people without faces; scales, tracks, piles of coins; the earth; real photos for a second; somebody cut out of a photo standing among the models
+order: a contradiction, and the thing that does it; where it begins; the camera goes into it; the trick, which is the peak, and silence; one catch, on the bright table; what that means for you; the first picture again, and something about it has changed
+sound: every push, click and landing has its own sound, taken from the real thing; a hum that belongs to the problem and stops when it is solved; music that stays under the voice, is gone at the peak and comes back as another piece
+with: inside-it, air-moves, into-it, through-it, who-is-first, one-of-many, how-big, connected, on-the-scales, chain
+see: 0.3, 1.3, 2.6, 3.5, 4.5, 5.3, 6.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0a0f1e; }
+  .ou-shot { position: absolute; inset: 0; visibility: hidden; }
+  #ou-word { background: #f3ead8; }
+  #ou-word h1 { position: absolute; left: 0; right: 0; top: 50%; margin: 0; transform: translateY(-54%); text-align: center; font: 900 430px/.9 Archivo; letter-spacing: -.055em; color: #0a0f1e; }
+</style>
+<div id="root" data-composition-id="opened-up" data-width="1920" data-height="1080" data-duration="7.6">
+  <div class="ou-shot" id="ou-room"><div id="ou-lab" class="kit-shot kit-stage"></div></div>
+  <div class="ou-shot" id="ou-toys"><div id="ou-table" class="kit-shot kit-stage"></div></div>
+  <div class="ou-shot" id="ou-word"><h1 id="ou-so">That's it.</h1></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { open: 0.85, name: 1.45, in: 2.05, table: 3, word: 5.05, back: 5.95, end: 7.6 };
+  const shot = (id, from, to) => tl.set(id, { visibility: 'visible' }, from).set(id, { visibility: 'hidden' }, to);
+  tl.set('#ou-room', { visibility: 'visible' }, 0).set('#ou-room', { visibility: 'hidden' }, at.table);
+  shot('#ou-toys', at.table, at.word);
+  shot('#ou-word', at.word, at.back);
+  tl.set('#ou-room', { visibility: 'visible' }, at.back);
+
+  // The dark room: a thing one knows, opened.
+  const lab = kit.stage(tl, '#ou-lab', { look: 'dark', floor: 'none', back: '#0a0f1e', turn: -70, tilt: 10, far: 3, y: 1, blur: 5, bloom: 0.8, key: 1.5 });
+  const ball = (size, color, more) => lab.shape('ball', { size, y: 1 - size / 2, color, ...more });
+  const shells = [[ball(2, '#35c6ff'), '#1d6f96'], [ball(1.88, '#f3ead8'), '#e9dcc2'], [ball(1.1, '#ff6a3d'), '#ff6a3d']];
+  const core = ball(0.5, '#ffd9a8', { stuff: 'glow' });
+  shells.forEach(([one, inside], i) => one.cut(at.open + i * 0.12, { side: 'front right', to: 0.5, seconds: 0.4, ease: 'power3.inOut', inside }));
+  lab.to(0, { far: 5.4, turn: 14, seconds: 0.85, ease: 'power3.out' });
+  lab.to(at.open, { far: '*=0.93', seconds: 0.08, ease: 'power3.out' });
+  lab.to(at.open + 0.1, { turn: 40, seconds: 1.1, ease: 'none' });
+  lab.label(at.name, core, 'Core', { side: 'right', size: 84, far: 520, color: '#ffb489', until: at.in });
+  lab.to(at.in, { z: -0.2, far: 0.9, turn: 45, tilt: 4, seconds: 0.9, ease: 'power3.in' });
+  shells.forEach(([one]) => one.cut(at.back + 0.35, { to: 0, seconds: 0.35, ease: 'power3.in' }));
+  lab.to(at.back - 0.02, { x: 0, y: 1, z: 0, far: 6.4, turn: 10, tilt: 12 });
+  lab.to(at.back, { turn: -14, far: 5.6, seconds: 1.6, ease: 'power2.out' });
+
+  // The bright table: the same thing as a toy.
+  const table = kit.stage(tl, '#ou-table', { look: 'soft', back: '#2f5bff', floor: 'matte', turn: -16, tilt: 9, far: 5.6, y: 1.05, lens: 42, blur: 4 });
+  table.shape('can', { wide: 1.2, high: 0.14, color: '#f3ead8' });
+  table.shape('can', { wide: 0.14, high: 1.6, y: 0.1, color: '#f3ead8' });
+  const beam = table.shape('box', { wide: 3.4, high: 0.11, deep: 0.16, y: 1.66, rz: 14, color: '#f3ead8' });
+  const pan = (side, lean) => [side * 1.7 * Math.cos((lean * Math.PI) / 180), 0.86 + side * 1.7 * Math.sin((lean * Math.PI) / 180)];
+  const tips = at.table + 1.12;
+  const on = (side, name, x, y, look, lands) => {
+    const [[ax, ay], [bx, by]] = [pan(side, 14), pan(side, -12)];
+    const one = table.shape(name, { x: ax + x, y: ay + y, ...look });
+    if (lands) one.from(lands, { y: ay + y + 3, seconds: 0.24, ease: 'power2.in' });
+    one.to(tips, { x: bx + x, y: by + y, seconds: 0.6, ease: 'back.out(1.6)' });
+  };
+  [-1, 1].forEach((side) => on(side, 'plate', 0, 0, { wide: 1.2, high: 0.08, color: '#f3ead8' }));
+  for (let i = 0; i < 6; i++) on(-1, 'box', (i % 3 - 1) * 0.35, 0.08 + Math.floor(i / 3) * 0.34, { size: 0.33, color: ['#ffd23f', '#ffe9b0', '#35c6ff'][i % 3] }, at.table - 0.14 + i * 0.12);
+  on(1, 'ball', 0, 0.08, { size: 0.58, color: '#ff6a3d', stuff: 'gloss' }, tips - 0.24);
+  beam.to(tips, { rz: -12, seconds: 0.6, ease: 'back.out(1.6)' });
+  table.to(at.table, { turn: 6, seconds: 2.05, ease: 'none' });
+  table.to(tips, { far: '*=0.94', seconds: 0.07, ease: 'power3.out' });
+
+  kit.enter(tl, '#ou-so', at.word, 'slam', { by: 'words', each: 0.1 });
+  window.__timelines['opened-up'] = tl;
+})();
+</script>
+</template>
