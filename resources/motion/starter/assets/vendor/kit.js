@@ -1184,17 +1184,40 @@
      * look: 'soft' 'dark' 'lamp' 'sun' 'neon'. floor: 'matte' 'gloss' 'none'. back: a colour, or null for see-through.
      * The camera goes round x, y, z: turn, tilt, far, lens, roll, blur, hand. The light: key, rim, fill, warm, lamp (goes round),
      * wall (a lamp on the wall behind, in the colour of the screens or of tone: '#ff9a4d'), exposure, contrast, bloom, grain, edge. A thing: x, y, z, rx, ry, rz, scale, glow, apart, float.
+     *
+     * What a thing looks like. paint for the whole studio makes models from anywhere one family:
+     *   kit.stage(tl, '#s', { paint: 'palette', colors: ['#13233f', '#3f6fb5', '#f2e6cf', '#ff7a45'], … })
+     *   paints: own, palette, clay, flat, ink, blueprint, xray, ramp, dark, and gold, chrome, steel, copper, glass, frost, glow, matte, satin, gloss. lines: '#1b1d22' draws round it.
+     *   heart.paint(2, 'xray', { color: '#7fd4ff', seconds: 1.2, along: 'up' });     a line runs over it and leaves the new one behind
+     *   heart.paint(3, 'xray', { parts: ['case'] });                                only these parts
+     * What can be done with it:
+     *   heart.cut(2, { side: 'front', to: 0.5, seconds: 1, inside: '#ff6a3d' });    side: 'front right' takes a corner out. to: 0 closes it
+     *   heart.shatter(3, { from: 'left', power: 1 });  heart.gather(4, { seconds: 0.8 });
+     *   egg.become(3, chick, { seconds: 1.6, blocks: false });                      falls into grains, and they are the other one
+     *   fan.play(0, 'Spin', { speed: 1, loop: true });                              a movement it came with
+     *   studio.model(src, { pieces: 14 })                                           takes what is in one piece apart where nothing holds it: 'piece 1', …
+     *   studio.model(src, { many: { rows: 6, cols: 10, gap: 0.4 } })                or { ring: 12, wide: 3 }, { heap: 80, wide: 4 }, [[x, y, z, turn, scale], …]
+     *     .each(0.4, { y: 1.5, scale: 0, seconds: 0.5, gap: 0.02, order: 'centre' })  one after the other. .count(1, 60, { seconds: 2 })  .mark(3, [12, 31], '#ff4d4d', { seconds: 0.4 })
+     * Things that need no model:
+     *   const flow = studio.line([[0, 1, 0], [1, 1.4, 0], heart.part('aorta')], { color: '#ff5a5a', thick: 0.04, arrow: true, bend: 0.3, dots: 5 });
+     *     flow.draw(1, { seconds: 0.8 });  flow.run(1.8, { speed: 0.6 });  flow.erase(4, { seconds: 0.5 });
+     *   studio.field({ as: 'dots', wide: 7, deep: 4, cols: 70, rows: 40, colors: [dark, light], high: (x, z, t) => 0.2 * Math.sin(3 * x - 4 * t), tint: (x, z, t) => 0.5 });   as: 'bars', 'sheet'
+     *   const earth = studio.globe({ size: 2, as: 'dots', land: '#8fd0ff', sea: '#0b1a33' });  earth.face(1, 48, 2, { seconds: 1.5 });  earth.place(48, 2) for lines and labels
+     * Names beside things: studio.label(2, heart.part('aorta'), 'Aorta', { side: 'right', far: 170, until: 5 });
+     * A real place: sky: 'assets/x.hdr', skyTurn, skyShown, ground: 'assets/wood', tile: 2 (find kinds sky and ground). fog: 0 to 1, for depth in large scenes.
      */
-    stage(tl, what, { look = 'soft', floor = 'matte', back, tone, step = 'still', ...given } = {}) {
+    stage(tl, what, { look = 'soft', floor = 'matte', back, tone, step = 'still', paint: painted = 'own', colors: palette = [], lines = '', thick = 2.2, wobble = 0, sky = null, ground = null, tile = 2, ...given } = {}) {
       const box = one(what);
-      const seconds = Number(box.closest('[data-composition-id]')?.dataset.duration ?? 10);
+      const scene = box.closest('[data-composition-id]');
+      const seconds = Number(scene?.dataset.duration ?? 10);
       const grounds = { soft: '#eceff3', dark: '#0b0c10', lamp: '#0d0a08', sun: '#e9b872', neon: '#08070d' };
       if (!grounds[look]) throw new Error(`There is no look called ${look}. It is ${Object.keys(grounds).join(', ')}.`);
       const day = look === 'soft' || look === 'sun';
-      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: 1, rim: 1, fill: 1, wall: 0, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35 }, given);
-      const [things, focuses, pins] = [[], [], []];
+      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: sky ? 0 : 1, rim: sky ? 0 : 1, fill: 1, wall: 0, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35, fog: 0, skyTurn: 0, skyShown: 1 }, given);
+      const [things, focuses, pins, dusts] = [[], [], [], []];
       const radians = (degrees) => (degrees * Math.PI) / 180;
       const placing = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1 };
+      const soft = (x) => Math.min(1, Math.max(0, x)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, x)));
       let made = null;
 
       const poseOf = ({ own, index }, t) => {
@@ -1202,8 +1225,73 @@
         const wave = (long, late) => Math.sin((t / long) * 2 * Math.PI + index * 1.9 + late) * float;
         return { x, y: y + wave(4.1, 0) * 0.025, z, rx: rx + wave(5.3, 1) * 0.8, ry: ry + wave(6.7, 2) * 1.6, rz: rz + wave(4.7, 3) * 0.6, scale, glow };
       };
-      /** Where the middle of a thing or a part is, wherever it has gone. */
-      const middle = ({ thing, names }, t) => made.spot(thing.index, names, poseOf(thing, t));
+      /** How much of a thing has gone into grains: it has become something else, or isn't what it will be yet. */
+      const goneOf = (index, t) => {
+        const mine = dusts.filter(({ from, to }) => from === index || to === index);
+        if (!mine.length) return 0;
+        const now = mine.findLast(({ at }) => t + 0.0001 >= at);
+        if (!now) return mine[0].to === index ? 1 : 0;
+        const share = Math.min(1, (t - now.at) / now.long);
+        return now.from === index ? soft((share - 0.06) / 0.4) : 1 - soft((share - 0.56) / 0.4);
+      };
+      const brokenAt = ({ blows }, t) => {
+        const blow = blows.findLast(({ at }) => t + 0.0001 >= at);
+        if (!blow || blow.power === undefined) {
+          const before = blow && blows[blows.indexOf(blow) - 1];
+          // Everything flies back the way it came.
+          const left = before && 1 - blow.ease(Math.min(1, (t - blow.at) / blow.long));
+          return left ? { ...before, time: left * Math.min(before.most, blow.at - before.at) } : null;
+        }
+        return { ...blow, time: Math.min(blow.most, t - blow.at) };
+      };
+      const eachOf = ({ spots, arrivals, counts, own }, t) => {
+        if (!spots || (!arrivals.length && !counts)) return null;
+        const values = new Float32Array(spots.length * 5);
+        for (let i = 0; i < spots.length; i++) values[i * 5 + 4] = 1;
+        for (const { at, long, gap, ranks, ease, where, out } of arrivals) {
+          ranks.forEach((rank, i) => {
+            const done = ease(Math.min(1, Math.max(0, (t - at - rank * gap) / long)));
+            const away = out ? done : 1 - done;
+            if (!away) return;
+            const k = i * 5;
+            values[k] += (where.x ?? 0) * away;
+            values[k + 1] += (where.y ?? 0) * away;
+            values[k + 2] += (where.z ?? 0) * away;
+            values[k + 3] += (where.ry ?? 0) * away;
+            if (where.scale !== undefined) values[k + 4] *= 1 + (where.scale - 1) * away;
+          });
+        }
+        if (counts) {
+          const there = own.value('count', t);
+          for (let i = 0; i < spots.length; i++) values[i * 5 + 4] *= soft(there - i);
+        }
+        return values;
+      };
+      /** Everything about one thing at a moment. */
+      const nowOf = (thing, t) => {
+        const { own, paints, cuts, surface, plays, marks, rule, route } = thing;
+        const pose = poseOf(thing, t);
+        const cut = cuts.findLast(({ at }) => t + 0.0001 >= at) ?? cuts[0];
+        const playing = plays.findLast(({ at }) => t + 0.0001 >= at) ?? null;
+        return {
+          pose,
+          apart: own.value('apart', t),
+          parts: [...thing.parts.values()].map(({ names, hinge, own: part }) => ({ names, hinge, pose: { ...Object.fromEntries(part.names.map((name) => [name, part.value(name, t)])), glow: 1 } })),
+          screens: [...new Set(thing.screens.map(({ part }) => part))].map((part) => thing.screens.filter((shown) => shown.part === part)).map((shown) => shown.findLast(({ at }) => t + 0.0001 >= at) ?? shown[0]).map(({ part, src, at: from, start, speed }) => ({ part, src, time: start + Math.max(0, t - from) * speed })),
+          hidden: thing.shown.length > 0 && !(thing.shown.findLast(({ at }) => t + 0.0001 >= at) ?? { on: !thing.shown[0].on }).on,
+          paint: paints.filter(({ at }) => t + 0.0001 >= at).map(({ names, from, to, at, long, ease, along, line }) => ({ names, from, to, along, line, share: long ? ease(Math.min(1, (t - at) / long)) : 1 })),
+          cut: cut ? { ...cut.how, much: surface.value('cut', t) } : null,
+          burst: brokenAt(thing, t),
+          gone: goneOf(thing.index, t),
+          play: playing && { name: playing.name, loop: playing.loop, time: playing.from + Math.max(0, t - playing.at) * playing.speed },
+          each: eachOf(thing, t),
+          marks: marks.filter(({ at }) => t + 0.0001 >= at).map(({ which, color, at, long }) => ({ which, color, much: long ? soft((t - at) / long) : 1 })),
+          way: route ? { points: route.points(t), from: own.value('gone', t), to: own.value('drawn', t), run: own.value('run', t), thick: own.value('thick', t), light: own.value('light', t) } : null,
+          field: rule ? rule(t) : null,
+        };
+      };
+      /** Where the middle of a thing or a part is, or a place on it, wherever it has gone. */
+      const middle = ({ thing, names, inside }, t) => made.spot(nowOf(thing, t), thing.index, names, inside);
       const at = (t) => {
         const now = Object.fromEntries(camera.names.map((name) => [name, camera.value(name, t)]));
         const [turn, tilt] = [radians(now.turn), radians(now.tilt)];
@@ -1213,10 +1301,10 @@
           // A hand turns the camera, and what it looks at slides away by how far off it is. It also moves it, a little.
           const [aside, up, over, dx, dy] = held(step, t, 3).map((much) => (much * now.hand) / 1000);
           const lens = 50 / now.lens;
-          const [side, back] = [[Math.cos(turn), Math.sin(turn)], [-Math.sin(turn) * Math.sin(tilt), Math.cos(turn) * Math.sin(tilt)]];
-          aim[0] += side[0] * aside * lens * now.far + back[0] * up * lens * now.far;
+          const [side, behind] = [[Math.cos(turn), Math.sin(turn)], [-Math.sin(turn) * Math.sin(tilt), Math.cos(turn) * Math.sin(tilt)]];
+          aim[0] += side[0] * aside * lens * now.far + behind[0] * up * lens * now.far;
           aim[1] += up * lens * now.far * Math.cos(tilt);
-          aim[2] += -side[1] * aside * lens * now.far - back[1] * up * lens * now.far;
+          aim[2] += -side[1] * aside * lens * now.far - behind[1] * up * lens * now.far;
           [eye[0], eye[1], eye[2]] = [eye[0] + side[0] * dx, eye[1] + dy, eye[2] - side[1] * dx];
           now.roll += (over * 180) / Math.PI;
         }
@@ -1230,23 +1318,74 @@
         const focus = aim.reduce((sum, value, i) => sum + ((value - eye[i]) / far) * (sharp[i] - eye[i]), 0);
         return {
           camera: { x: eye[0], y: eye[1], z: eye[2], tx: aim[0], ty: aim[1], tz: aim[2], lens: now.lens, roll: now.roll, blur: now.blur, focus: Math.max(0.05, focus) },
-          light: { key: now.key, rim: now.rim, fill: now.fill, wall: now.wall, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge },
-          things: things.map((thing) => ({
-            pose: poseOf(thing, t),
-            apart: thing.own.value('apart', t),
-            parts: [...thing.parts.values()].map(({ names, hinge, own }) => ({ names, hinge, pose: { ...Object.fromEntries(own.names.map((one) => [one, own.value(one, t)])), glow: 1 } })),
-            screens: [...new Set(thing.screens.map(({ part }) => part))].map((part) => thing.screens.filter((one) => one.part === part)).map((shown) => shown.findLast((one) => t + 0.0001 >= one.at) ?? shown[0]).map(({ part, src, at: from, start, speed }) => ({ part, src, time: start + Math.max(0, t - from) * speed })),
-            hidden: thing.shown.length > 0 && !(thing.shown.findLast((one) => t + 0.0001 >= one.at) ?? { on: !thing.shown[0].on }).on,
-          })),
+          light: { key: now.key, rim: now.rim, fill: now.fill, wall: now.wall, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge, fog: now.fog, skyTurn: now.skyTurn, skyShown: now.skyShown },
+          things: things.map((thing) => nowOf(thing, t)),
+          dust: dusts.map(({ at: from, long }) => Math.min(1, Math.max(0, (t - from) / long))),
         };
       };
 
+      const PAINTS = ['own', 'palette', 'clay', 'flat', 'ink', 'blueprint', 'xray', 'ramp', 'dark', 'gold', 'chrome', 'steel', 'copper', 'glass', 'frost', 'glow', 'matte', 'satin', 'gloss'];
+      const spreading = { up: [0, 1, 0], down: [0, -1, 0], right: [1, 0, 0], left: [-1, 0, 0], front: [0, 0, 1], back: [0, 0, -1] };
+      /** A paint with everything it needs to know. */
+      const dressed = (want, how = {}) => {
+        const { name, ...own } = typeof want === 'string' ? { name: want } : want;
+        if (!PAINTS.includes(name)) throw new Error(`There is no paint called ${name}. It is ${PAINTS.join(', ')}.`);
+        const all = { ...own, ...how };
+        const drawn = all.lines ?? (name === 'ink' ? lines || '#1b1d22' : name === 'blueprint' ? '#e8f3ff' : name === 'xray' ? '' : lines);
+        return { name, color: all.color ?? '', colors: all.colors ?? palette, lines: drawn === true ? '#1b1d22' : drawn || '', thick: all.thick ?? thick, axis: all.axis ?? 'y' };
+      };
       const sides = { left: [0, -0.5], right: [0, 0.5], bottom: [1, -0.5], top: [1, 0.5], back: [2, -0.5], front: [2, 0.5] };
-      const add = (kind, name, spec, { size = 1, round = 0.025, thick = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, ...pose }) => {
-        const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0 }, pose);
-        const thing = { index: things.length, own, name, parts: new Map(), screens: [], shown: [], spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts } };
+      const sidesOf = (words) => words.split(/\s+/).filter(Boolean).map((side) => {
+        if (!sides[side]) throw new Error(`A side is ${Object.keys(sides).join(', ')}, or two of them, not ${side}.`);
+        return side;
+      });
+      /** Where each of many stands: in rows, in a ring, in a heap, or where somebody put them. */
+      const spread = (many) => {
+        if (Array.isArray(many)) return many.map(([x = 0, y = 0, z = 0, turn = 0, scale = 1]) => [x, y, z, turn, scale]);
+        const { rows = 1, cols = 1, gap = 0.5, ring, heap, wide = 3, seed = 3, turned = heap ? 180 : 0 } = many;
+        const chance = dice(seed * 131 + 7);
+        const turn = () => (chance() * 2 - 1) * turned;
+        if (ring) return Array.from({ length: ring }, (_, i) => [Math.sin((i / ring) * 2 * Math.PI) * (wide / 2), 0, Math.cos((i / ring) * 2 * Math.PI) * (wide / 2), (i / ring) * 360 + turn(), 1]);
+        if (heap) {
+          // A few tries for each, and the place that is furthest from the others: nobody stands on anybody's foot.
+          const placed = [];
+          for (let i = 0; i < heap; i++) {
+            const tries = Array.from({ length: 14 }, () => [Math.sqrt(chance()) * (wide / 2), chance() * 2 * Math.PI]).map(([far, round]) => [far * Math.sin(round), far * Math.cos(round)]);
+            const room = ([x, z]) => Math.min(...placed.map(([a, , b]) => Math.hypot(a - x, b - z)), 99);
+            const [x, z] = tries.sort((a, b) => room(b) - room(a))[0];
+            placed.push([x, 0, z, turn(), 0.85 + chance() * 0.3]);
+          }
+          return placed;
+        }
+        return Array.from({ length: rows * cols }, (_, i) => [((i % cols) - (cols - 1) / 2) * gap, 0, (Math.floor(i / cols) - (rows - 1) / 2) * gap, turn(), 1]);
+      };
+      const ORDERS = {
+        row: (spots) => spots.map((_, i) => i),
+        left: (spots) => spots.map(([x]) => x),
+        right: (spots) => spots.map(([x]) => -x),
+        front: (spots) => spots.map(([, , z]) => -z),
+        back: (spots) => spots.map(([, , z]) => z),
+        centre: (spots) => spots.map(([x, , z]) => Math.hypot(x, z)),
+        random: (spots) => { const chance = dice(spots.length + 17); return spots.map(() => chance()); },
+      };
+      const ranked = (spots, order) => {
+        if (!ORDERS[order]) throw new Error(`An order is ${Object.keys(ORDERS).join(', ')}, not ${order}.`);
+        const keys = ORDERS[order](spots);
+        const ranks = [];
+        keys.map((key, i) => [key, i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).forEach(([, i], rank) => (ranks[i] = rank));
+        return ranks;
+      };
+
+      const add = (kind, name, spec, { size = 1, round = 0.025, thick: width = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, paint = kind === 'model' ? painted : 'own', pieces = 0, without = [], ground: kept = false, many = null, ...pose }, more = {}) => {
+        const spots = many && spread(many);
+        const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0, ...(spots ? { count: spots.length } : {}), ...more.starts }, pose);
+        const thing = {
+          index: things.length, own, name, parts: new Map(), screens: [], shown: [], paints: [], cuts: [], blows: [], plays: [], marks: [], arrivals: [], counts: false, spots,
+          surface: numbers(name, { cut: 0 }), rule: more.rule, route: more.route,
+          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0 },
+        };
         things.push(thing);
-        const pieces = spec.words ? spec.words.replace(/\s/g, '').length : 40;
+        const pieceCount = spec.words ? spec.words.replace(/\s/g, '').length : 40;
         /** What can be done with a thing, and with each of its parts. */
         const moves = (track, names) => ({
           on: { thing, names },
@@ -1255,8 +1394,20 @@
             return when + long;
           },
           from(when, { seconds: long = 0.9, ease = 'expo.out', each = 0, ...where }) {
-            if (each && !names.length) return Math.max(...Array.from({ length: pieces }, (_, i) => handle.part(String(i + 1)).from(when + i * each, { seconds: long, ease, ...where })));
+            if (each && !names.length) return Math.max(...Array.from({ length: pieceCount }, (_, i) => handle.part(String(i + 1)).from(when + i * each, { seconds: long, ease, ...where })));
             Object.entries(where).forEach(([one, from]) => track.arrive(track.known(one), when, from, { seconds: long, ease }));
+            return when + long;
+          },
+          /** Another paint. A line runs over it and leaves it behind; without seconds it is there at once. */
+          paint(when, want, { seconds: long = 0, ease = 'power1.inOut', along = 'up', line = '#ffffff', parts = names, ...how } = {}) {
+            if (!spreading[along]) throw new Error(`A paint spreads ${Object.keys(spreading).join(', ')}, not ${along}.`);
+            const paint = dressed(want, how);
+            const known = thing.spec.paints.findIndex((one) => JSON.stringify(one) === JSON.stringify(paint));
+            const to = known < 0 ? thing.spec.paints.push(paint) - 1 : known;
+            thing.paints.push({ at: when, long, ease: gsap.parseEase(ease), names: [parts].flat(), along: spreading[along], line: long ? line : '', to, from: 0 });
+            thing.paints.sort((a, b) => a.at - b.at);
+            // What each of them covers is what was there before, on the same parts or on all of it.
+            thing.paints.forEach((one, i) => (one.from = thing.paints.slice(0, i).findLast(({ names: others }) => !others.length || others.some((other) => one.names.includes(other)))?.to ?? 0));
             return when + long;
           },
         });
@@ -1270,14 +1421,12 @@
             const names = [which].flat();
             const key = `${names.join(', ')} ${hinge}`;
             if (!thing.parts.has(key)) {
-              const at = [0, 0, 0];
-              for (const side of hinge.split(/\s+/).filter(Boolean)) {
-                if (!sides[side]) throw new Error(`A hinge is at ${Object.keys(sides).join(', ')}, or two of them, not at ${side}.`);
-                at[sides[side][0]] = sides[side][1];
-              }
-              thing.parts.set(key, { names, hinge: at, own: numbers(`${name}, ${names.join(' and ')}`, placing) });
+              const place = [0, 0, 0];
+              for (const side of sidesOf(hinge)) place[sides[side][0]] = sides[side][1];
+              thing.parts.set(key, { names, hinge: place, own: numbers(`${name}, ${names.join(' and ')}`, placing) });
             }
-            return moves(thing.parts.get(key).own, names);
+            const { own: track, names: kept } = thing.parts.get(key);
+            return moves(track, kept);
           },
           /** A picture or a film on one of its parts. from: where the film starts, speed: how fast it runs. */
           screen(...how) {
@@ -1290,6 +1439,66 @@
           },
           show: (when, on = true) => (thing.shown.push({ at: when, on }), thing.shown.sort((a, b) => a.at - b.at), when),
           hide: (when) => handle.show(when, false),
+          /** A place on it, in its own metres from its foot: for labels, lines and the camera. It goes wherever the thing goes. */
+          spot: (x, y, z) => ({ on: { thing, names: [], inside: [x, y, z] } }),
+          /** Cuts it open from a side, as far as you say: 0.5 is to its middle. What one sees inside is flat in one colour, or with full: false what is really there. */
+          cut(when, { side, to = 0.5, seconds: long = 0, ease = 'power2.inOut', inside, full } = {}) {
+            const before = thing.cuts.findLast(({ at: then }) => then <= when)?.how ?? { sides: ['front'], color: '#ff6a3d', full: true };
+            thing.cuts.push({ at: when, how: { sides: side ? sidesOf(side) : before.sides, color: inside ?? before.color, full: full ?? before.full } });
+            thing.cuts.sort((a, b) => a.at - b.at);
+            thing.surface.move('cut', when, to, { seconds: long, ease });
+            return when + long;
+          },
+          /** Breaks it. from: where the blow comes from, a side, two sides or a place in the box round it, -0.5 to 0.5 each way. */
+          shatter(when, { from = 'front', power = 1, shards = 70, seconds: most = 99 } = {}) {
+            const place = [0, 0, 0];
+            if (typeof from === 'string') sidesOf(from).forEach((side) => (place[sides[side][0]] = sides[side][1]));
+            thing.spec.shards = Math.max(thing.spec.shards, Math.min(240, shards));
+            thing.blows.push({ at: when, from: typeof from === 'string' ? place : from, power, most });
+            thing.blows.sort((a, b) => a.at - b.at);
+            return when;
+          },
+          /** All pieces fly back to where they were. */
+          gather(when, { seconds: long = 0.9, ease = 'power2.inOut' } = {}) {
+            thing.blows.push({ at: when, long, ease: gsap.parseEase(ease) });
+            thing.blows.sort((a, b) => a.at - b.at);
+            return when + long;
+          },
+          /** It falls into grains, and they are another thing. Both stand where you put them; the other one isn't there before. */
+          become(when, other, { seconds: long = 1.5, grain, grains = 9000, blocks = false, lift = 0.35 } = {}) {
+            const most = Math.max(thing.spec.size, other.on.thing.spec.size);
+            dusts.push({ at: when, long, from: thing.index, to: other.on.thing.index, grain: grain ?? most * (blocks ? 0.02 : 0.013), blocks, lift: lift * most, count: Math.min(24000, grains) });
+            dusts.sort((a, b) => a.at - b.at);
+            return when + long;
+          },
+          /** A movement the model came with. Without a name it is its first. */
+          play(when = 0, which = '', { speed = 1, loop = true, from = 0 } = {}) {
+            thing.plays.push({ at: when, name: which, speed, loop, from });
+            thing.plays.sort((a, b) => a.at - b.at);
+            return when;
+          },
+          /** Of many: each comes from there to its place, one after the other. out: true, and they go there. */
+          each(when, { seconds: long = 0.6, gap = 0.02, order = 'row', ease = 'back.out(1.4)', out = false, ...where }) {
+            if (!spots) throw new Error(`${name} is there only once. Give it many: { rows, cols, gap }.`);
+            thing.arrivals.push({ at: when, long, gap, ranks: ranked(spots, order), ease: gsap.parseEase(ease), where, out });
+            return when + long + gap * (spots.length - 1);
+          },
+          /** Of many: so many are there. The first count is how many there are until then. */
+          count(when, to, { seconds: long = 0, ease = 'power1.inOut', from } = {}) {
+            if (!spots) throw new Error(`${name} is there only once. Give it many: { rows, cols, gap }.`);
+            if (from !== undefined || !thing.counts) own.move('count', -1, from ?? 0);
+            thing.counts = true;
+            own.move('count', when, to, { seconds: long, ease });
+            return when + long;
+          },
+          /** Of many: some get another colour. which: their numbers, or how many of them, spread about. */
+          mark(when, which, color, { seconds: long = 0.3 } = {}) {
+            if (!spots) throw new Error(`${name} is there only once. Give it many: { rows, cols, gap }.`);
+            const chosen = Array.isArray(which) ? which : ranked(spots, 'random').flatMap((rank, i) => (rank < which ? [i] : []));
+            thing.marks.push({ at: when, which: chosen, color, long });
+            thing.marks.sort((a, b) => a.at - b.at);
+            return when + long;
+          },
         };
         return handle;
       };
@@ -1299,6 +1508,63 @@
         model: (src, how = {}) => add('model', called(src), { src }, how),
         card: (src, { from = 0, speed = 1, ...how } = {}) => add('card', called(src), { src }, how).screen(src, { from, speed }),
         solid: (from, how = {}) => (typeof from === 'string' ? add('solid', called(from), { src: from }, how) : add('solid', `"${from.words}"`, { words: from.words, font: from.font ?? '800 Inter' }, how)),
+        /** A line through points, each a place or a thing, a part, a spot on it. It isn't there until it is drawn. */
+        line(points, { color = '#ffffff', thick: wide = 0.03, arrow = false, glow = day ? 0 : 1, dots = 0, ring = false, bend = 0 } = {}) {
+          const route = {
+            points: (t) => {
+              const all = points.map((point) => (Array.isArray(point) ? point : middle(point.on, t)));
+              if (!bend || all.length !== 2) return all;
+              // From one to the other in an arc, as high as a share of the way.
+              const [[ax, ay, az], [bx, by, bz]] = all;
+              const high = Math.hypot(bx - ax, by - ay, bz - az) * bend;
+              return [0, 0.25, 0.5, 0.75, 1].map((s) => [ax + (bx - ax) * s, ay + (by - ay) * s + high * 4 * s * (1 - s), az + (bz - az) * s]);
+            },
+          };
+          const handle = add('line', 'A line', { line: { color, thick: wide, arrow, glow, dots, ring } }, {}, { route, starts: { drawn: 0, gone: 0, run: 0, thick: wide, light: 1 } });
+          const { own } = handle.on.thing;
+          return {
+            on: handle.on,
+            to: handle.to,
+            /** Draws it, from its start to its end or to a share of it. */
+            draw: (when, { seconds: long = 0.8, ease = 'power2.inOut', to = 1 } = {}) => own.move('drawn', when, to, { seconds: long, ease }),
+            /** It goes after itself, from its start. */
+            erase: (when, { seconds: long = 0.5, ease = 'power2.in' } = {}) => own.move('gone', when, 1, { seconds: long, ease }),
+            /** What runs along it, its dots, sets off. speed: how often a second all the way. */
+            run: (when, { speed = 0.5, seconds: long = 60 } = {}) => own.move('run', when, `+=${speed * long}`, { seconds: long, ease: 'none' }),
+          };
+        },
+        /** Dots, bars or a cloth that follow a rule. high(x, z, t) is how high one is, tint(x, z, t) which colour it has from 0 to 1, big(x, z, t) how big it is. */
+        field({ as = 'dots', wide = 6, deep = 4, cols = 60, rows = 40, fill = 0.55, colors = palette, glow = day ? 0.1 : 0.6, high = () => 0, tint = () => 0.5, big = null, ...pose } = {}) {
+          const [count, highs, tints, bigs] = [cols * rows, new Float32Array(cols * rows), new Float32Array(cols * rows), big && new Float32Array(cols * rows)];
+          const places = Array.from({ length: count }, (_, i) => [-wide / 2 + ((i % cols) * wide) / Math.max(1, cols - 1), -deep / 2 + (Math.floor(i / cols) * deep) / Math.max(1, rows - 1)]);
+          const rule = (t) => {
+            places.forEach(([x, z], i) => {
+              highs[i] = high(x, z, t);
+              tints[i] = tint(x, z, t);
+              if (bigs) bigs[i] = big(x, z, t);
+            });
+            return { high: highs, tint: tints, size: bigs };
+          };
+          return add('field', 'The field', { field: { as, wide, deep, cols, rows, fill, colors, glow } }, { size: Math.max(wide, deep), ...pose }, { rule });
+        },
+        /** The earth. as: 'dots' or 'land'. face turns a place to the front, place is a spot on it for lines, labels and the camera. */
+        globe({ size = 2, as = 'dots', land = '#8fd0ff', sea = '#0b1a33', glow = day ? 0 : 0.5, ...pose } = {}) {
+          const handle = add('globe', 'The globe', { globe: { size, as, land, sea, glow } }, { size, ...pose });
+          const earth = handle.part('earth');
+          return {
+            ...handle,
+            face(when, lat, lon, { seconds: long = 1.4, ease = 'power2.inOut' } = {}) {
+              earth.to(when, { ry: -lon, seconds: long, ease });
+              handle.to(when, { rx: lat, seconds: long, ease });
+              return when + long;
+            },
+            spin: (when, { seconds: long = 20, turns = 0.5 } = {}) => earth.to(when, { ry: `+=${360 * turns}`, seconds: long, ease: 'none' }),
+            place(lat, lon, up = 0) {
+              const [a, o, far] = [radians(lat), radians(lon), (size / 2) * (1 + up)];
+              return { on: { thing: handle.on.thing, names: ['earth'], inside: [far * Math.cos(a) * Math.sin(o), size / 2 + far * Math.sin(a), far * Math.cos(a) * Math.cos(o)] } };
+            },
+          };
+        },
         /** The camera and the light, from what they are to what you give. Without seconds it's a cut. */
         to(when, { seconds: long = 0, ease = 'power2.inOut', ...where }) {
           Object.entries(where).forEach(([name, to]) => camera.move(camera.known(name), when, to, { seconds: long, ease }));
@@ -1310,7 +1576,8 @@
           const [wide, high] = [box.offsetWidth || 1920, box.offsetHeight || 1080];
           ['x', 'y', 'z'].forEach((name, i) => camera.move(name, when, () => middle(on, end)[i], { seconds: long, ease }));
           camera.move('far', when, () => {
-            const { size } = made.box(on.thing.index, on.names);
+            // A spot has no size: it is seen as if it were a tenth of its thing.
+            const { size } = on.inside ? { size: made.box(on.thing.index, []).size.map((one) => one * 0.1) } : made.box(on.thing.index, on.names);
             const scale = on.thing.own.value('scale', end);
             const lens = camera.value('lens', end) / 24;
             return Math.max((Math.max(size[0], size[2] * 0.8) * lens * high) / wide, size[1] * lens) * (scale / fill) + (size[2] / 2) * scale;
@@ -1330,6 +1597,38 @@
           pins.push({ nodes, on, point: [x, y, z], dx, dy, near });
           return nodes;
         },
+        /**
+         * The name of a thing or a part beside it: a dot on it, a line, the word. side: left, right, top, bottom or two of them.
+         * far is how long the line is in pixels, until when it goes again, note a smaller line under the name.
+         */
+        label(when, { on }, words, { side = 'right', far = 150, until, note = '', color = '', size = 30, x = 0, y = 0, z = 0 } = {}) {
+          const wanted = sidesOf(side);
+          const across = wanted.includes('left') ? -1 : wanted.includes('right') ? 1 : 0;
+          const up = wanted.includes('top') ? -1 : wanted.includes('bottom') ? 1 : 0;
+          // Slanted from the thing, then level to the word. Straight up or down there is no level part.
+          const [dx, dy] = across ? [across * far * (up ? 0.6 : 0.62), far * (up || -0.34) * (up ? 0.72 : 1)] : [0, up * far];
+          const node = document.createElement('div');
+          node.className = `kit-label ${across < 0 ? 'left' : across ? 'right' : up < 0 ? 'over' : 'under'}`;
+          Object.assign(node.style, { fontSize: `${size}px`, ...(color ? { color } : {}) });
+          const long = Math.hypot(dx, dy);
+          const level = across ? far * 0.38 : 0;
+          node.innerHTML = `<i class="dot"></i><i class="slant" style="width:${px(long)}px;rotate:${px((Math.atan2(dy, dx) * 180) / Math.PI)}deg"></i><i class="level" style="left:${px(dx)}px;top:${px(dy)}px;width:${px(level)}px"></i><span style="left:${px(dx + across * (level + 10))}px;top:${px(dy)}px"><b></b><small></small></span>`;
+          const [name, small] = [node.querySelector('b'), node.querySelector('small')];
+          name.textContent = words;
+          small.textContent = note;
+          if (!note) small.remove();
+          (scene ?? box).append(node);
+          studio.pin(node, { on }, { x, y, z });
+          node.dataset.pinned = '';
+          const [dot, slant, flat, text] = [...node.children];
+          tl.set(node, { autoAlpha: 0 }, 0).set(node, { autoAlpha: 1 }, when)
+            .fromTo(dot, { scale: 0 }, { scale: 1, duration: 0.28, ease: 'back.out(2.4)' }, when)
+            .fromTo(slant, { scaleX: 0 }, { scaleX: 1, duration: 0.2, ease: 'power2.in' }, when + 0.06)
+            .fromTo(flat, { scaleX: 0 }, { scaleX: 1, duration: 0.14, ease: 'power2.out' }, when + 0.26)
+            .fromTo(text, { opacity: 0, x: across * -14, y: across ? 0 : up * -14 }, { opacity: 1, x: 0, y: 0, duration: 0.3, ease: 'power3.out' }, when + (across ? 0.3 : 0.2));
+          if (until !== undefined) tl.to(node, { opacity: 0, duration: 0.18, ease: 'power1.in' }, until - 0.18).set(node, { autoAlpha: 0 }, until);
+          return node;
+        },
       };
 
       const clock = { t: 0 };
@@ -1339,7 +1638,8 @@
       const stick = (spots) => pins.forEach(({ nodes, dx, dy, near }, i) => {
         const [x, y, far, seen] = spots[i];
         for (const node of nodes) {
-          node.style.translate = seen ? `calc(${px(x * box.offsetWidth + dx)}px - 50%) calc(${px(y * box.offsetHeight + dy)}px - 50%)` : '-9999px 0';
+          const middled = node.dataset.pinned === undefined ? ' - 50%' : '';
+          node.style.translate = seen ? `calc(${px(x * box.offsetWidth + dx)}px${middled}) calc(${px(y * box.offsetHeight + dy)}px${middled})` : '-9999px 0';
           if (near) node.style.scale = String(Math.round((far || 1) ** -near * 1000) / 1000);
         }
       });
@@ -1360,7 +1660,7 @@
       box.append(picture);
       const starts = new Map();
       const spots = () => pins.map(({ on, point }) => {
-        const { x, y, far, seen } = made.where(clock.t, box.offsetWidth / box.offsetHeight, on.thing.index, on.names, point);
+        const { x, y, far, seen } = made.where(clock.t, box.offsetWidth / box.offsetHeight, on.thing.index, on.names, point, on.inside);
         // How much further away it is than at first.
         if (!starts.has(on)) starts.set(on, far);
         return [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5, Math.round((far / starts.get(on)) * 1e4) / 1e4, seen ? 1 : 0];
@@ -1401,10 +1701,21 @@
         await null;
         const { open } = await import(new URL('assets/vendor/stage.js', document.baseURI).href);
         const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src }) => ({ thing, part, src })));
-        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, tone, at });
-        things.forEach(({ name, parts, screens, spec }, i) => {
-          for (const part of [...[...parts.values()].flatMap((one) => one.names), ...(spec.kind === 'model' ? screens.map((one) => one.part) : [])]) {
-            if (!opened.parts[i].includes(part) && !/^\d+$/.test(part)) throw new Error(`${name} has no part called ${part}. It has ${opened.parts[i].join(', ')}.`);
+        const dust = dusts.map(({ from, to, grain, blocks, lift, count }) => ({ from, to, grain, blocks, lift, count }));
+        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, tone, sky, ground: ground && { folder: ground, tile }, dust, wobble, at });
+        // Parts go by the name they have here, whichever name their maker gave them.
+        things.forEach(({ name, parts, screens, paints, plays, spec }, i) => {
+          const known = (part) => {
+            const own = opened.called(i, part);
+            if (own === null && !/^\d+$/.test(part)) throw new Error(`${name} has no part called ${part}. It has ${opened.parts[i].slice(0, 60).join(', ') || 'none: it is in one piece. pieces: 12 takes it apart where nothing holds it together'}.`);
+            return own ?? part;
+          };
+          parts.forEach((part) => part.names.splice(0, 99, ...part.names.map(known)));
+          paints.forEach((one) => (one.names = one.names.map(known)));
+          if (spec.kind === 'model') screens.forEach((one) => (one.part = known(one.part)));
+          for (const { name: which } of plays) {
+            if (!opened.clips[i].length) throw new Error(`${name} has no movements of its own.`);
+            if (which && !opened.clips[i].some((clip) => clip.name === which)) throw new Error(`${name} can't do "${which}". It can do ${opened.clips[i].map((clip) => `"${clip.name}" (${Math.round(clip.seconds * 10) / 10} s)`).join(', ')}.`);
           }
         });
         made = opened;

@@ -15,6 +15,20 @@
 .kit-shot > img { object-fit: cover; }
 .kit-shot > img ~ img, .kit-shot > .kit-take ~ img { visibility: hidden; }
 
+/* The name of a thing in a studio, beside it. studio.label() makes it: a dot, a line, the word. */
+.kit-label { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--label, currentColor); font: 650 30px/1.15 var(--text, 'Inter', sans-serif); white-space: nowrap; }
+.kit-label > i { position: absolute; background: currentColor; }
+.kit-label > .dot { left: -.2em; top: -.2em; width: .4em; height: .4em; border-radius: 50%; }
+.kit-label > .slant { left: 0; top: -.035em; height: .07em; transform-origin: 0 50%; }
+.kit-label > .level { margin-top: -.035em; height: .07em; transform-origin: 0 50%; }
+.kit-label.left > .level { margin-left: 0; translate: -100% 0; transform-origin: 100% 50%; }
+.kit-label > span { position: absolute; display: grid; gap: .12em; align-content: center; height: 0; }
+.kit-label.left > span { translate: -100% 0; text-align: right; }
+.kit-label.over > span { justify-items: center; width: 0; align-content: end; padding-bottom: .5em; }
+.kit-label.under > span { justify-items: center; width: 0; align-content: start; padding-top: .5em; }
+.kit-label b { font-weight: inherit; }
+.kit-label small { font-size: .68em; font-weight: 450; opacity: .72; }
+
 /* A sheet of paper with a torn edge. kit.paper() gives it its edges. */
 .kit-paper { position: absolute; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .22)) drop-shadow(0 18px 26px rgba(0, 0, 0, .28)); }
 .kit-paper > .sheet { position: absolute; inset: 0; background: var(--paper, #f4eee1); }

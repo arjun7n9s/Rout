@@ -751,18 +751,21 @@ function shaped(home, ask) {
 }
 const about = ({ home, topic }) => shaped(home, { topic });
 
+/** A thing in a studio that nobody has done anything to. */
+const AT_REST = { parts: [], screens: [], apart: 0, hidden: false, paint: [], cut: null, burst: null, gone: 0, play: null, each: null, marks: [], way: null, field: null };
+
 /** Builds a model when there's a script for it, walks round it with a camera, and says what it has for parts. */
-async function model({ home, stage, code, src, out }) {
+async function model({ home, stage, code, src, out, pieces = 0, paint = null }) {
   const made = code ? await shaped(home, { code }) : null;
   if (made) {
     await write(src, new Blob([made.glb]));
   }
   const { open } = await import(beside(stage));
   const still = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1, glow: 1 };
-  const spec = { kind: 'model', src: beside(src), words: '', font: '', size: 1, round: 0, thick: 0, gloss: 0.4, deep: 0, bevel: 0, stuff: '', color: '', axis: '', set: [0, 0, 0], flat: false };
-  const light = { key: 1, rim: 1, fill: 1, warm: 0, turn: 0, exposure: 1, contrast: 1.06, bloom: 0, grain: 0, edge: 0 };
+  const spec = { kind: 'model', src: beside(src), words: '', font: '', size: 1, round: 0, thick: 0, gloss: 0.4, deep: 0, bevel: 0, stuff: '', color: '', axis: '', set: [0, 0, 0], flat: false, pieces, paints: [paint ?? { name: 'own', color: '', colors: [], lines: '', thick: 2, axis: 'y' }] };
+  const light = { key: 1, rim: 1, fill: 1, wall: 0, warm: 0, turn: 0, exposure: 1, contrast: 1.06, bloom: 0, grain: 0, edge: 0, fog: 0, skyTurn: 0, skyShown: 0 };
   let camera = {};
-  const studio = await open({ things: [spec], pictures: [], look: 'soft', floor: 'matte', back: '#e4e7ec', at: () => ({ camera, light: { ...light, turn: camera.turn }, things: [{ pose: still, parts: [], screens: [], apart: 0, hidden: false }] }) });
+  const studio = await open({ things: [spec], pictures: [], look: 'soft', floor: 'matte', back: '#e4e7ec', at: () => ({ camera, light: { ...light, turn: camera.turn }, things: [{ ...AT_REST, pose: still }], dust: [] }) });
   const { size, middle } = studio.box(0, []);
   const names = studio.parts[0];
   const [width, gap] = [1500, 8];
@@ -818,7 +821,7 @@ async function model({ home, stage, code, src, out }) {
   });
   await write(out, await sheet.convertToBlob({ type: 'image/jpeg', quality: 0.88 }));
   const round = (values) => values.map((value) => Math.round(value * 100) / 100);
-  return { size: round(size), parts: names.map((name) => ({ name, size: round(studio.box(0, [name]).size), middle: round(studio.box(0, [name]).middle) })), notes: made?.notes ?? '', tris: made?.parts.reduce((sum, { tris }) => sum + tris, 0) ?? 0 };
+  return { size: round(size), parts: names.map((name) => ({ name, size: round(studio.box(0, [name]).size), middle: round(studio.box(0, [name]).middle) })), notes: made?.notes ?? '', tris: made?.parts.reduce((sum, { tris }) => sum + tris, 0) ?? 0, clips: studio.clips[0].map(({ name, seconds }) => ({ name, seconds: Math.round(seconds * 10) / 10 })), left: studio.left[0] };
 }
 
 // ---- sheets ----------------------------------------------------------------------------------------------------------
