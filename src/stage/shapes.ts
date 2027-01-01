@@ -1,7 +1,7 @@
 // Simple things nobody has to look for: a ball, a block, a person, a key, a glass dome. Each is a few lines of numbers with
 // round edges, because nothing in the world has sharp ones, and its parts have names like those of any other model.
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, Group, LatheGeometry, Mesh, MeshPhysicalMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2,
+  BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshPhysicalMaterial, PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -95,6 +95,32 @@ async function printed({ words, font, ink }: ShapeLook, wide: number, high: numb
   const sheet = new Mesh(new PlaneGeometry(wide, high), material);
   sheet.name = 'words';
   return sheet;
+}
+
+/** A flat body with round corners, and in it a screen with a dark frame round it. It stands on its lower edge. */
+function slab(wide: number, high: number, deep: number, round: number, frame: number, stuff: Stuff): Mesh[] {
+  const outline = (w: number, h: number, r: number): Shape => {
+    const shape = new Shape();
+    shape.moveTo(-w / 2 + r, -h / 2);
+    for (const [x, y, from] of [[w / 2 - r, -h / 2 + r, -0.5], [w / 2 - r, h / 2 - r, 0], [-w / 2 + r, h / 2 - r, 0.5], [-w / 2 + r, -h / 2 + r, 1]] as const) {
+      shape.absarc(x, y, r, from * Math.PI, (from + 0.5) * Math.PI, false);
+    }
+    return shape;
+  };
+  const bevel = deep * 0.24;
+  const body = new ExtrudeGeometry(outline(wide - bevel * 2, high - bevel * 2, Math.max(0.001, round - bevel)), { depth: deep - bevel * 2, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 8, curveSegments: 32 });
+  body.translate(0, high / 2, -deep / 2 + bevel);
+  const sheet = (w: number, h: number, r: number, z: number): ExtrudeGeometry => {
+    const flat = new ExtrudeGeometry(outline(w, h, r), { depth: deep * 0.02, bevelEnabled: false, curveSegments: 32 });
+    flat.translate(0, high / 2, z);
+    return flat;
+  };
+  const edge = frame * 0.4;
+  return [
+    Object.assign(new Mesh(body, stuff()), { name: 'body' }),
+    Object.assign(new Mesh(sheet(wide - edge, high - edge, Math.max(0.001, round - edge / 2), deep / 2 - deep * 0.005), stuff('gloss', '#08090b')), { name: 'glass' }),
+    Object.assign(new Mesh(sheet(wide - frame * 2, high - frame * 2, Math.max(0.001, round - frame * 0.8), deep / 2 + deep * 0.022), stuff('gloss', '#0b0d12')), { name: 'screen' }),
+  ];
 }
 
 const SHAPES: Record<string, (look: ShapeLook, stuff: Stuff) => Promise<Mesh[]> | Mesh[]> = {
@@ -255,6 +281,55 @@ const SHAPES: Record<string, (look: ShapeLook, stuff: Stuff) => Promise<Mesh[]> 
     const sharp = head.toNonIndexed();
     sharp.computeVertexNormals();
     return [Object.assign(body, { name: 'shaft' }), Object.assign(new Mesh(sharp, stuff()), { name: 'head' })];
+  },
+  /** A clock on a wall: its case, a dial with twelve marks, and three hands that turn round its middle. words are the colours of the dial and of the thin hand. */
+  clock: ({ wide, high, deep, words, ink }, stuff) => {
+    const [r, middle] = [wide / 2, high / 2];
+    const [face, accent] = words.split(' ');
+    const upright = (mesh: Mesh, name: string, z: number): Mesh => {
+      mesh.geometry.rotateX(Math.PI / 2);
+      mesh.position.set(0, middle, z);
+      return Object.assign(mesh, { name });
+    };
+    const rim = r * 0.09;
+    const made = [
+      upright(new Mesh(turned([[0, 0], [r, 0, deep * 0.3], [r, deep, rim * 0.5], [r - rim, deep, rim * 0.3], [r - rim * 1.1, deep * 0.62], [0, deep * 0.62]], 160), stuff()), 'case', -deep / 2),
+      upright(new Mesh(turned([[0, 0], [r - rim * 1.05, 0], [r - rim * 1.05, deep * 0.03], [0, deep * 0.03]], 128), stuff('matte', face)), 'face', deep * 0.12),
+    ];
+    const front = deep * 0.16;
+    for (let i = 0; i < 12; i++) {
+      const large = i % 3 === 0;
+      const [w, h] = [r * (large ? 0.05 : 0.026), r * (large ? 0.16 : 0.1)];
+      const mark = new Mesh(new RoundedBoxGeometry(w, h, deep * 0.05, 3, w * 0.2), stuff('satin', ink));
+      const turn = (i / 12) * 2 * Math.PI;
+      const far = r - rim * 1.5 - h / 2;
+      mark.position.set(Math.sin(turn) * far, middle + Math.cos(turn) * far, front);
+      mark.rotation.z = -turn;
+      made.push(Object.assign(mark, { name: `mark ${i || 12}` }));
+    }
+    // Each hand points to twelve, with a short end behind the middle it turns round. The kit knows the same numbers.
+    ([['hour', 0.24, 0.05, 0.036, ink], ['minute', 0.37, 0.06, 0.026, ink], ['second', 0.4, 0.1, 0.01, accent]] as const).forEach(([name, long, back, thick, color], i) => {
+      const hand = new Mesh(new RoundedBoxGeometry(wide * thick, wide * (long + back), deep * 0.06, 3, Math.min(wide * thick, deep * 0.06) * 0.3), stuff('satin', color));
+      hand.position.set(0, middle + (wide * (long - back)) / 2, front + deep * (0.1 + i * 0.1));
+      made.push(Object.assign(hand, { name }));
+    });
+    const pin = new Mesh(new SphereGeometry(wide * 0.026, 48, 32), stuff('satin', accent));
+    pin.scale.z = 0.6;
+    pin.position.set(0, middle, front + deep * 0.34);
+    return [...made, Object.assign(pin, { name: 'pin' })];
+  },
+  /** Something flat with a screen on all of its front. */
+  tablet: ({ wide, high, deep, round }, stuff) => slab(wide, high, deep, round ?? wide * 0.05, wide * 0.035, stuff),
+  /** A screen on a foot. */
+  monitor: ({ wide, high, deep, round }, stuff) => {
+    const [screen, thick] = [wide * 0.58, wide * 0.022];
+    const neck = new Mesh(new RoundedBoxGeometry(wide * 0.11, high - screen + wide * 0.12, thick, 4, thick * 0.3), stuff());
+    neck.position.set(0, (high - screen + wide * 0.12) / 2, -thick * 1.1);
+    const foot = new Mesh(new RoundedBoxGeometry(wide * 0.34, thick * 0.7, deep, 4, thick * 0.3), stuff());
+    foot.position.y = thick * 0.35;
+    const front = slab(wide, screen, thick, round ?? wide * 0.012, wide * 0.012, stuff);
+    front.forEach((mesh) => (mesh.position.y += high - screen));
+    return [...front, Object.assign(neck, { name: 'neck' }), Object.assign(foot, { name: 'foot' })];
   },
   drop: ({ wide, high }, stuff) => {
     const r = wide / 2;

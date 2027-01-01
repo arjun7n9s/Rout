@@ -50,7 +50,8 @@ check('scenes are whole: their name, a timeline, moments to see, a poster, their
 });
 
 check('every example picture is used and credited', () => {
-  const code = readdirSync(FOLDER).filter((name) => name.endsWith('.html')).map((name) => readFileSync(`${FOLDER}/${name}`, 'utf8')).join('');
+  // The phone and the laptop are the kit's own: studio.device() knows them.
+  const code = [...readdirSync(FOLDER).filter((name) => name.endsWith('.html')).map((name) => `${FOLDER}/${name}`), 'resources/motion/starter/assets/vendor/kit.js'].map((path) => readFileSync(path, 'utf8')).join('');
   const credits = readFileSync('resources/motion/CREDITS.md', 'utf8');
   const spare = readdirSync(`${FOLDER}/stock`).filter((name) => !code.includes(name) || !credits.includes(name.replace(/(-cut|-depth)?\.\w+$/, '')));
   assert.deepEqual(spare, []);

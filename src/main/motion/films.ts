@@ -155,6 +155,8 @@ export interface Recipe {
 /** What Rout knows about a sound of the film: the part it plays, and when somebody speaks in it. */
 export interface KnownSound {
   role?: SoundPlan['role'];
+  /** For an effect: what it is. whoosh, hit, tick, … */
+  kind?: string;
   speech?: Span[];
   /** Every word in it, on its own clock. */
   words?: Spoken[];
@@ -166,9 +168,20 @@ export interface KnownSound {
 export async function bringStudio(folder: string): Promise<void> {
   const [built, own] = [join(app.getAppPath(), 'out', 'stage', 'stage.js'), join(folder, 'assets', 'vendor', 'stage.js')];
   const [current, here] = await Promise.all([built, own].map((path) => readFile(path, 'utf8').catch(() => null)));
-  if (current !== null && current !== here && existsSync(dirname(own))) {
+  if (!existsSync(dirname(own))) {
+    return;
+  }
+  if (current !== null && current !== here) {
     await writeWhole(own, current);
   }
+  // Two things nearly every film about something new needs: a phone and a laptop, for studio.device().
+  await Promise.all(['phone.glb', 'laptop.glb'].map(async (name) => {
+    const [from, to] = [join(motionResources(), 'craft', 'stock', name), join(folder, 'assets', 'vendor', name)];
+    const [given, there] = await Promise.all([from, to].map((path) => stat(path).catch(() => null)));
+    if (given && given.size !== there?.size) {
+      await cp(from, to);
+    }
+  }));
 }
 
 export class Film {

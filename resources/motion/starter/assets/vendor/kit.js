@@ -89,6 +89,42 @@
    */
   const apart = (node) => (gsap.getProperty(node, 'x'), node);
 
+  /**
+   * A piece of the scene's own page that is a picture on something in the studio: an app, a map, a dial. It goes on a shelf,
+   * where nobody sees it and everything in it goes on moving.
+   */
+  const shelves = new WeakMap();
+  const shelfOf = (node, name) => {
+    if (!shelves.has(node)) {
+      const canvas = document.createElement('canvas');
+      canvas.className = 'kit-shelf';
+      canvas.setAttribute('layoutsubtree', '');
+      const page = document.createElement('div');
+      page.className = 'kit-page';
+      (node.closest('[data-composition-id]') ?? document.body).append(canvas);
+      canvas.append(page);
+      page.append(document.createElement('div'));
+      page.firstElementChild.append(node);
+      shelves.set(node, { canvas, page, node, name });
+    }
+    return shelves.get(node);
+  };
+  /** An SVG of the scene as a file of its own, in the colours it has here. */
+  const fileOf = (node) => {
+    const copy = node.cloneNode(true);
+    const [own, other] = [node, copy].map((one) => [one, ...one.querySelectorAll('*')]);
+    own.forEach((one, i) => {
+      const style = getComputedStyle(one);
+      ['fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity'].forEach((name) => other[i].style.setProperty(name, style.getPropertyValue(name)));
+    });
+    const { width, height } = node.viewBox.baseVal;
+    const fine = 1600 / Math.max(width, height, 1);
+    Object.entries({ xmlns: 'http://www.w3.org/2000/svg', width: width * fine, height: height * fine }).forEach(([name, value]) => copy.setAttribute(name, value));
+    ['id', 'class', 'hidden'].forEach((name) => copy.removeAttribute(name));
+    copy.style.display = 'block';
+    return `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+  };
+
   /** Noise as a picture: paper fibres, film grain. */
   const noise = (frequency, contrast, seed, size = 420) => `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="3" seed="${seed}" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${contrast} 0 0 0 ${-contrast * 0.42}"/></filter><rect width="${size}" height="${size}" filter="url(#n)"/></svg>`,
@@ -1481,12 +1517,12 @@
             const { own: track, names: kept } = thing.parts.get(key);
             return moves(track, kept);
           },
-          /** A picture or a film on one of its parts. from: where the film starts, speed: how fast it runs. */
+          /** A picture or a film on one of its parts, or '#map', a piece of this scene's page that goes on moving there. from: where the film starts, speed: how fast it runs. */
           screen(...how) {
             const when = typeof how[0] === 'number' ? how.shift() : 0;
             const part = kind === 'card' ? 'card' : how.shift();
             const [src, { from = 0, speed = 1 } = {}] = how;
-            thing.screens.push({ part, src, at: when, start: from, speed });
+            thing.screens.push({ part, src, at: when, start: from, speed, shelf: /^#/.test(src) ? laid(src) : null });
             thing.screens.sort((a, b) => a.at - b.at);
             return handle;
           },
@@ -1590,16 +1626,73 @@
         return handle;
       };
       const called = (src) => src.split('/').pop();
+      /** Something of the page that lies on a thing. In a take it is a part of the picture already, and only has to go. */
+      const laid = (src) => {
+        if (!taken) return shelfOf(one(src), src);
+        one(src).style.display = 'none';
+        return null;
+      };
       /** How wide, high and deep the simple things are when nobody says, for a longest side of one. */
       const SHAPES = {
         ball: [1, 1, 1], box: [1, 1, 1], can: [0.7, 1, 0.7], pill: [0.4, 1, 0.4], cone: [0.8, 1, 0.8], plate: [1, 0.08, 1], coin: [1, 1, 0.1], ring: [1, 1, 0.14],
         pipe: [0.5, 1, 0.5], dome: [0.72, 1, 0.72], person: [0.42, 1, 0.3], key: [1, 0.52, 1], arrow: [1, 0.5, 0.16], drop: [0.68, 1, 0.68],
+        clock: [1, 1, 0.12], tablet: [0.76, 1, 0.03], monitor: [1, 0.74, 0.24],
+      };
+      /** How far the hands of a clock reach from its middle, and behind it, as a share of how wide it is. */
+      const HANDS = { hour: [0.24, 0.05], minute: [0.37, 0.06], second: [0.4, 0.1] };
+      const DEVICES = {
+        // It was built lying down, and is shown standing.
+        phone: (how) => studio.model('assets/vendor/phone.glb', { size: 1.6, paint: 'own', set: [90, 0, 0], ...how }),
+        laptop: (how) => studio.model('assets/vendor/laptop.glb', { size: 2, paint: 'own', ...how }),
+        tablet: (how) => studio.shape('tablet', { size: 1.6, color: '#16181d', ...how }),
+        monitor: (how) => studio.shape('monitor', { size: 2, color: '#16181d', ...how }),
       };
 
       const studio = {
         model: (src, how = {}) => add('model', called(src), { src }, how),
         card: (src, { from = 0, speed = 1, ...how } = {}) => add('card', called(src), { src }, how).screen(src, { from, speed }),
-        solid: (from, how = {}) => (typeof from === 'string' ? add('solid', called(from), { src: from }, how) : add('solid', `"${from.words}"`, { words: from.words, font: from.font ?? '800 Inter' }, how)),
+        /** '#pin' is an SVG of this scene, made solid. */
+        solid(from, how = {}) {
+          if (typeof from !== 'string') return add('solid', `"${from.words}"`, { words: from.words, font: from.font ?? '800 Inter' }, how);
+          if (!/^#/.test(from)) return add('solid', called(from), { src: from }, how);
+          const node = one(from);
+          if (!node.viewBox?.baseVal?.width) throw new Error(`${from} can't be made solid: it has to be an <svg> with a viewBox.`);
+          const src = fileOf(node);
+          node.style.display = 'none';
+          return add('solid', from, { src }, how);
+        },
+        /**
+         * Something with a screen, there at once: phone, tablet, laptop, monitor. screen is a picture, a film, or '#app', a piece of this scene's page.
+         *   const phone = studio.device('phone', { size: 1.8, screen: '#app' });  phone.part('screen') for the camera and labels
+         */
+        device(name, { screen = '', from = 0, speed = 1, ...how } = {}) {
+          if (!DEVICES[name]) throw new Error(`There is no device called ${name}. It is ${Object.keys(DEVICES).join(', ')}.`);
+          const handle = DEVICES[name](how);
+          return screen ? handle.screen('screen', screen, { from, speed }) : handle;
+        },
+        /**
+         * A clock whose hands know where they turn. time: '10:10:00'. tell(at, '10:25:30', { seconds: 2 }) turns them on to a time.
+         * hand('second').to(1, { rz: '-=6', seconds: 0.1 }) is one tick. face, ink and accent are the colours of the dial, the hands and the thin one.
+         */
+        clock({ size = 1, time = '10:10:00', color = '#20242c', face = '#f6f3ec', ink = '#15171c', accent = '#ff5a36', ...how } = {}) {
+          const turns = (text) => {
+            const [hours = 0, minutes = 0, rest = 0] = String(text).split(':').map(Number);
+            const all = hours * 3600 + minutes * 60 + rest;
+            return { hour: all / 120, minute: all / 10, second: all * 6 };
+          };
+          const handle = studio.shape('clock', { size, color, words: [face, accent].join(' '), ink, ...how });
+          const hand = (name) => {
+            if (!HANDS[name]) throw new Error(`A clock has the hands ${Object.keys(HANDS).join(', ')}.`);
+            const [long, back] = HANDS[name];
+            return handle.part(name, { hinge: [0, -(long - back) / 2 / (long + back), 0] });
+          };
+          const tell = (when, to, { seconds: long = 0, ease = 'power2.inOut' } = {}) => {
+            Object.entries(turns(to)).forEach(([name, angle]) => hand(name).to(when, { rz: -angle, seconds: long, ease }));
+            return when + long;
+          };
+          tell(0, time);
+          return Object.assign(handle, { hand, tell });
+        },
         /**
          * A simple thing that is there at once: ball, box, can, pill, cone, plate, coin, ring, pipe, dome, person, key, arrow, drop. size is its longest side, or give
          * wide, high and deep in metres. edge: how round its edges are, wall: how thick a ring or a pipe is. words stand on a key, a coin or a box, in the colour ink.
@@ -1795,23 +1888,28 @@
       };
       // While it plays there is time for a few pictures. When it stands still, for all of them. What nobody sees isn't drawn.
       let [few, waiting, resting, winding] = [0, false, 0, false];
+      const wind = () => {
+        if (winding) return;
+        winding = true;
+        made.ready(clock.t).then((moved) => {
+          winding = false;
+          if (moved) soon();
+        });
+      };
       const soon = () => {
         if (!made || window.__kitPictures) return;
         clearTimeout(resting);
         if (!waiting) {
           waiting = true;
-          queueMicrotask(() => {
+          queueMicrotask(async () => {
+            // A page on a screen comes first: the browser paints it with its next frame, and then one drawing has both.
+            const pages = shown() && made.stale();
+            if (pages) await made.ready(clock.t);
             waiting = false;
             if (!shown()) return;
             if (few) paint(few);
             else few = measured();
-          });
-        }
-        if (!winding) {
-          winding = true;
-          made.ready(clock.t).then((moved) => {
-            winding = false;
-            if (moved) soon();
+            if (!pages) wind();
           });
         }
         resting = setTimeout(() => {
@@ -1833,7 +1931,7 @@
         await null;
         if (!window.__kitPictures) await inTurn(need);
         const { open } = await import(new URL('assets/vendor/stage.js', document.baseURI).href);
-        const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src }) => ({ thing, part, src })));
+        const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src, shelf }) => ({ thing, part, src, shelf })));
         const dust = dusts.map(({ from, to, grain, blocks, lift, count }) => ({ from, to, grain, blocks, lift, count }));
         const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, tone, sky, ground: ground && { folder: ground, tile }, dust, wobble, at });
         // Parts go by the name they have here, whichever name their maker gave them.
@@ -1860,7 +1958,7 @@
         await made.ready(clock.t);
         paint(window.__kitPictures);
         return spots();
-      } });
+      }, cover: () => (Number(getComputedStyle(box).opacity) > 0.05 && shown() ? made.cover(clock.t, box.offsetWidth / box.offsetHeight) : null) });
       ready.catch((error) => console.error(error.message));
       tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: soon }, 0);
       return studio;
