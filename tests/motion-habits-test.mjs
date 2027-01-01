@@ -1,6 +1,6 @@
 // What gives a film away as machine-made. Usage: node --import ./tests/ts-hooks.mjs tests/motion-habits-test.mjs
 import assert from 'node:assert/strict';
-import { aboutAir, aboutJoins, aboutKickers, aboutManners, aboutScript, aboutVoice, inTheMiddle, metronome, wornMusic, wornOut } from '../src/main/motion/habits.ts';
+import { aboutAir, aboutHeadlines, aboutJoins, aboutKickers, aboutManners, aboutScript, aboutVoice, headlineOf, headlinesSoFar, inTheMiddle, metronome, wornMusic, wornOut } from '../src/main/motion/habits.ts';
 
 assert.deepEqual(wornOut("In today's fast-paced world, let's dive in. It's not just a phone, it's a revolution."), ["in today's fast-paced world", "let's dive in", "it's not just a phone, it's"]);
 assert.equal(aboutScript('Your phone never tells anyone where it is. It only listens. Four satellites, and it knows.'), '');
@@ -65,3 +65,15 @@ assert.deepEqual(aboutManners(page("tl.fromTo('#a', { scale: 0.9 }, { scale: 1 }
 assert.match(aboutManners(page('', 'Growth 🚀')).join(), /🚀: an emoji/);
 assert.match(aboutManners(page('kit.captions(tl, host, words, { max: 1 });')).join(), /one word at a time/);
 console.log('PASS  bounces, things out of nothing, emojis and flashing captions are weighed');
+
+const talk = (n, x, size = 80) => ({ time: n, size: [1920, 1080], lines: [{ ...line(`Line ${n}`, x, 300), size }, line('a caption', 700, 980)] });
+assert.equal(headlineOf(talk(1, 120)), 'Line 1');
+assert.equal(headlineOf(talk(1, 700)), '');
+assert.equal(headlineOf(talk(1, 120, 300)), '');
+const frames = (headed) => Array.from({ length: 12 }, (_, n) => talk(n, n < headed ? 120 : 700));
+assert.match(aboutHeadlines(frames(6)), /A headline stands beside the thing in 6 of 12 frames \(“Line 0”, “Line 1”/);
+assert.equal(aboutHeadlines(frames(3)), '');
+assert.match(headlinesSoFar(['You are here.', '', 'One distance', undefined], 'You are here.'), /2 of the 3 scenes that stand/);
+assert.equal(headlinesSoFar(['You are here.', undefined], 'You are here.'), '');
+assert.equal(headlinesSoFar(['You are here.', 'One', ''], ''), '');
+console.log('PASS  a voice with a headline beside every thing is a talk with slides');

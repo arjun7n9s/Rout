@@ -144,6 +144,35 @@ export function aboutKickers(stills: ReadStill[], width: number, least = 3): str
   return found.size >= least ? `${[...found].slice(0, 4).join(', ')}: a small line in capitals with a big one under it${found.size > 2 ? `, ${found.size} times` : ''}. That is the head of a slide, and it makes everything beside it one. No line above, no line below, no bar: one line of two to five words, in another place in every scene, or none, and the name on the thing itself (studio.label).` : '';
 }
 
+/**
+ * The large line that stands beside the thing, in the words of the still: what a slide has. Type that fills the frame is a
+ * picture of its own, and what runs along the bottom are captions.
+ */
+export function headlineOf({ lines, size }: ReadStill, film: [number, number] = [1920, 1080]): string {
+  const [width, height] = size ?? film;
+  const beside = lines.filter(({ size: type, box: [x, y, wide] }) => type > height * 0.045 && type < height * 0.16 && y < height * 0.72 && wide < width * 0.5 && (x + wide < width * 0.56 || x > width * 0.44));
+  return beside.sort((a, b) => b.size - a.size)[0]?.text ?? '';
+}
+
+/** How much of a film in which somebody speaks may have a headline in it. In good explainers it is one frame in ten. */
+const HEADED = 0.34;
+
+/** Words beside the thing, frame after frame, while a voice says them. */
+export function aboutHeadlines(stills: ReadStill[], film?: [number, number]): string {
+  const headed = stills.map((still) => headlineOf(still, film)).filter(Boolean);
+  if (stills.length < 8 || headed.length <= stills.length * HEADED) {
+    return '';
+  }
+  return `A headline stands beside the thing in ${headed.length} of ${stills.length} frames (${[...new Set(headed)].slice(0, 4).map((one) => `“${one.slice(0, 24)}”`).join(', ')}), and the voice says it at the same time. That is a talk with slides. In the explainers people watch to the end it is one frame in ten: keep the two or three words that add something the voice doesn't say, put a name or a number on the thing itself (studio.label, a screen, a sign, a ruler), and give the room to the thing.`;
+}
+
+/** The same while the film is still being made: which of its scenes have one. least: how many scenes have to stand. */
+export function headlinesSoFar(scenes: Array<string | undefined>, own: string, least = 3): string {
+  const known = scenes.filter((one): one is string => one !== undefined);
+  const headed = known.filter(Boolean);
+  return own && known.length >= least && headed.length > known.length * HEADED ? `“${own.slice(0, 30)}” stands beside the thing, and the voice says it too. ${headed.length} of the ${known.length} scenes that stand have such a headline: a talk with slides. Take it out here, or put it on the thing itself (studio.label, a screen, a sign), and let the thing be large.` : '';
+}
+
 /** What a page does that everybody has seen: things that bounce, come out of nothing, or smile. */
 export function aboutManners(html: string): string[] {
   const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(([, code]) => code).join('\n');
