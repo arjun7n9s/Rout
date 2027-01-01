@@ -94,8 +94,17 @@
    * where nobody sees it and everything in it goes on moving.
    */
   const shelves = new WeakMap();
+  /** A whole room with a studio of its own in it: it may be the picture first, and turn out to be on a screen later. */
+  const isRoom = (node) => Boolean(node.querySelector?.('.kit-stage')) && node.checkVisibility({ visibilityProperty: true });
   const shelfOf = (node, name) => {
     if (!shelves.has(node)) {
+      let twin = null;
+      if (isRoom(node)) {
+        const { left, top, width, height, zIndex } = getComputedStyle(node);
+        twin = Object.assign(document.createElement('canvas'), { className: 'kit-twin' });
+        Object.assign(twin.style, { left, top, width, height, zIndex });
+        node.before(twin);
+      }
       const canvas = document.createElement('canvas');
       canvas.className = 'kit-shelf';
       canvas.setAttribute('layoutsubtree', '');
@@ -105,7 +114,7 @@
       canvas.append(page);
       page.append(document.createElement('div'));
       page.firstElementChild.append(node);
-      shelves.set(node, { canvas, page, node, name });
+      shelves.set(node, { canvas, page, node, name, twin });
     }
     return shelves.get(node);
   };
@@ -1291,14 +1300,14 @@
      * Names beside things: studio.label(2, heart.part('aorta'), 'Aorta', { side: 'right', far: 170, until: 5 });
      * A real place: sky: 'assets/x.hdr', skyTurn, skyShown, ground: 'assets/wood', tile: 2 (find kinds sky and ground). fog: 0 to 1, for depth in large scenes.
      */
-    stage(tl, what, { look = 'soft', floor = 'matte', back, tone, step = 'still', paint: painted = 'own', colors: palette = [], lines = '', thick = 2.2, wobble = 0, sky = null, ground = null, tile = 2, ...given } = {}) {
+    stage(tl, what, { look = 'soft', floor = 'matte', back, tone, lamps = null, step = 'still', paint: painted = 'own', colors: palette = [], lines = '', thick = 2.2, wobble = 0, sky = null, ground = null, tile = 2, ...given } = {}) {
       const box = one(what);
       const scene = box.closest('[data-composition-id]');
       const seconds = Number(scene?.dataset.duration ?? 10);
       const grounds = { soft: '#eceff3', dark: '#0b0c10', lamp: '#0d0a08', sun: '#e9b872', neon: '#08070d' };
       if (!grounds[look]) throw new Error(`There is no look called ${look}. It is ${Object.keys(grounds).join(', ')}.`);
       const day = look === 'soft' || look === 'sun';
-      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: sky ? 0 : 1, rim: sky ? 0 : 1, fill: 1, wall: 0, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35, fog: 0, skyTurn: 0, skyShown: 1 }, given);
+      const camera = numbers('The studio', { turn: 0, tilt: 8, far: 5, x: 0, y: 0.6, z: 0, lens: 50, roll: 0, blur: 8, hand: 0, key: sky ? 0 : 1, rim: sky ? 0 : 1, fill: 1, wall: 0, warm: 0, lamp: 0, exposure: 1, contrast: 1.06, bloom: day ? 0 : 0.2, grain: 0.14, edge: day ? 0.1 : 0.35, fringe: 0, brush: 0, fog: 0, skyTurn: 0, skyShown: 1 }, given);
       const [things, focuses, pins, dusts] = [[], [], [], []];
       const radians = (degrees) => (degrees * Math.PI) / 180;
       const placing = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1 };
@@ -1374,15 +1383,20 @@
           marks: marks.filter(({ at }) => t + 0.0001 >= at).map(({ which, color, at, long }) => ({ which, color, much: long ? soft((t - at) / long) : 1 })),
           way: route ? { points: route.points(t), from: own.value('gone', t), to: own.value('drawn', t), run: own.value('run', t), thick: own.value('thick', t), light: own.value('light', t) } : null,
           field: rule ? rule(t) : null,
+          host: thing.spec.host ? t : null,
         };
       };
       /** Where the middle of a thing or a part is, or a place on it, wherever it has gone. */
       const middle = ({ thing, names, inside }, t) => made.spot(nowOf(thing, t), thing.index, names, inside);
-      const at = (t) => {
+      /** Where the camera is, and where it looks. */
+      const eyeAt = (t) => {
         const now = Object.fromEntries(camera.names.map((name) => [name, camera.value(name, t)]));
         const [turn, tilt] = [radians(now.turn), radians(now.tilt)];
+        return { now, turn, tilt, eye: [now.x + now.far * Math.sin(turn) * Math.cos(tilt), Math.max(0.03, now.y + now.far * Math.sin(tilt)), now.z + now.far * Math.cos(turn) * Math.cos(tilt)] };
+      };
+      const at = (t) => {
+        const { now, turn, tilt, eye } = eyeAt(t);
         const aim = [now.x, now.y, now.z];
-        const eye = [now.x + now.far * Math.sin(turn) * Math.cos(tilt), Math.max(0.03, now.y + now.far * Math.sin(tilt)), now.z + now.far * Math.cos(turn) * Math.cos(tilt)];
         if (now.hand) {
           // A hand turns the camera, and what it looks at slides away by how far off it is. It also moves it, a little.
           const [aside, up, over, dx, dy] = held(step, t, 3).map((much) => (much * now.hand) / 1000);
@@ -1404,13 +1418,13 @@
         const focus = aim.reduce((sum, value, i) => sum + ((value - eye[i]) / far) * (sharp[i] - eye[i]), 0);
         return {
           camera: { x: eye[0], y: eye[1], z: eye[2], tx: aim[0], ty: aim[1], tz: aim[2], lens: now.lens, roll: now.roll, blur: now.blur, focus: Math.max(0.05, focus) },
-          light: { key: now.key, rim: now.rim, fill: now.fill, wall: now.wall, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge, fog: now.fog, skyTurn: now.skyTurn, skyShown: now.skyShown },
+          light: { key: now.key, rim: now.rim, fill: now.fill, wall: now.wall, warm: now.warm, turn: now.lamp, exposure: now.exposure, contrast: now.contrast, bloom: now.bloom, grain: now.grain, edge: now.edge, fringe: now.fringe, brush: now.brush, fog: now.fog, skyTurn: now.skyTurn, skyShown: now.skyShown },
           things: things.map((thing) => nowOf(thing, t)),
           dust: dusts.map(({ at: from, long }) => Math.min(1, Math.max(0, (t - from) / long))),
         };
       };
 
-      const PAINTS = ['own', 'palette', 'clay', 'flat', 'ink', 'blueprint', 'xray', 'ramp', 'dark', 'gold', 'chrome', 'steel', 'copper', 'glass', 'frost', 'glow', 'matte', 'satin', 'gloss'];
+      const PAINTS = ['own', 'palette', 'clay', 'flat', 'comic', 'ink', 'blueprint', 'xray', 'ramp', 'dark', 'gold', 'chrome', 'steel', 'copper', 'glass', 'frost', 'glow', 'matte', 'satin', 'gloss'];
       const spreading = { up: [0, 1, 0], down: [0, -1, 0], right: [1, 0, 0], left: [-1, 0, 0], front: [0, 0, 1], back: [0, 0, -1] };
       /** A paint with everything it needs to know. */
       const dressed = (want, how = {}) => {
@@ -1462,7 +1476,7 @@
         return ranks;
       };
 
-      const add = (kind, name, spec, { size = 1, round = 0.025, thick: width = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, paint = kind === 'model' ? painted : 'own', pieces = 0, without = [], ground: kept = false, many = null, ...pose }, more = {}) => {
+      const add = (kind, name, spec, { size = 1, round = 0.025, thick: width = 0.012, gloss = 0.4, deep = 0.25, bevel = 0.025, stuff = 'satin', color = '', axis = '', set = [0, 0, 0], flat = false, part = null, cuts = null, paint = kind === 'model' || kind === 'host' || (kind === 'shape' && painted === 'comic') ? painted : 'own', pieces = 0, without = [], ground: kept = false, many = null, ...pose }, more = {}) => {
         const spots = many && spread(many);
         const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0, ...(kind === 'card' ? { page: 1 } : {}), ...(spots ? { count: spots.length } : {}), ...more.starts }, pose);
         const thing = {
@@ -1629,7 +1643,7 @@
       /** Something of the page that lies on a thing. In a take it is a part of the picture already, and only has to go. */
       const laid = (src) => {
         if (!taken) return shelfOf(one(src), src);
-        one(src).style.display = 'none';
+        if (!isRoom(one(src))) one(src).style.display = 'none';
         return null;
       };
       /** How wide, high and deep the simple things are when nobody says, for a longest side of one. */
@@ -1637,7 +1651,13 @@
         ball: [1, 1, 1], box: [1, 1, 1], can: [0.7, 1, 0.7], pill: [0.4, 1, 0.4], cone: [0.8, 1, 0.8], plate: [1, 0.08, 1], coin: [1, 1, 0.1], ring: [1, 1, 0.14],
         pipe: [0.5, 1, 0.5], dome: [0.72, 1, 0.72], person: [0.42, 1, 0.3], key: [1, 0.52, 1], arrow: [1, 0.5, 0.16], drop: [0.68, 1, 0.68],
         clock: [1, 1, 0.12], tablet: [0.76, 1, 0.03], monitor: [1, 0.74, 0.24],
+        room: [1, 0.43, 0.72], sofa: [1, 0.42, 0.46], desk: [1, 0.53, 0.5], table: [1, 0.53, 0.55], chair: [0.52, 1, 0.56], stool: [0.6, 1, 0.6], lamp: [0.62, 1, 0.3],
+        board: [1, 0.92, 0.32], rug: [1, 0.006, 0.66], shelf: [0.62, 1, 0.16], crate: [1, 0.9, 0.9], plant: [0.72, 1, 0.72], tv: [1, 0.86, 0.5], frame: [1, 0.72, 0.03],
       };
+      /** Furniture is as large as furniture is, when nobody says. */
+      const SIZES = { room: 7, sofa: 2.05, desk: 1.4, table: 1.4, chair: 0.9, stool: 0.55, lamp: 0.52, board: 1.95, rug: 2.8, shelf: 1.9, crate: 0.5, plant: 0.9, tv: 0.9, frame: 0.7 };
+      /** How high one sits there, as a share of how high it is. */
+      const SEATS = { sofa: 0.56, chair: 0.55, stool: 1, crate: 1, table: 1, desk: 1 };
       /** How far the hands of a clock reach from its middle, and behind it, as a share of how wide it is. */
       const HANDS = { hour: [0.24, 0.05], minute: [0.37, 0.06], second: [0.4, 0.1] };
       const DEVICES = {
@@ -1694,18 +1714,152 @@
           return Object.assign(handle, { hand, tell });
         },
         /**
+         * Somebody who tells it: a drawn figure with big hands, eyes and no mouth, built here. size is how tall he is. Left and right are those of the picture.
+         *   const sam = studio.host({ size: 1.7, x: 0.3, hair: 'curls', top: 'hood', extras: ['glasses'], colors: { top: '#e8563a', hair: '#2b2320' }, sits: sofa });
+         *   sam.talks();                                    he acts to every word that is spoken in this scene, all by himself
+         *   sam.pose(said('tiny'), 'small');                what you ask for goes before that. hand: 'left', seconds: 0.4 for a slow one
+         *   sam.pose(said('here'), 'point', { to: board });  sam.pose(2, 'grab', { to: board.side('right') }): his arm gets as long as it has to
+         *   sam.face(3, 'sad');  sam.looks(4, board);  sam.looks(5) is back at you;  sam.sits(6, 0.44, 'cross');  sam.stands(7)
+         * hair: curls, tufts, short, bob, long, bun, puffs, cap, beanie, none. top: tee, long, hood. extras: glasses, headphones, headband, scarf, backpack.
+         * colors: skin, hair, top, sleeve, legs, shoe, sole, accent, eyes. His parts: head, chest, left hand, right hand, left foot, right foot.
+         */
+        host({ size = 1.7, hair = 'curls', top = 'tee', extras = [], colors: wears = {}, sits = null, ...how } = {}) {
+          const KNOWN = { hair: ['curls', 'tufts', 'short', 'bob', 'long', 'bun', 'puffs', 'cap', 'beanie', 'none'], top: ['tee', 'long', 'hood'], extras: ['glasses', 'headphones', 'headband', 'scarf', 'backpack'], colors: ['skin', 'hair', 'top', 'sleeve', 'legs', 'shoe', 'sole', 'accent', 'eyes'] };
+          Object.entries({ hair: [hair], top: [top], extras, colors: Object.keys(wears) }).forEach(([what, ones]) => ones.filter((one) => !KNOWN[what].includes(one)).forEach((one) => {
+            throw new Error(`A host has no ${what} called ${one}. There is ${KNOWN[what].join(', ')}.`);
+          }));
+          const acts = [];
+          // On a sofa he sits where one sits on it, and looks where it looks. x and z move him from there.
+          let high = sits;
+          if (sits?.on) {
+            const { own, spec } = sits.on.thing;
+            const share = SEATS[spec.shape?.name];
+            if (!share) throw new Error(`Nobody can sit on ${sits.on.thing.name}. One sits on ${Object.keys(SEATS).join(', ')}, or at a height in metres: sits: 0.45.`);
+            const [px, pz, turn] = ['x', 'z', 'ry'].map((name) => own.value(name, 0));
+            const [dx, dz] = [how.x ?? 0, (how.z ?? 0) + spec.shape.deep * (spec.shape.name === 'sofa' ? 0.16 : 0.05)];
+            const [sin, cos] = [Math.sin(radians(turn)), Math.cos(radians(turn))];
+            Object.assign(how, { x: px + dx * cos + dz * sin, z: pz - dx * sin + dz * cos, ry: turn + (how.ry ?? 0) });
+            high = own.value('y', 0) + share * spec.shape.high;
+          }
+          const handle = add('host', 'The host', { host: { hair, top, extras, colors: wears, acts, you: (t) => eyeAt(t).eye } }, { size, ...how });
+          const goal = (to) => (!to ? null : Array.isArray(to) ? () => to : (t) => middle(to.on, t));
+          const act = (when, what, more) => (acts.push({ at: when, do: what, ...more }), when + (more.seconds ?? 0));
+          const seat = (high) => Number(high) / size;
+          if (sits !== null) act(-1, 'stand', { name: 'sit', seat: seat(high) });
+          return Object.assign(handle, {
+            /** A pose, there on the moment you name. Each stays until the next. */
+            pose(when, name, { to = null, hand = '', seconds: long } = {}) {
+              if (['point', 'grab', 'foot'].includes(name) && !to) throw new Error(`${name} needs to: a thing, a part, a place. host.pose(2, '${name}', { to: board }).`);
+              return act(when, 'pose', { name, to: goal(to), hand, seconds: long });
+            },
+            face: (when, name, { seconds: long } = {}) => act(when, 'face', { name, seconds: long }),
+            /** He looks at it, and with nothing named at you. */
+            looks: (when, to = null, { seconds: long } = {}) => act(when, 'look', { to: goal(to), seconds: long }),
+            sits: (when, high = 0.44, name = 'sit', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: seat(high), seconds: long }),
+            stands: (when, name = 'stand', { seconds: long = 0.2 } = {}) => act(when, 'stand', { name, seat: 0, seconds: long }),
+            /**
+             * He talks with his hands to what is said: a pose on words that mean one, and on those that count, each held until the next.
+             * about: what he points at when it says "this" or "here". lively: 0 is calm, 1 can't sit still. words: of his own, [['When', 0.1, 0.3], …].
+             */
+            talks({ from = 0, to: until = seconds, about = null, lively = 0.6, seed = 1, words = null } = {}) {
+              return act(from, 'talk', { words: words ?? kit.said(), until, to: goal(about), lively, seed });
+            },
+          });
+        },
+        /**
          * A simple thing that is there at once: ball, box, can, pill, cone, plate, coin, ring, pipe, dome, person, key, arrow, drop. size is its longest side, or give
          * wide, high and deep in metres. edge: how round its edges are, wall: how thick a ring or a pipe is. words stand on a key, a coin or a box, in the colour ink.
+         * A place to be in, as large as such things are: room, sofa, desk, table, chair, stool, lamp, board, rug, shelf, crate, plant, tv, frame. shades: their colours, the main one first.
+         *   studio.shape('room', { walls: 'wood', floor: 'wood', roof: 'slant', window: 'right' })      walls: wood, plain, brick, tiles. roof: slant, flat, none. It is open in front: floor: 'none' for the studio
+         *   studio.shape('tv', { x: -1 }).screen('screen', '#show');  studio.shape('frame').screen('picture', 'assets/x.webp')
          */
-        shape(name, { size, wide, high, deep, edge = null, wall = null, words = '', font = '700 Inter', ink = '#15171c', ...how } = {}) {
+        shape(name, { size, wide, high, deep, edge = null, wall = null, words = '', font = '700 Inter', ink = '#15171c', shades = null, walls, floor: ground, roof, window: pane, ...how } = {}) {
           const like = SHAPES[name];
           if (!like) throw new Error(`There is no shape called ${name}. It is ${Object.keys(SHAPES).join(', ')}.`);
           const given = [wide, high, deep];
           const known = given.filter((one) => one !== undefined);
+          if (!known.length) size ??= SIZES[name];
           // A beam is as deep as it is high. Everything else keeps its shape.
           const rest = name === 'box' && known.length ? () => Math.min(...known) : (i) => like[i] * (size ?? (known.length ? Math.max(...given.map((one, k) => (one === undefined ? 0 : one / like[k]))) : 1));
           const [w, h, d] = given.map((one, i) => one ?? rest(i));
-          return add('shape', `The ${name}`, { shape: { name, wide: w, high: h, deep: d, round: edge, thick: wall, words: String(words), font, ink } }, { size: Math.max(w, h, d), ...how });
+          const having = Object.fromEntries(Object.entries({ walls, floor: ground, roof, window: pane }).filter(([, value]) => value !== undefined));
+          return add('shape', `The ${name}`, { shape: { name, wide: w, high: h, deep: d, round: edge, thick: wall, words: String(words), font, ink, colors: shades ?? [how.color].filter(Boolean), with: having } }, { size: Math.max(w, h, d), ...how });
+        },
+        /**
+         * A blackboard, and somebody who draws on it: each drawing is an <svg> or any other piece of this scene's page, in strokes of chalk.
+         *   const board = studio.board({ x: -1, ry: 14 });
+         *   board.draw(said('satellite'), '#satellite');             there at once, on the word, and what was there before is gone
+         *   board.draw(4, '#orbit', { seconds: 0.5, add: true });    drawn stroke by stroke, beside what is there.  board.wipe(6)
+         */
+        board({ wide = SIZES.board, high, deep, shades = null, chalk = '#f2efe4', ...how } = {}) {
+          const handle = studio.shape('board', { wide, high, deep, shades, ...how });
+          const { wide: w, high: h } = handle.on.thing.spec.shape;
+          const slate = document.createElement('div');
+          slate.className = 'kit-slate';
+          slate.id = `slate-${things.length}-${Math.round(w * 100)}`;
+          Object.assign(slate.style, { width: '1500px', height: `${Math.round((1500 * h * 0.56) / (w * 0.9))}px`, color: chalk, backgroundColor: shades?.[1] ?? '#1d3a2c' });
+          // It has been wiped many times with a dry sponge, in bows, and the lamp falls on it from above.
+          const chance = dice(things.length * 41 + 5);
+          const bows = Array.from({ length: 26 }, () => {
+            const [x, y, far, turn] = [chance() * 1500, 120 + chance() * 900, 160 + chance() * 320, -2.6 + chance() * 1.1];
+            const [from, to] = [turn, turn + 0.7 + chance() * 1.1].map((a) => `${px(x + Math.cos(a) * far)} ${px(y + Math.sin(a) * far * 0.7)}`);
+            return `<path d="M${from} A${px(far)} ${px(far * 0.7)} 0 0 1 ${to}" stroke-width="${px(26 + chance() * 60)}" opacity="${px(0.03 + chance() * 0.07)}"/>`;
+          });
+          const dust = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" preserveAspectRatio="none"><filter id="s" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".022 .05" numOctaves="3" seed="6"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -3.2 2.3" result="n"/><feGaussianBlur in="SourceGraphic" stdDeviation="5"/><feComposite in2="n" operator="in"/></filter><g fill="none" stroke="#e9f2ea" stroke-linecap="round" filter="url(#s)">${bows.join('')}</g></svg>`)}")`;
+          slate.style.backgroundImage = `radial-gradient(ellipse at 44% 16%, rgba(255,255,255,.17), rgba(255,255,255,.02) 52%, rgba(0,0,0,.4) 100%), ${dust}, ${noise('.7', 0.5, 9)}`;
+          slate.style.backgroundSize = '100% 100%, 100% 100%, 420px 420px';
+          (scene ?? box).append(slate);
+          // Chalk slips where the slate is rough, and leaves holes.
+          const holes = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".16 .2" numOctaves="3" seed="8" stitchTiles="stitch"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -7.5 5.05"/></filter><rect width="420" height="420" filter="url(#n)"/></svg>')}")`;
+          /** A line as a hand draws it: never quite straight, and gone over once more where it wasn't good enough. */
+          const byHand = (shape, seed) => {
+            const d = shape.getAttribute('d') ?? '';
+            if (/m/.test(d) || !shape.getTotalLength) return;
+            const chance = dice(seed * 97 + 11);
+            const drawn1 = (/M/.test(d) ? d.match(/M[^M]*/g) : ['']).map((piece) => {
+              const one = piece ? svg('path', { d: piece }) : shape;
+              const long = one.getTotalLength();
+              const count = Math.max(2, Math.round(long / 16));
+              const [a, b, wide, slow] = [chance() * 9, chance() * 9, 1.5 + chance() * 1.3, 0.021 + chance() * 0.012];
+              const spots = Array.from({ length: count + 1 }, (_, i) => {
+                const far = (i / count) * long;
+                const { x, y } = one.getPointAtLength(far);
+                return [x + (Math.sin(far * slow + a) + Math.sin(far * slow * 2.7 + b) * 0.5) * wide + (chance() - 0.5) * 1.3, y + (Math.cos(far * slow * 1.2 + b) + Math.sin(far * slow * 3.1 + a) * 0.5) * wide + (chance() - 0.5) * 1.3];
+              });
+              return spots.map(([x, y], i) => `${i ? 'L' : 'M'}${px(x)} ${px(y)}`).join('');
+            });
+            const made = svg('path', { d: drawn1.join('') });
+            for (const { name, value } of shape.attributes) if (!/^(d|x|y|width|height|rx|ry|r|cx|cy|x1|y1|x2|y2|points|id)$/.test(name)) made.setAttribute(name, value);
+            if (shape.id) made.id = shape.id;
+            shape.replaceWith(made);
+          };
+          handle.screen('slate', `#${slate.id}`);
+          let drawn = [];
+          const wipe = (when) => {
+            drawn.forEach((node) => tl.set(node, { autoAlpha: 0 }, when));
+            drawn = [];
+            return when;
+          };
+          return Object.assign(handle, {
+            wipe,
+            draw(when, what, { seconds: long = 0, each = 0.06, add: beside = false, ease = 'power1.inOut' } = {}) {
+              if (!beside) wipe(when);
+              const nodes = all(what);
+              nodes.forEach((node) => {
+                node.removeAttribute('hidden');
+                node.classList.add('kit-chalk');
+                // Something else in the scene may have said where it goes: here it goes on the board.
+                Object.assign(node.style, { display: 'block', position: 'absolute', inset: '5% 6%', width: '88%', height: '90%', margin: '0', maskImage: holes, maskSize: '420px' });
+                slate.append(node);
+                [...node.querySelectorAll('path, line, polyline, polygon, circle, ellipse, rect')].filter((one) => getComputedStyle(one).stroke !== 'none').forEach((one, i) => byHand(one, i + 1));
+                tl.fromTo(node, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.001, immediateRender: true }, when);
+              });
+              drawn.push(...nodes);
+              if (!long) return when;
+              const strokes = nodes.flatMap((node) => [...node.querySelectorAll('path, line, polyline, polygon, circle, ellipse, rect')].filter((one) => getComputedStyle(one).stroke !== 'none'));
+              return strokes.length ? kit.draw(tl, strokes, when, { seconds: long, each, ease }) ?? when + long : when;
+            },
+          });
         },
         /** A line through points, each a place or a thing, a part, a spot on it, or a curve by a rule (s, t) => [x, y, z]. It isn't there until it is drawn. */
         line(points, { color = '#ffffff', thick: wide = 0.03, arrow = false, glow = day ? 0 : 1, dots = 0, ring = false, bend = 0, fine = 100 } = {}) {
@@ -1933,7 +2087,7 @@
         const { open } = await import(new URL('assets/vendor/stage.js', document.baseURI).href);
         const pictures = things.flatMap(({ screens }, thing) => screens.map(({ part, src, shelf }) => ({ thing, part, src, shelf })));
         const dust = dusts.map(({ from, to, grain, blocks, lift, count }) => ({ from, to, grain, blocks, lift, count }));
-        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, tone, sky, ground: ground && { folder: ground, tile }, dust, wobble, at });
+        const opened = await open({ things: things.map(({ spec }) => spec), pictures, look, floor, back: back === undefined ? grounds[look] : back, tone, lamps, sky, ground: ground && { folder: ground, tile }, dust, wobble, at });
         // Parts go by the name they have here, whichever name their maker gave them.
         things.forEach(({ name, parts, screens, paints, plays, spec }, i) => {
           const known = (part) => {
@@ -1956,7 +2110,8 @@
       // Rout's darkroom waits for these, and has each frame drawn in full.
       (window.__kitStages ??= []).push({ box, ready, settle: async () => {
         await made.ready(clock.t);
-        paint(window.__kitPictures);
+        // What nobody sees at the moment is drawn all the same, hardly: the cut to it may come a frame early.
+        paint(shown() ? window.__kitPictures : Math.min(3, window.__kitPictures));
         return spots();
       }, cover: () => (Number(getComputedStyle(box).opacity) > 0.05 && shown() ? made.cover(clock.t, box.offsetWidth / box.offsetHeight) : null) });
       ready.catch((error) => console.error(error.message));

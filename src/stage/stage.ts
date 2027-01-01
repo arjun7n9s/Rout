@@ -15,10 +15,11 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { dustOf, type Dust, scattered } from './dust';
 import { cutoutOf, isCutout, measure } from './cutouts';
 import { type Field, type FieldLook, fieldOf, type GlobeLook, globeOf } from './field';
+import { type Host, type HostLook, hostOf } from './host';
 import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
 import { type Page, pageOf, type Shelf } from './pages';
-import { DRAW_LINES, type Keep, keepAll, keyFrom, overPage, type Paint, paintOf, penOf, shadowOf, type Touch, touchOf, worked } from './paints';
+import { DRAW_LINES, type Keep, keepAll, keyFrom, lampColors, overPage, type Paint, paintOf, penOf, rimFrom, shadowOf, tall, type Touch, touchOf, worked } from './paints';
 import { breakUp, groundsIn, partsOf, pullPieces, type Shard } from './pieces';
 import { ROLLS, type ShapeLook, shapeOf } from './shapes';
 
@@ -76,11 +77,13 @@ export interface ThingNow {
   way: LineNow | null;
   /** A field: how high each is, its colour from 0 to 1, its size, and how far it has gone sideways. */
   field: { high: Float32Array; tint: Float32Array; size: Float32Array | null; aside: Float32Array | null } | null;
+  /** A host: the moment he acts. */
+  host?: number | null;
 }
 
 export interface ThingSpec {
-  /** A GLB with named parts, a picture that floats like a pane of glass, or something flat made solid: a logo, words. A simple shape, a line, a field, a globe. */
-  kind: 'model' | 'card' | 'solid' | 'shape' | 'line' | 'field' | 'globe';
+  /** A GLB with named parts, a picture that floats like a pane of glass, or something flat made solid: a logo, words. A simple shape, a line, a field, a globe, somebody who tells it. */
+  kind: 'model' | 'card' | 'solid' | 'shape' | 'line' | 'field' | 'globe' | 'host';
   src: string;
   words: string;
   /** For words, as CSS says it: 900 Anton. */
@@ -128,12 +131,13 @@ export interface ThingSpec {
   line?: LineLook;
   field?: FieldLook;
   globe?: GlobeLook;
+  host?: HostLook;
 }
 
 /** Everything the studio needs to know about one moment. */
 export interface Moment {
   camera: { x: number; y: number; z: number; tx: number; ty: number; tz: number; lens: number; roll: number; focus: number; blur: number };
-  light: { key: number; rim: number; fill: number; wall: number; warm: number; turn: number; exposure: number; contrast: number; bloom: number; grain: number; edge: number; fog: number; skyTurn: number; skyShown: number };
+  light: { key: number; rim: number; fill: number; wall: number; warm: number; turn: number; exposure: number; contrast: number; bloom: number; grain: number; edge: number; fringe?: number; brush?: number; fog: number; skyTurn: number; skyShown: number };
   things: ThingNow[];
   /** How far each thing that becomes another has come. */
   dust: number[];
@@ -150,6 +154,8 @@ export interface Studio {
   back: string | null;
   /** The colour of the light on the wall. Without one it is that of the screens. */
   tone?: string | null;
+  /** Other colours for the lamps of the look: the key lamp, the one behind, the air. */
+  lamps?: { key?: string; rim?: string; air?: string } | null;
   /** A place all round, as a .hdr: it lights the things, and is seen behind them. */
   sky?: string | null;
   /** What the ground is made of: a folder with color.jpg, normal.jpg and rough.jpg, and how many metres one piece of it is. */
@@ -432,6 +438,8 @@ interface Panel {
   front: Vector3;
   /** Its colour, when it has no picture. */
   tint?: Color;
+  /** How much stronger it is than a screen of its size: a lamp is. */
+  power?: number;
 }
 
 interface Part {
@@ -476,6 +484,7 @@ interface Thing {
   broken: { group: Group; shards: Shard[] } | null;
   line: Line | null;
   field: Field | null;
+  host: Host | null;
   /** Parts by name, with how they stand when nobody moves them. */
   parts: Map<string, Part>;
   faces: Map<string, Mesh>;
@@ -571,13 +580,13 @@ function rounded(width: number, height: number, round: number): Shape {
   return outline;
 }
 
-async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture, lined: boolean): Promise<Thing> {
+async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture, lined: boolean, shown: Set<string>): Promise<Thing> {
   const holder = new Group();
   const parts: Thing['parts'] = new Map();
   const faces: Thing['faces'] = new Map();
   const touch = touchOf(spec.size);
   const whole = new Set<string>();
-  const extra: Pick<Thing, 'also' | 'left' | 'moves' | 'clips' | 'line' | 'field'> = { also: new Map(), left: [], moves: null, clips: [], line: null, field: null };
+  const extra: Pick<Thing, 'also' | 'left' | 'moves' | 'clips' | 'line' | 'field' | 'host'> = { also: new Map(), left: [], moves: null, clips: [], line: null, field: null, host: null };
   /** Takes stock of what has been built: every mesh in every paint it wears at some time. */
   const bodied = (): Body[] => {
     const box = new Box3().setFromObject(holder);
@@ -596,7 +605,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     return meshes.map((base, number) => {
       const names = new Set([...parts].filter(([, { node }]) => node === base || node.getObjectById(base.id)).map(([name]) => name));
       // A screen stays a screen, whatever its thing is painted with.
-      const plain = Boolean(base.userData.panel) || ![base.material].flat().every((material) => (material as MeshStandardMaterial).isMeshStandardMaterial);
+      const plain = Boolean(base.userData.panel) || [...names].some((name) => shown.has(name)) || ![base.material].flat().every((material) => (material as MeshStandardMaterial).isMeshStandardMaterial);
       if (!plain && paints.length > 1) {
         // Parts made of the same stuff can be painted one by one.
         base.material = Array.isArray(base.material) ? base.material.map((material) => material.clone()) : base.material.clone();
@@ -625,8 +634,10 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
           mesh.customDepthMaterial = shadowOf(mine, keep);
         }
         let pen: Mesh | null = null;
-        if (lined) {
-          pen = twin(base, penOf(mine, keep, paint.lines, paint.thick, (number * 0.618) % 1 + number));
+        // What is painted on something has no line round it.
+        if (lined && !base.userData.painted) {
+          const piece = (base.userData.piece as number | undefined) === undefined ? number : 400 + (base.userData.piece as number);
+          pen = twin(base, penOf(mine, keep, paint.lines, paint.thick, (piece * 0.618) % 1 + piece));
           pen.layers.set(1);
           base.add(pen);
         }
@@ -805,6 +816,23 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     holder.updateMatrixWorld(true);
     return done();
   }
+  if (spec.kind === 'host') {
+    const host = hostOf(spec.host as HostLook, stuffOf);
+    extra.host = host;
+    host.group.scale.setScalar(spec.size);
+    host.group.traverse((node) => {
+      if ((node as Mesh).isMesh) {
+        Object.assign(node, { castShadow: !node.userData.painted, receiveShadow: !node.userData.painted });
+      }
+    });
+    holder.add(host.group);
+    holder.updateMatrixWorld(true);
+    // As he is before he has anything to do.
+    host.put(-5);
+    holder.updateMatrixWorld(true);
+    host.parts.forEach((node, name) => part(name, node));
+    return done();
+  }
   const file =
     spec.kind === 'shape'
       ? { scene: await shapeOf(spec.shape as ShapeLook, (name = spec.stuff, color = spec.color) => Object.assign(stuffOf(name, color), name === 'glow' ? { userData: { glows: 1.8, orb: true } } : {})), animations: [], asset: {} }
@@ -815,8 +843,8 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   scene.traverse((node) => {
     const mesh = node as Mesh;
     if (mesh.isMesh) {
-      // Light goes through glass.
-      mesh.castShadow = !(((mesh.material as MeshPhysicalMaterial).transmission ?? 0) > 0.5);
+      // Light goes through glass, and through the walls of a room that is open to the lamps.
+      mesh.castShadow = !(((mesh.material as MeshPhysicalMaterial).transmission ?? 0) > 0.5) && !mesh.userData.clear;
       mesh.receiveShadow = true;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(standard) : standard(mesh.material);
     }
@@ -1336,7 +1364,7 @@ const ADD = `precision highp float; in vec2 v; out vec4 result; uniform sampler2
 const BRIGHT = `precision highp float; in vec2 v; out vec4 result; uniform sampler2D sum; void main() { vec3 c = texture(sum, v).rgb; result = vec4(min(c * smoothstep(.55, 1.5, max(c.r, max(c.g, c.b))), vec3(12.)), 1.); }`;
 /** From light to a picture: the back, the lens, film. Colours of screens and brands stay what they are, only the brightest give way. */
 const FINISH = `precision highp float; in vec2 v; out vec4 result;
-  uniform sampler2D sum, bright; uniform vec3 back, light; uniform float solid, exposure, contrast, bloom, grain, edge, time; uniform vec2 size;
+  uniform sampler2D sum, bright; uniform vec3 back, light; uniform float solid, exposure, contrast, bloom, grain, edge, fringe, time; uniform vec2 size;
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   vec3 kept(vec3 c) {
     float peak = max(c.r, max(c.g, c.b)); if (peak < .76) return c;
@@ -1352,6 +1380,8 @@ const FINISH = `precision highp float; in vec2 v; out vec4 result;
   void main() {
     vec4 c = texture(sum, v);
     vec2 p = (v - .5) * vec2(size.x / size.y, 1.);
+    // A cheap lens: towards the edges the colours don't meet any more.
+    if (fringe > 0.) { vec2 off = (v - .5) * dot(p, p) * fringe * .0065; c.r = texture(sum, v - off).r; c.b = texture(sum, v + off).b; }
     vec3 halo = (around(1.) + around(2.) + around(3.) + around(4.) + around(5.) + around(6.)) * bloom * .16;
     vec3 ground = back + light * exp(-dot(p - vec2(0., .06), p - vec2(0., .06)) * 3.2);
     float cover = solid > .5 ? 1. : clamp(c.a + max(halo.r, max(halo.g, halo.b)), 0., 1.);
@@ -1361,6 +1391,46 @@ const FINISH = `precision highp float; in vec2 v; out vec4 result;
     seen += (contrast - 1.) * 4. * (seen - .5) * seen * (1. - seen);
     seen += (hash(v * size + time * 61.7) - .5) * grain * .06 * (1. - abs(seen.g - .45));
     result = vec4(clamp(seen, 0., 1.) * cover, cover);
+  }`;
+
+/**
+ * As if it was painted: each spot takes the colour of the quietest side round it, so areas run together and edges stay (Kuwahara's
+ * filter, with the soft sectors of Kyprianidis, Kang and Döllner). What is sharp keeps its detail, what is far from there gets a broad brush.
+ */
+const PAINTED = `precision highp float; in vec2 v; out vec4 result; uniform sampler2D sum, shape; uniform vec2 size; uniform float brush, focus, known;
+  void main() {
+    float far = known > .5 ? texture(shape, v).w : 0.;
+    float off = far > 0. ? smoothstep(.1, .55, abs(far - focus) / focus) : 1.;
+    float reach = brush * size.y / 1080. * off;
+    vec4 was = texture(sum, v);
+    if (reach < 1.) { result = was; return; }
+    vec4 mean[8]; vec3 square[8];
+    for (int k = 0; k < 8; k++) { mean[k] = vec4(0.); square[k] = vec3(0.); }
+    int r = int(ceil(reach));
+    float flatly = 2. / reach, bow = (flatly + .836) / .3003;
+    for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
+      vec2 p = vec2(x, y) / reach;
+      if (dot(p, p) > 1.2) continue;
+      vec3 c = sqrt(clamp(texture(sum, v + vec2(x, y) / size).rgb, 0., 4.));
+      float w[8]; float all = 0.;
+      for (int turn = 0; turn < 2; turn++) {
+        vec2 q = turn == 0 ? p : .7071 * vec2(p.x - p.y, p.x + p.y);
+        float a = flatly - bow * q.x * q.x, b = flatly - bow * q.y * q.y;
+        vec4 side = max(vec4(0.), vec4(q.y + a, -q.x + b, -q.y + a, q.x + b)); side *= side;
+        for (int k = 0; k < 4; k++) { w[k * 2 + turn] = side[k]; all += side[k]; }
+      }
+      float near = exp(-3.125 * dot(p, p)) / max(all, 1e-5);
+      for (int k = 0; k < 8; k++) { float share = w[k] * near; mean[k] += vec4(c * share, share); square[k] += c * c * share; }
+    }
+    vec4 made = vec4(0.);
+    for (int k = 0; k < 8; k++) {
+      mean[k].rgb /= max(mean[k].w, 1e-5);
+      vec3 spread = abs(square[k] / max(mean[k].w, 1e-5) - mean[k].rgb * mean[k].rgb);
+      float quiet = 1. / (1. + pow(900. * (spread.r + spread.g + spread.b), 4.));
+      made += vec4(mean[k].rgb * quiet, quiet);
+    }
+    vec3 c = made.rgb / max(made.w, 1e-9);
+    result = vec4(mix(was.rgb, c * c, smoothstep(1., 2., reach)), was.a);
   }`;
 
 export interface Drawn {
@@ -1393,7 +1463,9 @@ export interface Drawn {
 export async function open(studio: Studio): Promise<Drawn> {
   const gl = machine();
   const look = studio.look in RIGS ? studio.look : 'soft';
-  const rig = RIGS[look];
+  const own = RIGS[look];
+  const { key: keyTone, rim: rimTone, air } = studio.lamps ?? {};
+  const rig: Rig = { ...own, key: { ...own.key, color: keyTone ?? own.key.color }, rim: { ...own.rim, color: rimTone ?? own.rim.color }, sky: { ...own.sky, top: air ?? own.sky.top } };
   // Pictures for screens have to be here before the first frame that shows them. A film is wound for each screen it is on.
   const reels = new Map<string, Reel>();
   const pictures = new Map<string, Texture>();
@@ -1417,7 +1489,7 @@ export async function open(studio: Studio): Promise<Drawn> {
   const living = await Promise.all(pages.values());
   overPage.value = studio.back === null;
   const lined = studio.things.some(({ paints }) => paints?.some(({ lines }) => lines));
-  const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined).catch((error: Error) => {
+  const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined, new Set(studio.pictures.filter(({ thing }) => thing === i).map(({ part }) => part))).catch((error: Error) => {
     throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
   })));
   const cutouts = things.flatMap(({ faces }) => [...faces.values()].filter(({ userData }) => userData.cutout).map(({ material }) => material as Material));
@@ -1470,7 +1542,8 @@ export async function open(studio: Studio): Promise<Drawn> {
   }
   scene.add(key, key.target, around, around.target, rim, rim.target, fill);
   // A screen that is on lights what stands around it.
-  const shining = Array.from({ length: Math.min(3, studio.things.filter(({ kind, stuff }) => (kind !== 'solid' && kind !== 'shape') || stuff === 'glow').length) }, () => new SpotLight(0xffffff, 0, 0, 1.5, 1, 2));
+  const panels = things.flatMap(({ faces }) => [...faces.values()].filter((mesh) => mesh.userData.panel)).length + studio.pictures.length;
+  const shining = Array.from({ length: Math.min(3, panels) }, () => new SpotLight(0xffffff, 0, 0, 1.5, 1, 2));
   shining.forEach((lamp) => scene.add(lamp, lamp.target));
 
   const seeThrough = studio.back === null;
@@ -1585,8 +1658,10 @@ export async function open(studio: Studio): Promise<Drawn> {
     light: haze,
     solid: { value: seeThrough ? 0 : 1 },
     size: { value: new Vector2(1, 1) },
-    ...Object.fromEntries(['exposure', 'contrast', 'bloom', 'grain', 'edge', 'time'].map((name) => [name, { value: 0 }])),
+    ...Object.fromEntries(['exposure', 'contrast', 'bloom', 'grain', 'edge', 'fringe', 'time'].map((name) => [name, { value: 0 }])),
   });
+  const canvas1 = new WebGLRenderTarget(16, 16, { type: HalfFloatType, depthBuffer: false });
+  const paintedOver = pass(PAINTED, { sum: { value: sum.texture }, shape: { value: shapes?.textures[0] ?? null }, size: { value: new Vector2(1, 1) }, brush: { value: 0 }, focus: { value: 1 }, known: { value: shapes ? 1 : 0 } });
   const wipe = (): void => {
     gl.setClearColor(0x000000, 0);
     gl.clear();
@@ -1598,6 +1673,13 @@ export async function open(studio: Studio): Promise<Drawn> {
     gl.render(sheet, flat);
   };
   const [eye, aim, side, up, away, spot, turned, step, hinged] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Matrix4(), new Matrix4(), new Matrix4()];
+
+  /** What was drawn last, and whether a page or a film on a screen has changed since. */
+  const drawn = { sign: '', count: 0, touched: true };
+  /** Everything about a moment in a word. Two moments with the same one look the same. */
+  const signed = (now: Moment): string =>
+    JSON.stringify({ ...now, acting: now.things.map(({ host }, i) => (typeof host === 'number' ? things[i].host?.sign(host) : 0)) }, (name, value: unknown) =>
+      name === 'host' ? undefined : typeof value === 'number' ? Math.round(value * 1e5) : value instanceof Float32Array ? Array.from(value, (one) => Math.round(one * 1e4)).join() : value);
 
   const put = ({ things: now }: Pick<Moment, 'things'>): void => now.forEach(set);
   /** Puts one thing where it is now, and its parts, paints and pieces. */
@@ -1615,6 +1697,9 @@ export async function open(studio: Studio): Promise<Drawn> {
       if (now.field) {
         things[i].field?.put(now.field.high, now.field.tint, now.field.size, now.field.aside);
         return;
+      }
+      if (typeof now.host === 'number') {
+        things[i].host?.put(now.host);
       }
       if (player && now.play) {
         play(things[i], now.play);
@@ -1725,14 +1810,14 @@ export async function open(studio: Studio): Promise<Drawn> {
       const one = panels[i];
       lamp.intensity = 0;
       if (one) {
-        const { middle, right, up: high, front, tint } = one.mesh.userData.panel as Panel;
+        const { middle, right, up: high, front, tint, power = 1 } = one.mesh.userData.panel as Panel;
         const [material] = [one.mesh.material].flat() as MeshPhysicalMaterial[];
         one.mesh.updateWorldMatrix(true, false);
         const at = (much: number, target: Vector3): Vector3 => target.copy(middle).addScaledVector(right, a - 0.5).addScaledVector(high, b - 0.5).applyMatrix4(one.mesh.matrixWorld).addScaledVector(spot.copy(front).transformDirection(one.mesh.matrixWorld), much);
         at(0.02, lamp.position);
         at(1, lamp.target.position);
         const size = one.mesh.getWorldScale(new Vector3());
-        lamp.intensity = right.length() * high.length() * size.x * size.y * material.emissiveIntensity;
+        lamp.intensity = right.length() * high.length() * size.x * size.y * material.emissiveIntensity * power;
         lamp.color.copy(tint ?? tintOf(material.emissiveMap as Texture));
       }
     });
@@ -1763,7 +1848,9 @@ export async function open(studio: Studio): Promise<Drawn> {
         }
         return fresh;
       }));
-      return wound.some(Boolean) || painted.some(Boolean);
+      const changed = wound.some(Boolean) || painted.some(Boolean);
+      drawn.touched ||= changed;
+      return changed;
     },
     stale: () => living.some((page) => page.stale()),
     where(time, shape, thing, names, point, inside) {
@@ -1820,6 +1907,7 @@ export async function open(studio: Studio): Promise<Drawn> {
       if (one.width !== width || one.height !== height) {
         one.setSize(width, height);
         sum.setSize(width, height);
+        drawn.touched = true;
         halo.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
         mirror?.setSize(Math.ceil(width / 2), Math.ceil(height / 2));
       }
@@ -1830,14 +1918,21 @@ export async function open(studio: Studio): Promise<Drawn> {
       if (gl.domElement.width < width || gl.domElement.height < height) {
         gl.setSize(Math.max(gl.domElement.width, width), Math.max(gl.domElement.height, height), false);
       }
-      gl.setRenderTarget(sum);
-      gl.setViewport(0, 0, width, height);
-      wipe();
       let now = studio.at(time);
+      // What stands still isn't drawn again: a pose that is held, a camera at rest. Only the grain of the film goes on.
+      const [opens, shuts] = [studio.at(Math.max(0, time - shutter / 2)), studio.at(time + shutter / 2)].map(signed);
+      const sign = opens === shuts ? `${opens} ${studio.wobble ? Math.floor(time * 8) : ''}` : '';
+      const still = Boolean(sign) && sign === drawn.sign && count <= drawn.count && !drawn.touched;
+      if (!still) {
+        gl.setRenderTarget(sum);
+        gl.setViewport(0, 0, width, height);
+        wipe();
+      }
+      Object.assign(drawn, { sign, count: still ? drawn.count : count, touched: false });
       aspect.value = width / height;
       spill.value = 0;
       haze.value.copy(back).lerp(new Color('#ffffff'), 0.06).multiplyScalar(0.55 * now.light.fill * (look === 'soft' || look === 'sun' ? 0.2 : 1));
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < (still ? 0 : count); i++) {
         const chance = (base: number): number => (count === 1 ? 0.5 : spread(i, base));
         // The shutter is open for a while, and things move meanwhile.
         now = studio.at(Math.max(0, time + (chance(2) - 0.5) * shutter));
@@ -1872,6 +1967,10 @@ export async function open(studio: Studio): Promise<Drawn> {
         const middle = new Vector3(lens.tx, Math.max(0.6, lens.ty * 0.6), lens.tz);
         const far = Math.min(9, Math.max(2.2, eye.distanceTo(aim) * 0.9));
         keyFrom.value.set(...rig.key.at).applyAxisAngle(upright, spin).normalize();
+        rimFrom.value.set(...rig.rim.at).applyAxisAngle(upright, spin).normalize();
+        tall.value = height;
+        lampColors.key.value.set(rig.key.color).multiply(tint).multiplyScalar(Math.min(1.6, light.key));
+        lampColors.rim.value.set(rig.rim.color).multiplyScalar(light.rim);
         scene.fog = light.fog > 0 && !seeThrough ? fog : null;
         fog.near = eye.distanceTo(aim) * (1.5 - 0.9 * Math.min(1, light.fog));
         fog.far = eye.distanceTo(aim) * (1.5 + 5 / Math.max(0.05, light.fog));
@@ -1972,9 +2071,23 @@ export async function open(studio: Studio): Promise<Drawn> {
         add.uniforms.share.value = 1 / count;
         render(add, sum, width, height);
       }
-      const { light } = now;
+      const { light, camera: lens } = now;
+      let all = sum.texture;
+      if ((light.brush ?? 0) > 0) {
+        if (canvas1.width !== width || canvas1.height !== height) {
+          canvas1.setSize(width, height);
+        }
+        if (!still) {
+          paintedOver.uniforms.size.value.set(width, height);
+          Object.entries({ brush: light.brush, focus: lens.focus }).forEach(([name, value]) => (paintedOver.uniforms[name].value = value));
+          render(paintedOver, canvas1, width, height);
+        }
+        all = canvas1.texture;
+      }
+      bright.uniforms.sum.value = all;
+      finish.uniforms.sum.value = all;
       render(bright, halo, halo.width, halo.height);
-      Object.entries({ exposure: light.exposure, contrast: light.contrast, bloom: light.bloom, grain: light.grain, edge: light.edge, time }).forEach(([name, value]) => (finish.uniforms[name].value = value));
+      Object.entries({ exposure: light.exposure, contrast: light.contrast, bloom: light.bloom, grain: light.grain, edge: light.edge, fringe: light.fringe ?? 0, time }).forEach(([name, value]) => (finish.uniforms[name].value = value));
       finish.uniforms.size.value.set(width, height);
       render(finish, null, width, height);
       if (canvas.width !== width || canvas.height !== height) {

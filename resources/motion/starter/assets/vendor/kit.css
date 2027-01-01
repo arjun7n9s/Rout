@@ -23,6 +23,10 @@
 
 /* A piece of the page that is a picture on something in a studio. It is painted from here and never seen here: studio.card('#map'). */
 .kit-shelf { position: absolute; left: 0; top: 0; z-index: -1; pointer-events: none; }
+.kit-twin { position: absolute; }
+.kit-slate { position: absolute; overflow: hidden; background-blend-mode: normal, normal, multiply; }
+.kit-chalk { overflow: visible; fill: none; stroke: currentColor; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 9px rgba(236, 244, 226, .3)); }
+.kit-chalk text { fill: currentColor; stroke: none; }
 .kit-page { position: relative; overflow: hidden; }
 .kit-page > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
