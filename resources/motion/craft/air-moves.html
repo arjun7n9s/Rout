@@ -1,0 +1,44 @@
+<!--
+It moves through the air
+group: studio
+also: sound waves, noise, vibration, radio, wifi, wave, pressure, influence, heat, signal travels, loudspeaker, frequency, how sound works
+feels: now one sees it
+use: whatever nobody sees but everybody feels: sound, radio, heat, a rumour, pressure
+how: a field of dots is the air. A push runs through it: where it is, dots are bright, large and close together. It leaves what made it, takes its time, and what it hits shakes: cause and effect in one picture, and the camera goes past it. tint says where it is bright, big how large, aside how far a dot is pushed. Another rhythm in beats, another speed, rings instead of walls (Math.hypot instead of x)
+sound: a deep push for each wave, and a small rattle where it arrives
+with: through-it, heat-glow, connected
+see: 0.3, 1.2, 2.0, 2.9, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0a0f1e; }
+
+</style>
+<div id="root" data-composition-id="air-moves" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="air-moves-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#air-moves-studio', { look: 'dark', floor: 'none', back: '#0a0f1e', turn: -12, tilt: 4, far: 7.2, x: 0.25, y: 1.02, lens: 38, blur: 4, bloom: 0.8, key: 1.7 });
+  // A skin on the left pushes the air, and the push runs along until it gets to somebody.
+  const [beats, speed] = [[0.2, 0.85, 1.5, 2.15, 2.8, 3.45, 4.1], 3.1];
+  studio.shape('can', { wide: 2, high: 0.8, set: [0, 0, 90], x: -3.25, color: '#3d4d78' });
+  const skin = studio.shape('plate', { wide: 1.84, high: 0.05, set: [0, 0, 90], x: -2.84, y: 0.08, color: '#ff6a3d', stuff: 'gloss' });
+  const somebody = studio.shape('person', { size: 1.9, x: 3.15, y: 0.02, color: '#f3ead8' });
+  const push = (x, t) => beats.reduce((sum, beat) => { const s = (t - beat) * speed - (x + 2.7); return sum + (s > -0.5 && s < 0.9 ? Math.exp(-((s - 0.1) ** 2) * 26) - 0.55 * Math.exp(-((s - 0.55) ** 2) * 22) : 0); }, 0);
+  studio.field({ wide: 5.1, deep: 3.1, cols: 92, rows: 56, rx: 90, x: -0.1, y: 1, fill: 0.6, colors: ['#2c3b69', '#ff6a3d', '#ffc19c'], glow: 1.5,
+    tint: (x, z, t) => Math.max(0.03, push(x, t)), big: (x, z, t) => 0.55 + 0.75 * push(x, t), aside: (x, z, t) => 0.09 * push(x, t) });
+  for (const beat of beats) {
+    skin.to(beat - 0.05, { x: -2.72, seconds: 0.05, ease: 'power3.out' });
+    skin.to(beat, { x: -2.84, seconds: 0.3, ease: 'elastic.out(1, 0.35)' });
+    const hit = beat + 5.2 / speed;
+    somebody.part('head').to(hit, { x: 0.1, rz: -9, seconds: 0.05, ease: 'power3.out' });
+    somebody.part('head').to(hit + 0.05, { x: 0, rz: 0, seconds: 0.45, ease: 'elastic.out(1, 0.3)' });
+  }
+  studio.to(0, { turn: 12, x: 0.55, far: 6.5, seconds: 4.8, ease: 'none' });
+  window.__timelines['air-moves'] = tl;
+})();
+</script>
+</template>

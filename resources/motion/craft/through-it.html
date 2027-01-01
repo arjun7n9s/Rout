@@ -1,0 +1,44 @@
+<!--
+Some get through
+group: studio
+also: filter, barrier, wall, block, security, firewall, immune system, sieve, passes through, bounces off, permeable, screening, selection
+feels: no, no, yes
+use: what is kept out and what gets in anyway: noise and walls, viruses and masks, spam, rules with a hole in them
+how: the same stream of two kinds runs against the same wall. One kind bounces off, and the wall shakes; the other goes through without getting slower. Nobody has to say which is which when they have different colours and sizes. The camera goes round to the other side, where only one of them arrives
+sound: a knock for each one that bounces, air for those that pass
+with: air-moves, all-but-one, inside-it
+see: 0.3, 1.2, 2.0, 2.9, 3.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #16a6a0; }
+
+</style>
+<div id="root" data-composition-id="through-it" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="through-it-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#through-it-studio', { look: 'soft', back: '#16a6a0', floor: 'matte', turn: -24, tilt: 12, far: 6.6, x: -0.3, y: 0.95, lens: 42, blur: 4 });
+  const wall = studio.shape('box', { wide: 0.34, high: 2.3, deep: 3.6, edge: 0.08, color: '#0c4a4d' });
+  // The big ones bounce off. The little ones go through as if it weren't there.
+  for (let i = 0; i < 4; i++) {
+    const at = 0.1 + i * 1.1;
+    const big = studio.shape('ball', { size: 0.86, x: -5.5, z: [-0.9, 0.7, -0.2, 0.9][i], color: '#ffd23f', stuff: 'gloss' });
+    big.to(at, { x: -0.6, rz: -650, seconds: 0.62, ease: 'none' });
+    big.to(at + 0.62, { x: -4.6, rz: -120, seconds: 1.6, ease: 'power2.out' });
+    wall.to(at + 0.62, { rz: -2.2, seconds: 0.05, ease: 'power3.out' });
+    wall.to(at + 0.67, { rz: 0, seconds: 0.5, ease: 'elastic.out(1, 0.3)' });
+  }
+  for (let i = 0; i < 44; i++) {
+    const at = -1.5 + i * 0.145;
+    const small = studio.shape('ball', { size: 0.24, x: -5.5, y: 0.25 + ((i * 7) % 11) * 0.16, z: (((i * 5) % 13) / 13 - 0.5) * 2.9, color: '#ff4a2e', stuff: 'gloss' });
+    small.to(at, { x: 5.8, seconds: 1.8, ease: 'none' });
+  }
+  studio.to(0, { turn: 10, seconds: 4.8, ease: 'sine.inOut' });
+  window.__timelines['through-it'] = tl;
+})();
+</script>
+</template>
