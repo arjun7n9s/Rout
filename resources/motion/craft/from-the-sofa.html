@@ -1,0 +1,95 @@
+<!--
+From the sofa
+group: style
+also: 3d character, cartoon host, animated host, avatar, mascot, character explainer, storytime, animated storytelling, faceless channel, chalkboard, blackboard, comic style, toon, spider-verse, drawn 3d, video essay with a character, funny explainer, like shoma
+feels: warm, cheeky, somebody's own room at night
+use: explaining and telling in the first person: 20 s to a few minutes, when nobody wants to be filmed, or when a dry subject needs somebody to like. Also for children, a course, a channel with a face of its own
+not: for a product that has to look expensive (on-stage), for sad or official things
+how: one drawn figure in one room, and the camera hardly moves: he does. He is in a pose, stays in it dead still, and is in the next one three frames later, on the word that counts. No mouth, no lips to follow: hands, eyes and how he sits say it. What he talks about he fetches: his arm goes out of the picture, is gone for half a second, and pulls a blackboard in, and whatever stood there flies out on the other side. On the board are drawings in chalk, and they change in one single frame, on the word. He points with his hand, then with his foot. When the picture has been in the room for 10 to 15 s the film goes into what is on the board, into the real thing in three dimensions, and comes back to him and what he thinks of it. At the end the camera goes back, and all of it was on a screen on somebody's desk
+cut: 6.55
+pace: a new pose every 0.4 to 0.8 s while he talks, some held for 1.5 s; two or three frames from one to the next; a drawing stays 2 to 4 s; the camera stands for up to 15 s, because something happens in front of it twice a second
+type: hardly any. One wide heavy grotesk for a dry remark at the bottom, with a star in front: what the voice doesn't say
+colours: a dark room in brown and red, lit by one warm lamp, one cold green or blue edge round everything that is round, chalk and a yellow; his clothes are the brightest thing in it
+pictures: everything is built: the room, the sofa, the board, him. Chalk drawings as a child would do them, with one line too many. paint: 'comic', lines, brush for what is far off
+order: he says what it is about before he has sat down properly; the board comes in; three drawings, each answers the one before; the thing itself; what he makes of it; the way back out of the screen
+voice: one person who tells it to a friend, in the first person, fast, with little asides, and he laughs at himself once
+sound: a dry pop or a creak of the sofa with every third or fourth pose, never with all of them; chalk on slate; a whip when the arm goes out, wood on wood when the board stops; a small lazy beat under it that stops when he has an idea
+with: acts-it-out, gets-the-board, off-the-board, only-a-screen, smash-cut
+see: 0.75, 2.75, 3.6, 5.05, 8.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0d0907; }
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0d0907; }
+  #fs-room, #fs-desk { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0d0907; }
+  #fs-desk { visibility: hidden; }
+  #fs-note { position: absolute; left: 0; right: 0; bottom: 74px; margin: 0; text-align: center; font: 900 40px/1.15 "Archivo", Inter, sans-serif; font-stretch: 125%; letter-spacing: .01em; color: #f6efdc; text-shadow: 0 2px 14px rgba(0, 0, 0, .8); }
+</style>
+<div id="root" data-composition-id="from-the-sofa" data-width="1920" data-height="1080" data-duration="9">
+  <div id="fs-room"><div id="fs-room-studio" class="kit-shot kit-stage"></div><p id="fs-note">*he has never met a satellite</p></div>
+  <div id="fs-desk"><div id="fs-desk-studio" class="kit-shot kit-stage"></div></div>
+  <svg id="fs-phone" viewBox="0 0 1000 620" hidden><rect x="400" y="70" width="200" height="400" rx="30"/><path d="M470 110 H530 M440 200 Q500 130 560 200 M460 250 Q500 205 540 250"/><path stroke="#ffd46b" d="M280 520 C330 470 380 560 430 520 M620 230 H760 M620 300 H720"/><path d="M700 480 q-10 -60 40 -60 q50 0 44 46 q-4 34 -44 46 v30 M740 575 v6"/></svg>
+  <svg id="fs-sat" viewBox="0 0 1000 620" hidden><rect x="430" y="150" width="140" height="160" rx="12"/><path d="M430 230 H362 M570 230 H638 M500 310 V352"/><path d="M110 168 H362 V292 H110 Z M194 168 V292 M278 168 V292 M110 230 H362"/><path d="M638 168 H890 V292 H638 Z M722 168 V292 M806 168 V292 M638 230 H890"/><path d="M466 200 v18 M534 200 v18 M470 254 q30 26 60 0"/><path stroke="#ffd46b" d="M440 400 Q500 360 560 400 M400 460 Q500 396 600 460 M356 522 Q500 432 644 522"/></svg>
+  <svg id="fs-here" viewBox="0 0 1000 620" hidden><path d="M90 540 Q300 470 500 535 T910 520"/><path stroke="#ffd46b" d="M500 470 C410 350 400 210 500 200 C600 210 590 350 500 470 Z"/><circle stroke="#ffd46b" cx="500" cy="292" r="38"/><path d="M250 180 L210 120 M180 260 L110 236 M750 180 L790 120 M820 260 L890 236 M500 130 V60"/></svg>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { ask: 1.5, reach: 2.45, board: 2.95, sky: 3.9, foot: 4.7, here: 5.45, out: 6.55, end: 9 };
+
+  // His room. Everything in it is built here.
+  const room = kit.stage(tl, '#fs-room-studio', { look: 'lamp', floor: 'none', back: '#0d0907', turn: -5, tilt: 3.5, far: 3.7, x: -0.02, y: 0.92, z: 0.2, lens: 39, blur: 9, paint: 'comic', lines: '#0a0807', thick: 3, lamps: { key: '#ffe7bd', rim: '#a8ffb0', air: '#36486a' }, key: 0.92, bloom: 0.75, brush: 6, fringe: 1, edge: 0.75, contrast: 1.18 });
+  room.shape('room', { wide: 6.4, deep: 4.4, high: 3, window: 'none', shades: ['#5b4434', '#4b3526', '#3a281c'] });
+  room.shape('rug', { x: -0.2, z: 0.7 });
+  const sofa = room.shape('sofa', { x: 1.15, z: -0.1, ry: -14, shades: ['#8c3f33', '#a04a3a', '#d9b04e'] });
+  room.shape('desk', { x: -0.62, z: -1.62 });
+  room.shape('lamp', { x: -0.22, y: 0.74, z: -1.6 });
+  room.device('laptop', { size: 0.52, x: -0.95, y: 0.74, z: -1.55, ry: 14, screen: 'stock/app-wide.webp' });
+  room.shape('shelf', { x: -2.2, z: -1.95, ry: 5 });
+  room.shape('frame', { wide: 0.44, high: 0.44, x: 0.34, y: 1.22, z: -2.16 }).screen('picture', 'stock/moon.webp');
+  room.shape('plant', { x: 2.35, z: -1.2, size: 1.3 });
+  const crate = room.shape('crate', { x: -0.72, z: 0.05, ry: 24, size: 0.46 });
+
+  const sam = room.host({ size: 1.75, hair: 'curls', top: 'hood', extras: ['glasses'], colors: { top: '#e39a2f', legs: '#3b4a63', hair: '#241a16', skin: '#e9b98f', shoe: '#b43a2f' }, sits: sofa, x: -0.4 });
+  sam.sits(0, 0.47, 'cross', { seconds: 0 });
+  sam.pose(0.4, 'wave');
+  sam.pose(1.05, 'explain');
+  sam.sits(at.ask - 0.05, 0.47, 'sit', { seconds: 0.11 });
+  sam.pose(at.ask, 'think');
+
+  // His arm goes out of the picture and comes back with the board. What stood there is gone.
+  const board = room.board({ x: -5, z: -0.5, ry: 12 });
+  sam.pose(at.reach, 'grab', { to: board.side('right') });
+  board.to(at.board, { x: -1.16, seconds: 0.13, ease: 'power2.in' });
+  board.to(at.board + 0.13, { ry: 15, seconds: 0.08, ease: 'power2.out' });
+  board.to(at.board + 0.21, { ry: 12, seconds: 0.22, ease: 'power2.inOut' });
+  crate.to(at.board + 0.06, { x: 4.6, y: 1.5, rz: -210, ry: 120, seconds: 0.34, ease: 'power1.out' });
+  board.draw(at.board + 0.1, '#fs-phone');
+  sam.pose(at.board + 0.45, 'shrug');
+  board.draw(at.sky, '#fs-sat');
+  sam.pose(at.sky, 'offer', { hand: 'left' });
+  sam.pose(at.foot, 'foot', { to: board.spot(0.34, 0.98, 0.12) });
+  sam.face(at.foot, 'bored');
+  kit.enter(tl, '#fs-note', at.sky + 0.2, 'rise', { by: 'whole', seconds: 0.2 });
+  tl.set('#fs-note', { autoAlpha: 0 }, at.here - 0.05);
+  board.draw(at.here, '#fs-here');
+  sam.pose(at.here, 'cheer');
+
+  // And all of it was on a screen.
+  const desk = kit.stage(tl, '#fs-desk-studio', { look: 'dark', floor: 'none', back: '#090a0d', lens: 40, blur: 11, bloom: 0.6, key: 0.4, rim: 0.8, fill: 1.3, edge: 0.55, hand: 5 });
+  desk.shape('room', { wide: 4.6, deep: 2.6, high: 2.6, walls: 'plain', floor: 'wood', roof: 'none', window: 'left', shades: ['#39455c', '#4a3526', '#262c3a', '#3f6fb0'] });
+  desk.shape('table', { wide: 2.5, high: 0.74, deep: 0.95, z: -0.55, shades: ['#6e4a30', '#3a281c'] });
+  const monitor = desk.device('monitor', { size: 1.24, y: 0.74, z: -0.62, screen: '#fs-room' });
+  desk.shape('lamp', { x: 0.84, y: 0.74, z: -0.72, size: 0.62, shades: ['#d9dde4', '#ffc47a'] });
+  desk.shape('plant', { x: -0.98, y: 0.74, z: -0.7, size: 0.46 });
+  desk.shape('can', { size: 0.11, x: 0.56, y: 0.74, z: -0.3, color: '#d9583c' });
+  desk.shape('frame', { size: 0.42, x: 0.95, y: 1.42, z: -1.28 }).screen('picture', 'stock/peak.webp');
+  tl.set('#fs-desk', { visibility: 'visible' }, at.out);
+  desk.see(at.out, monitor.part('screen'), { fill: 1.05, turn: 0, tilt: 0 });
+  desk.to(at.out + 0.12, { far: 2.25, turn: 19, tilt: 7, x: 0.1, y: 1.0, seconds: 1.5, ease: 'power3.inOut' });
+  sam.pose(at.out + 1.1, 'wave', { hand: 'left' });
+  window.__timelines['from-the-sofa'] = tl;
+})();
+</script>
+</template>
