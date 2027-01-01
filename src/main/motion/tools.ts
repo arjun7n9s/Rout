@@ -769,7 +769,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const doubt = found.some(({ sure }) => sure !== undefined) && best < DOUBTFUL ? 'None of these really shows that. Say it another way, or make it: a model for the studio, drawn in the scene, or imagine.\n' : '';
         const line = (item: Found & { sure?: number }): string => `${item.id}: ${item.title} · ${item.detail}${kind === 'photo' || kind === 'video' ? ` · ${item.credit.split(',')[0]}` : ''}${item.sure !== undefined && item.sure < DOUBTFUL ? ' · doubtful' : ''}`;
         return {
-          text: `${doubt}${loose ? 'Hardly anything has all of these words. Most of this has two of them:\n' : ''}${found.map(line).join('\n')}${quiet.length ? `\n${silent.trim()}` : ''}\n\n${kind === 'sound' ? `sound with from: "${found[0].id}" and at puts one on the timeline so that it lands there.` : `get with from: "${found[0].id}" brings one in.`}`,
+          text: `${doubt}${loose ? 'Hardly anything has all of these words. Most of this has only some of them:\n' : ''}${found.map(line).join('\n')}${quiet.length ? `\n${silent.trim()}` : ''}\n\n${kind === 'sound' ? `sound with from: "${found[0].id}" and at puts one on the timeline so that it lands there.` : `get with from: "${found[0].id}" brings one in.`}`,
           images,
           say: { title: `Found ${plural(found.length, kind === '3d' ? 'model' : kind === 'music' ? 'track' : kind)}: ${text(args.what)}` },
         };

@@ -266,8 +266,11 @@ async function shelved(what: string, count: number, music: boolean): Promise<Bar
     const score = bed !== music ? null : (soundFits(path, categories[category], sources[source], words) ?? (bed ? 0 : null));
     return score === null ? [] : [{ path, source: sources[source], category: categories[category], seconds, score }];
   });
+  // The same recording lies on more than one of the shelves.
+  const same = ({ path, seconds }: { path: string; seconds: number }): string => `${path.split('/').pop()} ${seconds.toFixed(1)}`;
   return found
     .sort((a, b) => b.score - a.score || a.path.length - b.path.length)
+    .filter((one, i, all) => all.findIndex((other) => same(other) === same(one)) === i)
     .slice(0, count)
     .map(({ path, source, category, seconds }) => {
       const title = (path.split('/').pop() ?? path).replace(/\.\w+$/, '');
@@ -299,7 +302,7 @@ function mix(lists: Bare[][], count: number): Bare[] {
 }
 
 /** quiet: who didn't answer. loose: nothing has all the words, these have two of them. */
-export async function search(kind: FindKind, what: string, count: number, tall = false): Promise<{ items: Bare[]; quiet: string[]; loose?: boolean }> {
+export async function search(kind: FindKind, what: string, count: number, tall = false, again = false): Promise<{ items: Bare[]; quiet: string[]; loose?: boolean }> {
   const quiet: string[] = [];
   const ask = async (name: string, work: Promise<Bare[]>): Promise<Bare[]> =>
     work.catch((error: Error) => {
@@ -325,7 +328,7 @@ export async function search(kind: FindKind, what: string, count: number, tall =
       ask('NASA', nasa(what, 'video', count)),
     ],
     music: () => [ask('Openverse', openverse(what, 'audio', count, 'music')), ask('the sound shelf', shelved(what, 6, true)), ask('Wikimedia Commons', commons(`${what} music`, 'audio', 4))],
-    sound: () => [ask('the film sounds', reels(what, count)), ask('the sound shelf', shelved(what, count, false)), ask('Openverse', openverse(what, 'audio', count, 'sound_effect'))],
+    sound: () => [ask('the film sounds', reels(what, count)), ask('the sound shelf', shelved(what, count, false)), ...(again ? [] : [ask('Openverse', openverse(what, 'audio', count, 'sound_effect'))])],
     icon: () => [ask('Iconify', icons(what, count))],
     font: () => [ask('Google Fonts', fonts(what, count))],
     block: () => [Promise.resolve(findBlocks(what, count, tall))],
@@ -337,13 +340,14 @@ export async function search(kind: FindKind, what: string, count: number, tall =
   // Every library wants all of the words. Too many of them, and the best picture there is stays where it is. Two that stand
   // next to each other belong together.
   const words = wordsOf(what);
-  if (items.length > 2 || words.length < 3 || !/photo|video|music|sound/.test(kind)) {
+  // A recording is called by one word, "sword" and not "sword swing": of two, each may do alone.
+  const parts = words.length > 2 ? words.slice(1, 6).map((word, i) => `${words[i]} ${word}`) : kind === 'sound' && words.length === 2 ? words : [];
+  if (items.length > 2 || !parts.length || !/photo|video|music|sound/.test(kind)) {
     return { items, quiet };
   }
-  const pairs = words.slice(1, 6).map((word, i) => `${words[i]} ${word}`);
-  const again = await Promise.all(pairs.map((pair) => search(kind, pair, Math.ceil(count / 2), tall)));
-  const all = [...items, ...mix(again.map((one) => one.items), count * 2)];
-  return { items: all.filter(({ url }, i) => all.findIndex((other) => other.url === url) === i).slice(0, count), quiet: [...new Set([...quiet, ...again.flatMap((one) => one.quiet)])], loose: true };
+  const more = await Promise.all(parts.map((part) => search(kind, part, Math.ceil(count / 2), tall, true)));
+  const all = [...items, ...mix(more.map((one) => one.items), count * 2)];
+  return { items: all.filter(({ url }, i) => all.findIndex((other) => other.url === url) === i).slice(0, count), quiet: [...new Set([...quiet, ...more.flatMap((one) => one.quiet)])], loose: true };
 }
 
 /** The small pictures of what was found, on disk, for the sheet an agent looks at. */
