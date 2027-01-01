@@ -47,6 +47,8 @@ import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
+import { aboutManners, aboutScript, habitsOf, wornMusic } from './habits';
+import { aboutDraft, draftsUnder, layOut, standIns, takePlace, tidyExamples, unmarked } from './draft';
 import { astray, beginnings, drawnSeconds, isStudio, madeOf, planOf, refused, sharesIn, strays, wantedDrawn, WORLDS } from './worlds';
 
 export interface StepEnd {
@@ -525,9 +527,13 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             const plan = await planOf(film);
             const no = refused(html, { start: from, seconds }, plan, await drawnSeconds(film, src), Math.max(film.timeline?.duration ?? 0, plan.at(-1)?.to ?? 0));
             if (no) {
-              throw new Error(no);
+              throw new Error(`${no}${await draftsUnder(film, from, seconds)}`);
             }
           }
+        }
+        // Somebody works on it, so it isn't a draft any more.
+        if (text(args.html) || text(args.from) || (Array.isArray(args.changes) && args.changes.length)) {
+          html = unmarked(html);
         }
         await mkdir(film.path('compositions'), { recursive: true });
         await writeFile(film.path(src), html);
@@ -541,6 +547,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             `Put ${name} in the film`,
           );
         }
+        const gone = await takePlace(film, src);
+        await tidyExamples(film);
         const clip = film.timeline?.clips.find((one) => one.src === src);
         const left = examples.filter((rel) => html.includes(rel));
         return film.alone(src, async (page, seconds) => {
@@ -549,7 +557,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const [found, read, seen, slips] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal), gazes(made.stills).catch(() => []), rehearsed(film, [src])]);
           const { warnings } = found;
           const off = clip ? astray(madeOf(html), clip.start, clip.duration, await planOf(film)) : '';
-          const errors = [...(off ? [off] : []), ...slips, ...found.errors];
+          const errors = [...(off ? [off] : []), ...slips.faults, ...found.errors];
+          const weigh = [...slips.weigh, ...warnings.slice(0, 6), ...aboutManners(html)];
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));
@@ -568,8 +577,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             made.stills.length > 2 && madeOf(html) === 'drawn' ? aboutEmpty(made.stills) : '',
             so.line && clip ? `${so.line.replace('Made of', 'The film so far')}${so.note ? ` ${so.note}` : ''}` : '',
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
-            warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
+            weigh.length ? `To be weighed:\n${weigh.map((line) => `- ${line}`).join('\n')}` : '',
             left.length ? `It still shows example pictures: ${left.join(', ')}. Put yours in their place with changes.` : '',
+            gone.length ? `It took the place of ${gone.length === 1 ? 'the draft' : 'the drafts'} ${gone.join(', ')}.` : '',
           ];
           return { text: words.filter(Boolean).join('\n'), images, say: { title: `${text(args.html) || text(args.from) ? 'Built' : 'Changed'} the scene ${name}`, ...(errors.length ? { detail: `${plural(errors.length, 'fault')} to fix` } : {}) } };
         });
@@ -584,9 +594,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       () => 'Checking the film',
       async (_args, signal) => {
         const scenes = [...new Set((film.timeline?.clips ?? []).flatMap(({ src }) => (src && /\.html$/i.test(src) ? [src] : [])))];
-        const [found, slips, off] = await Promise.all([check(film, signal), rehearsed(film, scenes), strays(film)]);
-        const { warnings } = found;
-        const errors = [...off, ...slips, ...found.errors];
+        const [found, slips, off, standing] = await Promise.all([check(film, signal), rehearsed(film, scenes), strays(film), planOf(film).then((plan) => standIns(film, plan))]);
+        const warnings = [...slips.weigh, ...found.warnings];
+        const errors = [...standing, ...off, ...slips.faults, ...found.errors];
         const body = [
           errors.length ? `Errors, to be fixed:\n${errors.slice(0, 16).map((line) => `- ${line}`).join('\n')}` : 'No errors.',
           warnings.length ? `Warnings, to be weighed (some are meant that way):\n${warnings.slice(0, 14).map((line) => `- ${line}`).join('\n')}` : '',
@@ -611,7 +621,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const along = await tellingOf(film, signal).catch(() => null);
         const { lines, notes: wants } = along ? tellingInWords(along) : { lines: [], notes: [] };
         const so = await shares();
-        notes.push(...wants, ...(so.note ? [so.note] : []));
+        notes.push(...wants, ...(so.note ? [so.note] : []), ...habitsOf(film, own));
         return { text: `${[table, so.line, eyes, ...lines].filter(Boolean).join('\n')}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
       },
       { looks: true },
@@ -1324,9 +1334,14 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         brief: { type: 'string', description: 'For the Sound studio: who speaks, and how' },
         language: { type: 'string', description: 'With brief: two letters, en if not given' },
         new_voice: { type: 'boolean', description: 'With brief: the person said yes to a new voice in their account' },
+        verbatim: { type: 'boolean', description: 'The person wrote these words themselves, and they stay as they are' },
       },
       (args) => `Speaking: “${text(args.text).slice(0, 60)}${text(args.text).length > 60 ? '…' : ''}”`,
       async (args, signal) => {
+        const slip = args.verbatim === true ? '' : aboutScript(text(args.text));
+        if (slip) {
+          throw new Error(`Not spoken yet. ${slip} If the person wrote it like this word for word, say verbatim: true.`);
+        }
         if (text(args.brief)) {
           const words = text(args.text);
           const language = text(args.language).slice(0, 2).toLowerCase() || 'en';
@@ -1450,7 +1465,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           throw new Error('Say which kind of sound, name a recorded one with from, or describe it with brief.');
         }
         const lands = made.lands ?? 0;
-        await film.learnSound(rel, { role: made.seconds > 6 && /air|static/.test(kind) ? 'place' : 'effect', speech: [] });
+        await film.learnSound(rel, { role: made.seconds > 6 && /air|static/.test(kind) ? 'place' : 'effect', kind, speech: [] });
         const at = Array.isArray(args.at) ? args.at.map(Number).filter(Number.isFinite) : [];
         if (at.length) {
           await film.edit(
@@ -1477,12 +1492,17 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         energy: { type: 'array', items: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 } },
         moments: { type: 'array', items: { type: 'number' }, maxItems: 8 },
         variation: { type: 'integer', description: 'Another number, another tune' },
+        verbatim: { type: 'boolean', description: 'The person asked for it in these words' },
         score: { type: 'object' },
         name: { type: 'string' },
       },
       (args) => (text(args.brief) ? 'Recording the music' : args.score ? 'Playing a score' : `Writing music: ${text(args.style) || 'documentary'}`),
       async (args, signal) => {
         const seconds = num(args.seconds) ?? film.timeline?.duration ?? 20;
+        const worn = text(args.brief) && args.verbatim !== true ? wornMusic(text(args.brief)) : '';
+        if (worn) {
+          throw new Error(`Not recorded yet. “${worn}” is the music of every advert nobody has watched. What does it sound like where this film plays: which two or three instruments, which room, how fast, and what happens at the peak? If the person asked for it in that word, say verbatim: true.`);
+        }
         if (text(args.brief)) {
           const rel = film.freeName(`${text(args.name) || 'music'}.wav`);
           const path = film.path(rel);
@@ -1849,14 +1869,16 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
         // Whoever plans a studio has to know what it can do before the plan stands.
         const studio = shots.filter(({ world }) => isStudio(world)).length;
-        const begin = studio && !begun ? `\n\n${beginnings(shots)}\nscene with from starts from one that moves already. What is planned as lab or table and comes as a drawing is a fault.` : '';
+        const laid = await layOut(film, shots);
+        const draft = laid.length ? `\n\n${aboutDraft(laid, shots)}` : '';
+        const begin = studio && !begun && !laid.length ? `\n\n${beginnings(shots)}\nscene with from starts from one that moves already. What is planned as lab or table and comes as a drawing is a fault.` : '';
         begun ||= studio > 0;
         const how = studio && !knows.has('3d') ? `\n\n${plural(studio, 'shot')} in the studio. This is what it can do:\n\n${await guide('3d')}` : '';
         if (how) {
           knows.add('3d');
         }
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + there + more + begin + how,
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures and models now, all in one go, then go through it scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + draft + there + more + begin + how,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },

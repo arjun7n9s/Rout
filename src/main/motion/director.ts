@@ -25,7 +25,9 @@ import { hints, styleOf } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
 import { aboutMood, aboutMurk } from './values';
 import { tellingInWords, tellingOf } from './telling';
-import { sharesIn, strays } from './worlds';
+import { standIns } from './draft';
+import { habitsOf, inTheMiddle } from './habits';
+import { planOf, sharesIn, strays } from './worlds';
 
 interface Kept {
   agent: AgentId;
@@ -578,8 +580,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     if (!engineReady() || !this.film.timeline?.clips.some((clip) => clip.kind !== 'audio')) {
       return null;
     }
-    const [found, off] = await Promise.all([check(this.film).catch((error: Error): Checked => ({ errors: [`The film engine couldn't open the film: ${error.message}`], warnings: [] })), strays(this.film)]);
-    return { ...found, errors: [...off, ...found.errors] };
+    const [found, off, standing] = await Promise.all([check(this.film).catch((error: Error): Checked => ({ errors: [`The film engine couldn't open the film: ${error.message}`], warnings: [] })), strays(this.film), planOf(this.film).then((plan) => standIns(this.film, plan))]);
+    return { ...found, errors: [...standing, ...off, ...found.errors] };
   }
 
   /** Every scene of the film, line by line: after a turn that shows how much of it is new. */
@@ -610,7 +612,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       notes.push((await sharesIn(film, style?.style?.drawn || undefined)).note, ...judge(own, model, style).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
       // Somebody speaks: then the eye gets something for every phrase.
       const along = await tellingOf(film).catch(() => null);
-      notes.push(...(along ? tellingInWords(along).notes : []));
+      notes.push(...(along ? tellingInWords(along).notes : []), ...habitsOf(film, own), inTheMiddle(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
       const everybody = await seats(film);
       const hidden = (await clarity(film, everybody)).filter(({ over }) => over < HEARD);
       notes.push(hidden.length ? `The voice is hard to follow at ${hidden.slice(0, 5).map(({ start, end }) => `${start}–${end} s`).join(', ')}: something else is about as loud. mix sets that right.` : '');

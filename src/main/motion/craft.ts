@@ -108,6 +108,8 @@ export function forget(): void {
 }
 
 const codeOf = (one: Technique): Promise<string> => readFile(join(one.own ? ownFolder() : shipped(), `${one.id}.html`), 'utf8');
+/** The scene that does it, as it was written down. */
+export const movesOf = (one: Technique): Promise<string> => codeOf(one);
 
 // ---- looking it up ---------------------------------------------------------------------------------------------------
 
@@ -310,7 +312,7 @@ export async function asScene(film: Film, id: string, name: string): Promise<{ h
   if (!one?.moves) {
     throw new Error(`There is no moving technique called ${id}. Look with craft.`);
   }
-  let html = (await codeOf(one)).replace(/<!--[\s\S]*?-->\s*/, '').replaceAll(`data-composition-id="${id}"`, `data-composition-id="${name}"`).replaceAll(`__timelines['${id}']`, `__timelines['${name}']`);
+  let html = (await codeOf(one)).replace(/<!--[\s\S]*?-->\s*/, '').replaceAll(`data-composition-id="${id}"`, `data-composition-id="${name}" data-from="${id}"`).replaceAll(`__timelines['${id}']`, `__timelines['${name}']`);
   const examples: string[] = [];
   for (const picture of new Set([...html.matchAll(/stock\/([\w-]+\.\w+)/g)].map(([, file]) => file))) {
     const from = [join(ownFolder(), 'stock', picture), join(shipped(), 'stock', picture)].find((path) => existsSync(path));

@@ -72,7 +72,8 @@ try {
   const film = (await app.evaluate('window.rout.motion.films()'))[0];
   const now = () => app.evaluate(`window.rout.motion.open('${id}')`);
   const answered = (after) =>
-    app.waitFor(`window.rout.motion.open('${id}').then(({ items, director }) => (director.state === 'idle' && items.slice(${after}).findLast((item) => item.type === 'agent')?.text) || null)`, 90000, 100);
+    // When Rout sends something back after a turn, the stand-in only says "Noted." What it said before that counts.
+    app.waitFor(`window.rout.motion.open('${id}').then(({ items, director }) => { const said = items.slice(${after}).filter((item) => item.type === 'agent').map(({ text }) => text); return (director.state === 'idle' && (said.findLast((text) => text !== 'Noted.') ?? said.at(-1))) || null; })`, 90000, 100);
   const tools = await answered(0);
   const wanted = ['film', 'guide', 'craft', 'storyboard', 'scene', 'look', 'check', 'pace', 'listen', 'watch', 'find', 'get', 'imagine', 'cutout', 'depth', 'rushes', 'footage', 'track', 'talk', 'capture', 'speak', 'sound', 'music', 'mix', 'stranger', 'blender', 'timeline', 'render', 'ask', 'remember'];
   check('the agent gets the tools to make it with', wanted.every((tool) => tools.split(' ').includes(tool)), tools);
@@ -270,6 +271,24 @@ shade = revolve([(0.2,1.5),(0.55,1.0),(0.53,1.0),(0.18,1.5)], segs=48) | mat("li
     check('a studio is drawn, with a label that sticks to a part', /Nothing is broken/.test(drawn) && take && /class="kit-pins"[^>]+data-spots="\[\[\[0\.\d/.test(readFileSync(path.join(takes, take, 'scene.html'), 'utf8')), drawn.slice(0, 110));
     const lost = await use('scene', { name: 'lit', html: studio.replace('PART', 'bulb') });
     check('a part that is not there is named', /no part called bulb\. It has foot, shade, stem/.test(lost), lost.slice(0, 150));
+
+    // What one draws lies on a thing and goes on living there: a page turns white on its card.
+    const living = `<template><style>#root { position: absolute; inset: 0; background: #000; } #living-page { width: 800px; height: 450px; background: #000; }</style><div id="root" data-composition-id="living" data-width="1920" data-height="1080" data-duration="1"><div id="living-studio" class="kit-shot kit-stage"></div><div id="living-page"></div></div>
+<script>(() => { const kit = window.kit(document); const tl = gsap.timeline({ paused: true }); const studio = kit.stage(tl, '#living-studio', { look: 'dark', floor: 'none', back: '#000000', far: 3, y: 1 }); studio.card('#living-page', { size: 1.4, y: 0.6 }); tl.set('#living-page', { backgroundColor: '#fff' }, 0.5); window.__timelines['living'] = tl; })();</script></template>`;
+    const alive = await use('scene', { name: 'living', html: living, at: [0.2, 0.8] });
+    const [dark, white] = await lightOf();
+    check('a page lies on a thing and goes on living there', /Nothing is broken/.test(alive) && white - dark > 50, `light ${dark} and ${white}`);
+
+    // A plan is a film that moves at once, and nobody can forget that it's only a draft.
+    const draft = await use('storyboard', { shots: [{ from: 6, to: 8, see: 'Coins pile up', world: 'table', things: ['coins'], technique: 'growing' }, { from: 8, to: 10, see: 'A phone shows the way home', world: 'lab', things: ['phone'], technique: 'on-its-screen' }] });
+    check('a storyboard is a film that moves already', /coins, 6 to 8 s: growing/.test(draft) && (await clip('phone'))?.duration === 2, draft.split('\n').find((line) => line.startsWith('- 1 coins')));
+    const marked = await use('check');
+    check('a draft is not a film', /coins\.html is still a draft/.test(marked) && /phone\.html is still a draft/.test(marked), marked.split('\n')[1]?.slice(0, 120));
+    const own = await use('scene', { name: 'phone', changes: [{ find: 'You are there in', with: 'Home in' }], at: [1.9] });
+    const touched = readFileSync(path.join(film.path, 'compositions', 'phone.html'), 'utf8');
+    check('whoever works on it takes the mark off', /phone\.html is written and plays from 8 to 10/.test(own) && !touched.includes('kit-draft') && touched.includes('Home in'), own.slice(0, 110));
+    await use('timeline', { edits: [{ op: 'remove', id: 'coins' }, { op: 'remove', id: 'phone' }] });
+    await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
   } else {
     console.log("SKIP  drawing, checking and writing: Motion's tools aren't here (set ROUT_MOTION_TOOLS)");
   }
