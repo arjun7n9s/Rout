@@ -8,7 +8,7 @@ You write what you want, the way you'd say it to an editor sitting next to you:
 
 > Watch the first 80 seconds of this and make me one in the same style about my app: `https://youtube.com/…`
 
-The agent you picked goes to work, and you see what it does as it does it: the frames it looks at, the pictures it orders, the storyboard, the voice. The film is in the preview from the first scene on. Say something in between and it goes right into the work.
+The agent you picked goes to work, and you see what it does as it does it: the frames it looks at, the pictures it orders, the storyboard, the voice. As soon as the storyboard stands, so does the film: every shot is on the timeline and moves, taken from a technique that does the same thing, with stand-ins in it and its number in the corner. Then you watch them become yours, one after the other. Say something in between and it goes right into the work.
 
 Then you change things.
 
@@ -58,7 +58,7 @@ Show Rout a video you like and what it learns from it stands next to them.
 
 Every phrase gets its own thing to see. We measured eight explainers that people watch to the end, frame by frame: with 70 to 96 of 100 phrases something new comes into the picture. `telling` measures yours the same way, lays each phrase under its picture, and names the ones that have none. Rout does it by itself when a film with a voice is done.
 
-And it's made of things, not of slides. The storyboard says which world each shot plays in (a dark studio, a bright table, a real place, a page of paper, one word) and what stands in it. If it all happens in one world, or most of it is drawn lines on an empty ground, the plan goes back before anything is built.
+And it's made of things, not of slides. The storyboard says which world each shot plays in (a dark studio, a bright table, a real place, a page of paper, one word) and what stands in it. If it all happens in one world, or most of it is drawn lines on an empty ground, the plan goes back before anything is built. And a studio with one box in it and the rest drawn on top doesn't get through: Rout measures how much of the picture really stands in there.
 
 ## Where people look
 
@@ -72,7 +72,7 @@ It comes from a small model that learned it from sixty-two people whose eyes wer
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 135 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 140 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 ![A few of them](motion-moves.webp)
 
@@ -86,11 +86,13 @@ None of this needs a generated picture. Your footage, photos and screens come fi
 
 For products, devices, logos and whatever should be picked up and turned round there's a studio in three dimensions, inside a scene: a camera with real lenses, soft shadows, mirror images, focus, motion blur. Your own screen recording runs on the laptop in it and lights its keys. A phone comes apart in the air, and the names stick to its parts. Words and logos become metal. It plays live in the preview.
 
+What an agent is good at anyway, drawing pages, lies on the things in there: an app on a phone, a map on a table, the face of a clock. It goes on living where it lies. The route draws itself while the camera walks round the phone, the button gives way, the minutes count down.
+
 ![Six shots from it](motion-studio.webp)
 
 Nobody needs Blender for this, and nobody needs to have the right model lying around:
 
-- **Shapes** are there at once: balls, blocks, coins, people, keys of a keyboard, a glass dome, drops. Much of what one wants to say can be said with them: a race of two balls, a pile that tips the scales, a key with one word on it that falls in two.
+- **Shapes** are there at once: balls, blocks, coins, people, keys of a keyboard, a glass dome, drops, a clock whose hands turn, a phone, a tablet, a laptop, a monitor. Much of what one wants to say can be said with them: a race of two balls, a pile that tips the scales, a key with one word on it that falls in two.
 - **The prop house** has eighty thousand models that people built and gave away: hearts, engines, planes, clocks, animals, food. `find` looks at them and brings the ones that fit, with the name of who made them.
 - **Built**: what nobody has, the agent makes from a short script (`model`) and sees from four sides a second later.
 - **Yours**: any .glb.
