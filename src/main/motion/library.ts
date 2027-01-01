@@ -1,146 +1,36 @@
-// Finding things for a film and bringing them in: free photos, footage, music, sounds, icons, fonts, 3D models and ready
-// motion blocks. Everything that comes from someone else gets its credit written down where the film can show it.
-import { app, net } from 'electron';
+// Finding things for a film and bringing them in: free photos, footage, music, sounds, icons, fonts, 3D models, grounds and
+// skies to put them in, and ready motion blocks. Everything that comes from someone else gets its credit written down where
+// the film can show it.
+import { net } from 'electron';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, posix } from 'node:path';
 import { motionResources, probe, type Film } from './films';
 import { fontPack } from './fonts';
+import { commons, commonsCredit, type CommonsPage, encyclopedia, nasa, type NasaItem, nature, openverse, pexels, pixabay, wellcome } from './pictures';
 import { download, ffmpeg } from './programs';
+import { findProps, type Prop, propOf, stem } from './props';
+import { AGENT, type Bare, json, plain, query, short } from './web';
 
-export type FindKind = 'photo' | 'video' | 'music' | 'sound' | 'icon' | 'font' | 'block' | '3d';
+export const FIND_KINDS = ['photo', 'video', 'music', 'sound', 'icon', 'font', 'block', '3d', 'ground', 'sky'] as const;
+export type FindKind = (typeof FIND_KINDS)[number];
 
-export interface Found {
+export interface Found extends Bare {
   id: string;
   kind: FindKind;
-  title: string;
-  /** A small picture of it. */
-  thumb?: string;
-  /** Where it is, or a way to get there. */
-  url: string;
-  page: string;
-  credit: string;
-  detail: string;
-  /** Hints for the file's name and for searching. */
-  name: string;
 }
-
-const AGENT = `Rout/${app.getVersion()} (https://github.com/arjun7n9s/Rout)`;
-
-async function json<T>(url: string, timeout = 14_000): Promise<T> {
-  const answer = await net.fetch(url, { headers: { 'User-Agent': AGENT, Accept: 'application/json' }, signal: AbortSignal.timeout(timeout) });
-  if (!answer.ok) {
-    throw new Error(`${new URL(url).hostname} answered ${answer.status}`);
-  }
-  return (await answer.json()) as T;
-}
-
-const plain = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
-const short = (text: string, limit = 70): string => (text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text);
-const query = (values: Record<string, string | number>): string => new URLSearchParams(Object.entries(values).map(([name, value]) => [name, String(value)])).toString();
-
-type Bare = Omit<Found, 'id' | 'kind'>;
 
 // ---- where to look ---------------------------------------------------------------------------------------------------
-
-interface CommonsPage {
-  index: number;
-  title: string;
-  imageinfo?: Array<{ url: string; thumburl?: string; descriptionurl: string; width: number; height: number; size: number; mime: string; duration?: number; extmetadata?: Record<string, { value?: string }> }>;
-}
-
-function commonsCredit(info?: { extmetadata?: Record<string, { value?: string }> }): string {
-  const about = info?.extmetadata ?? {};
-  return `${short(plain(about.Artist?.value ?? 'Unknown'), 60)}, ${plain(about.LicenseShortName?.value ?? 'see page')}, via Wikimedia Commons`;
-}
-
-async function commons(what: string, type: 'bitmap' | 'video' | 'audio', count: number): Promise<Bare[]> {
-  const data = await json<{ query?: { pages?: Record<string, CommonsPage> } }>(
-    `https://commons.wikimedia.org/w/api.php?${query({ action: 'query', format: 'json', generator: 'search', gsrsearch: `filetype:${type} ${what}`, gsrnamespace: 6, gsrlimit: count + 4, prop: 'imageinfo', iiprop: 'url|size|extmetadata|mime', iiurlwidth: 480 })}`,
-  );
-  return Object.values(data.query?.pages ?? {})
-    .sort((a, b) => a.index - b.index)
-    .flatMap((page) => {
-      const info = page.imageinfo?.[0];
-      if (!info || (type === 'bitmap' && (!/jpeg|png|webp/.test(info.mime) || info.width < 700))) {
-        return [];
-      }
-      const about = info.extmetadata ?? {};
-      const title = plain(page.title.replace(/^File:/, '').replace(/\.\w+$/, ''));
-      const licence = plain(about.LicenseShortName?.value ?? 'see page');
-      // Commons makes a picture any width asked for; the originals can be a hundred megabytes.
-      const url = type === 'bitmap' && info.width > 2600 && info.thumburl ? info.thumburl.replace(/\/\d+px-/, '/2560px-') : info.url;
-      return [{ title: short(title), thumb: info.thumburl, url, page: info.descriptionurl, credit: commonsCredit(info), detail: type === 'audio' ? licence : `${info.width}×${info.height} · ${licence}`, name: title }];
-    })
-    .slice(0, count);
-}
-
-interface OpenverseItem {
-  title?: string;
-  url: string;
-  thumbnail?: string;
-  creator?: string;
-  license: string;
-  license_version?: string;
-  foreign_landing_url: string;
-  width?: number;
-  height?: number;
-  duration?: number;
-  source?: string;
-}
-
-async function openverse(what: string, kind: 'images' | 'audio', count: number, category = ''): Promise<Bare[]> {
-  const data = await json<{ results: OpenverseItem[] }>(
-    `https://api.openverse.org/v1/${kind}/?${query({ q: what, license: 'cc0,pdm,by,by-sa', page_size: Math.min(20, count + 3), mature: 'false', ...(category ? { category } : {}) })}`,
-  );
-  return data.results.slice(0, count).map((item) => {
-    const licence = item.license === 'cc0' ? 'CC0' : item.license === 'pdm' ? 'Public domain' : `CC ${item.license.toUpperCase()} ${item.license_version ?? ''}`.trim();
-    const seconds = item.duration ? `${Math.round(item.duration / 100) / 10} s · ` : '';
-    return {
-      title: short(plain(item.title || what)),
-      thumb: item.thumbnail,
-      url: item.url,
-      page: item.foreign_landing_url,
-      credit: `${short(plain(item.creator || 'Unknown'), 60)}, ${licence}${item.source ? `, via ${item.source}` : ''}`,
-      detail: `${seconds}${item.width ? `${item.width}×${item.height} · ` : ''}${licence}`,
-      name: plain(item.title || what),
-    };
-  });
-}
-
-interface NasaItem {
-  data: Array<{ title: string; nasa_id: string; center?: string; photographer?: string; secondary_creator?: string }>;
-  links?: Array<{ href: string; rel: string }>;
-  href: string;
-}
-
-async function nasa(what: string, type: 'image' | 'video', count: number): Promise<Bare[]> {
-  const data = await json<{ collection: { items: NasaItem[] } }>(`https://images-api.nasa.gov/search?${query({ q: what, media_type: type, page_size: count * 2 })}`);
-  // The same picture is often there twice, as KSC00pp1918 and KSC-00PP-1918.
-  const plainId = (item: NasaItem): string => item.data[0].nasa_id.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const single = data.collection.items.filter((item, i, all) => all.findIndex((other) => plainId(other) === plainId(item)) === i);
-  return single.slice(0, count).map((item) => {
-    const about = item.data[0];
-    const maker = about.photographer || about.secondary_creator || `NASA${about.center ? `/${about.center}` : ''}`;
-    return {
-      title: short(plain(about.title)),
-      thumb: item.links?.find((link) => link.rel === 'preview')?.href.replace(/^http:/, 'https:'),
-      url: `nasa:${item.href.replace(/^http:/, 'https:')}`,
-      page: `https://images.nasa.gov/details/${encodeURIComponent(about.nasa_id)}`,
-      credit: `${short(maker, 60)}, NASA`,
-      detail: 'NASA · usually public domain, check the page',
-      name: plain(about.title),
-    };
-  });
-}
 
 /** Words that say nothing about what is seen. Archives look for them all the same. */
 const IDLE = /^(an?|the|of|at|in|on|to|and|or|from|for|with|by|old|vintage|archival|archives?|internet|prelinger|newsreels?|footage|films?|videos?|clips?|movies?|public|domain|free|stock|hd|4k)$/i;
 export const wordsOf = (what: string): string[] =>
   [...new Set((what.replace(/\b\d+:\d+\b/g, ' ').match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length > 1 && !IDLE.test(word)).map((word) => word.toLowerCase()))].slice(0, 7);
 
-/** Archives of films that belong to everybody. */
-const ARCHIVES: Record<string, string> = { prelinger: 'Prelinger Archives', universal_newsreels: 'Universal Newsreels' };
+/** Archives of films that belong to everybody, the last one because a government made them for its people. */
+const ARCHIVES: Record<string, string> = { prelinger: 'Prelinger Archives', universal_newsreels: 'Universal Newsreels', FedFlix: 'US government films' };
+/** What people gave away as stock footage, where they say so themselves. The archive's big open shelf is left out: too much of it is not the uploader's to give. */
+const GIVEN = '(collection:stock_footage AND licenseurl:(*publicdomain* OR *licenses\\/by\\/* OR *licenses\\/by-sa\\/*))';
 
 interface OldFilm {
   identifier: string;
@@ -167,8 +57,8 @@ async function archive(what: string, count: number): Promise<Bare[]> {
   if (!words.length) {
     return [];
   }
-  const fields = ['identifier', 'title', 'year', 'collection'].map((name) => `fl[]=${name}`).join('&');
-  const wanted = `(${words.join(' AND ')}) AND collection:(${Object.keys(ARCHIVES).join(' OR ')}) AND mediatype:(movies)`;
+  const fields = ['identifier', 'title', 'year', 'collection', 'creator', 'licenseurl'].map((name) => `fl[]=${name}`).join('&');
+  const wanted = `(${words.join(' AND ')}) AND (collection:(${Object.keys(ARCHIVES).join(' OR ')}) OR ${GIVEN}) AND mediatype:(movies)`;
   const data = await json<{ response: { docs: OldFilm[] } }>(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(wanted)}&${fields}&rows=${count}&output=json`);
   return data.response.docs.map((item) => ({
     title: short(plain(item.title)),
@@ -176,7 +66,7 @@ async function archive(what: string, count: number): Promise<Bare[]> {
     url: `archive:${item.identifier}`,
     page: `https://archive.org/details/${item.identifier}`,
     credit: `${short(plain(item.title), 60)}${item.year ? ` (${item.year})` : ''}, ${rightsOf(item)}`,
-    detail: `${item.year ? `${item.year} · ` : ''}archive film · public domain`,
+    detail: `${item.year ? `${item.year} · ` : ''}archive film · ${rightsOf(item).split(', ').pop()}`,
     name: plain(item.title),
   }));
 }
@@ -209,7 +99,7 @@ interface FontInfo {
 let fontList: Promise<FontInfo[]> | null = null;
 
 async function fonts(what: string, count: number): Promise<Bare[]> {
-  fontList ??= json<{ familyMetadataList: FontInfo[] }>('https://fonts.google.com/metadata/fonts', 25_000).then((data) => data.familyMetadataList);
+  fontList ??= json<{ familyMetadataList: FontInfo[] }>('https://fonts.google.com/metadata/fonts', { timeout: 25_000 }).then((data) => data.familyMetadataList);
   const list = await fontList.catch((error: Error) => {
     fontList = null;
     throw error;
@@ -284,29 +174,111 @@ function findBlocks(what: string, count: number, tall: boolean): Bare[] {
     }));
 }
 
-let models: Promise<Record<string, { name: string; tags?: string[]; categories?: string[]; type: number; thumbnail_url?: string }>> | null = null;
+interface Haven {
+  name: string;
+  description?: string;
+  tags?: string[];
+  categories?: string[];
+  nsfw?: boolean;
+}
+type HavenKind = 'models' | 'textures' | 'hdris';
+const havens = new Map<HavenKind, Promise<Record<string, Haven>>>();
+const HAVEN: Record<HavenKind, [scheme: string, detail: string]> = {
+  models: ['polyhaven', 'model with textures · CC0'],
+  textures: ['ground', 'a material for the ground or the walls of a studio · CC0'],
+  hdris: ['sky', 'a place all round: its light and its view · CC0'],
+};
 
-async function threeD(what: string, count: number): Promise<Bare[]> {
-  models ??= json('https://api.polyhaven.com/assets?t=models', 30_000);
-  const list = await models.catch((error: Error) => {
-    models = null;
-    throw error;
-  });
-  const words = what.toLowerCase().split(/\s+/).filter(Boolean);
-  return Object.entries(list)
-    .map(([id, item]) => ({ id, item, score: words.reduce((sum, word) => sum + (item.name.toLowerCase().includes(word) ? 5 : 0) + ([...(item.tags ?? []), ...(item.categories ?? [])].some((tag) => tag.includes(word)) ? 2 : 0), 0) }))
-    .filter(({ score }) => score > 0)
+/** Poly Haven: models, materials and whole skies, photographed and given away. */
+async function haven(kind: HavenKind, what: string, count: number): Promise<Bare[]> {
+  const list = havens.get(kind) ?? json<Record<string, Haven>>(`https://api.polyhaven.com/assets?t=${kind}`, { timeout: 30_000 });
+  havens.set(kind, list);
+  list.catch(() => havens.delete(kind));
+  const words = (what.match(/[\p{L}\p{N}]+/gu) ?? []).map(stem);
+  const [scheme, detail] = HAVEN[kind];
+  return Object.entries(await list)
+    .filter(([, item]) => !item.nsfw)
+    .map(([id, item]) => {
+      const [name, tags, about] = [item.name.toLowerCase(), [...(item.tags ?? []), ...(item.categories ?? [])], (item.description ?? '').toLowerCase()];
+      return { id, item, score: words.reduce((sum, word) => sum + (name.includes(word) ? 5 : 0) + (tags.some((tag) => tag.toLowerCase().includes(word)) ? 2 : 0) + (about.includes(word) ? 1 : 0), 0) };
+    })
+    .filter(({ score }) => score > 1)
     .sort((a, b) => b.score - a.score)
     .slice(0, count)
     .map(({ id, item }) => ({
       title: item.name,
       thumb: `https://cdn.polyhaven.com/asset_img/thumbs/${id}.png?height=300`,
-      url: `polyhaven:${id}`,
+      url: `${scheme}:${id}`,
       page: `https://polyhaven.com/a/${id}`,
       credit: `${item.name}, Poly Haven, CC0`,
-      detail: 'glTF model with textures · CC0',
+      detail,
       name: id,
     }));
+}
+
+const propCredit = ({ title, maker, free }: Prop): string => `“${title}” by ${maker}, ${free ? 'CC0' : 'CC BY 4.0'}, via Sketchfab and Objaverse`;
+
+/** The prop house: somebody has built nearly everything there is, and gave it away. */
+async function props(what: string, count: number): Promise<Bare[]> {
+  return (await findProps(what, count)).map((prop) => ({
+    title: prop.title,
+    thumb: prop.thumb,
+    url: `prop:${prop.uid}`,
+    page: prop.page,
+    credit: propCredit(prop),
+    detail: `${prop.shows ? `${prop.shows} · ` : ''}${prop.megabytes} MB${prop.moves ? ' · moves by itself' : ''} · ${prop.free ? 'CC0' : `by ${prop.maker}, CC BY`}`,
+    name: slug(prop.title).slice(0, 30).replace(/-+$/, '') || 'model',
+  }));
+}
+
+/** Seven thousand sounds under CC0, collected by Robj1925. The first shelves were recorded and made for videos like these. */
+const SOUNDS = 'https://raw.githubusercontent.com/Robj1925/free-sfx-library/813cc8a0956de622a273504a2d173e1462894e3b';
+const SHELVES = ['sfx-kit', 'soundkit', 'barty-motion-graphics', 'jinglescript-sfx', 'redeclipse-ambience', 'kenney-interface-sounds'];
+interface Shelf {
+  sources: string[];
+  categories: string[];
+  items: Array<[path: string, source: number, category: number, seconds: number, channels: number]>;
+}
+let shelf: Promise<Shelf> | null = null;
+
+/** How well a sound fits some words, by its name, its drawer and its shelf. Each word has to be somewhere. */
+export function soundFits(path: string, category: string, source: string, words: string[]): number | null {
+  const named = (path.split('/').pop() ?? path).toLowerCase();
+  const all = `${path} ${category}`.toLowerCase();
+  if (!words.length || !words.every((word) => all.includes(word))) {
+    return null;
+  }
+  const place = SHELVES.indexOf(source);
+  return words.reduce((sum, word) => sum + (named.includes(word) ? 2 : 1), 0) + (place < 0 ? 0 : 3 - place * 0.4);
+}
+
+async function shelved(what: string, count: number, music: boolean): Promise<Bare[]> {
+  shelf ??= json<Shelf>(`${SOUNDS}/docs/sounds.json`, { timeout: 25_000 });
+  const { items, sources, categories } = await shelf.catch((error: Error) => {
+    shelf = null;
+    throw error;
+  });
+  const words = [...new Set((what.match(/[\p{L}\p{N}]+/gu) ?? []).map(stem))].filter((word) => !/^(sound|effect|sfx|noise|music|track|background)$/.test(word));
+  const found = items.flatMap(([path, source, category, seconds]) => {
+    const bed = categories[category] === 'music-beds';
+    // With music every bed is worth a listen: there are only twenty-five.
+    const score = bed !== music ? null : (soundFits(path, categories[category], sources[source], words) ?? (bed ? 0 : null));
+    return score === null ? [] : [{ path, source: sources[source], category: categories[category], seconds, score }];
+  });
+  return found
+    .sort((a, b) => b.score - a.score || a.path.length - b.path.length)
+    .slice(0, count)
+    .map(({ path, source, category, seconds }) => {
+      const title = (path.split('/').pop() ?? path).replace(/\.\w+$/, '');
+      return {
+        title,
+        url: `${SOUNDS}/sounds/${source}/${path.split('/').map(encodeURIComponent).join('/')}`,
+        page: 'https://github.com/Robj1925/free-sfx-library',
+        credit: `${title}, ${source}, CC0, via free-sfx-library`,
+        detail: `${Math.round(seconds * 100) / 100} s · ${category} · CC0`,
+        name: title,
+      };
+    });
 }
 
 /** One from each in turn, so no source fills the page. */
@@ -334,14 +306,31 @@ export async function search(kind: FindKind, what: string, count: number, tall =
       return [];
     });
   const sources: Record<FindKind, () => Array<Promise<Bare[]>>> = {
-    photo: () => [ask('Openverse', openverse(what, 'images', count)), ask('Wikimedia Commons', commons(what, 'bitmap', count)), ask('NASA', nasa(what, 'image', Math.min(4, count)))],
-    video: () => [ask('Internet Archive', archive(what, count)), ask('Wikimedia Commons', commons(what, 'video', count)), ask('NASA', nasa(what, 'video', count))],
-    music: () => [ask('Openverse', openverse(what, 'audio', count, 'music')), ask('Wikimedia Commons', commons(`${what} music`, 'audio', 4))],
-    sound: () => [ask('Openverse', openverse(what, 'audio', count, 'sound_effect'))],
+    photo: () => [
+      ask('Pixabay', pixabay(what, 'photo', count, tall)),
+      ask('Pexels', pexels(what, 'photo', count, tall)),
+      ask('Wikipedia', encyclopedia(what, count)),
+      ask('Openverse', openverse(what, 'images', count)),
+      ask('Wikimedia Commons', commons(what, 'bitmap', count)),
+      ask('iNaturalist', nature(what, Math.min(10, count))),
+      ask('Wellcome Collection', wellcome(what, Math.min(8, count))),
+      ask('NASA', nasa(what, 'image', Math.min(8, count))),
+    ],
+    video: () => [
+      ask('Pixabay', pixabay(what, 'video', count, tall)),
+      ask('Pexels', pexels(what, 'video', count, tall)),
+      ask('Internet Archive', archive(what, count)),
+      ask('Wikimedia Commons', commons(what, 'video', count)),
+      ask('NASA', nasa(what, 'video', count)),
+    ],
+    music: () => [ask('Openverse', openverse(what, 'audio', count, 'music')), ask('the sound shelf', shelved(what, 6, true)), ask('Wikimedia Commons', commons(`${what} music`, 'audio', 4))],
+    sound: () => [ask('the sound shelf', shelved(what, count, false)), ask('Openverse', openverse(what, 'audio', count, 'sound_effect'))],
     icon: () => [ask('Iconify', icons(what, count))],
     font: () => [ask('Google Fonts', fonts(what, count))],
     block: () => [Promise.resolve(findBlocks(what, count, tall))],
-    '3d': () => [ask('Poly Haven', threeD(what, count))],
+    '3d': () => [ask('the prop house', props(what, count)), ask('Poly Haven', haven('models', what, count))],
+    ground: () => [ask('Poly Haven', haven('textures', what, count))],
+    sky: () => [ask('Poly Haven', haven('hdris', what, count))],
   };
   const items = mix(await Promise.all(sources[kind]()), count);
   // Every library wants all of the words. Too many of them, and the best picture there is stays where it is. Two that stand
@@ -737,5 +726,50 @@ export async function bringModel(film: Film, id: string): Promise<Brought> {
     await download({ url: file.url }, film.path(posix.join(folder, path)));
   }
   await film.credit(main, `${id}, Poly Haven, CC0`, `https://polyhaven.com/a/${id}`);
-  return { files: [main], text: `${main} is in the film with its textures. Use it in blender (bpy.ops.import_scene.gltf) or in three.js.` };
+  return { files: [main], text: `${main} is in the film with its textures.` };
+}
+
+/** A model out of the prop house. */
+export async function bringProp(film: Film, uid: string, name = ''): Promise<Brought> {
+  const prop = await propOf(uid.trim().toLowerCase());
+  if (!prop) {
+    throw new Error('The prop house has no model with that number. Look for one with find, kind 3d.');
+  }
+  const rel = film.freeName(`${slug(name) || slug(prop.title).slice(0, 30).replace(/-+$/, '') || 'model'}.glb`);
+  await download({ url: prop.url }, film.path(rel));
+  await film.credit(rel, propCredit(prop), prop.page);
+  return { files: [rel], text: `${rel} is in the film: ${propCredit(prop)}.${prop.free ? '' : ' Its maker has to be named where the film is published: Rout has it in CREDITS.md.'}${prop.moves ? ' It has movements of its own: play them with .play(at).' : ''}` };
+}
+
+type HavenFiles = Record<string, Record<string, Record<string, { url: string }>>>;
+
+/** A material to stand things on, or to build walls with: its colour, its relief and how rough it is. */
+export async function bringGround(film: Film, id: string, name = ''): Promise<Brought> {
+  const [files, list] = await Promise.all([json<HavenFiles>(`https://api.polyhaven.com/files/${encodeURIComponent(id)}`), json<Record<string, { dimensions?: number[] }>>('https://api.polyhaven.com/assets?t=textures', { timeout: 30_000 }).catch(() => null)]);
+  const pick = (kind: RegExp, size: string): string | undefined => {
+    const sizes = Object.entries(files).find(([key]) => kind.test(key))?.[1];
+    return (sizes?.[size] ?? sizes?.['1k'])?.jpg?.url;
+  };
+  const wanted = { color: pick(/^(diff|col)/i, '2k'), normal: pick(/^nor_gl/i, '2k'), rough: pick(/^rough/i, '1k') };
+  if (!wanted.color) {
+    throw new Error('This one has no pictures Rout can lay on the ground.');
+  }
+  const folder = `assets/${slug(name) || slug(id)}`;
+  await Promise.all(Object.entries(wanted).map(([part, address]) => address && download({ url: address }, film.path(`${folder}/${part}.jpg`))));
+  await film.credit(`${folder}/color.jpg`, `${id}, Poly Haven, CC0`, `https://polyhaven.com/a/${id}`);
+  const wide = (list?.[id]?.dimensions?.[0] ?? 2000) / 1000;
+  return { files: [`${folder}/color.jpg`], text: `${folder} is in the film. In a studio: ground: '${folder}', tile: ${Math.round(wide * 10) / 10} (that is how many metres one piece of it measures in the world; choose what suits the size of your things).` };
+}
+
+/** A place all round, as light and as what is seen behind things. */
+export async function bringSky(film: Film, id: string, name = ''): Promise<Brought> {
+  const files = await json<HavenFiles>(`https://api.polyhaven.com/files/${encodeURIComponent(id)}`);
+  const address = (files.hdri?.['2k'] ?? files.hdri?.['1k'])?.hdr?.url;
+  if (!address) {
+    throw new Error('This one has no sky Rout can use.');
+  }
+  const rel = film.freeName(`${slug(name) || slug(id)}.hdr`);
+  await download({ url: address }, film.path(rel));
+  await film.credit(rel, `${id}, Poly Haven, CC0`, `https://polyhaven.com/a/${id}`);
+  return { files: [rel], text: `${rel} is in the film. In a studio: sky: '${rel}' lights things with it and shows it behind them, out of focus; skyTurn turns it, skyShown: 0 keeps only its light.` };
 }

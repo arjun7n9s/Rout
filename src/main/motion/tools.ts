@@ -21,7 +21,8 @@ import { aboutGaze, aboutJumps, gazes } from './gaze';
 import { handOff } from './handoff';
 import { remember, respeed } from './hands';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
-import { bringBlock, bringFont, bringLibrary, bringModel, bringUrl, describeFile, meant, search, thumbs, type Found, type FindKind } from './library';
+import { DOUBTFUL, canJudge, inOrder, judged } from './judge';
+import { bringBlock, bringFont, bringGround, bringLibrary, bringModel, bringProp, bringSky, bringUrl, describeFile, FIND_KINDS, meant, search, thumbs, type Brought, type Found, type FindKind } from './library';
 import { wordsIn } from './markup';
 import { writeFilm } from './master';
 import type { Reply, Tool } from './mcp';
@@ -668,31 +669,54 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'find',
-      'Looks for free material and shows you a sheet of what there is. photo: free photos from Openverse, Wikimedia Commons and NASA. video: old public-domain films from the Prelinger Archives, Commons and NASA. music, sound: free recordings. icon: a quarter of a million icons. font: Google Fonts. block: 450 ready motion pieces to restyle (maps, charts, phones, social posts, captions, code, transitions, 3D). 3d: models. Search with concrete nouns, two or three words. Bring what you want in with get.',
+      'Looks for free material, looks at what it found, and shows you a sheet with what fits best first. photo: Openverse, Wikimedia Commons and NASA. video: old films from the Prelinger Archives, newsreels and the US government, stock people gave away, Commons and NASA. music, sound: free recordings, among them hundreds of whooshes, hits, risers, clicks and foley made for videos. icon: a quarter of a million icons. font: Google Fonts. block: 450 ready motion pieces to restyle (maps, charts, phones, social posts, captions, code, transitions, 3D). 3d: a prop house of eighty thousand real models for the studio: organs, engines, animals, buildings, food, gadgets, tools, people. ground: materials to lay under things (wood, concrete, sand). sky: whole places that light a studio. what is for the libraries: a plain noun with one or two words. shows is for the eye that goes through the finds: one sentence of what should be seen. like: a picture of the film the finds should go with, in colour and manner. Bring what you want in with get.',
       {
         what: { type: 'string' },
-        kind: { type: 'string', enum: ['photo', 'video', 'music', 'sound', 'icon', 'font', 'block', '3d'] },
+        kind: { type: 'string', enum: [...FIND_KINDS] },
+        shows: { type: 'string', description: 'What should be seen, in a sentence: "a passenger asleep at an airplane window at night"' },
+        like: { type: 'string', description: 'A picture in the film the finds should belong with' },
         count: { type: 'integer', minimum: 1, maximum: 24 },
       },
       (args) => `Looking for ${text(args.kind)}${/music|3d/.test(text(args.kind)) ? '' : 's'}: ${text(args.what)}`,
       async (args) => {
         const kind = text(args.kind) as FindKind;
         const tall = Boolean(film.timeline && film.timeline.height > film.timeline.width);
-        const { items, quiet, loose } = await search(kind, text(args.what), Math.min(24, num(args.count) ?? 12), tall);
+        const count = Math.min(24, num(args.count) ?? 12);
+        const like = text(args.like) ? asset(args.like) : undefined;
+        // What can be looked at is looked for widely, and looked through.
+        const seen = /photo|video|3d|ground|sky/.test(kind) && (await canJudge());
+        const { items, quiet, loose } = await search(kind, text(args.what), seen ? Math.max(36, count * 2) : count, tall);
+        const silent = quiet.length ? ` Didn't answer: ${quiet.join('; ')}.` : '';
         if (!items.length) {
-          return { text: `Nothing found for "${text(args.what)}".${quiet.length ? ` Didn't answer: ${quiet.join('; ')}.` : ' Try a plainer word, or make it with imagine.'}`, say: { title: `Found no ${kind} of ${text(args.what)}` } };
+          return { text: `Nothing found for "${text(args.what)}".${silent || ' Try a plainer word, or make it: model, imagine, or drawn in the scene.'}`, say: { title: `Found no ${kind} of ${text(args.what)}` } };
         }
-        const found = items.map((item) => ({ ...item, kind, id: `${kind[0] === '3' ? 'd' : kind[0]}${nextFind++}` }));
-        found.forEach((item) => finds.set(item.id, item));
+        // A picture that is smaller than half the frame is only worth a look when there is nothing else.
+        const large = kind === 'photo' ? items.filter(({ pixels }) => !pixels || pixels >= 1000) : items;
+        let found: Array<Found & { sure?: number }> = (large.length >= Math.min(4, count) ? large : items).map((item) => ({ ...item, kind, id: `${kind[0] === '3' ? 'd' : kind === 'sky' ? 'k' : kind[0]}${nextFind++}` }));
         const pictures = await thumbs(found, film.own('cache', 'found'));
+        if (seen && pictures.size) {
+          const shows = text(args.shows) || `${kind === '3d' ? 'a 3d model of ' : ''}${text(args.what)}`;
+          const files = found.flatMap(({ id }) => pictures.get(id) ?? []);
+          const verdicts = await judged(files, shows, { like }).catch((error: Error) => (console.error('Nobody looked through the finds', error), []));
+          if (verdicts.length) {
+            const byFile = new Map(files.map((file, i) => [file, verdicts[i]]));
+            found = inOrder(found, found.map(({ id }) => byFile.get(pictures.get(id) ?? '') ?? null), count).map(({ find, sure }) => ({ ...find, sure }));
+          }
+        }
+        found = found.slice(0, count);
+        found.forEach((item) => finds.set(item.id, item));
         const images: string[] = [];
-        if (pictures.size) {
+        if (found.some(({ id }) => pictures.has(id))) {
           const out = shown('found');
-          await onBench('sheet', { cells: found.filter((item) => pictures.has(item.id)).map((item) => ({ src: pictures.get(item.id), label: `${item.id} · ${item.title}` })), columns: 4, width: 1400, ratio: kind === 'icon' || kind === '3d' ? 1.3 : 1.5, contain: kind === 'icon' || kind === '3d', out });
+          const whole = kind === 'icon' || kind === '3d';
+          await onBench('sheet', { cells: found.filter((item) => pictures.has(item.id)).map((item) => ({ src: pictures.get(item.id), label: `${item.id} · ${item.title}` })), columns: 4, width: 1400, ratio: whole ? 1.3 : 1.5, contain: whole, out });
           images.push(out);
         }
+        const best = Math.max(0, ...found.map(({ sure }) => sure ?? 0));
+        const doubt = found.some(({ sure }) => sure !== undefined) && best < DOUBTFUL ? 'None of these really shows that. Say it another way, or make it: a model for the studio, drawn in the scene, or imagine.\n' : '';
+        const line = (item: Found & { sure?: number }): string => `${item.id}: ${item.title} · ${item.detail}${kind === 'photo' || kind === 'video' ? ` · ${item.credit.split(',')[0]}` : ''}${item.sure !== undefined && item.sure < DOUBTFUL ? ' · doubtful' : ''}`;
         return {
-          text: `${loose ? 'Hardly anything has all of these words. Most of this has two of them:\n' : ''}${found.map((item) => `${item.id}: ${item.title} · ${item.detail}${kind === 'photo' || kind === 'video' ? ` · ${item.credit.split(',')[0]}` : ''}`).join('\n')}${quiet.length ? `\nDidn't answer: ${quiet.join('; ')}.` : ''}\n\nget with from: "${found[0].id}" brings one in.`,
+          text: `${doubt}${loose ? 'Hardly anything has all of these words. Most of this has two of them:\n' : ''}${found.map(line).join('\n')}${quiet.length ? `\n${silent.trim()}` : ''}\n\n${kind === 'sound' ? `sound with from: "${found[0].id}" and at puts one on the timeline so that it lands there.` : `get with from: "${found[0].id}" brings one in.`}`,
           images,
           say: { title: `Found ${plural(found.length, kind === '3d' ? 'model' : kind === 'music' ? 'track' : kind)}: ${text(args.what)}` },
         };
@@ -702,7 +726,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'get',
-      'Brings something into the film\'s assets and tells you how to use it. from: an id from find (p3), an address of a file or of its page at archive.org, Wikimedia Commons or NASA, a path on this computer, something you made with a tool of your own (its path, or the download link it came with: Rout can fetch what your sandbox can\'t, and keeps the link to itself), "font:Bebas Neue" (add weights like "font:Inter:400;900"), "block:whip-pan", or a library: "lib:three", "lib:gsap/SplitText", "lib:d3". start and end cut a piece out of a long video. Credits are kept for you.',
+      'Brings something into the film\'s assets and tells you how to use it. from: an id from find (p3), an address of a file or of its page at archive.org, Wikimedia Commons or NASA, a path on this computer, something you made with a tool of your own (its path, or the download link it came with: Rout can fetch what your sandbox can\'t, and keeps the link to itself), "font:Bebas Neue" (add weights like "font:Inter:400;900"), "block:whip-pan", or a library: "lib:three", "lib:gsap/SplitText", "lib:d3". start and end cut a piece out of a long video. Of a model you see all four sides and the names of its parts. Credits are kept for you.',
       {
         from: { type: 'string' },
         name: { type: 'string', description: 'What to call it, like "red-phone"' },
@@ -715,10 +739,16 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const found = finds.get(wanted);
         const from = found?.url ?? wanted;
         const name = text(args.name) || (found?.name ?? basename(from.split(/[?#]/)[0], extname(from.split(/[?#]/)[0]))).slice(0, 48) || 'file';
-        const [scheme, rest] = /^(font|block|lib|polyhaven):(.+)$/i.exec(from)?.slice(1) ?? [];
+        const [scheme, rest] = /^(font|block|lib|polyhaven|prop|ground|sky):(.+)$/i.exec(from)?.slice(1) ?? [];
         if (scheme) {
-          const made = await { font: bringFont, block: bringBlock, lib: bringLibrary, polyhaven: bringModel }[scheme.toLowerCase() as 'font' | 'block' | 'lib' | 'polyhaven'](film, rest);
-          return { text: made.text, say: { title: `Brought in ${found?.title ?? rest}` } };
+          const bring: Record<string, (film: Film, what: string, name?: string) => Promise<Brought>> = { font: bringFont, block: bringBlock, lib: bringLibrary, polyhaven: bringModel, prop: bringProp, ground: bringGround, sky: bringSky };
+          const made = await bring[scheme.toLowerCase()](film, rest, text(args.name));
+          const say = { title: `Brought in ${found?.title ?? rest}`, detail: found?.credit };
+          if (!/\.(glb|gltf)$/i.test(made.files[0])) {
+            return { text: made.text, say };
+          }
+          const out = shown('model');
+          return { text: `${made.text}\n${shapedInWords(await show(film, made.files[0], out))}`, images: [out], say };
         }
         const start = num(args.start);
         const end = num(args.end);
@@ -1284,8 +1314,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'sound',
-      `Makes a sound effect of exactly the length you need and tells you when it lands, so you can put that instant on the frame where the thing happens. Kinds: ${Object.entries(EFFECTS).map(([name, { about }]) => `${name} (${about})`).join('; ')}. power 0.2 to 1.2, pitch 0.5 to 2. at puts it on the timeline right away, landing at that second. For a sound none of these is (a crowd gasps, a kettle boils, a door in a church) and where a Sound studio is ready: brief instead of kind, in words, with seconds. That takes a minute or two and counts against the person's ChatGPT plan.`,
+      `Makes a sound effect of exactly the length you need and tells you when it lands, so you can put that instant on the frame where the thing happens. from takes a recorded one instead, by its id from find (s4) or its file: real recordings beat made ones for things you can touch. Kinds: ${Object.entries(EFFECTS).map(([name, { about }]) => `${name} (${about})`).join('; ')}. power 0.2 to 1.2, pitch 0.5 to 2. at puts it on the timeline right away, landing at that second. For a sound none of these is (a crowd gasps, a kettle boils, a door in a church) and where a Sound studio is ready: brief instead of kind, in words, with seconds. That takes a minute or two and counts against the person's ChatGPT plan.`,
       {
+        from: { type: 'string', description: 'A sound from find, or a file of the film' },
         brief: { type: 'string', description: 'What the Sound studio should record' },
         kind: { type: 'string', enum: Object.keys(EFFECTS) },
         seconds: { type: 'number' },
@@ -1295,12 +1326,24 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         volume: { type: 'number', description: 'On the timeline, 0.5 if not given' },
         name: { type: 'string' },
       },
-      (args) => (text(args.kind) ? `Making a ${text(args.kind)}` : `Recording a sound: ${text(args.brief).slice(0, 60)}`),
+      (args) => (text(args.from) ? `Placing a sound: ${finds.get(text(args.from))?.title ?? basename(text(args.from))}` : text(args.kind) ? `Making a ${text(args.kind)}` : `Recording a sound: ${text(args.brief).slice(0, 60)}`),
       async (args, signal) => {
-        const kind = text(args.kind) || text(args.name) || 'sound';
+        const kind = text(args.kind) || text(args.name) || finds.get(text(args.from))?.title || 'sound';
         let made: { seconds: number; lands?: number };
         let rel: string;
-        if (text(args.kind)) {
+        /** When a recording is at its loudest for the first time. */
+        const heardAt = async (): Promise<{ seconds: number; lands: number }> => {
+          const wave = await samples(film.path(rel), 4000);
+          const loudest = wave.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+          return { seconds: wave.length / 4000, lands: round(wave.findIndex((value) => Math.abs(value) >= loudest * 0.7) / 4000, 3) };
+        };
+        if (text(args.from)) {
+          const from = finds.get(text(args.from));
+          const name = text(args.name) || from?.name || '';
+          rel = from ? await bringUrl(film, from.url, name.slice(0, 48), from.credit, from.page, undefined, signal) : text(args.from).replace(/^\/+/, '');
+          asset(rel);
+          made = await heardAt();
+        } else if (text(args.kind)) {
           const effect = await makeEffect(kind, { seconds: num(args.seconds), power: num(args.power), pitch: num(args.pitch), seed: nextFind++ });
           rel = await save(effect.wav, `${text(args.name) || kind}.wav`);
           made = effect;
@@ -1308,11 +1351,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           rel = film.freeName(`${text(args.name) || 'sound'}.wav`);
           await inStudio({ kind: 'effect', brief: text(args.brief), seconds: Math.max(1, num(args.seconds) ?? 3) }, film.path(rel), signal);
           await film.credit(rel, 'Recorded for this film with the ChatGPT plan of its maker', '');
-          const wave = await samples(film.path(rel), 4000);
-          const loudest = wave.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-          made = { seconds: wave.length / 4000, lands: round(wave.findIndex((value) => Math.abs(value) >= loudest * 0.7) / 4000, 3) };
+          made = await heardAt();
         } else {
-          throw new Error('Say which kind of sound, or describe it with brief.');
+          throw new Error('Say which kind of sound, name a recorded one with from, or describe it with brief.');
         }
         const lands = made.lands ?? 0;
         await film.learnSound(rel, { role: made.seconds > 6 && /air|static/.test(kind) ? 'place' : 'effect', speech: [] });
