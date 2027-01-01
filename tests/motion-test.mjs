@@ -290,7 +290,7 @@ shade = revolve([(0.2,1.5),(0.55,1.0),(0.53,1.0),(0.18,1.5)], segs=48) | mat("li
     await use('timeline', { edits: [{ op: 'remove', id: 'coins' }, { op: 'remove', id: 'phone' }] });
     await app.waitFor("document.querySelectorAll('.m-clip').length === 3", 8000);
 
-    // Five shots and more are made one by one, each in a conversation of its own, and then the film comes back.
+    // Three shots and more are made one by one, each in a conversation of its own, and then the film comes back.
     const wishes = [['Two clocks run apart', 'clocks', 'out-of-step'], ['A signal runs to the phone', 'signal', 'how-far'], ['Balls of glass meet', 'balls', 'where-they-meet'], ['The same clock again', 'clock', 'out-of-step'], ['Coins pile up', 'coins', 'growing']];
     const before = (await now()).items.length;
     const five = { shots: wishes.map(([see, thing, technique], i) => ({ from: 6 + i, to: 7 + i, see, world: 'lab', things: [thing], technique })) };

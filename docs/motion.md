@@ -8,7 +8,9 @@ You write what you want, the way you'd say it to an editor sitting next to you:
 
 > Watch the first 80 seconds of this and make me one in the same style about my app: `https://youtube.com/…`
 
-The agent you picked goes to work, and you see what it does as it does it: the frames it looks at, the pictures it orders, the storyboard, the voice. As soon as the storyboard stands, so does the film: every shot is on the timeline and moves, taken from a technique that does the same thing, with stand-ins in it and its number in the corner. Then you watch them become yours, one after the other. Say something in between and it goes right into the work.
+The agent you picked goes to work, and you see what it does as it does it: the frames it looks at, the pictures it orders, the voice, the storyboard. As soon as the storyboard stands, so does the film: every shot is on the timeline and moves, taken from a technique that does the same thing, with stand-ins in it and its number in the corner.
+
+Then somebody else reads the plan, while a better idea still costs nothing. After that every shot is made in a conversation of its own, three at a time, by an agent that has the plan, the draft, the words that are spoken over it, and nothing else to do. It gets its shot shown next to the draft it came from, and doesn't get away with one that is poorer. You watch the cards of the storyboard fill with real frames. When the last shot is there, the film goes back to the agent who planned it, for the joins, the sound and the mix. At the end somebody who has never seen it watches it and says where they would have stopped. Say something in between and it goes into the work as soon as the agent can hear it.
 
 Then you change things.
 
