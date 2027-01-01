@@ -15,6 +15,7 @@ import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { dustOf, type Dust, scattered } from './dust';
 import { cutoutOf, isCutout, measure } from './cutouts';
 import { type Field, type FieldLook, fieldOf, type GlobeLook, globeOf } from './field';
+import { type CreatureLook, creatureOf } from './creature';
 import { type Host, type HostLook, hostOf } from './host';
 import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
@@ -133,6 +134,9 @@ export interface ThingSpec {
   field?: FieldLook;
   globe?: GlobeLook;
   host?: HostLook;
+  /** Another thing that gets arms, legs and a face, and which one: it goes along with him from then on. */
+  creature?: CreatureLook;
+  rides?: number;
 }
 
 /** Everything the studio needs to know about one moment. */
@@ -581,7 +585,7 @@ function rounded(width: number, height: number, round: number): Shape {
   return outline;
 }
 
-async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture, lined: boolean, shown: Set<string>): Promise<Thing> {
+async function build(spec: ThingSpec, pictureFor: (part: string, src: string) => Texture, lined: boolean, shown: Set<string>, mount: { thing: Thing; spec: ThingSpec } | null): Promise<Thing> {
   const holder = new Group();
   const parts: Thing['parts'] = new Map();
   const faces: Thing['faces'] = new Map();
@@ -818,9 +822,10 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     return done();
   }
   if (spec.kind === 'host') {
-    const host = hostOf(spec.host as HostLook, stuffOf);
+    const woken = mount && creatureOf(spec.creature as CreatureLook, mount.thing.size, mount.spec.shape?.name === 'ball', stuffOf);
+    const host = woken || hostOf(spec.host as HostLook, stuffOf);
     extra.host = host;
-    host.group.scale.setScalar(spec.size);
+    host.group.scale.setScalar(woken ? woken.high : spec.size);
     host.group.traverse((node) => {
       if ((node as Mesh).isMesh) {
         Object.assign(node, { castShadow: !node.userData.painted, receiveShadow: !node.userData.painted });
@@ -832,7 +837,11 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     host.put(-5);
     holder.updateMatrixWorld(true);
     host.parts.forEach((node, name) => part(name, node));
-    return done();
+    const made = done();
+    if (woken && mount) {
+      woken.seat.add(mount.thing.holder);
+    }
+    return made;
   }
   const file =
     spec.kind === 'shape'
@@ -1490,9 +1499,18 @@ export async function open(studio: Studio): Promise<Drawn> {
   const living = await Promise.all(pages.values());
   overPage.value = studio.back === null;
   const lined = studio.things.some(({ paints }) => paints?.some(({ lines }) => lines));
-  const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined, new Set(studio.pictures.filter(({ thing }) => thing === i).map(({ part }) => part))).catch((error: Error) => {
-    throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
-  })));
+  const coming: Array<Promise<Thing>> = [];
+  studio.things.forEach((spec, i) => {
+    const mount = spec.rides === undefined ? Promise.resolve(null) : coming[spec.rides].then((thing) => ({ thing, spec: studio.things[spec.rides as number] }));
+    coming.push(
+      mount
+        .then((one) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined, new Set(studio.pictures.filter(({ thing }) => thing === i).map(({ part }) => part)), one))
+        .catch((error: Error) => {
+          throw new Error(spec.src ? `${spec.src} can't be opened: ${error.message}` : error.message);
+        }),
+    );
+  });
+  const things = await Promise.all(coming);
   const cutouts = things.flatMap(({ faces }) => [...faces.values()].filter(({ userData }) => userData.cutout).map(({ material }) => material as Material));
   const sky = studio.sky ? await skyOf(studio.sky) : null;
 
@@ -1526,7 +1544,7 @@ export async function open(studio: Studio): Promise<Drawn> {
 
   const scene = new Scene();
   scene.environment = sky ? sky.room : roomOf(look);
-  things.forEach(({ holder }) => scene.add(holder));
+  things.forEach(({ holder }, i) => (studio.things.some(({ rides }) => rides === i) ? null : scene.add(holder)));
   const dusts = (studio.dust ?? []).map(({ from, to, grain, blocks, lift, count }, n): Dust => {
     const grains = (i: number, seed: number): ReturnType<typeof scattered> => scattered(things[i].bodies.map(({ base }) => base), things[i].holder, count, seed, colourOf(studio.things[i].paints?.[0]));
     const made = dustOf(grains(from, n * 2 + 3), grains(to, n * 2 + 4), { grain, blocks, lift });
@@ -1717,7 +1735,7 @@ export async function open(studio: Studio): Promise<Drawn> {
           moves.set(name, before ? move.clone().multiply(before) : move);
         }
       }
-      for (const [name, part] of known) {
+      for (const [name, part] of things[i].host ? [] : known) {
         const move = moves.get(name);
         if (part.node.matrixAutoUpdate || (!move && !apart && !part.node.userData.moved)) {
           continue;
