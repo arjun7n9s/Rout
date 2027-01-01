@@ -41,7 +41,7 @@ function start(): Promise<Bench> {
     const timer = setTimeout(() => {
       child.kill();
       fail("Rout's workbench didn't start.");
-    }, 40_000);
+    }, 90_000);
     server.once('connection', (socket) => {
       server.close();
       socket.on('error', () => undefined);

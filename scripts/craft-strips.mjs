@@ -22,6 +22,10 @@ const installed = path.join(process.env.APPDATA ?? '', 'Rout', 'motion', 'tools'
 process.env.ROUT_TEST_AGENT = path.join(appRoot, 'tests', 'fixtures', 'test-agent.mjs');
 process.env.ROUT_FILMS = path.join(checkDir, 'craft-strips', 'films');
 process.env.ROUT_MOTION_TOOLS ||= installed;
+if (!readdirSync(process.env.ROUT_MOTION_TOOLS, { recursive: true }).some((file) => file.endsWith('bloodmotion.exe'))) {
+  console.error(`There is no film engine in ${process.env.ROUT_MOTION_TOOLS}. Get it in Motion (Tools), or say with ROUT_MOTION_TOOLS where it is.`);
+  process.exit(1);
+}
 // The app draws what has no strip.
 wanted.forEach((id) => rmSync(path.join(strips, `${id}.webp`), { force: true }));
 const app = await launchApp({ port: 9397, profile });
