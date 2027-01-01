@@ -1,0 +1,65 @@
+<!--
+On its screen
+group: studio
+also: phone, smartphone, mobile app, app on a phone, app demo, ui in 3d, live interface, notification, navigation, map on a phone, tap, iphone, android, dot on the map
+feels: it's in my own hand
+use: an app, a message, a map: whatever people know from their phone, in an explainer or a film about a product
+not: there is a recording of the real app. Then that goes on the screen (screen: 'assets/app.mp4')
+how: the page on the screen is HTML and SVG in the scene itself, 390 by 844, and studio.device('phone', { screen: '#…' }) lays it on. It goes on living there: a line draws itself, numbers count, a button is pressed. The phone comes in turned and squares up in under a second, then the camera goes near where something happens. Three things on the page at most, and large: a phone as high as the frame shows 24 pixels of it as 30. What matters most comes off the glass as a thing of its own, a pin or a card, and throws its shadow on the page. Another device: tablet, laptop, monitor
+sound: a soft tap under the finger, a tone when it gets there
+with: on-the-map, passed-on, close-along
+see: 0.35, 1.2, 2.2, 3.2, 4.5
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0c0f18; }
+  #ois-app { width: 390px; height: 844px; position: relative; overflow: hidden; background: #e9e4d8; color: #16181d; font-family: var(--text, Inter, sans-serif); }
+  #ois-app svg { position: absolute; left: 0; top: 0; width: 390px; height: 844px; }
+  #ois-card { position: absolute; left: 14px; right: 14px; bottom: 18px; padding: 20px 22px 22px; border-radius: 30px; background: #16181d; color: #fff; }
+  #ois-card p { margin: 0; font-size: 22px; color: #a9afba; }
+  #ois-card b { display: block; margin: 2px 0 16px; font: 700 52px/1 var(--text, Inter, sans-serif); letter-spacing: -.045em; }
+  #ois-go { position: relative; overflow: hidden; height: 64px; border-radius: 20px; background: #ff5a36; font: 700 27px/64px var(--text, Inter, sans-serif); text-align: center; }
+  #ois-tap { position: absolute; left: 50%; top: 50%; width: 400px; height: 400px; margin: -200px; border-radius: 50%; background: #fff; }
+</style>
+<div id="root" data-composition-id="on-its-screen" data-width="1920" data-height="1080" data-duration="4.7">
+  <div id="on-its-screen-studio" class="kit-shot kit-stage"></div>
+  <div id="ois-app">
+    <svg viewBox="0 0 390 844">
+      <g stroke="#fff" stroke-linecap="round" fill="none"><path d="M-20 96 410 176M-20 300 410 344M-20 486 410 500M-20 640 410 620M58 -20 96 860M214 -20 200 860M330 -20 344 860" stroke-width="20"/><path d="M-20 200 200 236M96 400 330 424M200 560 410 560M140 -20 150 300M270 340 274 860" stroke-width="10"/></g>
+      <path d="M226 366 318 372 322 480 224 482zM-20 320 78 332 84 470-20 474z" fill="#bcd3a6"/>
+      <path d="M344 -20C300 90 420 160 410 300V-20z" fill="#a9cbe0"/>
+      <path id="ois-way" d="M92 560 87 494 205 496 211 340 340 346 334 168" stroke="#ff5a36" stroke-width="15" stroke-linejoin="round" stroke-linecap="round" fill="none" pathLength="1" stroke-dasharray="1.02" stroke-dashoffset="1.02"/>
+      <circle cx="92" cy="560" r="17" fill="#16181d" stroke="#fff" stroke-width="7"/>
+    </svg>
+    <div id="ois-card"><p>You are there in</p><b><span id="ois-time">12</span> min</b><div id="ois-go"><i id="ois-tap"></i>Go</div></div>
+  </div>
+  <svg id="ois-pin" viewBox="0 0 100 140"><path d="M50 3C24 3 5 22 5 47c0 33 45 90 45 90s45-57 45-90C95 22 76 3 50 3zM50 29a19 19 0 1 1 0 38 19 19 0 0 1 0-38z" fill="#ff5a36" fill-rule="evenodd"/></svg>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#on-its-screen-studio', { look: 'dark', floor: 'none', back: '#0c0f18', turn: -30, tilt: 4, far: 4.6, x: 0.1, y: 0.82, lens: 60, blur: 9, key: 2.2, wall: 1.1, tone: '#3f5fe0', hand: 1 });
+  // The page above lies on the screen, and everything in it goes on moving there.
+  const phone = studio.device('phone', { size: 1.6, ry: -6, screen: '#ois-app' });
+  phone.from(0, { y: -1.1, ry: 78, rx: 20, seconds: 0.85, ease: 'expo.out' });
+  studio.see(0, phone, { fill: 0.92, turn: -14, tilt: 4, seconds: 0.9, ease: 'power3.out' });
+  // A finger presses it: the glass gives way a little, and the way begins to draw itself.
+  const tap = 1.15;
+  tl.fromTo('#ois-tap', { scale: 0, opacity: 0.55 }, { scale: 1, opacity: 0, duration: 0.5, ease: 'power2.out' }, tap);
+  phone.to(tap - 0.08, { rx: 2.5, z: -0.03, seconds: 0.08, ease: 'power2.out' });
+  phone.to(tap, { rx: 0, z: 0, seconds: 0.4, ease: 'back.out(3)' });
+  tl.fromTo('#ois-way', { attr: { 'stroke-dashoffset': 1.02 } }, { attr: { 'stroke-dashoffset': 0 }, duration: 1.3, ease: 'power2.inOut' }, tap + 0.15);
+  kit.count(tl, '#ois-time', tap + 0.15, { from: 12, to: 4, seconds: 1.3 });
+  studio.see(tap + 0.2, phone.spot(0.05, 1.13, 0.03), { fill: 0.17, turn: 16, tilt: 10, seconds: 1.5, ease: 'power3.inOut' });
+  // Where it ends, something real comes down on the glass.
+  const there = tap + 1.42;
+  const pin = studio.solid('#ois-pin', { size: 0.16, deep: 0.3, stuff: 'gloss', color: '#ff6a45', x: 0.265, y: 1.275, z: 0.05, ry: -6 });
+  pin.show(there - 0.16);
+  pin.from(there - 0.16, { y: 1.75, z: 0.5, seconds: 0.16, ease: 'power2.in' });
+  studio.to(there, { far: '*=0.95', seconds: 0.08, ease: 'power3.out' });
+  studio.to(there + 0.08, { turn: 30, tilt: 8, far: '*=1.12', seconds: 1.95, ease: 'power1.out' });
+  window.__timelines['on-its-screen'] = tl;
+})();
+</script>
+</template>
