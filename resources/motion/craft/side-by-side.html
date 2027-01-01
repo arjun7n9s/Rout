@@ -1,0 +1,57 @@
+<!--
+They land side by side
+group: studio
+also: all in one place, windows dock, panes snap into place, unified workspace, dashboard assembles, product reveal, app reveal, everything in one window
+feels: relief, order, weight
+use: the turn of a product film, when what was all over the place is in one place. Also for the three parts of anything that belong together
+not: at the start, before anybody knows what was wrong
+how: the empty window stands there on a bright ground, with a place for each. They come from three sides out of the room, one on each beat, quick at the end and not at the start, and land so hard that the window gives way a little and everything already in it with it. Only then does the camera go round to the front and the line says what one has just seen. Real screens in the panes. For another number, other widths
+sound: something flies past for each and a click with weight when it lands, each a little higher than the one before
+with: window-swarm before it, passed-on after it
+see: 0.3, 0.7, 1.1, 1.3, 2, 3.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #f0e4d0; }
+  #side-words { position: absolute; left: 0; right: 0; top: 860px; margin: 0; text-align: center; font: 800 104px/1 Inter; letter-spacing: -.05em; color: #15171c; }
+</style>
+<div id="root" data-composition-id="side-by-side" data-width="1920" data-height="1080" data-duration="4.2">
+  <div id="side-studio" class="kit-shot kit-stage"></div>
+  <h2 id="side-words">All of it, in one place.</h2>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { lands: [0.72, 1.2, 1.64], close: 1.85, words: 2.15 };
+  const studio = kit.stage(tl, '#side-studio', { look: 'soft', floor: 'matte', back: '#f0e4d0', turn: 26, tilt: 9, far: 6.1, x: 0, y: 0.86, lens: 42, blur: 7, key: 1.15 });
+  const W = 4.18;
+  const home = studio.card('stock/window.svg', { size: W, y: 0.05, round: 0.012, thick: 0.05 });
+  // Each comes from somewhere else, and each has its place.
+  const panes = [
+    ['stock/pane-chat.webp', -1.37, { x: -4.3, y: 1, z: 2.5, ry: 64, rz: -14 }],
+    ['stock/pane-code.webp', 0, { x: 0.9, y: 3.4, z: 2.2, rx: -58, rz: 10 }],
+    ['stock/pane-plan.webp', 1.37, { x: 4.4, y: 0.5, z: 2.7, ry: -66, rz: 14 }],
+  ];
+  const landed = [home];
+  panes.forEach(([src, x, from], i) => {
+    const lands = at.lands[i];
+    const pane = studio.card(src, { size: 1.32, x, y: 0.115, z: 0.035, round: 0.03 });
+    pane.show(lands - 0.6);
+    pane.from(lands - 0.6, { ...from, seconds: 0.6, ease: 'power2.in' });
+    // The window feels it, and so does everything that is in it.
+    landed.push(pane);
+    landed.forEach((one) => {
+      one.to(lands, { z: '-=0.1', seconds: 0.05, ease: 'power3.out' });
+      one.to(lands + 0.05, { z: '+=0.1', seconds: 0.32, ease: 'back.out(2)' });
+    });
+    studio.to(lands, { far: '*=0.97', seconds: 0.05, ease: 'power3.out' });
+  });
+  studio.to(0, { turn: 10, seconds: at.close, ease: 'power1.out' });
+  studio.to(at.close, { turn: -4, tilt: 4, y: 0.62, far: 5.1, seconds: 0.9, ease: 'power3.inOut' });
+  studio.to(at.close + 0.9, { turn: -8, seconds: 1.5, ease: 'none' });
+  kit.enter(tl, '#side-words', at.words, 'rise', { by: 'words', each: 0.06 });
+  window.__timelines['side-by-side'] = tl;
+})();
+</script>
+</template>
