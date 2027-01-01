@@ -68,7 +68,9 @@ Not every subject is something to look at. Rules, money, how a signal finds its 
 
 He has no mouth, so there is nothing to sync. He acts the way drawn figures do: he is in a pose, stays in it, and is in the next one three frames later, on the word that counts. `talks()` reads what is said and gives him something to do for it: wide arms for "everything", two hands close together for "tiny", a wagging finger for "no". What you ask for in the chat goes before that ("let him look proud there").
 
-What is on the board is drawn in chalk, stroke by stroke or from one frame to the next, and a drawing can leave the board: it's solid then, and turns into the real thing. None of this is a file. The room, the sofa, the board and he are a few thousand lines of numbers, so they weigh nothing and every film gets its own.
+What is on the board is drawn in chalk, stroke by stroke or from one frame to the next, and a drawing can leave the board: it's solid then, and turns into the real thing. Things can wake up, too. A battery stands there, and then it has legs, arms and two eyes and is a little surprised itself. From then on it does everything he does.
+
+None of this is a file. The room, the sofa, the board and he are a few thousand lines of numbers, so they weigh nothing and every film gets its own.
 
 ## Where people look
 
@@ -82,7 +84,7 @@ It comes from a small model that learned it from sixty-two people whose eyes wer
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 144 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 145 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 ![A few of them](motion-moves.webp)
 

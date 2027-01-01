@@ -95,7 +95,7 @@ export function standsIn(html: string): { things: number; drawn: number } {
   const laid = new Set([...script.matchAll(LAID), ...chalk].map(([, id]) => id));
   const lies = (tag: Tag | null): boolean => Boolean(tag && (laid.has(attr(tag, 'id') ?? '') || lies(tag.parent)));
   return {
-    things: [...script.matchAll(/\.(model|shape|card|solid|device|clock|globe|field|line|host|board)\(/g)].reduce((sum, [, kind]) => sum + (WEIGHS[kind] ?? 10), 0),
+    things: [...script.matchAll(/\.(model|shape|card|solid|device|clock|globe|field|line|host|board|alive)\(/g)].reduce((sum, [, kind]) => sum + (WEIGHS[kind] ?? 10), 0),
     drawn: tags.filter((tag) => SHAPES.has(tag.name) && !lies(tag)).length,
   };
 }
@@ -182,7 +182,7 @@ export function adrift(html: string): boolean {
     return false;
   }
   const script = parse(html).flatMap(({ name, open, close }) => (name === 'script' ? [html.slice(open, close)] : [])).join('\n');
-  const somewhere = /\bsky\s*:|\bground\s*:|\.(?:host|board|field|globe)\(|\.shape\(\s*['"`](?:room|sofa|desk|table|shelf|rug|chair)\b|look\s*:\s*['"`](?:soft|sun)/;
+  const somewhere = /\bsky\s*:|\bground\s*:|\.(?:host|board|alive|field|globe)\(|\.shape\(\s*['"`](?:room|sofa|desk|table|shelf|rug|chair)\b|look\s*:\s*['"`](?:soft|sun)/;
   return !somewhere.test(script);
 }
 
