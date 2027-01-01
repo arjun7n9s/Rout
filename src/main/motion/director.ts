@@ -21,7 +21,7 @@ import { backAt } from '../later';
 import { aboutReading, aboutTemplate, ownWords, readStills } from './reader';
 import { remarksInWords, strangersView, understood } from './stranger';
 import { judge, paceOfFilm, paceOfReference } from './study';
-import { hints } from './craft';
+import { hints, styleOf } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
 import { aboutMood, aboutMurk } from './values';
 
@@ -542,7 +542,9 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
             break;
           }
           this.note(`Rout sent ${slow.length} note${slow.length === 1 ? '' : 's'} back to make it better`);
-          blocks = [{ type: 'text', text: `<rout>\n${judged > 1 ? 'It was measured again, and somebody else watched the new cut for the first time.' : "The film works. Then it was measured, with a stopwatch and a light meter, and watched by somebody who had never seen it and doesn't know your plan."} This is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film. Where a remark says that something is only named, the idea of the shot is the problem, not its timing: throw the shot away and show it happening, with a technique that does it (craft). Don't explain a weak picture with more words, and don't stretch or slow what is there to hide it. But whoever has the sound off still has to know what this is: the few big words that say it stay. You know the wish better than the stranger: what misses the point you leave, and what the person asked for in so many words stays, however the stranger finds it. Make it work instead of taking it out. Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
+          const style = await styleOf(film);
+          const manner = style?.style ? ` It is cut in the style ${style.title}, and what you change stays in it to the last frame: ${style.style.pictures}; ${style.style.pace}. Answer a remark with a stronger picture of that kind. If all it takes is an explanation or a diagram, leave it.` : '';
+          blocks = [{ type: 'text', text: `<rout>\n${judged > 1 ? 'It was measured again, and somebody else watched the new cut for the first time.' : "The film works. Then it was measured, with a stopwatch and a light meter, and watched by somebody who had never seen it and doesn't know your plan."} This is below the bar:\n${slow.map((line) => `- ${line}`).join('\n')}\n\nMake these places as good as the best second of the film. Where a remark says that something is only named, the idea of the shot is the problem, not its timing: throw the shot away and show it happening, with a technique that does it (craft). Don't explain a weak picture with more words, and don't stretch or slow what is there to hide it. But whoever has the sound off still has to know what this is: the few big words that say it stay. You know the wish better than the stranger: what misses the point you leave, and what the person asked for in so many words stays, however the stranger finds it. Make it work instead of taking it out.${manner} Look at what you changed, run pace once more, then tell the person in one or two sentences what got better. Don't repeat your earlier summary.\n</rout>` }];
           continue;
         }
         if (round >= ROUNDS) {
@@ -598,11 +600,11 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     }
     const notes: string[] = [];
     try {
-      const [own, model] = await Promise.all([paceOfFilm(film), paceOfReference(film).catch(() => null)]);
+      const [own, model, style] = await Promise.all([paceOfFilm(film), paceOfReference(film).catch(() => null), styleOf(film)]);
       const { stills } = await look(film, { range: [0, length], count: 16 });
       const said = await Promise.all((film.timeline?.clips ?? []).map((clip) => (clip.kind === 'scene' && clip.src ? readFile(film.path(clip.src), 'utf8').then(ownWords, () => []) : [])));
       const read = await readStills(stills);
-      notes.push(...judge(own, model).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
+      notes.push(...judge(own, model, style).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
       const everybody = await seats(film);
       const hidden = (await clarity(film, everybody)).filter(({ over }) => over < HEARD);
       notes.push(hidden.length ? `The voice is hard to follow at ${hidden.slice(0, 5).map(({ start, end }) => `${start}–${end} s`).join(', ')}: something else is about as loud. mix sets that right.` : '');

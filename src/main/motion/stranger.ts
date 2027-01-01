@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
-import { techniques } from './craft';
+import { styleOf, techniques } from './craft';
 import { errand } from './errand';
 import type { Film } from './films';
 import { asLines, earsFor, mixdown, sensible, transcribe } from './hear';
@@ -78,15 +78,19 @@ function read(answer: string, seconds: number, known: Set<string>): View {
 
 export async function strangersView(film: Film, { agent, wish, folder }: { agent: AgentId; wish: string; folder: string }, signal?: AbortSignal): Promise<View & { sheets: string[] }> {
   const all = await techniques();
-  const [{ files, perSecond }, words] = await Promise.all([sheets(film, folder, signal), spoken(film, signal)]);
+  const [{ files, perSecond }, words, style] = await Promise.all([sheets(film, folder, signal), spoken(film, signal), styleOf(film)]);
+  // Without this, every film is asked to explain itself, and ends as a diagram.
+  const manner = style?.style
+    ? `\nIt's cut in a manner of its own, “${style.title}”: ${style.how}. Its pictures: ${style.style.pictures}. Its type: ${style.style.type}. It is made for ${style.use}, and not ${style.not}. Judge it as a film of that kind. What you suggest keeps to that manner, its kind of pictures and its type. A remark that turns it into another kind of film, a diagram, an explanation, a list, helps nobody.`
+    : '';
   const list = all.filter((one) => one.moves || one.group === 'showing').map((one) => `${one.id}: ${one.title}`).join('; ');
   const ask = `You edit short films for a living and have seen thousands. Somebody you don't know made the one in these pictures. You see it for the first time, and you owe nobody anything.
 
 The pictures are its frames in reading order, ${perSecond} for every second, each with its time. It is ${film.timeline?.duration} s long.
 ${words ? `What is spoken, and when:\n${words}\n` : 'Nobody speaks in it.\n'}
-It was ordered with these words: “${wish.slice(0, 1200)}”
+It was ordered with these words: “${wish.slice(0, 1200)}”${manner}
 
-Watch it the way people do: on a phone, with the sound off and the thumb ready to go on. First write down what you take it to be about: what it is, for whom, and what one should do now, only from what can be seen and read in the pictures. Don't guess from the order. If it can't be told, that is your first remark. Then say what you would tell a colleague you respect: not whether it's good, but what to change so that people watch to the end and show it to somebody. Look for, in this order:
+Watch it the way people do: on a phone, with the sound off and the thumb ready to go on. First write down what you take it to be about: what it is, for whom, and what it wants from one, only from what can be seen and read in the pictures. Don't guess from the order. ${style ? 'It may leave open what its manner leaves open, but not what it is about.' : "If it can't be told, that is your first remark."} Then say what you would tell a colleague you respect: not whether it's good, but what to change so that people watch to the end and show it to somebody. Look for, in this order:
 1. Something the voice talks about and the picture only names. A word on a photo is a label, not an idea. What would one see if it really happened in front of us?
 2. The first two seconds: a question, or an announcement?
 3. The same shot again: the same composition, the same kind of picture with the same kind of word, the same way to arrive.
@@ -94,6 +98,7 @@ Watch it the way people do: on a phone, with the sound off and the thumb ready t
 5. Pictures that are wrong for the words, or hard to read: the subject small, cut off, covered, dark on dark, two things fighting.
 6. A stretch in which nothing changes.
 7. One mood from start to end: nothing in light, colour or size tells that something has changed.
+8. A stretch that belongs to another film: other pictures, other type, other colours than before, and the story gives no reason.
 Leave small things alone while there are big ones. Don't praise. Don't ask for words that repeat what one sees anyway, and for nothing the person ruled out. What they asked for by name stays in the film: say how it would work, not that it should go.
 
 Answer with JSON and nothing else: {"about":"what you take it to be, in one or two sentences","stays":true,"why":"one sentence: where the thumb moves, or what holds it","remarks":[{"from":7.5,"to":9.5,"weak":"what is weak, concretely","instead":"what one would see there instead, so that somebody could build it, in one or two sentences","technique":"an id from the list, if one of them does it"}]}. Three to five remarks, the one that changes most first. Use no tools and look at nothing else.
