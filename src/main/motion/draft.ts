@@ -146,6 +146,19 @@ export function aboutDraft(laid: Laid[], plan: BoardShot[]): string {
   return `It stands in the viewer already, as a draft that moves: every shot is a scene on your times, taken from its technique, with stand-ins in it.\n${laid.map(line).join('\n')}\nThis is the film now, and from here on you change what is there, one scene after the other${peak ? `, ${peak.name} first: it is the peak` : ''}. Read compositions/<name>.html, then scene with name and changes: your things (find, model, what you draw on a device or a card), your words, your colours, the moments of the voice (kit.said). Its camera and its light are right: keep them. One ground and one accent in all of them. What you build new over a draft takes its place, and two shots that are one movement may become one scene. The number in the corner goes when you change a scene. As long as one is there, the film isn't done.`;
 }
 
+/** What somebody hears who wants to build a shot that is going to be made by itself. */
+export const HELD = 'Not in this turn: every shot of the plan is made in a conversation of its own, as soon as you end this one. What you can do for it now: make the plan better (storyboard, all of it again), get the material that is missing, then end your turn.';
+
+/** The plan as it lies on the timeline, for the one who hands its shots out. */
+export function aboutHanding(laid: Laid[], plan: BoardShot[]): string {
+  const line = ({ shot, name, from, to, technique }: Laid): string => `- ${shot} ${name}, ${clock(from)} to ${clock(to)} s: ${technique ?? 'no technique fits, only your words stand there'}`;
+  return `It stands in the viewer already, as a draft that moves: every shot is a scene on your times, taken from its technique, with stand-ins in it.\n${laid.map(line).join('\n')}\nYou don't make these yourself. As soon as you end this turn, each of them is made in a conversation of its own, by somebody who gets this plan, the draft, the words of the voice, and has nothing else to do; three at a time. First those in which a thing or a place is seen for the first time, and the others take it over from there. So what counts now is the plan, and that everything they need is there:
+1. They know nothing but what stands in it. Is every shot a picture somebody can build from your words alone: what it is, what it looks like (stuff, colour, size), what it does on which word, what the next shot takes over from it? Say so in see, and call storyboard again.
+2. What comes back has the same name in things, in every shot it is in${laid.some(({ shot }) => plan[shot - 1]?.things?.length) ? '' : ' (so far no shot says what stands in it)'}. That is how they know that it has to look the same.
+3. Get what can't be made from simple shapes: things with a name of their own (find kind 3d, then get), photos, footage, paintings. Look at it, and put the name of its file into the shot's pictures. Have the music made, and put the voice on the timeline.
+4. Then end your turn with one short sentence. When the shots are there, the film comes back to you, for the joins, the sound and the last look.`;
+}
+
 /** Whoever builds something over a draft has no more use for it. */
 export async function takePlace(film: Film, src: string): Promise<string[]> {
   const shown = await shownIn(film);
