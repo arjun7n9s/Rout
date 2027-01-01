@@ -9,6 +9,7 @@ import { attr, parse, type Tag } from './markup';
 
 /** Where a shot can be, as the storyboard is told. */
 export const WORLDS: Record<World, string> = {
+  room: 'somewhere with somebody in it: a host who tells it, acts, points, on a sofa, at a blackboard, on a roof',
   lab: 'a dark studio in three dimensions: one thing, large, that opens, turns, shines',
   table: 'a bright studio in one flat colour: balls, blocks, people, keys, coins, a track',
   place: 'the real thing: footage, a photo, old film, or a model under a real sky',
@@ -18,7 +19,7 @@ export const WORLDS: Record<World, string> = {
   line: 'drawn: a curve, a map, a diagram, a chart',
   word: 'type as the picture, as large as the frame',
 };
-const STUDIO = new Set<World>(['lab', 'table']);
+const STUDIO = new Set<World>(['room', 'lab', 'table']);
 const DRAWN = new Set<World>(['line', 'word']);
 /** Nobody needs these twice. */
 const ONCE = new Set<World>(['burst', 'word', 'place', 'line']);
@@ -47,6 +48,11 @@ export function aboutWorlds(shots: BoardShot[], nth: (shot: BoardShot) => string
   if (!meant && spoken && all >= 15 && studio < all * 0.3 && real < all * 0.5) {
     weak.push(`Only ${clock(studio)} of ${clock(all)} s are in the studio. Somebody explains something here: a thing one sees from all sides, that opens, moves, hits another one, does that better than any drawing. Half of the film is a good measure (guide blend).`);
   }
+  // One thing in the dark with nothing round it looks expensive for ten seconds. After that it is cold, and every machine does it.
+  const dark = lasting(of((world) => world === 'lab'));
+  if (!meant && all >= 20 && dark > all * 0.45) {
+    weak.push(`${clock(dark)} of ${clock(all)} s are one thing in an empty dark studio (lab). A third is the most people stand: after ten seconds it is cold, and nobody knows where they are. Where does the rest happen? In a room with somebody in it who tells it, draws it, is wrong about it (room: studio.host, studio.board, studio.shape('room'), guide 3d), on a table in one loud flat colour (table), outside under a real sky (place).`);
+  }
   const worlds = new Map<World, number>();
   placed.forEach(({ world }) => worlds.set(world as World, (worlds.get(world as World) ?? 0) + 1));
   if (!meant && all >= 20 && worlds.size < 2) {
@@ -73,6 +79,8 @@ const STAGE = /class\s*=\s*["'][^"']*\bkit-stage\b/;
 const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'line']);
 /** '#map' on a screen, a card or a device, or made solid. */
 const LAID = /\b(?:card|screen|device|solid)\b[^;]{0,300}?['"`]#([a-z][\w-]*)['"`]/gi;
+/** What is drawn on a blackboard in there, or comes off it. */
+const BOARD = /(\w+)\s*=\s*\w+\.board\(/g;
 const WEIGHS: Record<string, number> = { shape: 2, line: 1 };
 
 /**
@@ -82,10 +90,12 @@ const WEIGHS: Record<string, number> = { shape: 2, line: 1 };
 export function standsIn(html: string): { things: number; drawn: number } {
   const tags = parse(html);
   const script = tags.flatMap(({ name, open, close }) => (name === 'script' ? [html.slice(open, close)] : [])).join('\n');
-  const laid = new Set([...script.matchAll(LAID)].map(([, id]) => id));
+  const boards = [...script.matchAll(BOARD)].map(([, name]) => name);
+  const chalk = boards.length ? [...script.matchAll(new RegExp(`\\b(?:${boards.join('|')})\\.(?:draw|lift)\\([^;]{0,200}?['"\`]#([a-z][\\w-]*)['"\`]`, 'gi'))] : [];
+  const laid = new Set([...script.matchAll(LAID), ...chalk].map(([, id]) => id));
   const lies = (tag: Tag | null): boolean => Boolean(tag && (laid.has(attr(tag, 'id') ?? '') || lies(tag.parent)));
   return {
-    things: [...script.matchAll(/\.(model|shape|card|solid|device|clock|globe|field|line)\(/g)].reduce((sum, [, kind]) => sum + (WEIGHS[kind] ?? 10), 0),
+    things: [...script.matchAll(/\.(model|shape|card|solid|device|clock|globe|field|line|host|board)\(/g)].reduce((sum, [, kind]) => sum + (WEIGHS[kind] ?? 10), 0),
     drawn: tags.filter((tag) => SHAPES.has(tag.name) && !lies(tag)).length,
   };
 }
@@ -166,13 +176,45 @@ export function astray(made: Made, start: number, seconds: number, plan: BoardSh
   return `The storyboard has this ${isStudio(wanted[0].world) ? 'in the studio' : `as ${wanted[0].world}`}${things.length ? ` with ${things.join(', ')}` : ''}, and here it is ${made === 'drawn' ? 'drawn' : 'a picture'}. Build it as planned${isStudio(wanted[0].world) ? ': <div class="kit-shot kit-stage">, kit.stage, models from find, shapes that are there at once (guide 3d). A canvas or an svg you draw on yourself is a slide, however much is in it' : ''}.`;
 }
 
+/** A thing in the dark with no floor to stand on, no wall behind it, no sky over it, and nobody there. */
+export function adrift(html: string): boolean {
+  if (madeOf(html) !== 'studio') {
+    return false;
+  }
+  const script = parse(html).flatMap(({ name, open, close }) => (name === 'script' ? [html.slice(open, close)] : [])).join('\n');
+  const somewhere = /\bsky\s*:|\bground\s*:|\.(?:host|board|field|globe)\(|\.shape\(\s*['"`](?:room|sofa|desk|table|shelf|rug|chair)\b|look\s*:\s*['"`](?:soft|sun)/;
+  return !somewhere.test(script);
+}
+
+/** How much of a film floats in the dark, in words, when it is too much. */
+export function aboutAdrift(scenes: Array<{ name: string; seconds: number; html: string }>): string {
+  const all = scenes.reduce((sum, { seconds }) => sum + seconds, 0);
+  const off = scenes.filter(({ html }) => adrift(html));
+  const much = off.reduce((sum, { seconds }) => sum + seconds, 0);
+  return all >= 20 && off.length >= 2 && much > all * 0.5
+    ? `${clock(much)} of ${clock(all)} s are things that float in an empty dark room (${off.map(({ name }) => name).join(', ')}). It is clean, and cold: one doesn't know where one is, and there is nobody. Give at least every second of them a place: studio.shape('room', { walls, floor, window }) round it with floor: 'none', a table or a rug under it, a real sky: and ground:, a bright flat colour (look: 'soft'), or somebody who holds it, points at it, is surprised by it (studio.host).`
+    : '';
+}
+
 export const shortName = (thing: string): string => (/[a-z][\w-]*/i.exec(thing.split(/[,(]/)[0].trim().split(/\s+/).at(-1) ?? '')?.[0] ?? 'thing').toLowerCase().replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
 
 /** The first lines of a studio shot with its own things in it, so that nobody starts with an empty page and draws. */
 export function beginnings(shots: BoardShot[], plan = shots): string {
-  const first = (['lab', 'table'] as const).flatMap((world) => shots.flatMap((shot) => (shot.world === world ? [{ shot, i: plan.indexOf(shot) }] : [])).slice(0, 1));
+  const first = (['room', 'lab', 'table'] as const).flatMap((world) => shots.flatMap((shot) => (shot.world === world ? [{ shot, i: plan.indexOf(shot) }] : [])).slice(0, 1));
   return first
     .map(({ shot, i }) => {
+      if (shot.world === 'room') {
+        return [
+          `Shot ${i + 1} (room) begins like this:`,
+          `<div id="s${i + 1}-room" class="kit-shot kit-stage"></div>`,
+          `const room = kit.stage(tl, '#s${i + 1}-room', { look: 'lamp', floor: 'none', back: '#0d0907', paint: 'comic', lines: '#0a0807', brush: 6, turn: -5, tilt: 4, far: 3.8, y: 0.95, lens: 40 });`,
+          "room.shape('room', { window: 'none' });",
+          "const sofa = room.shape('sofa', { x: 1.1, ry: -12 });",
+          'const sam = room.host({ sits: sofa });',
+          'const board = room.board({ x: -1.15, z: -0.5, ry: 12 });   // board.draw(at(\'satellite\'), \'#sat\'): an svg of this scene, in chalk',
+          'sam.talks({ about: board });   // he acts to every word of this scene; sam.pose(at(\'here\'), \'point\', { to: board }) is what you want from him',
+        ].join('\n');
+      }
       const room = shot.world === 'lab' ? "look: 'dark', floor: 'gloss', back: '#0a0f1e', turn: -24, tilt: 8, far: 4, y: 0.7" : "look: 'soft', floor: 'matte', back: '#2f5bff', turn: -18, tilt: 12, far: 5, y: 0.8";
       const things = (shot.things?.length ? shot.things : ['ball']).slice(0, 3).map((thing, k) => {
         const name = `${shortName(thing)}${k || /^(room|kit|tl|at)$/.test(shortName(thing)) ? k + 1 : ''}`;
@@ -215,5 +257,7 @@ export const wantedDrawn = (film: Film): boolean => existsSync(film.own('drawn')
 export async function sharesIn(film: Film, drawn = wantedDrawn(film)): Promise<{ line: string; note: string }> {
   const sources = [...new Set((film.timeline?.clips ?? []).flatMap(({ src }) => (src && /\.html$/i.test(src) ? [src] : [])))];
   const pages = new Map(await Promise.all(sources.map(async (src): Promise<[string, string]> => [src, await readFile(film.path(src), 'utf8').catch(() => '')])));
-  return aboutShares(sharesOf(film.timeline, pages), { spoken: film.spoken.length > 0, drawn });
+  const { line, note } = aboutShares(sharesOf(film.timeline, pages), { spoken: film.spoken.length > 0, drawn });
+  const scenes = (film.timeline?.clips ?? []).filter(({ kind, src, hidden }) => kind === 'scene' && src && !hidden);
+  return { line, note: note || aboutAdrift(scenes.map(({ id, duration, src }) => ({ name: id, seconds: duration, html: pages.get(src as string) ?? '' }))) };
 }

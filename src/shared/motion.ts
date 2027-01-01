@@ -213,7 +213,7 @@ export type MotionItem =
   | { id: string; at: number; type: 'take'; file: string; of: string; seconds: number; clicks: number; said?: number; followed?: boolean };
 
 /** What a shot is made of: a dark or a bright studio, the real thing, a screen, paper, one loud colour, lines, type. */
-export type World = 'lab' | 'table' | 'place' | 'screen' | 'paper' | 'burst' | 'line' | 'word';
+export type World = 'room' | 'lab' | 'table' | 'place' | 'screen' | 'paper' | 'burst' | 'line' | 'word';
 
 /** One shot of the plan the agent makes before it builds. */
 export interface BoardShot {

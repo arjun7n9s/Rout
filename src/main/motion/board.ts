@@ -54,7 +54,9 @@ function distances(shots: BoardShot[], nth: (shot: BoardShot) => string): string
   if (!sized.some((shot) => shot.size === 'detail')) {
     weak.push('No shot goes all the way in. What is the smallest thing that says it all here? Show it as large as the frame, once at least (detail).');
   }
-  const run = shots.findIndex((shot, i) => shot.size && shot.size === shots[i + 1]?.size && shot.size === shots[i + 2]?.size);
+  // In somebody's room the camera may stand: he moves, and what is on the board changes.
+  const stands = (shot?: BoardShot): boolean => shot?.world === 'room';
+  const run = shots.findIndex((shot, i) => shot.size && !(stands(shot) && stands(shots[i + 1])) && shot.size === shots[i + 1]?.size && shot.size === shots[i + 2]?.size);
   if (run >= 0) {
     weak.push(`From ${nth(shots[run])} on, three shots in a row are ${shots[run].size}. Jump: from the whole to a detail, from a detail to the whole.`);
   }
