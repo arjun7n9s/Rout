@@ -1418,14 +1418,15 @@
           ...moves(own, []),
           /**
            * One of its parts by name, or several that move as one. They turn round their middle, or round a hinge at their edge:
-           * laptop.part(['lid', 'screen'], { hinge: 'bottom front' }). The letters of words and the pieces of a logo are '1', '2', …
+           * laptop.part(['lid', 'screen'], { hinge: 'bottom front' }). A hand of a clock turns round a place inside its box, -0.5 to 0.5 each way:
+           * hinge: [0, -0.33, 0]. The letters of words and the pieces of a logo are '1', '2', …
            */
           part(which, { hinge = '' } = {}) {
             const names = [which].flat();
             const key = `${names.join(', ')} ${hinge}`;
             if (!thing.parts.has(key)) {
-              const place = [0, 0, 0];
-              for (const side of sidesOf(hinge)) place[sides[side][0]] = sides[side][1];
+              const place = Array.isArray(hinge) ? [...hinge] : [0, 0, 0];
+              for (const side of Array.isArray(hinge) ? [] : sidesOf(hinge)) place[sides[side][0]] = sides[side][1];
               thing.parts.set(key, { names, hinge: place, own: numbers(`${name}, ${names.join(' and ')}`, placing) });
             }
             const { own: track, names: kept } = thing.parts.get(key);
