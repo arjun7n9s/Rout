@@ -3,6 +3,10 @@
 ## The idea
 Not a list of features. One person's one problem, one move of the product, one result. Find the moment where people say "oh" and build everything towards it. Show it working on something real within the first ten seconds. With the sound off somebody still has to know after five seconds what hurts, and at the end what it's called and what it does: three to six lines of big type, two or three words each, say it.
 
+**Then find the picture of it.** Say the trouble in one sentence a friend would laugh about: “You hired five geniuses. They've never met.” And take it at its word: five marks that glow, each under its own glass. That is the first shot, it needs no stock photo and no interface, and nobody has seen it before. What stood apart in the first shot stands together in the last, under the name.
+**The voice is written and recorded first** (`speak`, guide explain): 60 to 90 words for 35 seconds, short, half of them without a verb, each naming one thing to see. The joke before the product, the promise after it. Cut it to a rhythm: two seconds where it says nothing are where the turn is.
+**One colour is theirs.** What the person says, does or makes has one warm colour in the whole film: the sheet they carry, the word on the key, the edge of the line that is known elsewhere, the last light over the name. Nobody is told, everybody gets it.
+
 ## Two worlds
 Before and after have nothing in common, and one sees it from across the room. Before: cold, grey or glaring, crowded, crooked, hard cuts, dense noise. It is everybody's desk, not the product: never build the mess out of the product's own screens, and when there is only their material, take the colour out of it. After: the product's own colours for the first time, room, one light, slow camera, one warm chord. The turn between them is one move on the downbeat, after a moment of nothing.
 
@@ -21,12 +25,13 @@ One of these is home, one more is the second world (guide blend). Don't mix four
 - **Glass.** Panes of the real interface in space, soft coloured light; for each thing it does one pane comes forward and the rest goes out of focus.
 - **The void.** Black, a screen that stands at an angle, the camera goes along it so near that one line of it fills the frame, one part lights up. For tools, code, sound.
 - **Colour fields and a pointer.** Each claim has a colour as large as the frame. The pointer clicks, and the button grows into the next one. Quick, flat, funny.
+- **A play on black glass.** The style on-stage: the cast as glowing things, the pain as a key on one loud colour, silence, a stroke, and the real screens so near that one line is the picture. For software, tools, anything with an idea and no body.
 - **The problem as things.** Three hundred envelopes fall on a desk, a knot of cables, a queue (`find` 3d, `many`). Then one, tidy. It says in two seconds what a list says in ten.
 A thing holds 1 to 1.5 s, a screen 1.5 to 2.5 s, a line of type 0.7 to 1.2 s. Never two screens in a row.
 
 ## Moves that do it
 In `craft`. The mess: window-swarm, window-trails, too-much. The turn: slash, into-place, flows-into-one, hard-stop, light-cuts. The product: lifted-out, screen-zoom, exploded-view, search and chat, many-hands, read-by-light, day-to-night. The proof: before-after, share-ring, bars. The end: logo-in-metal, logo-build. Start scenes from them.
-In a studio (guide 3d): screen-in-layers when the parts of a screen should come out of it, device-wakes with their own recording on the screen, panes-in-space for several windows, close-along, taken-apart. Two or three of these in a film, for the moments when the thing should be wanted.
+In a studio (guide 3d): under-glass and key-pressed for what hurts, side-by-side for the turn, passed-on for what it knows, never-again when the thing that hurt is over, one-name for the end; screen-in-layers when the parts of a screen should come out of it, device-wakes with their own recording on the screen, panes-in-space for several windows, close-along, taken-apart. Two or three of these in a film, for the moments when the thing should be wanted.
 
 ## The shape, for 35 seconds
 1. **0 to 8: it hurts.** In the middle of it from frame one, with a hit. The same thing again and again, each time in half the time, the number that says how bad it is as large as the frame. Louder, denser, until nothing fits any more.
@@ -35,6 +40,20 @@ In a studio (guide 3d): screen-in-layers when the parts of a screen should come 
 4. **12 to 27: three to five things it does.** Each is a pair: two or three big words, then the thing itself, near. Never the same composition twice: type alone, a lift, a close recording, a studio, a whole window. Each one hands over to the next with something that moves.
 5. **27 to 31: a run.** Six to eight shots of half a second on the beat, all its faces, looks and places.
 6. **31 to 35: the end.** Everything stops. The name, one line, where to get it. Two seconds without a move.
+
+## One that works
+34 seconds for a workspace that holds all your agents. Everything in it was made, except its screens.
+- 0.0 “You hired five geniuses.” The camera passes five glowing marks under glass; each lights up with a note. 1.7 “They've never met.” It pulls back and one sees how far apart they stand.
+- 3.1 “So you run between them.” From above: a pointer with a sheet of paper runs from glass to glass, quicker every time, and draws a knot.
+- 5.1 “Copy. Paste. Explain. Copy. Paste. Explain.” Three keys as large as the frame on red, one blow for each word.
+- 9.3 “Fourteen windows, and every one of them starts from zero.” They pile up towards us. They all say the same: “Hi! What are we building?”
+- 13.0 It freezes and goes dark. Nothing is heard. A blade is drawn across the frame, and on 14.2 it falls in two halves.
+- 14.5 “Put them in one room.” The real window for the first time, and three panes land in it. 16.6 The camera goes along their heads: the same folder on each.
+- 19.4 “Tell one.” One line comes out with a warm edge. 20.5 “Ask another.” Its light runs to the next pane, and there is the answer that knows it.
+- 23.6 “Your code is right there. So is your browser.” Two near shots, one click.
+- 27.4 “And nobody has to explain anything twice.” The key from before, and on “twice” it is cut in two.
+- 30.5 The five slide together, without their glass, and their notes are a chord. The name, one line, the address.
+Count what it has: nine pictures, no list of features, four worlds (black glass, red table, grey heap, the real thing), one colour that is yours, two pieces of music and one second without any.
 
 ## How it moves
 - The pointer is big, comes from outside, moves in an arc, and what it clicks causes the next thing on the same frame (`kit.cursor`).
