@@ -20,4 +20,15 @@ Write yourself a list, worst first, as `second · what's wrong · the exact chan
 - type over a busy picture, type under 3% of the frame's height, more than two faces
 - an end that just stops
 
+And what gives a film away as made without anybody caring (Rout counts some of it and tells you: shots that all last the same, whooshes, bounces, effects side by side, a voice without a breath):
+- a picture that only says one word of the sentence: a rocket for growth, a handshake for a deal. What is going on in this story, at this moment?
+- a slow zoom on every photo. 1 to 4% a second where somebody should look closer, another move or none on the next
+- a punch closer every three seconds on somebody who talks. Once in ten, where it turns
+- a cut after the move has ended. Cut in the middle of it, and let the next shot carry on
+- in a talk, picture and sound that always change together. Let the next voice begin half a second before one sees who speaks, or stay a little over the next picture
+- an interface that takes its time. Panels are there in 0.15 to 0.25 s, from 0.95 of their size, never from nothing
+- shadows blue and lights orange over everything, until faces are orange too. Skin stays skin
+- painted hands, painted letters, somebody whose clothes change between two shots. Leave them out of the frame, or show the real thing
+- light from nowhere. Where is the lamp?
+
 Fix the worst five, look again at those places only, then once through the whole. If a scene is still weak after two rounds, it's the idea: throw the scene away and show something else.

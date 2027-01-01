@@ -99,6 +99,7 @@ Watch it the way people do: on a phone, with the sound off and the thumb ready t
 6. A stretch in which nothing changes.
 7. One mood from start to end: nothing in light, colour or size tells that something has changed.
 8. A stretch that belongs to another film: other pictures, other type, other colours than before, and the story gives no reason.
+9. A picture that only illustrates one word, and not what is being said: a rocket for growth, a globe for the internet.
 Leave small things alone while there are big ones. Don't praise. Don't ask for words that repeat what one sees anyway, and for nothing the person ruled out. What they asked for by name stays in the film: say how it would work, not that it should go.
 
 Answer with JSON and nothing else: {"about":"what you take it to be, in one or two sentences","stays":true,"why":"one sentence: where the thumb moves, or what holds it","remarks":[{"from":7.5,"to":9.5,"weak":"what is weak, concretely","instead":"what one would see there instead, so that somebody could build it, in one or two sentences","technique":"an id from the list, if one of them does it"}]}. Three to five remarks, the one that changes most first. Use no tools and look at nothing else.
