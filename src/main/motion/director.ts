@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative } from 'node:path';
 import type { ContentBlock, NewSessionResponse, RequestPermissionRequest, RequestPermissionResponse, SessionConfigOption, SessionNotification } from '@agentclientprotocol/sdk';
-import type { DirectorInfo, MotionEvent, MotionItem, MotionOption } from '../../shared/motion';
+import type { BoardShot, DirectorInfo, MotionEvent, MotionItem, MotionOption } from '../../shared/motion';
 import type { AgentId } from '../../shared/types';
 import { describeError, explain, isAuthError, LAUNCH } from '../agents';
 import { onBench } from './bench';
@@ -100,6 +100,9 @@ export class Director {
       }
       if (item.type === 'permission' && !item.picked) {
         item.picked = 'closed';
+      }
+      if (item.type === 'board') {
+        item.shots = item.shots.map((shot) => (shot.state === 'making' ? { ...shot, state: undefined } : shot));
       }
     }
     this.info.agent = this.kept.agent;
@@ -651,7 +654,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     this.crew = new Crew(film, made, {
       about: { ...this.wish(), ...this.plan(), taste: await tasteOf(film) },
       options: this.info.options.map(({ id, value }) => ({ id, value })),
-      row: (task, all) => this.shotRow(`Making shot ${task.shot} of ${all}`),
+      row: (task, all) => this.shotRow(task, `Making shot ${task.shot} of ${all}`),
       tools: async (row) => {
         const tools = filmTools(film, {
           step: (_tool, title) => {
@@ -685,8 +688,17 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
   }
 
   /** One line in the chat for a shot that is being made: what happens to it just now, and its newest picture. */
-  private shotRow(title: string): Row {
+  private shotRow({ shot }: Task, title: string): Row {
     const item = this.add<'step'>({ type: 'step', tool: 'shot', title, state: 'running' });
+    const board = this.kept.items.findLast((one) => one.type === 'board');
+    /** Its card on the storyboard shows how far it is. */
+    const card = (change: Partial<BoardShot>): void => {
+      if (board?.type === 'board' && board.shots[shot - 1]) {
+        board.shots = board.shots.map((one, i) => (i === shot - 1 ? { ...one, ...change } : one));
+        this.change(board);
+      }
+    };
+    card({ state: 'making' });
     let last = Promise.resolve();
     const show = (change: Partial<Extract<MotionItem, { type: 'step' }>>, pictures: string[] = []): Promise<void> => {
       // One after the other: the newest picture is the one that stays.
@@ -703,7 +715,11 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     };
     return {
       now: (detail, pictures) => void show({ detail }, pictures),
-      end: ({ title: words = title, detail, images, failed }) => show({ state: failed ? 'failed' : 'done', title: words, detail: detail ?? '' }, images),
+      face: (path) => void this.keepPictures([path]).then(([face]) => face && card({ face })),
+      end: ({ title: words = title, detail, images, failed }) => {
+        card({ state: failed ? undefined : 'made' });
+        return show({ state: failed ? 'failed' : 'done', title: words, detail: detail ?? '' }, images);
+      },
     };
   }
 

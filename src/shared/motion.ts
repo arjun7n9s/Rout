@@ -234,6 +234,9 @@ export interface BoardShot {
   pictures?: string[];
   /** The shot the film is made for. */
   peak?: boolean;
+  /** While the shots are made one by one: how far this one is, and a frame of it as it is now. */
+  state?: 'making' | 'made';
+  face?: string;
 }
 
 export interface MotionOption {

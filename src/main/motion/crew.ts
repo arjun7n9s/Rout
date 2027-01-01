@@ -34,8 +34,8 @@ export interface Task {
   says?: string;
 }
 
-/** With fewer shots than this the one who plans them makes them too. */
-export const FEWEST = 5;
+/** With fewer shots than this the one who plans them makes them too. Three long ones in somebody's room are a whole film. */
+export const FEWEST = 3;
 const AT_ONCE = 3;
 const LONGEST = 16 * 60_000;
 /** What somebody needs who makes one shot. Everything else belongs to the whole film. */
@@ -178,6 +178,8 @@ function seenIn(stills: Still[], read: ReadStill[]): Seen {
 /** What the person sees of one shot while it is made. */
 export interface Row {
   now: (doing: string, images?: string[]) => void;
+  /** What the shot looks like by now. */
+  face: (path: string) => void;
   end: (end: { title?: string; detail?: string; images?: string[]; failed?: boolean }) => Promise<void>;
 }
 
@@ -284,6 +286,7 @@ export class Crew {
       for (let round = 0; round < 2 && !ended; round++) {
         const seen = await this.take(task, 'own');
         row.now('Holding it next to its draft', [seen.sheet]);
+        row.face(seen.paths[3]);
         const notes = await this.weigh(task, before, draft.seen, seen.seen);
         // Everybody sees both next to each other once. After that only what is wrong is worth another word.
         if (round && !notes.length) {
@@ -296,6 +299,7 @@ export class Crew {
       }
       const last = await this.take(task, 'own');
       this.pictures.set(task.name, last);
+      row.face(last.paths[3]);
       Object.assign(task, { state: 'made', says: inShort((this.words.get(session) ?? '').trim(), 700) });
       await row.end({ title: `Made shot ${task.shot}: ${task.name}`, detail: task.says?.split('\n')[0], images: [last.sheet] });
       this.ways.there(task);

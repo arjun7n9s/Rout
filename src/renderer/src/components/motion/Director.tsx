@@ -224,6 +224,7 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
   }, [item.shots, film.assets]);
   const wanted = faces.flat();
   const here = wanted.filter((one) => one.asset).length;
+  const made = item.shots.filter((shot) => shot.state === 'made').length;
   return (
     <div className="m-board">
       <button className="m-board-head" onClick={() => setOpen(!open)}>
@@ -231,7 +232,7 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
         <b>Storyboard</b>
         <span>
           {item.style ? `${item.style} · ` : ''}
-          {item.shots.length} shots{wanted.length ? ` · ${here} of ${wanted.length} pictures` : ''}
+          {made || item.shots.some((shot) => shot.state) ? `${made} of ${item.shots.length} shots made` : `${item.shots.length} shots${wanted.length ? ` · ${here} of ${wanted.length} pictures` : ''}`}
         </span>
       </button>
       {open && (item.idea || item.thread) ? (
@@ -243,10 +244,12 @@ function Board({ film, item }: { film: FilmState; item: Of<'board'> }) {
       {open ? (
         <ol>
           {item.shots.map((shot, i) => (
-            <li key={i} className={shot.peak ? 'peak' : ''}>
+            <li key={i} className={`${shot.peak ? 'peak' : ''} ${shot.state ?? ''}`}>
               <button onClick={() => clock.seek(shot.from)} title={[shot.arrives, shot.sound].filter(Boolean).join(' · ')}>
                 <span className="m-board-face">
-                  {faces[i].length ? (
+                  {shot.face ? (
+                    <img key={shot.face} className="real" src={filmFile(film, shot.face)} alt="" />
+                  ) : faces[i].length ? (
                     faces[i].slice(0, 3).map((one) =>
                       one.asset ? one.asset.kind === 'video' ? <video key={one.name} src={`${filmFile(film, one.asset.path)}#t=0.3`} preload="metadata" muted /> : <img key={one.name} src={filmFile(film, one.asset.path)} alt="" loading="lazy" /> : <i key={one.name} />,
                     )
