@@ -19,7 +19,7 @@ import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
 import { DRAW_LINES, type Keep, keepAll, keyFrom, overPage, type Paint, paintOf, penOf, shadowOf, type Touch, touchOf, worked } from './paints';
 import { breakUp, groundsIn, partsOf, pullPieces, type Shard } from './pieces';
-import { type ShapeLook, shapeOf } from './shapes';
+import { ROLLS, type ShapeLook, shapeOf } from './shapes';
 
 /** Where something is, how it stands and how big it is. Metres and degrees. */
 export interface Pose {
@@ -108,6 +108,8 @@ export interface ThingSpec {
   without?: string[];
   /** Parts that no cut goes through: what is inside a case stays whole when the case is cut open. */
   whole?: string[];
+  /** Parts that stay when the rest breaks. */
+  stays?: string[];
   ground?: boolean;
   /** Where each of many stands: x, y, z, its turn in degrees, its size. */
   many?: Array<[number, number, number, number, number]> | null;
@@ -661,7 +663,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     let broken: Thing['broken'] = null;
     if (spec.shards) {
       const group = new Group();
-      const shards = breakUp(bodies.map(({ base }) => base), spec.shards, holder);
+      const shards = breakUp(bodies.filter(({ names }) => !spec.stays?.some((name) => names.has(name))).map(({ base }) => base), spec.shards, holder);
       // A shard is painted like what it was a part of.
       shards.forEach((shard) => group.add(shard.group));
       group.visible = false;
@@ -782,7 +784,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   }
   const file =
     spec.kind === 'shape'
-      ? { scene: await shapeOf(spec.shape as ShapeLook, (name = spec.stuff, color = spec.color) => stuffOf(name, color)), animations: [], asset: {} }
+      ? { scene: await shapeOf(spec.shape as ShapeLook, (name = spec.stuff, color = spec.color) => Object.assign(stuffOf(name, color), name === 'glow' ? { userData: { glows: 1.8, orb: true } } : {})), animations: [], asset: {} }
       : await new GLTFLoader().loadAsync(url(spec.src));
   const { scene, animations } = file;
   // Models from a library have names and grounds of their own. What was built for a film is taken by its word.
@@ -790,7 +792,8 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   scene.traverse((node) => {
     const mesh = node as Mesh;
     if (mesh.isMesh) {
-      mesh.castShadow = true;
+      // Light goes through glass.
+      mesh.castShadow = !(((mesh.material as MeshPhysicalMaterial).transmission ?? 0) > 0.5);
       mesh.receiveShadow = true;
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(standard) : standard(mesh.material);
     }
@@ -854,7 +857,9 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   const factor = spec.size / Math.max(size.x, size.y, size.z, 1e-6);
   const stand = new Group();
   stand.scale.setScalar(factor);
-  scene.position.set(-middle.x, -box.min.y, -middle.z);
+  // A ball rolls, a coin spins: round their middles.
+  const rolls = spec.kind === 'shape' && ROLLS.has((spec.shape as ShapeLook).name);
+  scene.position.set(-middle.x, rolls ? -middle.y : -box.min.y, -middle.z);
   stand.add(scene);
   holder.add(stand);
   holder.updateMatrixWorld(true);
@@ -894,7 +899,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
       }
     }
   }
-  return done();
+  return done(rolls ? (size.y * factor) / 2 : 0);
 }
 
 /** A picture that shines by itself like a screen, with a little of the room in its glass. */
@@ -1062,6 +1067,7 @@ function wear(thing: Thing, now: ThingNow, spec: ThingSpec, ground: boolean): vo
 
   const burst = now.burst && broken ? now.burst : null;
   for (const body of bodies) {
+    const gone = burst && !spec.stays?.some((name) => body.names.has(name));
     const change = now.paint.findLast(({ names }) => !names.length || names.some((name) => body.names.has(name)));
     const { from, to, share, along, line } = change ?? { from: 0, to: 0, share: 1, along: [0, 1, 0], line: '' };
     const running = share > 0 && share < 1 && body.skins[from].mesh !== body.skins[to].mesh;
@@ -1084,10 +1090,10 @@ function wear(thing: Thing, now: ThingNow, spec: ThingSpec, ground: boolean): vo
       body.base.layers.mask = 0;
     }
     body.skins.forEach(({ mesh, keep, pen }, i) => {
-      const on = seen.has(i) && !burst && now.gone < 0.999;
+      const on = seen.has(i) && !gone && now.gone < 0.999;
       keep.keepOn.value = running && seen.has(i) ? 1 : 0;
       if (mesh === body.base) {
-        mesh.layers.mask = meshes.has(mesh) && !burst && now.gone < 0.999 ? 1 : 0;
+        mesh.layers.mask = meshes.has(mesh) && !gone && now.gone < 0.999 ? 1 : 0;
       } else {
         mesh.visible = on;
       }
@@ -1123,10 +1129,10 @@ function wear(thing: Thing, now: ThingNow, spec: ThingSpec, ground: boolean): vo
   }
 }
 
-const [flight, spinning, turnNow] = [new Vector3(), new Vector3(), new Quaternion()];
+const [flight, spinning, turnNow, lying] = [new Vector3(), new Vector3(), new Quaternion(), new Quaternion()];
 /** Where a shard is so many seconds after the blow. It flies, comes down, slides a little and lies still. */
 function fling(shard: Shard, time: number, hit: Vector3, power: number, size: number, scale: number, under: number): void {
-  const { group, middle, reach, chance: [a, b, c, d] } = shard;
+  const { group, middle, reach, flat, chance: [a, b, c, d] } = shard;
   flight.copy(middle).sub(hit);
   const far = flight.length() / size;
   // The crack runs through it first.
@@ -1135,7 +1141,7 @@ function fling(shard: Shard, time: number, hit: Vector3, power: number, size: nu
   const speed = (power * size * (1.1 + 1.7 * d)) / (0.55 + far * 1.4);
   const [vx, vy, vz] = [flight.x * speed, flight.y * speed * 0.75 + speed * 0.34, flight.z * speed];
   const pull = 9.8 / scale;
-  const floor = under + reach * 0.35;
+  const floor = under + reach * 0.1;
   // When it reaches the ground, if it does.
   const drop = middle.y - floor;
   const landing = drop > 0 ? (vy + Math.sqrt(vy * vy + 2 * pull * drop)) / pull : 0;
@@ -1144,6 +1150,13 @@ function fling(shard: Shard, time: number, hit: Vector3, power: number, size: nu
   group.position.set(middle.x + vx * (air + slide), Math.max(Math.min(middle.y, floor), middle.y + vy * air - 0.5 * pull * air * air), middle.z + vz * (air + slide));
   const turn = (air + slide * 0.7) * (3 + 9 * b) * Math.min(1.4, power);
   group.quaternion.copy(turnNow.setFromAxisAngle(spinning.set(a - 0.5, c - 0.5, d - 0.5).normalize(), turn));
+  // It comes down on its biggest side: nothing stays standing on an edge.
+  const down = drop > 0 && landing > 0 ? Math.min(1, Math.max(0, (t - landing * 0.6) / (landing * 0.4 + 0.07))) : 0;
+  if (down) {
+    lying.setFromUnitVectors(spinning.copy(flat).multiplyScalar(flat.y < 0 ? -1 : 1), new Vector3(0, 1, 0));
+    lying.premultiply(turnNow.setFromAxisAngle(new Vector3(0, 1, 0), a * 6.3));
+    group.quaternion.slerp(lying, down * down * (3 - 2 * down));
+  }
 }
 
 const [placed, sized, offset, upright] = [new Matrix4(), new Vector3(), new Vector3(), new Vector3(0, 1, 0)];

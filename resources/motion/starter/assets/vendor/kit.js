@@ -1465,8 +1465,9 @@
             thing.surface.move('cut', when, to, { seconds: long, ease });
             return when + long;
           },
-          /** Breaks it. from: where the blow comes from, a side, two sides or a place in the box round it, -0.5 to 0.5 each way. */
-          shatter(when, { from = 'front', power = 1, shards = 70, seconds: most = 99 } = {}) {
+          /** Breaks it. from: where the blow comes from, a side, two sides or a place in the box round it, -0.5 to 0.5 each way. stays: parts that don't break. */
+          shatter(when, { from = 'front', power = 1, shards = 70, seconds: most = 99, stays = [] } = {}) {
+            thing.spec.stays = [stays].flat();
             const place = [0, 0, 0];
             if (typeof from === 'string') sidesOf(from).forEach((side) => (place[sides[side][0]] = sides[side][1]));
             thing.spec.shards = Math.max(thing.spec.shards, Math.min(240, shards));

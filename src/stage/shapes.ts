@@ -157,7 +157,9 @@ const SHAPES: Record<string, (look: ShapeLook, stuff: Stuff) => Promise<Mesh[]> 
     const [glass, wall, tall] = [r * 0.9, r * 0.022, high * 0.945];
     const outline = (off: number, turn: boolean): Vector2[] => {
       const bow = Array.from({ length: 33 }, (_, i) => (i / 32) * (Math.PI / 2)).map((angle) => new Vector2(Math.max(0.0001, (glass - off) * Math.cos(angle)), tall - glass * 0.96 + (glass * 0.96 - off) * Math.sin(angle)));
-      const all = [new Vector2(glass - off, 0), ...bow];
+      // Up the wall in small steps, so that it breaks like glass and not like a fence.
+      const wallUp = Array.from({ length: 24 }, (_, i) => new Vector2(glass - off, ((tall - glass * 0.96) * i) / 24));
+      const all = [...wallUp, ...bow];
       return turn ? all.reverse() : all;
     };
     const thin = stuff('glass', '#ffffff');
@@ -263,7 +265,8 @@ const SHAPES: Record<string, (look: ShapeLook, stuff: Stuff) => Promise<Mesh[]> 
   },
 };
 
-export const SHAPE_NAMES = Object.keys(SHAPES);
+/** Those that turn round their middle. The others stand, and turn round their foot. */
+export const ROLLS = new Set(['ball', 'ring', 'coin', 'arrow']);
 
 /** The shape as a model: its foot at 0, its parts by name. */
 export async function shapeOf(look: ShapeLook, stuff: Stuff): Promise<Group> {

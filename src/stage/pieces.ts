@@ -279,6 +279,8 @@ export interface Shard {
   /** Its middle and how far it reaches from there, in the thing's metres. */
   middle: Vector3;
   reach: number;
+  /** Which way its biggest side looks. */
+  flat: Vector3;
   chance: [number, number, number, number];
 }
 
@@ -372,12 +374,22 @@ export function breakUp(meshes: Mesh[], count: number, holder: Object3D): Shard[
     }
     const group = new Group();
     const box = new Box3();
-    for (const [{ mesh, stuff, geometry, first, to }, triangles] of list) {
+    // Which way its biggest side looks: on that it comes to lie.
+    const flat = new Vector3(0, 1, 0);
+    let most = 0;
+    for (const [{ mesh, stuff, geometry, first, to, areas }, triangles] of list) {
       const own = triangles.map((t) => first + t);
       box.union(boxOfTriangles(geometry, own, to));
+      const big = triangles.reduce((best, t) => (areas[t] > areas[best] ? t : best), triangles[0]);
+      if (areas[big] > most) {
+        most = areas[big];
+        const { index } = geometry;
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(geometry.attributes.position as BufferAttribute, index ? index.getX((first + big) * 3 + k) : (first + big) * 3 + k).applyMatrix4(to));
+        flat.copy(b.sub(a).cross(c.sub(a))).normalize();
+      }
       const made = new Mesh(some(geometry, own), [mesh.material].flat()[stuff]);
       made.applyMatrix4(to);
-      Object.assign(made, { castShadow: true, receiveShadow: true });
+      Object.assign(made, { castShadow: mesh.castShadow, receiveShadow: true });
       // What it was a part of: it is painted like that.
       Object.assign(made.userData, { of: mesh, stuff });
       group.add(made);
@@ -386,6 +398,6 @@ export function breakUp(meshes: Mesh[], count: number, holder: Object3D): Shard[
     const middle = box.getCenter(new Vector3());
     const back = new Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z);
     group.children.forEach((child) => child.applyMatrix4(back));
-    return [{ group, middle, reach: box.getSize(new Vector3()).length() / 2, chance: [chance(), chance(), chance(), chance()] as Shard['chance'] }];
+    return [{ group, middle, flat, reach: box.getSize(new Vector3()).length() / 2, chance: [chance(), chance(), chance(), chance()] as Shard['chance'] }];
   });
 }

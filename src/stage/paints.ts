@@ -112,9 +112,13 @@ export function worked<T extends Material>(material: T, touch: Touch, keep: Keep
     if (shines) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ${shines.toFixed(3)};`);
     }
+    if (material.userData.orb) {
+      // A ball of light is hottest where one looks straight into it.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat into = pow(clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 1.7);\ntotalEmissiveRadiance = mix(totalEmissiveRadiance * .5, mix(totalEmissiveRadiance, vec3(max(totalEmissiveRadiance.r, max(totalEmissiveRadiance.g, totalEmissiveRadiance.b))), .45) * 1.35, into);`);
+    }
     more?.(shader);
   };
-  material.customProgramCacheKey = () => `worked ${key} ${shines}`;
+  material.customProgramCacheKey = () => `worked ${key} ${shines} ${material.userData.orb ? 'orb' : ''}`;
   return material;
 }
 
