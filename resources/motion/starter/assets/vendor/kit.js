@@ -50,6 +50,12 @@
     return node;
   };
   const px = (value) => Math.round(value * 10) / 10;
+  // What was drawn ahead of a shot the film engine shows wherever it is, also in something hidden. Once everything is where it
+  // belongs at this moment, the shot and the names in it say themselves that they are gone.
+  const hideWith = (box, names = () => []) => queueMicrotask(() => {
+    const gone = getComputedStyle(box).visibility === 'hidden';
+    [box, ...names()].forEach((node) => node.toggleAttribute('data-gone', gone));
+  });
   // Where an element sits inside another, before any animation moved it.
   const place = (node, inside) => {
     let [x, y, at] = [0, 0, node];
@@ -1109,8 +1115,8 @@
       if (!taken) {
         images.forEach((image) => image.addEventListener('load', soon));
         soon();
-        tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: soon }, 0);
       }
+      tl.fromTo(clock, { t: 0 }, { t: seconds, duration: seconds, ease: 'none', onUpdate: taken ? () => hideWith(box) : soon }, 0);
 
       const shot = {
         /** The actor is in another pose from here on. A list plays one after the other, each for `on` frames of 24. */
@@ -1681,8 +1687,10 @@
           if (near) node.style.scale = String(Math.round((far || 1) ** -near * 1000) / 1000);
         }
       });
+      const pinned = () => pins.flatMap(({ nodes }) => nodes);
       if (taken) {
         const follow = () => {
+          hideWith(box, pinned);
           if (!paths || !pins.length) return;
           const n = Math.min(paths.spots.length - 1, Math.max(0, clock.t * paths.fps));
           const [a, b] = [paths.spots[Math.floor(n)], paths.spots[Math.ceil(n)]];
@@ -1709,6 +1717,7 @@
         if (!width || !height) return;
         made.draw(picture, clock.t, width, height, pictures, 1 / 48);
         stick(spots());
+        hideWith(box, pinned);
       };
       // While it plays there is time for a few pictures. When it stands still, for all of them.
       let [few, waiting, resting, winding] = [6, false, 0, false];

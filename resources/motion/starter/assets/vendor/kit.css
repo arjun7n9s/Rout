@@ -14,6 +14,9 @@
 .kit-shot > img, .kit-shot > canvas, .kit-shot > .kit-take { position: absolute; inset: 0; width: 100%; height: 100%; }
 .kit-shot > img { object-fit: cover; }
 .kit-shot > img ~ img, .kit-shot > .kit-take ~ img { visibility: hidden; }
+/* It stands in something hidden. The film engine would show what it has drawn ahead all the same. */
+.kit-shot[data-gone] { clip-path: inset(50%) !important; }
+.kit-label[data-gone] { display: none !important; }
 
 /* The name of a thing in a studio, beside it. studio.label() makes it: a dot, a line, the word. */
 .kit-label { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--label, currentColor); font: 650 30px/1.15 var(--text, 'Inter', sans-serif); white-space: nowrap; }
