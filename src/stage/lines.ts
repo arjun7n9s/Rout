@@ -2,7 +2,7 @@
 // goes through points that may move, draws itself, and something can run along it.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, NormalBlending, ShaderMaterial, Vector3 } from 'three';
 
-export const MOST_POINTS = 120;
+export const MOST_POINTS = 200;
 const [LONG, ROUND] = [260, 12];
 
 let tube: BufferGeometry | null = null;
@@ -110,7 +110,9 @@ export function lineOf({ color, thick, arrow, glow, dots, ring }: LineLook): Lin
   return {
     mesh,
     put(now) {
-      const shown = now.points.slice(0, MOST_POINTS);
+      // More points than fit: as many of them as do, from its first to its last.
+      const all = now.points;
+      const shown = all.length > MOST_POINTS ? Array.from({ length: MOST_POINTS }, (_, i) => all[Math.round((i * (all.length - 1)) / (MOST_POINTS - 1))]) : all;
       shown.forEach(([x, y, z], i) => points[i].set(x, y, z));
       uniforms.count.value = Math.max(2, shown.length);
       uniforms.length1.value = shown.reduce((sum, _, i) => sum + (i ? points[i].distanceTo(points[i - 1]) : 0), 0) || 1e-3;
