@@ -47,7 +47,7 @@ import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { tellingInWords, tellingOf, tellingSheets } from './telling';
 import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
-import { astray, isStudio, madeOf, planOf, sharesIn, WORLDS } from './worlds';
+import { astray, beginnings, isStudio, madeOf, planOf, sharesIn, strays, WORLDS } from './worlds';
 
 export interface StepEnd {
   title?: string;
@@ -218,6 +218,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
   const finds = new Map<string, Found>();
   /** The guides it has read. */
   const knows = new Set<string>();
+  /** Whether the first lines of a studio scene were handed out. */
+  let begun = false;
   const shares = async (): Promise<{ line: string; note: string }> => sharesIn(film, (await styleOf(film))?.style?.drawn);
   let nextFind = 1;
   const shown = (name: string): string => film.own('looks', 'shown', `${stamp()}-${name}.jpg`);
@@ -534,7 +536,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const made = await look(film, { at, page }, signal);
           const [found, read, seen, slips] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal), gazes(made.stills).catch(() => []), rehearsed(film, [src])]);
           const { warnings } = found;
-          const errors = [...slips, ...found.errors];
+          const off = clip ? astray(madeOf(html), clip.start, clip.duration, await planOf(film)) : '';
+          const errors = [...(off ? [off] : []), ...slips, ...found.errors];
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));
@@ -551,7 +554,6 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             aboutReading(read, ownWords(html)),
             aboutGaze(seen, read),
             made.stills.length > 2 && madeOf(html) === 'drawn' ? aboutEmpty(made.stills) : '',
-            clip ? astray(madeOf(html), clip.start, clip.duration, await planOf(film)) : '',
             so.line && clip ? `${so.line.replace('Made of', 'The film so far')}${so.note ? ` ${so.note}` : ''}` : '',
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
@@ -570,9 +572,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       () => 'Checking the film',
       async (_args, signal) => {
         const scenes = [...new Set((film.timeline?.clips ?? []).flatMap(({ src }) => (src && /\.html$/i.test(src) ? [src] : [])))];
-        const [found, slips] = await Promise.all([check(film, signal), rehearsed(film, scenes)]);
+        const [found, slips, off] = await Promise.all([check(film, signal), rehearsed(film, scenes), strays(film)]);
         const { warnings } = found;
-        const errors = [...slips, ...found.errors];
+        const errors = [...off, ...slips, ...found.errors];
         const body = [
           errors.length ? `Errors, to be fixed:\n${errors.slice(0, 16).map((line) => `- ${line}`).join('\n')}` : 'No errors.',
           warnings.length ? `Warnings, to be weighed (some are meant that way):\n${warnings.slice(0, 14).map((line) => `- ${line}`).join('\n')}` : '',
@@ -1833,12 +1835,14 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
         // Whoever plans a studio has to know what it can do before the plan stands.
         const studio = shots.filter(({ world }) => isStudio(world)).length;
+        const begin = studio && !begun ? `\n\n${beginnings(shots)}\nscene with from starts from one that moves already. What is planned as lab or table and comes as a drawing is a fault.` : '';
+        begun ||= studio > 0;
         const how = studio && !knows.has('3d') ? `\n\n${plural(studio, 'shot')} in the studio. This is what it can do:\n\n${await guide('3d')}` : '';
         if (how) {
           knows.add('3d');
         }
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + there + more + how,
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + there + more + begin + how,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },

@@ -108,11 +108,43 @@ export function astray(made: Made, start: number, seconds: number, plan: BoardSh
     return '';
   }
   const things = [...new Set(wanted.flatMap((shot) => shot.things ?? []))].slice(0, 5);
-  return `The storyboard has this ${isStudio(wanted[0].world) ? 'in the studio' : `as ${wanted[0].world}`}${things.length ? ` with ${things.join(', ')}` : ''}, and here it is ${made === 'drawn' ? 'drawn' : 'a picture'}. Build it as planned${isStudio(wanted[0].world) ? ': <div class="kit-shot kit-stage">, kit.stage, models from find, shapes that are there at once (guide 3d)' : ''}.`;
+  return `The storyboard has this ${isStudio(wanted[0].world) ? 'in the studio' : `as ${wanted[0].world}`}${things.length ? ` with ${things.join(', ')}` : ''}, and here it is ${made === 'drawn' ? 'drawn' : 'a picture'}. Build it as planned${isStudio(wanted[0].world) ? ': <div class="kit-shot kit-stage">, kit.stage, models from find, shapes that are there at once (guide 3d). A canvas or an svg you draw on yourself is a slide, however much is in it' : ''}.`;
+}
+
+const shortName = (thing: string): string => (/[a-z][\w-]*/i.exec(thing.split(/[,(]/)[0].trim().split(/\s+/).at(-1) ?? '')?.[0] ?? 'thing').toLowerCase().replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+
+/** The first lines of a studio shot with its own things in it, so that nobody starts with an empty page and draws. */
+export function beginnings(shots: BoardShot[]): string {
+  const first = (['lab', 'table'] as const).flatMap((world) => shots.flatMap((shot, i) => (shot.world === world ? [{ shot, i }] : [])).slice(0, 1));
+  return first
+    .map(({ shot, i }) => {
+      const room = shot.world === 'lab' ? "look: 'dark', floor: 'gloss', back: '#0a0f1e', turn: -24, tilt: 8, far: 4, y: 0.7" : "look: 'soft', floor: 'matte', back: '#2f5bff', turn: -18, tilt: 12, far: 5, y: 0.8";
+      const things = (shot.things?.length ? shot.things : ['ball']).slice(0, 3).map((thing, k) => {
+        const name = `${shortName(thing)}${k || /^(room|kit|tl|at)$/.test(shortName(thing)) ? k + 1 : ''}`;
+        const file = thing.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+        return `const ${name} = room.model('assets/${file}.glb', { size: 1.4, x: ${k * 1.6} });   // find kind 3d, get. Or room.shape('ball', { size: 1, color })`;
+      });
+      return [`Shot ${i + 1} (${shot.world}) begins like this:`, `<div id="s${i + 1}-room" class="kit-shot kit-stage"></div>`, `const room = kit.stage(tl, '#s${i + 1}-room', { ${room} });`, ...things, 'room.to(0, { turn: 14, far: \'*=0.85\', seconds: 3, ease: \'power2.out\' });'].join('\n');
+    })
+    .join('\n\n');
 }
 
 /** The plan as it was last drawn. */
 export const planOf = (film: Film): Promise<BoardShot[]> => readFile(film.own('board.json'), 'utf8').then((text) => JSON.parse(text) as BoardShot[], () => []);
+
+/** Every scene of the film that isn't what the plan says it is. */
+export async function strays(film: Film): Promise<string[]> {
+  const plan = await planOf(film);
+  if (!plan.length) {
+    return [];
+  }
+  const scenes = (film.timeline?.clips ?? []).filter(({ kind, src, hidden }) => kind === 'scene' && src && !hidden);
+  const found = await Promise.all(scenes.map(async ({ src, start, duration }) => {
+    const off = astray(madeOf(await readFile(film.path(src as string), 'utf8').catch(() => '')), start, duration, plan);
+    return off ? `${src}: ${off}` : '';
+  }));
+  return found.filter(Boolean);
+}
 
 /** What the film on the timeline is made of. */
 export async function sharesIn(film: Film, drawn = false): Promise<{ line: string; note: string }> {

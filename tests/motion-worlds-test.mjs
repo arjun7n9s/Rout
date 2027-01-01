@@ -1,6 +1,6 @@
 // What a film is made of, in its plan and on the timeline. Usage: node --import ./tests/ts-hooks.mjs tests/motion-worlds-test.mjs
 import assert from 'node:assert/strict';
-import { aboutShares, aboutWorlds, astray, madeOf, sharesOf } from '../src/main/motion/worlds.ts';
+import { aboutShares, aboutWorlds, astray, beginnings, madeOf, sharesOf } from '../src/main/motion/worlds.ts';
 
 const nth = (shot) => `shot at ${shot.from}`;
 const plan = (worlds, seconds = 2) => worlds.map((world, i) => ({ from: i * seconds, to: (i + 1) * seconds, see: 'something', world, ...(world === 'line' || world === 'word' ? {} : { things: ['engine'] }) }));
@@ -35,3 +35,16 @@ assert.equal(astray('studio', 0, 4, board), '');
 assert.equal(astray('drawn', 4, 2, board), '');
 assert.match(astray('drawn', 6, 2, board), /as place/);
 console.log('PASS  a scene that is drawn where the plan has a studio is noticed');
+
+const begin = beginnings([{ ...board[2] }, { ...board[0], things: ['jet engine, cut open', 'two balls on a track', 'a 2-euro coin'] }, { ...board[0], world: 'table', things: ['room', '…'] }]);
+assert.match(begin, /Shot 2 \(lab\)/);
+assert.match(begin, /Shot 3 \(table\)/);
+const made = [];
+const room = { model: (src) => made.push(src), to: () => 0 };
+for (const code of begin.split('\n\n').map((part) => part.split('\n').slice(2).join('\n'))) {
+  // eslint-disable-next-line no-new-func
+  new Function('kit', 'tl', code)({ stage: () => room }, null);
+}
+assert.equal(made.length, 5);
+assert.ok(made.every((src) => /^assets\/[a-z0-9][\w-]*\.glb$|^assets\/\.glb$/.test(src)), made.join(', '));
+console.log('PASS  the first lines of a studio scene are handed out with its own things, and they run');

@@ -25,7 +25,7 @@ import { hints, styleOf } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
 import { aboutMood, aboutMurk } from './values';
 import { tellingInWords, tellingOf } from './telling';
-import { sharesIn } from './worlds';
+import { sharesIn, strays } from './worlds';
 
 interface Kept {
   agent: AgentId;
@@ -578,7 +578,8 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
     if (!engineReady() || !this.film.timeline?.clips.some((clip) => clip.kind !== 'audio')) {
       return null;
     }
-    return check(this.film).catch((error: Error) => ({ errors: [`The film engine couldn't open the film: ${error.message}`], warnings: [] }));
+    const [found, off] = await Promise.all([check(this.film).catch((error: Error): Checked => ({ errors: [`The film engine couldn't open the film: ${error.message}`], warnings: [] })), strays(this.film)]);
+    return { ...found, errors: [...off, ...found.errors] };
   }
 
   /** Every scene of the film, line by line: after a turn that shows how much of it is new. */
