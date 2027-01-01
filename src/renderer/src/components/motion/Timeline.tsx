@@ -116,6 +116,7 @@ function rowsOf(clips: FilmClip[]): Row[] {
 }
 
 function Ruler({ width, pps, onScrub }: { width: number; pps: number; onScrub: (event: ReactPointerEvent) => void }) {
+  const far = useMotion((s) => s.eyes?.far);
   const step = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120].find((one) => one * pps >= 58) ?? 300;
   const small = step / (step === 0.25 || step === 15 ? 5 : step === 0.1 ? 2 : 4);
   const count = Math.min(1200, Math.ceil(width / pps / small) + 1);
@@ -131,6 +132,11 @@ function Ruler({ width, pps, onScrub }: { width: number; pps: number; onScrub: (
           </i>
         );
       })}
+      {far?.map(({ at, words }) => (
+        <button key={at} className="m-far" style={{ left: at * pps }} title={words} onPointerDown={(event) => event.stopPropagation()} onClick={() => clock.seek(at)}>
+          <Ic name="eye" size={11} />
+        </button>
+      ))}
     </div>
   );
 }
