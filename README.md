@@ -93,6 +93,7 @@ node tests/packaged.mjs     # starts the build from `npm run dist` and checks it
 node tests/console-test.mjs # agents' tools must never open a console window
 node tests/quit-test.mjs    # docked apps kept or closed when Rout quits, per Settings
 node tests/motion-test.mjs  # a film from the first message to the video, with a stand-in for the agent
+node tests/bench-test.mjs   # the workbench behind it, asked for several things at once
 ```
 
 The marble wallpapers come from `scripts/wallpapers.py` (numpy, scipy, pillow) if you want to tweak or add one.
