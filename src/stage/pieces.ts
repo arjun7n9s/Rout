@@ -15,6 +15,7 @@ export function sayable(name: string): string {
   }
   const plain = name
     .replace(/_\d+$/, '')
+    .replace(/[._ ]0\d\d$/, '')
     .replace(/^(low|high|lp|hp|sm)[_ ]/i, '')
     .replace(/[._ -]?(low(poly)?|high(poly)?|lod\d|geo(metry)?|mesh|grp|group|sm|lp|hp|blinn|lambert|mat(erial)?)(?=$|[._ -]\d*$)/gi, '')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
