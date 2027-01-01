@@ -18,19 +18,25 @@ Write the script down phrase by phrase and give each its own event before you th
 
 | What the phrase does | What to show |
 |---|---|
-| names a part | the whole opens, the part comes forward, its name beside it (`cut`, `apart`, `label`) |
-| something travels | a front of dots or a line that runs, the camera goes along; what it hits shakes |
-| one causes the other | a chain: the same push hits one thing after the other |
-| turns into, reverses | one object turns over, and what goes through it changes colour |
+| names a part | the whole opens, the part comes forward, its name beside it (`cut`, `apart`, `label`): inside-it, taken-apart |
+| something travels | a front of dots or a line that runs, the camera goes along; what it hits shakes: air-moves, connected |
+| one causes the other | the same push hits one thing after the other: chain |
+| turns into, reverses | one object turns over, or a machine eats the one and gives the other: in-and-out |
 | adds up, cancels | both, one above the other, slide together; then what is left |
-| so small, so fast, so many | one of them alone, then all of them around it while the camera pulls back |
-| has to be first | a race with two balls and something real at the finish |
+| so small, so fast, so many | one of them alone, then all of them around it while the camera pulls back: one-of-many |
+| so big, so much | something everybody knows, then the thing next to it: how-big, growing |
+| has to be first | a race with two balls and something real at the finish: who-is-first |
+| weighs more, is worth more | many on one side, one on the other, and it tips: on-the-scales |
+| gets through, is kept out | the same wall for both: through-it |
+| gets less | one glass that empties, again and again from the same side: running-out |
 | is the same as | a copy lifts off and is laid on the other one |
 | is not the same | the twin shot: same place, same size, other thing, other line |
 | everybody knows it | a real photo or footage, hard cut, one to two seconds |
 | therefore, but | one or two words, big, or nothing at all |
 
 ## 3. Where the pictures come from, in this order
+What every machine does first is the last thing to do: thin lines on an empty ground, a small headline top left, a label in capitals, two bars. It is a slide, and nobody watches slides. If you are about to write an `<svg>` for something one could hold, stop: a clock is a clock (`find` 3d), a satellite is a satellite, three distances are three glass balls that cut each other, an error of a microsecond is a hand that is ahead.
+0. **Shapes that are there at once.** `studio.shape`: balls, blocks, coins, people, keys, rings, a glass dome. Guide 3d lists scenes that start from them; the style opened-up is a whole film of this kind.
 1. **A thing in the studio.** `find` kind 3d has eighty thousand: planes, hearts, clocks, ears, animals. `shows` picks the right one. Paint all of them into one family, cut them open, let air, light and lines run through them (guide 3d).
 2. **Built.** What nobody has (this ear cup with its chip, a track for two balls) `model` builds from twelve lines. Two minutes, and it is exactly what the sentence says.
 3. **The real thing**, as proof: photos and old film (`find`, `cutout`). A face that is cut out of its photo may stand among the models.
