@@ -58,8 +58,8 @@ function fromCommons(page: CommonsPage, type: 'bitmap' | 'video' | 'audio'): Bar
   }
   const title = plain(page.title.replace(/^File:/, '').replace(/\.\w+$/, ''));
   const licence = plain(info.extmetadata?.LicenseShortName?.value ?? 'see page');
-  // Commons makes a picture any width asked for; the originals can be a hundred megabytes.
-  const url = type === 'bitmap' && info.width > 2600 && info.thumburl ? info.thumburl.replace(/\/\d+px-/, '/2560px-') : info.url;
+  // The originals can be a hundred megabytes. Smaller ones come in a few widths only, and 3840 is the largest of them.
+  const url = type === 'bitmap' && info.width > 3840 && info.thumburl ? info.thumburl.replace(/\/\d+px-/, '/3840px-') : info.url;
   const [size, pixels] = type === 'audio' ? ['', undefined] : [`${info.width}×${info.height} · `, Math.max(info.width, info.height)];
   return [{ title: short(title), thumb: info.thumburl, url, page: info.descriptionurl, credit: commonsCredit(info), detail: `${size}${licence}`, name: title, ...(pixels ? { pixels } : {}) }];
 }

@@ -26,7 +26,7 @@ const [engine, ...rest] = await commons('jet engine', 'bitmap', 5);
 assert.equal(asked.length, 2);
 assert.equal(rest.length, 0);
 assert.deepEqual([engine.title, engine.credit, engine.pixels], ['Jet engine', 'Ann&Ben, CC BY-SA 4.0, via Wikimedia Commons', 4000]);
-assert.match(engine.url, /\/2560px-4000\.jpg$/);
+assert.match(engine.url, /\/3840px-4000\.jpg$/);
 console.log('PASS  a library that is busy is asked again');
 
 answers([
