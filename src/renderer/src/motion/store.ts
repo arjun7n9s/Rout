@@ -1,7 +1,7 @@
 // What the Motion screen knows: the films, the open one, its chat, its agent, and the tools it works with. The main
 // process has the truth; this is its picture of it.
 import { create } from 'zustand';
-import type { DirectorInfo, FilmingState, FilmState, FilmSummary, MotionEvent, MotionItem, Speeds, Stone, Subject, TimelineEdit, ViewTarget } from '@shared/motion';
+import type { DirectorInfo, EyeTrack, FilmingState, FilmState, FilmSummary, MotionEvent, MotionItem, Speeds, Stone, Subject, TimelineEdit, ViewTarget } from '@shared/motion';
 import type { AgentId } from '@shared/types';
 import { useStore } from '../store';
 import { clock } from './clock';
@@ -65,6 +65,8 @@ interface MotionStore {
   glance: { time: number; at: number } | null;
   /** The film as it was in this state, while someone holds the compare button. */
   past: string | null;
+  /** Where people look in the open film, while somebody wants to see that. */
+  eyes: EyeTrack | null;
   start: () => void;
   open: (id: string) => Promise<void>;
   openPath: (path: string) => Promise<void>;
@@ -235,7 +237,7 @@ export const useMotion = create<MotionStore>()((set, get) => {
       return;
     }
     clock.reset();
-    set({ film: opened.film, items: opened.items, director: opened.director, opening: false, target: null, selected: null, exporting: null, cutting: null, past: null, side: 'chat', draft: '', attachments: [] });
+    set({ film: opened.film, items: opened.items, director: opened.director, opening: false, target: null, selected: null, exporting: null, cutting: null, past: null, eyes: null, side: 'chat', draft: '', attachments: [] });
     useStore.getState().setMotion({ film: opened.film.id });
     void motion().warm(opened.film.id);
   };
@@ -296,6 +298,7 @@ export const useMotion = create<MotionStore>()((set, get) => {
     lightbox: null,
     glance: null,
     past: null,
+    eyes: null,
 
     start: () => {
       if (get().started) {
@@ -354,7 +357,7 @@ export const useMotion = create<MotionStore>()((set, get) => {
     },
     leave: () => {
       clock.reset();
-      set({ film: null, items: [], director: null, target: null, selected: null, past: null });
+      set({ film: null, items: [], director: null, target: null, selected: null, past: null, eyes: null });
       useStore.getState().setMotion({ film: null });
       void motion().films().then((films) => set({ films }));
     },

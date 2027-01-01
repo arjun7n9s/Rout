@@ -6,6 +6,7 @@ import { clock } from '../../motion/clock';
 import { Stage } from '../../motion/stage';
 import { complainInMotion, filmFile, useMotion } from '../../motion/store';
 import { ExportButton } from './Export';
+import { Eyes } from './Eyes';
 
 export const stamp = (time: number): string => {
   const whole = Math.max(0, time);
@@ -61,6 +62,8 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
   const [quiet, setQuiet] = useState(false);
   const [loop, setLoop] = useState(false);
   const [wide, setWide] = useState(false);
+  const [watching, setWatching] = useState(false);
+  const eyes = useMotion((s) => s.eyes);
   const target = useMotion((s) => s.target);
   const past = useMotion((s) => s.past);
   const working = useMotion((s) => s.director?.state === 'working' || s.director?.state === 'starting');
@@ -106,6 +109,37 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
     setHover(null);
   }, [film.id, film.version, past, empty, width, height]);
 
+  // Where people look is measured again for every version of the film, for as long as somebody wants to see it.
+  useEffect(() => setWatching(false), [film.id]);
+  useEffect(() => {
+    useMotion.setState({ eyes: null });
+    if (!watching || empty) {
+      return;
+    }
+    let late = false;
+    window.rout.motion.eyes(film.id).then(
+      (track) => {
+        if (late) {
+          return;
+        }
+        if (!track) {
+          setWatching(false);
+          complainInMotion(new Error("Rout's eyes didn't come. Look for Eyes in the Tools panel."));
+        }
+        useMotion.setState({ eyes: track });
+      },
+      (error) => {
+        if (!late) {
+          setWatching(false);
+          complainInMotion(error);
+        }
+      },
+    );
+    return () => {
+      late = true;
+    };
+  }, [watching, film.id, film.version, empty]);
+
   useEffect(() => stage.current?.sound(volume, quiet), [volume, quiet, film.id]);
   useEffect(() => stage.current?.loop(loop), [loop, film.id]);
   useEffect(() => {
@@ -133,6 +167,8 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
         clock.seek(event.key === 'Home' ? 0 : length - 0.04);
       } else if (event.key === 'f') {
         setWide((on) => !on);
+      } else if (event.key === 'e') {
+        setWatching((on) => !on);
       } else if (event.key === 'Escape') {
         setWide(false);
         setTarget(null);
@@ -207,6 +243,7 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
       <div className="m-holder" ref={holder}>
         <div className={`m-frame ${shown && !empty ? 'on' : ''}`} style={{ width: width * scale, height: height * scale }}>
           <div className="m-picture" ref={frame} />
+          {eyes && !past && !empty ? <Eyes track={eyes} width={width * scale} /> : null}
           {empty ? (
             <div className="m-nothing">
               <span className={`m-orb ${working ? 'going' : ''}`} />
@@ -255,7 +292,7 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
               onBlur={() => void changeWords()}
             />
           ) : null}
-          {past ? <span className="m-badge">Before</span> : null}
+          {past ? <span className="m-badge">Before</span> : watching && !eyes ? <span className="m-badge going">Finding out where people look</span> : null}
         </div>
       </div>
       <div className="m-transport">
@@ -291,6 +328,9 @@ export function Viewer({ film, stills }: { film: FilmState; stills: Array<{ time
             onPointerLeave={() => past && compare(null)}
           >
             <Ic name="compare" />
+          </button>
+          <button className={`tool-btn ${watching ? 'on' : ''}`} title="Where people look first (E)" aria-pressed={watching} disabled={empty} onClick={() => setWatching(!watching)}>
+            <Ic name="eye" />
           </button>
           <button className={`tool-btn ${wide ? 'on' : ''}`} title="Large picture (F)" onClick={() => setWide(!wide)}>
             <Ic name={wide ? 'collapse' : 'expand'} />
