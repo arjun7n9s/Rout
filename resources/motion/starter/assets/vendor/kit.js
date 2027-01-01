@@ -447,8 +447,13 @@
 
   /**
    * Numbers that change over time, each with its own list of moves. What one is at a moment follows from the list alone, never
-   * from the last frame. A move goes to a value, or by one ('+=90').
+   * from the last frame. A move goes to a value, by one ('+=90'), or to so many times what it is ('*=0.9').
    */
+  const from = (was, to) => {
+    if (typeof to !== 'string') return to;
+    const [, sign, much] = /^([+*-])=(-?[\d.]+)$/.exec(to);
+    return sign === '*' ? was * Number(much) : was + Number(much) * (sign === '-' ? -1 : 1);
+  };
   const numbers = (whose, starts, given = {}) => {
     const tracks = new Map();
     const number = (name, begin) => tracks.has(name) || tracks.set(name, { begin, keys: [] });
@@ -461,7 +466,7 @@
     names.forEach((name) => number(name, given[name] ?? starts[name]));
     const goal = (name, i) => {
       const { at, to } = tracks.get(name).keys[i];
-      return typeof to === 'function' ? to() : typeof to === 'string' ? value(name, at, i) + Number(to.replace('=', '')) : to;
+      return typeof to === 'function' ? to() : typeof to === 'string' ? from(value(name, at, i), to) : to;
     };
     const value = (name, t, count = tracks.get(name).keys.length) => {
       const { begin, keys } = tracks.get(name);
@@ -477,16 +482,18 @@
     };
     const move = (name, at, to, { seconds: long = 0, ease = 'power2.inOut' } = {}) => {
       const { keys } = tracks.get(name);
+      if (typeof to !== 'function' && !(typeof to === 'string' ? /^[+*-]=-?\d*\.?\d+$/.test(to) : Number.isFinite(to))) throw new Error(`${whose}: ${name} can't go to ${to}. It takes a number, or '+=10', '-=10', '*=0.9'.`);
+      if (!Number.isFinite(at)) throw new Error(`${whose}: ${name} goes to ${to}, but at what time? It was given ${at}.`);
       keys.push({ at, to, long, ease: gsap.parseEase(ease) });
       keys.sort((a, b) => a.at - b.at);
       return at + long;
     };
     /** Comes from a value to what it is anyway. Until then it waits there, if nothing has moved it yet. */
-    const arrive = (name, at, from, how) => {
+    const arrive = (name, at, where, how) => {
       const { begin, keys } = tracks.get(name);
       const first = !keys.some((key) => key.at <= at);
       const back = first ? begin : value(name, at);
-      move(name, first ? -1 : at, typeof from === 'string' ? back + Number(from.replace('=', '')) : from);
+      move(name, first ? -1 : at, from(back, where));
       return move(name, at, back, how);
     };
     /** How far it goes while the shutter is open. A cut is no movement. */
@@ -1521,7 +1528,7 @@
         line(points, { color = '#ffffff', thick: wide = 0.03, arrow = false, glow = day ? 0 : 1, dots = 0, ring = false, bend = 0, fine = 100 } = {}) {
           const route = {
             points: (t) => {
-              if (typeof points === 'function') return Array.from({ length: fine }, (_, i) => points(i / (fine - 1), t));
+              if (typeof points === 'function') return Array.from({ length: fine }, (_, i) => points(i / (ring ? fine : fine - 1), t));
               const all = points.map((point) => (Array.isArray(point) ? point : middle(point.on, t)));
               if (!bend || all.length !== 2) return all;
               // From one to the other in an arc, as high as a share of the way.
