@@ -84,7 +84,9 @@ export function partsOf(scene: Object3D): { parts: Map<string, Object3D>; also: 
     }
   }
   // A group with one thing in it is that thing.
-  const only = nodes.filter(([node, name]) => !nodes.some(([other, its]) => other !== node && its === name && isAbove(other, node) && countOf(other) === countOf(node)));
+  const single = nodes.filter(([node, name]) => !nodes.some(([other, its]) => other !== node && its === name && isAbove(other, node) && countOf(other) === countOf(node)));
+  // And a group with everything in it is the whole thing, not a part of it.
+  const only = single.length > 2 ? single.filter(([node]) => countOf(node) < meshes.length || (node as Mesh).isMesh) : single;
   // "Royal typewriter buttons", "royal typewriter tape": what they all begin with is the name of the thing.
   const firsts = new Map<string, number>();
   only.forEach(([, name]) => name.split(' ').forEach((_, i, words) => i && firsts.set(words.slice(0, i).join(' '), (firsts.get(words.slice(0, i).join(' ')) ?? 0) + 1)));

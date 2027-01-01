@@ -824,6 +824,39 @@ async function model({ home, stage, code, src, out, pieces = 0, paint = null }) 
   return { size: round(size), parts: names.map((name) => ({ name, size: round(studio.box(0, [name]).size), middle: round(studio.box(0, [name]).middle) })), notes: made?.notes ?? '', tris: made?.parts.reduce((sum, { tris }) => sum + tris, 0) ?? 0, clips: studio.clips[0].map(({ name, seconds }) => ({ name, seconds: Math.round(seconds * 10) / 10 })), left: studio.left[0] };
 }
 
+/** A picture of a model with nothing behind it, seen from one side and painted in one way: a drawing of anything there is. */
+async function portrait({ stage, src, out, turn = 30, tilt = 12, paint = null, size = 1600, lens = 70, wobble = 0, without = [] }) {
+  const { open } = await import(beside(stage));
+  const still = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, scale: 1, glow: 1 };
+  const spec = { kind: 'model', src: beside(src), words: '', font: '', size: 1, round: 0, thick: 0, gloss: 0.4, deep: 0, bevel: 0, stuff: '', color: '', axis: '', set: [0, 0, 0], flat: false, without, paints: [paint ?? { name: 'own', color: '', colors: [], lines: '', thick: 2, axis: 'y' }] };
+  const light = { key: 1, rim: 1, fill: 1, wall: 0, warm: 0, turn: 0, exposure: 1, contrast: 1.06, bloom: 0, grain: 0, edge: 0, fog: 0, skyTurn: 0, skyShown: 0 };
+  const [round, high] = [(turn * Math.PI) / 180, (tilt * Math.PI) / 180];
+  let camera = {};
+  const studio = await open({ things: [spec], pictures: [], look: 'soft', floor: 'none', back: null, wobble, at: () => ({ camera, light: { ...light, turn }, things: [{ ...AT_REST, pose: still }], dust: [] }) });
+  const { size: [wide, tall, deep], middle } = studio.box(0, []);
+  // So far off that it fits whichever way it is turned.
+  const far = (Math.hypot(wide, tall, deep) * lens) / 24 / 0.94 + Math.hypot(wide, deep) / 2;
+  camera = { x: middle[0] + far * Math.sin(round) * Math.cos(high), y: middle[1] + far * Math.sin(high), z: middle[2] + far * Math.cos(round) * Math.cos(high), tx: middle[0], ty: middle[1], tz: middle[2], lens, roll: 0, focus: 0, blur: 0 };
+  const page = document.createElement('canvas');
+  studio.draw(page, 0, size, size, 48, 0);
+  const [made, g] = canvas(size, size);
+  g.drawImage(page, 0, 0);
+  const { data } = g.getImageData(0, 0, size, size);
+  let [left, top, right, low] = [size, size, 0, 0];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (data[(y * size + x) * 4 + 3] > 8) [left, top, right, low] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(low, y)];
+    }
+  }
+  if (right <= left) throw new Error('There is nothing to be seen of it from there.');
+  const edge = 6;
+  const [w, h] = [Math.min(size, right - left + 1 + edge * 2), Math.min(size, low - top + 1 + edge * 2)];
+  const [cut, pen] = canvas(w, h);
+  pen.drawImage(made, edge - left, edge - top);
+  await write(out, await cut.convertToBlob({ type: 'image/png' }));
+  return { width: w, height: h };
+}
+
 // ---- sheets ----------------------------------------------------------------------------------------------------------
 const FACE = '600 15px "Segoe UI", sans-serif';
 
@@ -913,7 +946,7 @@ async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title,
         if (cell.eyes) looked(g, cell.eyes, left, high, image.width * scale, image.height * scale);
       }
       g.restore();
-      g.fillStyle = '#e8eaf0';
+      g.fillStyle = cell.tone ?? '#e8eaf0';
       g.font = FACE;
       g.fillText(cell.label ?? '', x + 3, y + h + words / 2 + 1, w - 6);
     }),
@@ -1048,7 +1081,7 @@ const { flow } = makeFlow({ ortReady, file, picture, write, canvas });
 const eyes = makeEyes({ session, picture, canvas });
 const sense = makeSense({ session, read, picture, canvas });
 
-const jobs = { cutout, where, depth, hold, lies, speak, model, about, sheet, strip, mark, palette, card, flow, eyes, sense };
+const jobs = { cutout, where, depth, hold, lies, speak, model, portrait, about, sheet, strip, mark, palette, card, flow, eyes, sense };
 
 // The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
 const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow', 'eyes']);

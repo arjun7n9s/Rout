@@ -141,7 +141,10 @@ export const PAINTS: Record<string, string> = {
 };
 
 const stops = (colors: string[], count: number): Color[] => Array.from({ length: count }, (_, i) => new Color(colors[Math.min(i, colors.length - 1)] ?? '#888888'));
-const TONES = `uniform vec3 tones[5]; uniform float toneCount;
+/** A colour somebody has chosen should look like it where the light falls on it. */
+const FULL_LIGHT = 1.22;
+const TONES = `#define FULL 1.22
+  uniform vec3 tones[5]; uniform float toneCount;
   vec3 toned(float much) { float at = clamp(much, 0., 1.) * (toneCount - 1.); int low = int(floor(at)); vec3 a = tones[low], b = tones[min(low + 1, int(toneCount) - 1)]; return mix(a, b, smoothstep(.18, .82, fract(at))); }`;
 /** How light a colour looks, with more room for the dark ones: most models are darker than they seem. */
 const LIGHTNESS = `float lightOf(vec3 c) { return pow(clamp(dot(c, vec3(.2126, .7152, .0722)), 0., 1.), .42); }`;
@@ -178,7 +181,7 @@ export function paintOf(paint: Paint, was: MeshStandardMaterial, touch: Touch, k
     return worked(same, touch, keep, undefined, 'own');
   }
   if (name === 'palette') {
-    const same = new MeshStandardMaterial({ color: was.color, map: was.map, vertexColors: was.vertexColors, emissive: was.emissive, emissiveMap: was.emissiveMap, emissiveIntensity: Math.min(1, was.emissiveIntensity) * 0.5, normalMap: was.normalMap, normalScale: was.normalScale, alphaMap: was.alphaMap, alphaTest: was.alphaTest, transparent: was.transparent && was.opacity < 0.98, opacity: was.opacity, roughness: 0.72, metalness: 0, side });
+    const same = new MeshPhysicalMaterial({ color: was.color, map: was.map, vertexColors: was.vertexColors, emissive: was.emissive, emissiveMap: was.emissiveMap, emissiveIntensity: Math.min(1, was.emissiveIntensity) * 0.5, normalMap: was.normalMap, normalScale: was.normalScale, alphaMap: was.alphaMap, alphaTest: was.alphaTest, transparent: was.transparent && was.opacity < 0.98, opacity: was.opacity, roughness: 0.62, specularIntensity: 0.3, metalness: 0, side });
     const own = { tones: { value: stops(paint.colors, 5) }, toneCount: { value: Math.max(2, Math.min(5, paint.colors.length)) }, wasMetal: { value: was.metalness } };
     return worked(same, touch, keep, (shader) => {
       Object.assign(shader.uniforms, own);
@@ -186,11 +189,11 @@ export function paintOf(paint: Paint, was: MeshStandardMaterial, touch: Touch, k
         .replace('#include <common>', `#include <common>\n${TONES}\n${LIGHTNESS}\nuniform float wasMetal;`)
         // A coarser look at the texture: its scratches and letters would be noise in three colours.
         .replace('#include <map_fragment>', '#ifdef USE_MAP\ndiffuseColor *= texture2D(map, vMapUv, 2.5);\n#endif')
-        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\ndiffuseColor.rgb = toned(lightOf(diffuseColor.rgb) * mix(1., .82, wasMetal));');
+        .replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\ndiffuseColor.rgb = toned(lightOf(diffuseColor.rgb) * mix(1., .82, wasMetal)) * FULL;');
     }, 'palette');
   }
   if (name === 'clay') {
-    const same = new MeshPhysicalMaterial({ color: paint.color || '#dcd8d0', roughness: 0.86, sheen: 0.35, sheenRoughness: 0.6, sheenColor: new Color(paint.color || '#dcd8d0').lerp(new Color('#ffffff'), 0.5), ...relief, side });
+    const same = new MeshPhysicalMaterial({ color: new Color(paint.color || '#dcd8d0').multiplyScalar(FULL_LIGHT), roughness: 0.8, specularIntensity: 0.35, sheen: 0.12, sheenRoughness: 0.6, sheenColor: new Color(paint.color || '#dcd8d0').lerp(new Color('#ffffff'), 0.5), ...relief, side });
     return worked(same, touch, keep, undefined, 'clay');
   }
   if (name === 'flat' || name === 'ink' || name === 'blueprint' || name === 'dark') {
@@ -211,7 +214,7 @@ export function paintOf(paint: Paint, was: MeshStandardMaterial, touch: Touch, k
     }, 'flat');
   }
   if (name === 'ramp') {
-    const same = new MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, metalness: 0, ...relief, side });
+    const same = new MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.6, specularIntensity: 0.3, metalness: 0, ...relief, side });
     const own = { tones: { value: stops(paint.colors, 5) }, toneCount: { value: Math.max(2, Math.min(5, paint.colors.length)) }, along: { value: new Vector3(Number(paint.axis === 'x'), Number(!/^[xz]$/.test(paint.axis)), Number(paint.axis === 'z')) }, ends: { value: new Vector3(box.low, box.high, 0) } };
     return worked(same, touch, keep, (shader) => {
       Object.assign(shader.uniforms, own);
