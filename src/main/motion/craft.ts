@@ -1,6 +1,7 @@
 // What Rout knows about editing and motion graphics, technique by technique: what each is for, its numbers, and for most of
 // them a scene that does it. Looked up by what a viewer should see or feel. What Rout learns from the person's tutorials and
 // films is kept next to it, in the same form.
+import { createHash } from 'node:crypto';
 import { app } from 'electron';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -251,15 +252,39 @@ export function room(): Promise<Film> {
 
 export const roomRoot = (): string => roomFolder();
 
+/** The five moments that show what a technique does. */
+const momentsOf = (one: Technique): number[] => {
+  const at = (one.see.length ? one.see : [0.1, 0.3, 0.5, 0.7, 0.9].map((share) => share * (one.seconds ?? 3))).slice(0, 5);
+  return Array.from({ length: 5 }, (_, i) => at[Math.min(i, at.length - 1)]);
+};
+
+/** Those five side by side in a file. What comes with Rout was drawn before it was packed (scripts/craft-strips.mjs), something learned is drawn once. */
+async function stripOf(one: Technique, signal?: AbortSignal): Promise<string | null> {
+  const given = join(shipped(), 'strips', `${one.id}.webp`);
+  if (!one.own && existsSync(given)) {
+    return given;
+  }
+  const film = await room();
+  const version = createHash('sha1').update(await codeOf(one)).digest('hex').slice(0, 10);
+  const kept = film.own('strips', `${one.id}-${version}.webp`);
+  if (!existsSync(kept)) {
+    const made = await film.alone(`compositions/${one.id}.html`, (page) => look(film, { at: [...new Set(momentsOf(one))], page }, signal)).catch(() => null);
+    if (!made) {
+      return null;
+    }
+    await mkdir(film.own('strips'), { recursive: true });
+    await onBench('row', { files: Array.from({ length: 5 }, (_, i) => made.stills[Math.min(i, made.stills.length - 1)].path), out: kept });
+  }
+  return kept;
+}
+
 /** Moments of techniques as strips under each other, to see what they do. */
 export async function drawn(list: Technique[], out: string, signal?: AbortSignal): Promise<string | null> {
-  const film = await room();
-  const cells: Array<{ src: string; label: string }> = [];
+  const cells: Array<{ src: string; part: number[]; label: string }> = [];
   for (const one of list) {
-    const at = (one.see.length ? one.see : [0.1, 0.3, 0.5, 0.7, 0.9].map((share) => share * (one.seconds ?? 3))).slice(0, 5);
-    const made = await film.alone(`compositions/${one.id}.html`, (page) => look(film, { at, page }, signal)).catch(() => null);
-    if (made) {
-      cells.push(...Array.from({ length: 5 }, (_, i) => ({ src: made.stills[Math.min(i, made.stills.length - 1)].path, label: `${one.id} ${made.stills[Math.min(i, made.stills.length - 1)].time.toFixed(2)} s` })));
+    const strip = await stripOf(one, signal);
+    if (strip) {
+      cells.push(...momentsOf(one).map((time, i) => ({ src: strip, part: [i * 20, 0, 20, 100], label: `${one.id} ${time.toFixed(2)} s` })));
     }
   }
   if (!cells.length) {

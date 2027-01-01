@@ -917,6 +917,14 @@ function looked(g, spots, left, top, width, height) {
   });
 }
 
+/** Pictures side by side in one small file, without words: what a technique does, kept for the next time. */
+async function row({ files, width = 320, height = 180, out }) {
+  const [made, g] = canvas(width * files.length, height);
+  g.imageSmoothingQuality = 'high';
+  await Promise.all(files.map(async (file, i) => g.drawImage(await picture(file), i * width, 0, width, height)));
+  await write(out, await made.convertToBlob({ type: 'image/webp', quality: 0.7 }));
+}
+
 /** Pictures side by side with a line of words under each. */
 async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title, contain = false }) {
   const across = Math.min(cells.length, columns ?? Math.min(4, Math.ceil(Math.sqrt(cells.length * 1.2))));
@@ -952,7 +960,11 @@ async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title,
         checker(g, w, h);
         g.translate(-x, -y);
       }
-      if (image) {
+      if (image && cell.part) {
+        // One of several pictures in a file: left, top, width and height in percent of it.
+        const [px, py, pw, ph] = cell.part.map((value, i) => (value / 100) * (i % 2 ? image.height : image.width));
+        g.drawImage(image, px, py, pw, ph, x, y, w, h);
+      } else if (image) {
         const scale = (contain || cell.checker ? Math.min : Math.max)(w / image.width, h / image.height);
         const [left, high] = [x + (w - image.width * scale) / 2, y + (h - image.height * scale) / 2];
         g.drawImage(image, left, high, image.width * scale, image.height * scale);
@@ -1103,7 +1115,7 @@ const { flow } = makeFlow({ ortReady, file, picture, write, canvas });
 const eyes = makeEyes({ session, picture, canvas });
 const sense = makeSense({ session, read, picture, canvas });
 
-const jobs = { cutout, where, depth, hold, lies, speak, model, portrait, about, sheet, strip, mark, palette, card, flow, eyes, sense };
+const jobs = { cutout, where, depth, hold, lies, speak, model, portrait, about, sheet, row, strip, mark, palette, card, flow, eyes, sense };
 
 // The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
 const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow', 'eyes']);
