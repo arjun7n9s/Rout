@@ -179,9 +179,10 @@ export async function launchApp({ port: preferredPort = 9341, fresh = true, prof
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
     await sleep(800);
     // Make sure nothing of this run survives (it would sit off-screen holding its profile). Other runs go on.
+    const mine = `Get-CimInstance Win32_Process -Filter "Name = 'electron.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${userData.replace(/'/g, "''")}') }`;
     spawnSync(
       'powershell.exe',
-      ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name = 'electron.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${userData.replace(/'/g, "''")}') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`],
+      ['-NoProfile', '-Command', `foreach ($i in 1..3) { ${mine} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 250 }`],
       { stdio: 'ignore' },
     );
   };

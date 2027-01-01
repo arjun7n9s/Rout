@@ -15,6 +15,10 @@ registerHooks({
     if (specifier === 'electron') {
       return { url: `data:text/javascript,${encodeURIComponent(electron)}`, shortCircuit: true };
     }
+    // A worker the build makes of a file. No test starts one.
+    if (specifier.endsWith('?nodeWorker')) {
+      return { url: 'data:text/javascript,export default () => ({})', shortCircuit: true };
+    }
     if (/^\.\.?\//.test(specifier) && !/\.\w+$/.test(specifier) && context.parentURL?.endsWith('.ts')) {
       return next(`${specifier}.ts`, context);
     }

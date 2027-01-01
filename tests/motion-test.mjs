@@ -312,7 +312,7 @@ shade = revolve([(0.2,1.5),(0.55,1.0),(0.53,1.0),(0.18,1.5)], segs=48) | mat("li
   await app.shot('motion-failed.png').catch(() => undefined);
 } finally {
   await app.close();
-  rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  rmSync(work, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 });
   console.log(`\n${results.filter(Boolean).length}/${results.length} checks passed`);
   process.exitCode = results.every(Boolean) ? 0 : 1;
 }

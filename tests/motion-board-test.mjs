@@ -34,6 +34,7 @@ const film = [
   shot(12.8, 15, 'The altitude reaches zero. Dust.', 'rolling-number'),
 ];
 ['detail', 'medium', 'close', 'detail', 'wide', 'close', 'medium'].forEach((size, i) => (film[i].size = size));
+['word', 'place', 'table', 'burst', 'place', 'place', 'word'].forEach((world, i) => (film[i].world = world));
 const dropped = ['The keyboard tells it', 'A mother at the radio', 'What if it had said nothing'];
 const about = (plan) => objections(plan, null, families);
 
