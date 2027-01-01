@@ -11,7 +11,9 @@ assert.match(marked, /data-duration="2.71"/);
 assert.ok(isDraft(marked) && !isDraft(scene));
 assert.ok(marked.indexOf('kit-draft') < marked.indexOf('</div><script>') || /kit-draft">3<\/div>\s*<\/div><script>/.test(marked));
 assert.equal(unmarked(marked).replace(/\s+/g, ''), scene.replace('4.6', '2.71').replace(/\s+/g, ''));
-console.log('PASS  a stand-in is as long as its shot, and its mark comes off again');
+const timed = standIn(scene.replace('1</script>', "const tl = 1;\n  window.__timelines['phone'] = tl;\n</script>"), 2, '1', [['Your', 0.1, 0.3], ['phone', 0.32, 0.7]]);
+assert.match(timed, /const tl = 1;\n {2}\/\/ The voice in here[^\n]*Your 0\.1 · phone 0\.32\n {2}\/\/ kit\.said[^\n]*\n {2}window\.__timelines\['phone'\]/);
+console.log('PASS  a stand-in is as long as its shot, knows its words, and its mark comes off again');
 
 const card = inWords('shot-4', { from: 3, to: 5.5, see: 'A <b>whale</b> & a cup' }, 4, { width: 1080, height: 1920 });
 assert.ok(isDraft(card) && card.includes('A &lt;b>whale&lt;/b> &amp; a cup') && card.includes('data-duration="2.5"') && card.includes("__timelines['shot-4']"));

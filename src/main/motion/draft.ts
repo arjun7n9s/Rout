@@ -8,6 +8,7 @@ import type { BoardShot, FilmClip, Technique } from '../../shared/motion';
 import { asScene, fitting, movesOf, techniques } from './craft';
 import type { Film } from './films';
 import { attr, parse, rootOf } from './markup';
+import { heardDuring, type Spoken } from './said';
 import { isStudio, madeOf, shortName } from './worlds';
 
 /** What nobody has touched yet carries a mark, in the corner of the picture. */
@@ -18,14 +19,16 @@ export const unmarked = (html: string): string => html.replace(new RegExp(MARK, 
 const clock = (value: number): string => String(Math.round(value * 100) / 100);
 const shared = (a: { from: number; to: number }, b: { start: number; duration: number }): number => Math.max(0, Math.min(a.to, b.start + b.duration) - Math.max(a.from, b.start));
 
-/** The scene of a technique as a stand-in: as long as its shot, and marked. */
-export function standIn(html: string, seconds: number, label: string): string {
+/** The scene of a technique as a stand-in: as long as its shot, marked, and with what is said over it in its script. */
+export function standIn(html: string, seconds: number, label: string, heard: Spoken[] = []): string {
   const root = rootOf(parse(html));
   if (!root) {
     return html;
   }
   const length = root.attrs.find(({ name }) => name === 'data-duration');
-  const marked = `${html.slice(0, root.close).trimEnd()}\n  <div class="kit-draft">${label}</div>\n${html.slice(root.close)}`;
+  const words = heard.slice(0, 40).map(([word, start]) => `${word} ${clock(Math.max(0, start))}`).join(' · ');
+  const script = html.slice(root.close).replace(/^(\s*)(window\.__timelines\[)/m, (_, space: string, rest: string) => `${words ? `${space}// The voice in here, with the second each word comes: ${words.replace(/\s+/g, ' ')}\n${space}// kit.said('two words of it') is that second. Hang what happens on them.\n` : ''}${space}${rest}`);
+  const marked = `${html.slice(0, root.close).trimEnd()}\n  <div class="kit-draft">${label}</div>\n${script}`;
   return length ? `${marked.slice(0, length.start)}data-duration="${clock(seconds)}"${marked.slice(length.end)}` : marked;
 }
 
@@ -124,7 +127,7 @@ export async function layOut(film: Film, shots: BoardShot[]): Promise<Laid[]> {
     taken.add(name);
     const seconds = shot.to - shot.from;
     const move = await moveFor(shot, all);
-    const html = move ? standIn((await asScene(film, move.id, name)).html, seconds, `${number}`) : inWords(name, shot, number, size);
+    const html = move ? standIn((await asScene(film, move.id, name)).html, seconds, `${number}`, heardDuring(film.spoken, shot.from, seconds)) : inWords(name, shot, number, size);
     await writeFile(join(folder, `${name}.html`), html);
     laid.push({ shot: number, name, from: shot.from, to: shot.to, ...(move ? { technique: move.id, made: move.seconds } : {}) });
   }
