@@ -665,6 +665,7 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       return;
     }
     if (isAuthError(error)) {
+      console.error(`${LAUNCH[agent].label} wants a sign-in:`, describeError(error), JSON.stringify(error).slice(0, 400));
       this.info.signIn = true;
       this.status('off', `${LAUNCH[agent].label} is signed out`);
       if (inChat) {
