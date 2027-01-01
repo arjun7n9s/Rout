@@ -29,6 +29,7 @@ import type { Reply, Tool } from './mcp';
 import { MOVES, planInWords, ROLES, type Span, THROUGH } from './mix';
 import { paint } from './paint';
 import { ffmpeg, must } from './programs';
+import { takesOn } from './reels';
 import { aboutReading, ownWords, readStills, written } from './reader';
 import { record, type Take } from './record';
 import { build, languageOf, type Painted, portray, scriptFor, shapedInWords, show } from './shapes';
@@ -711,7 +712,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'find',
-      'Looks for free material, looks at what it found, and shows you a sheet with what fits best first. photo: Openverse, Wikimedia Commons and NASA. video: old films from the Prelinger Archives, newsreels and the US government, stock people gave away, Commons and NASA. music, sound: free recordings, among them hundreds of whooshes, hits, risers, clicks and foley made for videos. icon: a quarter of a million icons. font: Google Fonts. block: 450 ready motion pieces to restyle (maps, charts, phones, social posts, captions, code, transitions, 3D). 3d: a prop house of eighty thousand real models for the studio: organs, engines, animals, buildings, food, gadgets, tools, people. ground: materials to lay under things (wood, concrete, sand). sky: whole places that light a studio. what is for the libraries: a plain noun with one or two words. shows is for the eye that goes through the finds: one sentence of what should be seen. like: a picture of the film the finds should go with, in colour and manner. Bring what you want in with get.',
+      'Looks for free material, looks at what it found, and shows you a sheet with what fits best first. photo: Openverse, Wikimedia Commons and NASA. video: old films from the Prelinger Archives, newsreels and the US government, stock people gave away, Commons and NASA. music: free recordings. sound: four thousand film sounds recorded from life (a baby cries, a jet from inside, glass breaks, a crowd gasps), and seven thousand whooshes, hits, risers, clicks and pops made for videos. icon: a quarter of a million icons. font: Google Fonts. block: 450 ready motion pieces to restyle (maps, charts, phones, social posts, captions, code, transitions, 3D). 3d: a prop house of eighty thousand real models for the studio: organs, engines, animals, buildings, food, gadgets, tools, people. ground: materials to lay under things (wood, concrete, sand). sky: whole places that light a studio. what is for the libraries: a plain noun with one or two words. shows is for the eye that goes through the finds: one sentence of what should be seen. like: a picture of the film the finds should go with, in colour and manner. Bring what you want in with get.',
       {
         what: { type: 'string' },
         kind: { type: 'string', enum: [...FIND_KINDS] },
@@ -1367,6 +1368,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         power: { type: 'number' },
         pitch: { type: 'number' },
         at: { type: 'array', items: { type: 'number' }, maxItems: 24, description: 'Moments of the film it should land on' },
+        take: { type: 'integer', description: 'Of a recording that has the thing on it several times, the how manieth' },
         volume: { type: 'number', description: 'On the timeline, 0.5 if not given' },
         name: { type: 'string' },
       },
@@ -1375,6 +1377,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const kind = text(args.kind) || text(args.name) || finds.get(text(args.from))?.title || 'sound';
         let made: { seconds: number; lands?: number };
         let rel: string;
+        let heard = '';
         /** When a recording is at its loudest for the first time. */
         const heardAt = async (): Promise<{ seconds: number; lands: number }> => {
           const wave = await samples(film.path(rel), 4000);
@@ -1385,7 +1388,21 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           const from = finds.get(text(args.from));
           const name = text(args.name) || from?.name || '';
           rel = from ? await bringUrl(film, from.url, name.slice(0, 48), from.credit, from.page, undefined, signal) : text(args.from).replace(/^\/+/, '');
-          asset(rel);
+          const wave = await samples(asset(rel), 4000);
+          // On a tape from a studio the same thing is heard several times. One of them is wanted, or a stretch of what goes on and on.
+          const takes = takesOn(wave, 4000);
+          const loudest = Math.max(...takes.map(({ loud }) => loud));
+          const which = Math.min(takes.length, Math.max(1, Math.round(num(args.take) ?? takes.findIndex(({ loud }) => loud > loudest - 4) + 1)));
+          const { from: begin, to: end } = takes[which - 1] ?? { from: 0, to: wave.length / 4000 };
+          const long = Math.min(end - begin, num(args.seconds) ?? end - begin);
+          if (takes.length > 1 || long < wave.length / 4000 - 0.2) {
+            const credit = film.assets.find(({ path }) => path === rel);
+            const part = film.freeName(`${basename(rel, extname(rel))}-${takes.length > 1 ? `take${which}` : 'part'}.wav`);
+            await ffmpeg(['-ss', String(begin), '-t', String(round(long, 3)), '-i', film.path(rel), '-af', `afade=t=in:d=0.006,afade=t=out:st=${Math.max(0, round(long - 0.08, 3))}:d=0.08`, '-ar', '48000', film.path(part)], { signal });
+            await film.credit(part, from?.credit ?? credit?.credit ?? '', from?.page ?? '');
+            heard = takes.length > 1 ? ` The tape (${rel}) has it ${takes.length} times: ${takes.slice(0, 12).map((one, i) => `${i + 1} at ${one.from}–${one.to} s`).join(', ')}. This is ${which}; take picks another.` : '';
+            rel = part;
+          }
           made = await heardAt();
         } else if (text(args.kind)) {
           const effect = await makeEffect(kind, { seconds: num(args.seconds), power: num(args.power), pitch: num(args.pitch), seed: nextFind++ });
@@ -1412,7 +1429,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             `Added ${kind}`,
           );
         }
-        return { text: `${rel}: ${round(made.seconds)} s, lands ${lands} s after its start.${at.length ? ` It's on the timeline, landing at ${at.map((time) => round(time)).join(', ')} s.` : ` To land at a moment, start it ${lands} s before.`}`, say: { title: `Made a ${kind}`, detail: at.length ? `lands at ${at.map((time) => `${round(time)} s`).join(', ')}` : undefined } };
+        return { text: `${rel}: ${round(made.seconds)} s, lands ${lands} s after its start.${at.length ? ` It's on the timeline, landing at ${at.map((time) => round(time)).join(', ')} s.` : ` To land at a moment, start it ${lands} s before.`}${heard}`, say: { title: `Made a ${kind}`, detail: at.length ? `lands at ${at.map((time) => `${round(time)} s`).join(', ')}` : undefined } };
       },
     ),
 
