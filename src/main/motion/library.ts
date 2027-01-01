@@ -10,6 +10,7 @@ import { fontPack } from './fonts';
 import { commons, commonsCredit, type CommonsPage, encyclopedia, nasa, type NasaItem, nature, openverse, pexels, pixabay, wellcome } from './pictures';
 import { download, ffmpeg } from './programs';
 import { findProps, type Prop, propOf, stem } from './props';
+import { reels } from './reels';
 import { AGENT, type Bare, json, plain, query, short } from './web';
 
 export const FIND_KINDS = ['photo', 'video', 'music', 'sound', 'icon', 'font', 'block', '3d', 'ground', 'sky'] as const;
@@ -324,7 +325,7 @@ export async function search(kind: FindKind, what: string, count: number, tall =
       ask('NASA', nasa(what, 'video', count)),
     ],
     music: () => [ask('Openverse', openverse(what, 'audio', count, 'music')), ask('the sound shelf', shelved(what, 6, true)), ask('Wikimedia Commons', commons(`${what} music`, 'audio', 4))],
-    sound: () => [ask('the sound shelf', shelved(what, count, false)), ask('Openverse', openverse(what, 'audio', count, 'sound_effect'))],
+    sound: () => [ask('the film sounds', reels(what, count)), ask('the sound shelf', shelved(what, count, false)), ask('Openverse', openverse(what, 'audio', count, 'sound_effect'))],
     icon: () => [ask('Iconify', icons(what, count))],
     font: () => [ask('Google Fonts', fonts(what, count))],
     block: () => [Promise.resolve(findBlocks(what, count, tall))],

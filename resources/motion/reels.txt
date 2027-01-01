@@ -1,0 +1,3982 @@
+# GOLD_TAPE_01_02_Aircraft-Biplanes
+G01-01-Biplane Zooms and Circles	179.8
+G01-02-Biplane Zooms and Circles	106.0
+G01-03-Biplane Fly Bys	158.0
+G01-04-Biplane In and Land	151.0
+G01-05-Biplane Zoom and Climb	153.2
+G01-06-Biplane Circles ans Zooms	258.1
+G01-07-Biplane Slowly Circles	115.9
+G01-08-Biplane Circles and Dives	82.3
+G01-09-Fokker Biplane Idles and Revs	78.2
+G01-10-Fokker Biplane Steady	36.8
+G01-11-Fokker Biplane Zooms By	49.4
+G01-12-Fokker Biplane Zooms and Dives	23.1
+G01-13-Fokker Biplane Zooms and Dives	71.6
+G01-14-Fokker Biplane Lands	123.6
+G01-15-Fokker Biplane idles and Guns Engine	169.1
+G01-16-Fokker Biplane Squadron Steady	61.1
+G02-01-Biplane By with Wire Whine	66.8
+G02-02-Biplane Dives Twice	58.3
+G02-03-Radial Engine Biplane Zooms By	54.3
+G02-04-Stearman Biplane Flies By	56.9
+G02-05-Biplane Flies By Slowly	50.5
+G02-06-Biplane Flying Steady	43.1
+G02-07-Biplane Motor Starts and Idles	32.0
+G02-07a-Biplane Steady Flight	140.1
+G02-08-Biplane Motor Starts and Revs	64.4
+G02-09-Rotary Biplane Engine Starts	82.0
+G02-10-Rotary Biplane Engine Revs and Idles	38.5
+G02-11-Biplane Engine Revs	37.8
+G02-12-Biplane Taxi and Takeoff	63.4
+G02-13-Biplanes Idling	19.8
+G02-14-Biplanes in Dogfight	51.9
+G02-15-Nieuport Biplane Fly By	36.9
+G02-16-Nieuport Biplane Fly By	36.8
+G02-17-Nieuport Biplane Fly By	38.7
+G02-18-Biplane Fighters Taking Off	99.7
+G02-19-Biplane Dive and Crash	67.6
+G02-20-Biplane Engine Sputters	39.2
+G02-21-Aircraft-Glider	30.7
+G02-22-Prop Plane with Whining Engine	26.3
+G02-23-Prop Plane Sustained Dive	51.2
+G02-24-Prop Plane Spins and Dives	48.0
+# GOLD_TAPE_03_Aircraft-Light_Planes
+G03-01-Light Plane Motor	25.8
+G03-02-Light Plane Takeoff and Fly	119.4
+G03-03-Light Plane Takes Off	154.6
+G03-04-Ryan Light Plane Engine Idles	25.5
+G03-05-Light Plane Steady	143.1
+G03-06-Light Plane-Piper Cub	60.6
+G03-07-Light Plane-Piper Cub Idles	49.2
+G03-08-Light Plane Cessna Lands	76.2
+G03-09-Light Plane Cessna Idles	42.1
+G03-10-Light Plane Piper Cub Interior	46.7
+G03-11-Proctor Light Plane Starts and Taxis	75.0
+G03-12-Proctor Light Plane Takes Off	55.3
+G03-13-Proctor Light Plane Idles and Stops	187.7
+G03-14-Proctor Light Plane Engine	44.9
+G03-15-Proctor Light Plane Idles and Taxis	39.7
+G03-16-Proctor Light Plane Slow Idle	92.4
+# GOLD_TAPE_04_Aircraft-WWII_Fighters
+G04-01_P-51 Fighter By	86.9
+G04-02-Fighters Dive and Zoom	233.1
+G04-03_P-51 Mustang By Fast	55.2
+G04-04-WWII Fighters Pass Overhead	107.0
+G04-05_P-51 Mustang Zooms By	147.8
+G04-06_P-51 Mustang By Multiple Times	65.8
+G04-07-WWII Stuka engine drone	36.1
+G04-08-Fighter Engine Drone	18.1
+G04-09-WWII Fighters Peel from Formation	22.6
+G04-10-WWII Fighters Peel from Formation	47.4
+G04-11-WWII Fighters Engine Idle	10.0
+G04-12-Fighter Engine Pop and Dive	35.4
+G04-13-Squadron Formation	34.6
+G04-14-TBF Avenger Engine Drone	13.0
+G04-15-Fighter Flies Overhead	37.3
+G04-16-WWII Fighter Dives	28.8
+G04-17-Fighter Dives with Whine	19.6
+G04-18-WWII Fighter Squadron	75.5
+G04-18a-WWII Fighter Squadron	22.4
+G04-18b-WWII Fighter Squadron	56.1
+G04-19_P-51 Mustang Passes 3 Times	117.9
+G04-20_P-51 Mustang Passes 3 Times fast	103.0
+G04-21_P-51 Mustang Past Fast	30.7
+G04-22-WWII Fighters-Many Overhead	43.5
+G04-22a-WWII Fighters-Many Overhead	46.6
+G04-23-WWII Fighter Starts, Taxis, Stops	114.3
+G04-24-WWII Fighter Takes Off	50.0
+G04-25-WWII Fighter Revs Engine	73.6
+G04-26-WWII Fighter Starts, Taxis, Stops	97.9
+G04-27-WWII Fighter Takes Off	68.8
+G04-28_P-47 Fighters Pass Overhead	104.7
+G04-29-WWII Fighter By with Whoosh	20.5
+# GOLD_TAPE_05_06_Aircraft-2_Engine_Props
+G05-01_B-24 2 Engine Prop Revs and Idles	240.6
+G05-02_B-25 2 Engine Prop Takes off.	35.1
+G05-03_B-25 2 Engine Prop Fast Takeoff	38.6
+G05-04_B-25 2 Engine Prop Takes Off x3	83.3
+G05-05_DC-3 2 Engine Prop Starts	106.1
+G05-06_DC-3 2 Engine Prop Starts	187.4
+G05-07_C-47 2 Engine Prop Idles	87.4
+G05-08_C-47 2 Engine Prop Idles	58.3
+G05-09_C-47 2 Engine Prop Engine Noise	44.8
+G05-09a_C-47 2 Engine Prop Engine Noise	69.6
+G05-10_2 Engine Prop Int AMbience	95.5
+G05-11_2 Engine Prop Lands	80.7
+G05-12_2 Engine Prop Flies By	134.3
+G05-13_2 Engine Prop Steady Engine Noise	69.5
+G05-14_2 Engine Prop Idles	63.3
+G05-15_2 Engine Prop Interior	126.6
+G05-16_2 Engine Prop Flies By	40.9
+G05-17_2 Engine Prop Taxis	33.6
+G05-18_2 Engine Prop Takes Off	27.8
+G05-19_2 Engine Prop Takes Off	39.4
+G05-20_2 Engine Prop Taxi and Takeoff	77.2
+G05-21_2 Engine Prop Lands With Skid	20.9
+G06-01-2 Engine Prop Approach and Idle	111.5
+G06-02_2 Engine Prop Overhead	69.0
+G06-03_2 Engine Prop Takeoff	68.8
+G06-04_2 Engine Prop Takeoff	81.3
+G06-05_2 Engine Prop Cold Idle	109.7
+G06-06_2 Engine Prop Taxi	21.6
+G06-07_2 Engine Prop Steady Exterior	191.3
+G06-08_2 Engine Prop Rev Engines	87.8
+G06-09_2 Engine Prop Overhead Medium	46.1
+G06-10_2 Engine Prop Fly Away	42.7
+G06-11_2 Engine Prop Takeoff	42.0
+G06-12_2 Engine Prop Steady Engine	45.6
+G06-13_2 Engine Prop Steady Engine	98.5
+G06-14_2 Engine Prop Taxi Takeoff	115.9
+G06-15_C-47 2 Engine Prop Start and Idle	107.8
+G06-15a_C-47 2 Engine Prop Rev and Stop	71.3
+G06-16_C-47 2 Engine Prop Int Start and Idle	108.7
+G06-17_2 Engine Prop Revs Engines	148.5
+G06-17a_2 Engine Prop Fast Takeoff	63.7
+G06-18_C-47 2 Engine Prop Idle	44.5
+G06-19_C-47 2 Engine Prop Slow Overhead	63.0
+G06-20_C-47 2 Engine Prop Lands	52.9
+G06-21_C-47 2 Engine Prop Takeoff	42.8
+G06-22_C-47 2 Engine Prop Lands	42.6
+G06-23_DC-4 2 Engine Prop Lands	84.4
+G06-24_DC-4 2 Engine Prop Takeoff	67.0
+# GOLD_TAPE_07_Aircraft-4_Engine_Props
+G07-01_4 Engine Prop Ext Idle	56.9
+G07-02_4 Engine Prop Int Idle	137.5
+G07-03_4 Engine Prop Revs and Stops	176.8
+G07-04_C-45 4 Engine Prop Starts and Away	165.0
+G07-05_4 Engine Prop Land and Takeoff	50.6
+G07-06_B-17 4 Engine Prop Ambience	166.6
+G07-07_4 Engine Prop Starts	16.9
+G07-08_B-29 4 Engine Prop Taxi and Takeoff	98.7
+G07-09_B-29 4 Engine Prop Int Ambience	82.5
+G07-10_B-29 4 Engine Prop Taxis	27.5
+G07-11_B-29 4 Engine Prop Taxis	5.0
+G07-12_B-29 4 Engine Prop Int Ambience	90.1
+G07-13_B-29 4 Engine Prop Int Ambience	69.8
+G07-14_B-29 4 Engine Prop Away and Stop	41.9
+G07-15_DC-4 4 Engine Prop Starts and Taxis	64.7
+G07-16_4 Engine Prop Taxi and Takeoff	82.9
+G07-17_DC-4 4 Engine Prop Starts and Takes Off	97.2
+G07-18_B-17 4 Engine Prop Steady Engine Noise	34.9
+G07-19_4 Engine Prop Steady Int or Ext Amb	32.2
+# GOLD_TAPE_08_09_10_11_Aircraft-Jets
+G08-01-Five Jets Fly By	130.6
+G08-02-Jet flies by	105.9
+G08-03-Jets Fly By	108.9
+G08-04-F100 Jet Passes	37.1
+G08-05_F-100 Fly By	62.9
+G08-06-Jets Fly By with Whine	68.3
+G08-07-Several F-80 Jets Fly By	25.9
+G08-08-Jet Fly By	40.1
+G08-09_B-57 Jet Fly By Slow	47.3
+G08-10_F-86 Jets Take Off	82.3
+G08-11_F-86 Jets Fly By	46.9
+G08-12_F-86 Jet Fly Bys	54.6
+G08-13_F-86 Fast Fly Bys	87.9
+G08-14_F-86 Jets Fly By	125.3
+G08-15_F-86 Jet Fast Fly By	41.7
+G08-16_2 Jets Fly By	80.0
+G08-17-Jet Flies By	37.7
+G08-18-Aircraft-Sonic Boom	6.7
+G08-19-Constant Overhead Jet Noise	45.2
+G08-20-Constant Jet Noise	72.3
+G08-21-Constant Jet Noise	51.2
+G08-22-Constant Jet Noise	32.7
+G08-23-Constant Jet Noise	49.6
+G08-24-Jet High Overhead	60.0
+G08-25_4-E Jet Constant Noise	37.1
+G08-26-Jet Idles	68.6
+G08-27-Jet Idle or Taxi	24.9
+G08-27a-Jet Idle or Taxi	45.7
+G08-28-Bombers Fly in Formation	23.8
+G08-30_B-47 Approach and Land	45.3
+G09-01_F-80 Interior Start ans Idle	155.2
+G09-02_F-80 Jet Start and Fast Idle	243.4
+G09-03_F-80 Jet Taxi By	33.9
+G09-04_F-80 Jet Interior Accelerate	132.2
+G09-05_F-80 Three Take Offs	127.8
+G09-06-Jet HighFly By	43.8
+G09-07-Constant Jet Noise	29.9
+G09-08-Jet Taxi on Tarmac	152.4
+G09-09-Jet Taxi and Take Off	27.9
+G09-11_F-100 Jet Lands Twice	88.8
+G09-12-Two Jets Land	78.9
+G09-13-Distant Jet Fly By	56.7
+G09-14_F-86 Fast Fly By	54.2
+G09-15_F-86 Fast Fly By	33.6
+G09-16_F-86 Fast Fly By	30.1
+G09-17-Jet Starts and Leaves	134.6
+G09-18-Constant Jet Noise	112.0
+G09-19-Jet Engine Starts and Stops	166.2
+G09-20-Two Jests Land	41.6
+G09-21-Jet Up and Away	20.3
+G09-22-Jet FLy By Medium	59.8
+G09-23-Jet By Super Fast	61.6
+G10-01-Jet Starts then Stops.	139.6
+G10-02-Constant Jet Noise	108.3
+G10-03_B-57 Jet By Slow and Close	39.1
+G10-04_F-105 Jet Constant Whine	100.6
+G10-05-Constant Jet Noise - Interior	42.1
+G10-06-Constant Jet Noise - Interior	83.5
+G10-07-Constant Jet Noise - Interior	78.4
+G10-08-Constant Jet Noise - Interior	100.0
+G10-09-Three F-86 Jets Fly By	183.4
+G10-10-Three Jets Fly By	109.1
+G10-11-Jets Fly By	76.2
+G10-12-Large Jet Take Off	81.3
+G10-13-Jet Interior Engine Sound	38.2
+G11-22_B-52 Ejection Seat	60.4
+G11-24_B-52 Jet Fly By	68.6
+G11-25_B-52 Jet Fly By	38.5
+G11-26_B-52 Jet Fly By	56.8
+# GOLD_TAPE_12_Animals
+G12-01-Alligator Growl	37.3
+G12-02-Bats Chirping	13.0
+G12-03-Bats flying	62.5
+G12-04-Bird Throat Thumping	67.8
+G12-05-Camel Grunt	23.4
+G12-06-Bloodhound Baying	50.0
+G12-07-Dogs Fighting	47.2
+G12-08-Dogs Barking	97.7
+G12-09-Scottie Dog barking	27.5
+G12-10-Man Growling like a Dog	17.6
+G12-11-Collie Barking	13.4
+G12-12-Small Dog Barking	54.0
+G12-13-Dog Howling	22.5
+G12-14-Feet Scuffle	34.0
+G12-15-Dolphins Underwater	24.9
+G12-16-Cows Mooing	23.0
+G12-17-Elephant Trumpeting	22.4
+G12-18-Elephant Roars	29.6
+G12-19-Forest Background	142.1
+G12-20-Frogs Croaking	120.8
+G12-21-Monkey Chattering	31.2
+G12-22-Monkey Squeals	32.1
+G12-23-Gibbons Hooting	50.3
+G12-24-Rooster Crow	11.1
+G12-25-Rattlesnake Hiss	49.9
+G12-26-Rattlesnake Rattle	79.5
+G12-27-Snarls and Growls	41.5
+G12-28-Seal Bark	32.6
+G12-29-Tigers and Lions Growling	43.0
+G12-30-Tigers and Lions Growling	57.5
+G12-31-Wings Flapping	37.6
+G12-32-Kookaburra Bird in Jungle	17.7
+G12-33-Wild Animal Call	16.0
+G12-34-Bird Calls	71.7
+G12-35-Bats Chirping	20.2
+G12-35a-Eagle Cries	22.6
+G12-36-Cat Meows	27.6
+G12-37-Cat Growl	50.4
+G12-38-Cat Growls	38.5
+G12-39-Effected Meow	38.2
+G12-40-Elephants Trumpeting	46.1
+G12-41-Layered Animal Growls	40.0
+G12-42-Artificial Animal Growls	90.8
+G12-43-Jungle Background	69.3
+G12-44-Elephants and Tigers	76.8
+G12-45-Tiger Hiss and Growl	60.0
+G12-46-Growls and Snarls	61.7
+G12-47-Lions Roaring	142.5
+G12-48-Jungle Atmosphere	45.4
+# GOLD_TAPE_13.2_Sports_Cars_Race_Cars
+G13.2-01-Indy Race	227.3
+G13.2-02-Sports Cars Race	125.2
+G13.2-03-Sports Cars Race Over 1900 CC	202.4
+G13.2-04-Hot Rod Revs	54.1
+G13.2-05-Jag Fast Away	45.5
+G13.2-06-Thunderbird	20.8
+G13.2-08-T-Bird with Reverb	20.9
+G13.2-09-Muffled Cars	72.4
+G13.2-10-Sports Car Idle	52.0
+G13.2-11-Slow Drive	56.1
+G13.2-12-Bullitt Revs	101.8
+# GOLD_TAPE_13_13.1_Cars
+G13-01-Car Starter	36.8
+G13-02-Bounce Start Car	17.5
+G13-03-Medium Car Start and Out 5x	70.7
+G13-04-Car Start, Idle, Speed	22.7
+G13-05-Sports Car Speeding	37.3
+G13-06-Muffled Rumbly Engine	46.0
+G13-07-Car Doors and Drive Off	20.9
+G13-08-Idling Car with Gravelly Footsteps	76.8
+G13-09-1957 Ford with Horn	37.3
+G13-10-1956 Ford	14.0
+G13-11-Several Car Ins and Outs	47.0
+G13-12-Car Doors and Speeding Away	20.0
+G13-13-Rattling Car Won_t Start	11.7
+G13-14-Quiet Car	31.6
+G13-15-V8 Engine Idle Out	25.1
+G13-16-Low Engine Idling	29.9
+G13-17-Distant Idling	32.6
+G13-18-Big Engine Idle	56.6
+G13-19-Car Steady 30 MPH	67.6
+G13-20-Small Motorcycle	165.0
+G13-21-Various Vehicles on Highway	140.1
+G13-22-Truck Approaching	36.2
+G13-23-Austin Motor Car	121.2
+G13-24-Car at 90 MPH	51.1
+G13-25-Car Fast Drive By	46.9
+G13-26-Car Normal Drive By	21.1
+G13-27-Car Medium Drive By	36.3
+G13-28-Car Medium Fast	24.2
+G13-29-Highway with Light Traffic	72.7
+G13-30-Crickets and Car Motor	53.2
+G13-31-Model T	31.9
+G13-32-Whirring Squeaks Rattles	62.3
+G13-33-Bus or Tank Interior	35.8
+G13-34-1957 Ford Rumbling	100.0
+G13-35-Rattling Car	18.6
+G13-36-Car in Rain	61.5
+G13-37-Squeaky Brakes	35.0
+G13-38-Squeaky Car Loop	32.6
+G13-39-Creaky Car Doors and Footsteps	51.8
+G13-41-Whooshing in Distance	33.0
+G13-42-Ford in Fast and Screech Stop	34.8
+G13-43-Key Jingle and Clicks	20.2
+G13-44-Car Around Corner	34.1
+G13-45-Drag Racing	50.7
+G13-46-Abrupt Car Stop	22.8
+G13.1-01-1929 Cadillac	157.3
+G13.1-02-Ford Model A	40.9
+G13.1-03-Old Buick	83.1
+G13.1-04-Old Car Gearshift Grind	72.3
+G13.1-05-Old Car Idle Away	20.0
+G13.1-06-Car Crank, Idle, Car Doors	61.7
+G13.1-07-Old Car Slow	65.5
+G13.1-08-1925 Car	27.1
+G13.1-09-Loud Rumbling Roar	52.6
+G13.1-10-1937 Cadillac V-12	37.1
+G13.1-11-1936 Cadillac V-12	47.5
+G13.1-12-1936 Cadillac	60.8
+G13.1-13-1929 Cadillac	34.4
+G13.1-14- 1925 Cadillac In, Stop, Voice	22.8
+G13.1-15-1929 Cadillac Idling	40.0
+G13.1-16-Hillman Minx	73.4
+G13.1-17-Old Car Starts and Idles	28.7
+G13.1-18-Car In and Stop	28.0
+G13.1-19-Car with Handbrake	17.5
+G13.1-20-Old Car In and Squeak	44.2
+G13.1-21-Automatic Start	39.3
+G13.1-22-Old Car on Rough Road	23.9
+G13.1-23-Car Starts and Away	17.2
+G13.1-24-Car Drives Away Quickly	12.1
+G13.1-25-Car in Distance with Birds	27.8
+G13.1-26-Car with Heavy Motor	24.2
+G13.1-27-Car, Large Engine Start and Out	22.5
+G13.1-28-Old Car or Truck Start and Speed Off	24.8
+G13.1-29-Car Door Shuts and Drive Away	31.0
+G13.1-30-Car on Wet Road	38.4
+G13.1-31-Medium Speed Drive Off	18.7
+# GOLD_TAPE_14_Trucks
+G14-01-Truck and Crickets	65.2
+G14-02-Rattling Loud Engine	24.3
+G14-03-Truck Accelerations	88.5
+G14-04-Clattering Engine	19.5
+G14-05-Truck Background	18.4
+G14-06-Empty Truck Drive By	49.7
+G14-07-Low Rumbling Truck	63.3
+G14-08-Diesel Truck	34.9
+G14-09-Old Truck or Bus	66.6
+G14-10-Loud Old Truck	110.7
+G14-11-Passing Truck Sequence	260.9
+G14-12-Rumbly Bus	44.7
+G14-13-Old Bus Complete Sequence	102.9
+G14-14-Old Truck Start and Out	59.8
+G14-15-Model A Truck	54.6
+G14-16-Old Truck with Sputtering Idle	44.5
+G14-17-Model A Truck Sequence	35.5
+G14-18-Old Fashioned Ambulance	71.4
+G14-19-Fire Truck	26.6
+G14-20-Fire Truck No Siren	38.8
+G14-21-Fire Truck Close Up	106.7
+G14-22-Fire Truck Idle	27.9
+G14-23-Fire Truck	28.5
+G14-24-Pickup Truck	26.4
+G14-25-Truck Idling and Stop	44.0
+# GOLD_TAPE_15_Tanks_Bulldozers
+G15-01-Army Truck Reverse	54.3
+G15-02-Steady Army Truck	67.8
+G15-03-Army Truck on Rough Road	42.3
+G15-04-Army Convoy	106.4
+G15-05-Jeep Backing Up	23.5
+G15-06-Jeep with Birds	32.8
+G15-07-Army Jeep	17.4
+G15-08-Jeep Start Up and Back Out	21.3
+G15-09-Army Jeep	26.2
+G15-10-Jeep Rumbling Idle	57.8
+G15-11-Army Jeep Slow Idle	42.2
+G15-12-Old Jeep Idling	68.1
+G15-13-Army Jeep Driving Past	28.0
+G15-14-Army Jeep Long In	26.4
+G15-15-Army Jeep with Brake Squeak	17.6
+G15-16-Bulldozer Working	36.1
+G15-17-Bulldozer Idle	23.9
+G15-18-Bulldozer Driving	54.7
+G15-19-Bulldozer Working	114.1
+G15-20-Caterpillar Working	76.8
+G15-20a-Thresher	94.3
+G15-21-Light Tank	50.0
+G15-22-M-4 Tank	56.7
+G15-23-M-4 Tank Pass By	99.0
+G15-24-M-4 Squeaky Pass By	88.6
+G15-25-M-4 Tank Slow Drive By	91.6
+G15-26-Tanks Close Up	213.8
+# GOLD_TAPE_16_17_18_Ambience
+G16-01-Small Airport Ambience	70.6
+G16-02-Outdoor Airport Ambience	164.3
+G16-03a-Carnival Ambience	21.6
+G16-03b-Carnival Ride	26.7
+G16-04-Kids Play at Beach.	85.5
+G16-05-Casino Ambience	43.2
+G16-06-Noisy Crickets	22.0
+G16-07-Crickets Near and Far	168.5
+G16-08-Large Factory Ambience	212.2
+G16-09-Factory-Overhead Crane	129.2
+G16-10-Factory-Pounding Metal	73.8
+G16-11-Police Teletype and Ambience	97.6
+G16-12-Marketplace Ambience	38.5
+G16-13-China Street Ambience	56.0
+G16-14-China Street Ambience	20.8
+G16-15-City Outdoor Pedestrian Mall	28.1
+G16-16-1930s City Traffic	44.5
+G16-17-Busy Downtown City Traffic	105.5
+G16-18-Heavy Downtown City Traffic	71.1
+G16-19-Medium Perspective City Traffic	86.0
+G16-20-Cars By Fast on Highway	183.4
+G16-21-Cars By British Highway	72.6
+G16-22-Egyptian Street	26.9
+G17-01-Bank Ambience	68.9
+G17-02-Ducks	27.7
+G17-03-Barnyard with Chickens	149.2
+G17-04-Cannery Factory	24.4
+G17-05-Cannery Factory	26.2
+G17-06-Cattle Roundup	59.8
+G17-07-Cattle Roundup	42.1
+G17-08-Chinese Street Small	30.0
+G17-09-Chinese Street Many Voices	49.7
+G17-10-Chinese Street Scene	135.7
+G17-11-Horns at Dock	39.8
+G17-12-Harbor Docks Activity	30.8
+G17-13-Working on Docks	18.6
+G17-14-Several Big Metal Hits	17.6
+G17-15 Building Site Excavation	20.4
+G17-16-Building Excavation	41.1
+G17-17-Foreign Street	37.8
+G17-18-Large Hollow Interior	40.8
+G17-19-Large Interior with Movement	47.4
+G17-20-Ski Lodge	61.5
+G17-21-Wagon Camp	36.5
+G17-22-BGsHorses, Wagons on Rocky Ground	50.0
+G17-23-Oil Field	37.7
+G17-24-Oil Field	74.1
+G17-25-Oil Field	135.2
+G17-26-Busy Restaurant	147.9
+G17-27-Outdoor Restaurant	29.5
+G17-28-Pedestrians in Train Station	35.6
+G17-29-Pedestrian Footsteps on pavement	32.8
+G17-30-Pedestrian Footsteps on Pavement	41.2
+G17-31-Pedestrian Footsteps on Pavement	36.0
+G17-32-Interior Train Station	119.2
+G18-01-Alley with Light Traffic	37.7
+G18-02-Highway Traffic	142.5
+G18-03-Close highway with Medium Traffic	123.5
+G18-04-Bus Terminal	25.1
+G18-05-Footsteps on Pavement	25.7
+G18-06- Downtown Traffic Jam 1940s	68.3
+G18-07-From an Overpass	38.7
+G18-08-Street Noise 1920s-1940s	72.4
+G18-09-Trolley on Street	65.6
+G18-10-1920s-1940s Traffic in Tunnel	220.3
+G18-11-Quiet Station	18.1
+G18-12-Horses on Cobblestones	48.7
+G18-13-Bells and Horses	63.4
+G18-14-Old Time Traffic Signal	51.6
+G18-15-Large Truck Motors By	42.5
+G18-16- Horse and Wagon	44.7
+G18-17-Horse Team	81.7
+G18-18-Western Background	179.6
+# GOLD_TAPE_19_20_Bells_Buzzers
+G19-01-Door Buzzer or Telephone Ringing	25.1
+G19-02-Rotary Telephone Bell	37.4
+G19-03-Telephone Ringing	31.0
+G19-04-Hand-cranked Bell	72.8
+G19-05-Metallic Bell Tone	32.8
+G19-06-School or Fire House Bell	17.2
+G19-07-Submarine Alert	20.6
+G19-08-Emergency Bell	30.0
+G19-09-Ding-dong Doorbell	25.6
+G19-10-Calm Signal Chime	25.6
+G19-11-Warped Railroad Bell	25.5
+G19-12-Multiple Warped Railroad Bell Hits	47.6
+G19-13-Large Clock Tower Bell	24.0
+G19-14-Melodic Clock Tower Bells	94.7
+G19-15-Single Clock Tower Hits	64.3
+G19-16-Thin Telephone Ring	20.8
+G19-17-Bright Telephone Rings	28.0
+G19-18-Xylophone or Toy Piano	23.9
+G20-01-Many Bell Clangs	46.6
+G20-02-High-Pitched Clangs	71.3
+G20-03-Bell Series	132.8
+G20-04-Clock Chimes	122.8
+G20-05-Bakery Bell	37.7
+G20-06-Big Ben	32.8
+G20-07-Church Bell	56.9
+G20-08-Varying Distance Church Bells	53.6
+G20-09-Double Clang Church Bells	69.1
+G20-10-Short Bell Hits	98.3
+G20-11-Church Bell Scale	113.7
+G20-12-Mission Bells	34.3
+G20-13-Telephone Ringing	41.6
+G20-14-Hand Bell	20.0
+G20-15-Buzzer Bell	26.0
+G20-16-Telephone Bells	24.4
+G20-17-Ship's Bell	83.4
+G20-18-Harsh Bell	27.5
+G20-19-Dinner Bell	9.3
+G20-20-Hand Bell Chimes	74.4
+G20-21-Annunciator Ship Bells	102.4
+G20-22-Fight Bell	28.1
+G20-23-Bells,Buzzers	61.5
+G20-24-Fire Alarm	26.0
+G20-25-Bell with Hum	20.2
+G20-26-Pinball Bell	50.1
+G20-27-Telephone Bells	8.5
+G20-28-Quiet Telephone Ring	6.7
+G20-29-Steady Telephone Ring	19.3
+G20-30-Bells and Buzzer	28.9
+G20-31-Rotary Telephone	39.8
+G20-32-Slower Ring	36.2
+G20-33-Two Rotary Phones	71.9
+G20-34-Warning Buzzer	24.8
+G20-35-Steady Buzzer	15.2
+G20-36-Short Buzz	6.6
+G20-37-Buzzer Bursts	21.3
+G20-38-Hand Cranked Ambulance Siren	22.9
+# GOLD_TAPE_21_Birds
+G21-01-Seagull Chatter	55.6
+G21-02-Gallinules Chirping	76.6
+G21-03-Laughing Bird	24.5
+G21-04-Whistling Birds	60.1
+G21-05-Wing Flutter	33.3
+G21-06-Tern calls	16.0
+G21-07-Jungle Background	132.7
+G21-08-Squeaking Birds	203.7
+G21-09- Dense Chirps	36.8
+# GOLD_TAPE_22_Boats
+G22-01-Riverboat	192.7
+G22-02-Paddlewheel Boat	71.7
+G22-03-Medium-Sized Motor Boat	31.3
+G22-04-Motor Chugging Through Water	33.9
+G22-05-Smaller Engine Sputtering	41.2
+G22-06-Engine Chugging at Medium Speed	84.2
+G22-07-Steady Motor Buzz	43.0
+G22-08-Heavy Waves Steady Chugs	47.3
+G22-09-Rapid Motor Buzz	42.8
+G22-10-Steady Slow Boat	35.4
+G22-11-Grating Motor Boat	30.7
+G22-12-Motor Buzz with Reverb	38.1
+G22-13-Fast Buzzing Boat with Echo	50.0
+G22-14-Low-Pitched Motor	66.6
+G22-15-Echoey Motor Boat in Distance	33.4
+G22-16-High-Pitched Buzz with Wind	34.6
+G22-17-Motor Boat Cruising By	58.8
+G22-18-Waves and Sputtering Engine	35.1
+G22-19-Buzzy Motor Steady	21.4
+G22-20-Motor Boat Medium Speed	21.5
+G22-21-Loud Motor Boat	43.5
+G22-22-Large Boat with Motor	44.3
+G22-23-Choppy Motor Underwater	66.7
+G22-24-Steam Boat or Barge	46.5
+G22-25-Pier or On Deck Ambience	106.9
+G22-26-Titanic Effects	55.0
+G22-27-Titanic Sounds	32.2
+G22-28-Titanic Ambience	37.8
+G22-29-Titanic Hits Iceberg	92.3
+G22-30-Titanic Sinks	49.5
+# GOLD_TAPE_23_Riverboat
+G23-01-Riverboat Chugs	98.1
+G23-02-Slowed Down Riverboat Chugs	78.4
+G23-03-Steady Slow Riverboat	78.1
+G23-04-Very Slow Riverboat	31.9
+G23-06-Quick Riverboat Paddle	51.2
+G23-07-Riverboat Slowing	26.6
+# GOLD_TAPE_24_Body_Falls
+G24-01-Warner Brothers Body Fall	28.9
+G24-02-Body Fall on Dirt	15.7
+G24-03-Body Fall with Grunt, Hit and Roll	51.5
+G24-04-Body Fall on dirt with grunt and rustling.	103.2
+G24-05-Object falling with Cloth Rustling	36.0
+G24-06-Body Fall on Wooden Floor	13.9
+G24-07-Body Fall on Wooden Floor with Grunt	17.7
+G24-08-Rolls on Wooden or Dirt Floor	29.9
+G24-09-Falling on Wooden or Dirt Floor with Splinters	27.4
+G24-10-Hard Fall on Wood	23.9
+G24-10a-Various Falls onto Wood	53.3
+G24-11-Single Body Fall on Wood	5.5
+# GOLD_TAPE_26_Crashes
+G26-01-Battering Ram	43.9
+G26-02-Bucket Crash	15.1
+G26-03-Bulbs Break	16.0
+G26-04-Bricks Fall	24.3
+G26-05-Wooden Chair Break	3.7
+G26-06-Cement Crashes	40.0
+G26-07-Windows Breaking	15.4
+G26-08-Garbage Cans	16.9
+G26-09-Jars Break	15.8
+G26-10-Iron Pipes Dropping	22.0
+G26-11-Glass Globe Break	5.7
+G26-11a-Metal Tray Drop	6.7
+G26-12-Woman Screams, Drops Tray	3.8
+G26-12a-Wood Splinters	12.7
+G26-13-Buildings Falling	197.5
+G26-14-Car Crashing into Mailbox	36.7
+G26-15-Car Crash and Tire Squeals	50.0
+G26-16-Truck Crash into Car	16.4
+G26-17-Car Crashing into Trash Cans	19.4
+G26-18-Car Crash with Siren	47.0
+G26-19-Long Motor Revving and Crash	47.3
+G26-20-Car Crash with Distorted Tire Squeal	40.0
+G26-21-Crash with Approaching Sirens	53.6
+G26-22-Low rumble and Crash	98.4
+G26-23-Fight Scuffle	45.1
+G26-24-Tree Crashes	65.0
+G26-25-Christmas Tree Crash	12.9
+G26-26-Crowbar Prying Squeaky Wood	53.9
+G26-27-Huge Storm Sequence	82.6
+# GOLD_TAPE_27_Creaks
+G27-01-Ratchet Crank	21.9
+G27-02-Metal Squeak	37.8
+G27-03-Metallic Crank	51.5
+G27-04-Wood Pulley Creak	51.4
+G27-05-Wooden Creaks and Squeaks	50.7
+G27-06-Plastic Chain Pulley	45.7
+G27-07-Back and Forth Crank	37.0
+G27-08-Movie Boat Creak Scene	74.3
+G27-09-Old Time Creaks	40.0
+G27-10-General Wooden Creak	21.6
+G27-11-Ship Creaks	55.0
+G27-12-Quiet Wooden Creak	65.0
+G27-13-Distorted Buzz	60.0
+# GOLD_TAPE_28_29_30_Crowds
+G28-01-20-30 Mixed Crowd Chatting	39.7
+G28-02-Interior Crowds Murmuring	19.1
+G28-03-Indoor Party Crowd	31.0
+G28-04-Large Crowd in Large Room	33.0
+G28-05-Low Murmuring Crowd	66.0
+G28-06-Large Indoor Crowd - Movement	55.7
+G28-07-Medium Crowd Talking	51.2
+G28-08-Indistinct Crowd in Noisy Environment	73.0
+G28-09-Indoor Crowd Murmur - Varies	29.3
+G28-10-Indoor Crowd Murmur - Constant	37.4
+G28-11-Mixed Crowd Walla - Some Reactions	107.5
+G28-12-Angry Men Murmuring	28.9
+G28-13-Mixed Crowd Talks Excitedly	20.6
+G28-14-Mixed CrowdParty Walla	19.0
+G28-15-Party Walla 1	51.1
+G28-15a-Party Walla 2	67.6
+G28-16-Happy Indoor Party Crowd	48.7
+G28-17-Wild party Crowd	50.8
+G28-18-Noisy Expectant Sports Crowd	74.2
+G28-19-Drunken Saloon Party Crowd	30.0
+G28-20-Raucous Unruly Indoor Crowd	64.1
+G28-21-Crowd Walla at Outdoor Event	32.8
+G28-22-Mixed Drunken Crowd Walla	122.9
+G28-23-Mixed Crowd Whispers - Surreal	19.2
+G28-24-Whispering Crowd Walla	23.3
+G28-25-Crowd Walla in Courtroom	160.8
+G28-26-Crowd Reactions In Courtroom	159.9
+G28-27-Crowd Fast Walla  Applause	25.1
+G28-28-Happy Crowd Applause	24.9
+G28-29-Medium Crowd Cheers at Fight	43.8
+G28-30-Excited Crowd Yelling	16.0
+G28-31-Large Crowd Applauds Tennis	14.4
+G28-32-Crowd Cheers at Sporting Event	49.2
+G28-33-Audience Cheers and Applauds	65.3
+G28-34-Excited Male Western Crowd	20.0
+G28-35-Crowd Booing	23.3
+G28-36-Rhythmic Crowd Cheers  Claps	81.4
+G29-37-Large Sports Crowd	83.6
+G29-38-Giant Crowd Cheering	35.9
+G29-39-Giant Crowd Yells	148.9
+G29-40-Theater Audience Laughing	76.8
+G29-41-Theater Laughter	52.0
+G29-42-Radio Show Audience Laughter Mic	211.5
+G29-43-Mixed Crowd Laughing	58.3
+G29-44-Fight Crowd Yelling	88.2
+G29-45-Western bar Fight	76.1
+G29-46-Men in Large Room Murmur	43.9
+G29-47-Men Murmuring	22.5
+G29-48-Men Talking and Laughing	87.0
+G29-49-Men Applaud  Whistle	34.8
+G29-50-Male Burlesque Audience	55.5
+G29-51-Male Burlesque Audience	78.0
+G29-52-Men Laugh Indoors	76.1
+G29-53-Men - Prison Mess Hall	66.0
+G29-54-Men Yell  Riot	33.8
+G29-55-Large Group Women Walla	117.2
+G29-56-Large Group Excited Women Walla	32.6
+G29-57-Women Talk in Large Room	75.3
+G29-58-Woman Gasps in Surprise	64.8
+G29-59-Women Laughing	106.0
+G29-60-Group of Women Screaming	35.7
+G29-61-Children Cheering	31.6
+G29-62-Happy Teenager Walla	64.9
+G30-64-French Group Walla	33.7
+G30-65-Foreign Crowd Walla	41.4
+G30-66-Calmer Foreign Crowd Walla	56.7
+G30-67-Chinese Cafe Walla	60.7
+G30-68-French Cafe Walla	15.7
+G30-68a-Loud French Crowd Walla	51.9
+G30-69-Outdoor Crowd Walla	106.9
+G30-70-Foreign Crowd Shouting	33.1
+G30-71-Indoor Foreign Crowd Walla	18.3
+G30-72-French Male Walla	55.2
+G30-73-Ethnic Shouts on Soundstage	64.6
+G30-74-Bullfight Crowd Ole	42.6
+G30-75-Large Bullfight Sports Crowd	52.8
+G30-76-Crowd Chant at Hitler Rally	50.9
+G30-77-Foreign Male Crowd Talking	41.8
+G30-78-Several Crowds Screaming	123.4
+# GOLD_TAPE_31_Doors
+G31-01-Metal Rattling Door	28.1
+G31-02-Wooden Door Open and Slam	22.6
+G31-03-Huge Metal Door	65.8
+G31-04-Small Wooden Door	45.6
+G31-05-Wooden Door Slam	31.4
+G31-06-Door Open and Shut	38.8
+G31-07-Closet Door	68.2
+G31-08-Wooden Door Sounds	111.5
+G31-09-Light Metal Door	20.6
+G31-10-Light to Medium Weight Wooden Door	26.1
+G31-11-Knocking on Wooden Door	11.0
+G31-12-Door Open and Close with Footsteps	30.6
+G31-13-Door Open and Close Many Times	59.6
+G31-14-Car Door	27.7
+G31-15-Small Metal Door	35.3
+G31-16-Door and Walking	48.8
+G31-17-Rickety Metal Door	23.9
+G31-18-Metal Door Clanking	25.7
+G31-19-Office Door	73.2
+G31-20-Sliding Metal Door	70.5
+G31-21-Distant Door	66.2
+G31-22-Two Metal Doors	66.0
+G31-23-Tunnel Door	93.0
+G31-24-Squeaky Door Closing Gently	38.8
+G31-25-Door with Reverse Effect	18.0
+G31-26-Squeaky Car Window and Door	29.4
+G31-27-Key Opening Car Door	21.8
+G31-28-Lightweight Office Door	19.3
+G31-29-Glass Pane Door with Footsteps	66.9
+G31-30-Porch Door	9.4
+G31-31-Muffled Door with Footsteps	65.3
+G31-32-Wooden Door Loop	31.2
+G31-33-Sliding Door	59.7
+G31-34-Heavy Sliding Door	38.1
+G31-35-Steps and Screen Door	112.7
+G31-36-Scuttling and Creaky Door	6.8
+G31-37-Door Bouncing	20.5
+G31-38-Door with Glass	41.1
+G31-39-Locked Door	18.3
+G31-40-Rumbling Door	59.5
+G31-41-Lift Door	59.8
+G31-42-Metal Door with Slam	58.6
+G31-43-Clattering Door	20.7
+G31-44-Car Door Opening Twice	13.6
+G31-45-Very Heavy Metal Sliding Door	25.0
+G31-46-Dog Bark and Door	17.0
+# GOLD_TAPE_32_Electricity
+G32-01-Giant Electrical Discharge	90.8
+G32-02-Electrical Buzzing	102.1
+G32-03-Electrical Sparks	70.1
+G32-04-Electric Buzzing	25.1
+G32-05-Jacob_s Ladder	39.7
+G32-06-Flash Gordon Televisor	26.7
+G32-07-Sped Up IBM Typewriter	26.2
+G32-08-Buzzing Sparks	10.3
+G32-09-IBM Typewriter	33.1
+G32-10-Massive Electrical Discharges	25.7
+G32-11-Sparks from Panel	25.6
+G32-12-Arc Welding	91.7
+G32-13-Elevator Stopping and Starting	31.9
+G32-14-Steady Elevator	54.4
+G32-15-Force Field	83.4
+G32-16-Steady Sparks	58.9
+G32-17-Electrical Buzz	45.6
+G32-18-Radio Beeps	30.9
+G32-19-Short Wave Radio	82.7
+G32-20-Tuning Radio	75.0
+G32-21-Morse Code Over Radio	55.5
+G32-22-Fast Morse Code	54.5
+# GOLD_TAPE_33_Explosions_and_War
+G33-01-Mortar Firing	20.9
+G33-02_37mm Anti-Tank Gun	41.7
+G33-03-Grenades Exploding	48.5
+G33-04-Rifle Cracks with Ricochet	21.4
+G33-05-Large Gun Firing	32.7
+G33-06-A Soldier Under Fire	109.7
+G33-07-Bomb Whistle and Hit Debris	66.5
+G33-08-Whistle and Small Impact	73.8
+G33-09-Explosion with Shell Whine	39.5
+G33-10-Missile Explosion	45.6
+G33-11-Shell Overhead with Explosion	25.0
+G33-12-Shrill Explosion	22.4
+G33-13-Explosion with Hum	17.2
+G33-14-Shell whine and Explosion	114.9
+G33-15-Five Loud Bursts	34.6
+G33-16-Explosion with Metallic Debris	16.5
+G33-17-Loud Burst with Echo	19.4
+G33-18-Explosion with Debris	42.3
+G33-19-Booming Gun and Debris	38.8
+G33-20-Loud Burst and Roar	19.7
+G33-21-Medium Explosion with Debris	13.2
+G33-22-Falling Debris and Explosion	51.2
+G33-23-Explosion with Sharp Wood Crack	70.4
+G33-24-Atomic Bomb	26.8
+G33-25-Bazooka	32.7
+G33-26-Constant Bombardment	66.3
+G33-27-Sutomatic Gun Fire	23.5
+G33-28-Multiple Explosions	79.0
+G33-29-Mortar Gun	26.6
+G33-30-Blasts with Short Decay	94.4
+G33-31-Distorted Explosion	27.8
+G33-32-Distant Bomb Explosion	72.4
+# GOLD_TAPE_34_Electronic_Fantasies
+G34-01-Electronic Buzz	21.4
+G34-02-Electronic Signals	29.8
+G34-02a-Oscillation Feedback	27.9
+G34-02b-High-pitched Oscillation Feedback	43.0
+G34-03-Steady Oscillating Tone	76.3
+G34-04-Shimmering Tones	125.0
+G34-05-Spaceship Tones	187.3
+G34-06-Low Rumble with Piercing Tones	27.4
+G34-07-Melodic Tones	115.8
+G34-08-Low Oscillation	34.2
+G34-09-Vibrating Ascending Tones	54.5
+G34-10-Hovering Spacecraft	28.1
+G34-11-Reverberant Ascending Tone	49.9
+G34-12-Six Low Notes	90.0
+G34-13-38 Ringing Sounds	129.9
+G34-14-Oscillating and Sweeping Tones	162.0
+G34-15-Shimmery Waves	160.0
+G34-16-Roaring Synthesizer Waves	32.5
+G34-17-Nine Individual Waves	75.0
+G34-18-Rumbling Wind	26.6
+G34-19-Electronic Ocean Tide	72.2
+G34-20-Electronic Surf	18.3
+G34-21-Underwater Synthesizer	72.1
+G34-22-Underwater Synthesizer and Static	71.5
+# GOLD_TAPE_35_Gun_Shots
+G35-01-Distant Rifle Shots	26.9
+G35-02-Pistol Shots	25.0
+G35-03-Shotgun Blasts	51.7
+G35-04-Gun Click	8.3
+G35-05-Fast Gun Shots	11.8
+G35-06-Low Rifle Shots	13.2
+G35-07-Two Types of Gun Shots	26.3
+G35-08-Rifle Shots in Distance	33.2
+G35-08a-Single Rifle Shot	8.8
+G35-09-Booming Blasts	40.7
+G35-10-Gun Shots	56.7
+G35-11-Shotgun with Reload	85.0
+G35-12-Series of Shots	78.7
+G35-13-Muffled Shotgun	32.5
+G35-14-Booming Rifle Blasts	33.6
+G35-15-Explosive Blasts	40.3
+G35-16-Old Time Rifle	29.4
+G35-17-Rifle Cracks	14.1
+G35-18-Drawn Out Rifle Shots	46.7
+# GOLD_TAPE_36_Helicopters
+G36-01-Helicopter Engine Start	56.8
+G36-02-Helicopter Start and Lift-Off	63.4
+G36-03-Small Helicopter Up and Away	182.9
+G36-04-Small Helicopter Idle and Away	41.5
+G36-05-Helicopter Constant Idle	38.5
+G36-06-Helicopter Idles-2 Speeds	65.0
+G36-07-Helicopter Flies In and Out and In	222.3
+G36-08-Helicopter Steady Engine-Int of Ext	67.2
+G36-09-Helicopter Steady Overhead and Away	150.5
+G36-10-Helicopter Constant Interior.	62.9
+G36-11-Helicopter In Hovering	65.3
+G36-12-Helicopter Flies By	43.0
+G36-13-Helicopter In and Away	76.0
+G36-14-Helicopter In and Away Twice	85.6
+G36-15-Helicopter Lands Twice	59.3
+G36-16-Helicopter By	108.2
+G36-17-Helicopter Lands and Stops	126.1
+G36-18-Helicopter Lands and Stops	127.0
+G36-19-Helicopter Constant Hover	29.3
+G36-20-Helicopter Hovers	113.7
+G36-21-Helicopter-Slow Idle	35.6
+G36-22-Helicopter Constant Hovering	75.5
+# GOLD_TAPE_37_Horns
+G37-01-Traffic Jam	61.9
+G37-02-Comedy Horns	80.4
+G37-03-1951 Plymouth Horn	37.2
+G37-04-1941 Buick Horn	3.3
+G37-05-1930s Traffic Jam	69.5
+G37-06-Fog Horn	111.9
+G37-07-Ford V-8 Horn	29.8
+G37-08-Ship Horn	26.0
+G37-09-Aah-Oo-Gah	20.0
+G37-10-French Auto Horn	19.2
+G37-11-Car Horn Beeps	12.5
+G37-12-Assorted Car Horns	10.5
+# GOLD_TAPE_38_Horses
+G38-01-Horse Gallops	25.0
+G38-02-Horse gallops In  Out	23.8
+G38-03-Horse Gallops Through Leaves	26.2
+G38-04-Horse Walks Through Brush	69.2
+G38-05-Horse Walks on Wood Floor	36.0
+G38-06-Horse Slow Gallop	63.1
+G38-07-Horse Whinnies	41.0
+G38-08-Horses Snorting	52.1
+G38-09-Several Horses Galloping	78.5
+G38-10-Horse Walks on Pavement	83.7
+G38-11-Frightened Horse Vocals	72.5
+G38-12-Horse Whinnies	35.0
+G38-13-Group of Horses Walking	62.6
+G38-14-Horse  Wagon Gallop In	52.4
+G38-15-Perfect Horse Whinny	17.0
+G38-16-Four Horse Snorts	10.6
+G38-17-Many Horse Whinnies	39.0
+G38-18-Agitated Horse Whinnies	18.0
+# GOLD_TAPE_39_Miscellaneous
+G39-01-Arrows fly by	104.3
+G39-02-Underwater Breathing	41.2
+G39-03-Cartoon Boings	23.6
+G39-04-New Year's Eve	45.5
+G39-05-New Year's Eve	48.9
+G39-06-Land rush horses and wagons	303.9
+G39-07-Jack hammer	26.4
+G39-08-Gallows Dropping	21.0
+G39-09-Boxing Fight Bell	14.2
+G39-10-Metal Spring Stretching	35.8
+G39-11-Fire Hose Spray Foam	92.6
+G39-12-Noisy Water Pump	28.4
+G39-13-Electronic Clank	49.0
+G39-14-Rubber Plunger	41.0
+G39-15-Steam Catapult	58.1
+G39-16-Bugle Call	18.2
+G39-17-Flashbulb	24.1
+G39-18-Phony Flashbulb	11.1
+G39-19-Parachute Swish Snap	16.7
+G39-20-Whip Cracks	20.9
+G39-21-Tire Squeals	64.7
+G39-22-Rain on Concrete	70.0
+G39-23-Steam Hiss	41.5
+G39-24-Steam Hiss	18.5
+G39-25-Oil Boil	41.8
+G39-26-Submarine Beeps and Thumps	128.6
+G39-27 - Oscillator Beeps with Reverb	121.2
+G39-28-13 White Noise Effects	100.0
+G39-29-15 Croaks-new	51.7
+G39-30-Oscillator Flutter	93.0
+G39-31-Low Pitched Oscillator	101.4
+# GOLD_TAPE_40_Motors
+G40-01-Fire Engine Pump	90.7
+G40-02-Steady Vehicle Motor	82.2
+G40-03-Old Vacuum Cleaner	77.8
+G40-04-Electric Motor with Resonant Clattering	55.9
+G40-05-Electric Motor with Hiss	64.1
+G40-06-Low Engine Roar in Distance	30.0
+G40-07-Textile Machine	60.0
+G40-08-Large Clattering Machines	74.0
+G40-09-Quiet Motor	29.0
+G40-10-Stamping and Footsteps	93.3
+G40-11-Car Engine Sputtering	81.2
+G40-12-Old Time Washing Machine	73.9
+G40-13-Motorcycle Start and Away	47.6
+G40-14-Diesel Engine	53.9
+G40-15-Single Cylinder Engine	49.7
+G40-16-Ascending and Descending Motor Pitch	70.9
+# GOLD_TAPE_41_Motorcycles
+G41-01-Motorcycle Engine Revving	19.9
+G41-02-Older Motorcycle Sputtering	24.2
+G41-03-Motorcycle Rumble	32.2
+G41-04-Motorcycle Circling and Stopping	40.8
+G41-05-Motorcycle Speeding By	12.4
+G41-06-Motorcycle with Deep Motor Idling	11.5
+G41-07-Small Motorcycle	11.2
+G41-08-Sputtering Motorcycle	13.9
+G41-09-Motorcycle Driving in Circles	80.0
+G41-10-Motorcycle Drive By	93.0
+# GOLD_TAPE_42_Roller_Coasters
+G42-01-Roller Coaster Run	206.0
+G42-02-Roller Coaster Going Over Track	92.0
+G42-03-Roller Coaster Roar	78.9
+G42-04-Steady Coaster	62.3
+G42-05-Roller Coasters	72.5
+# GOLD_TAPE_43_Seismic_Effects
+G43-01-Distant Rockslide	57.0
+G43-02-Thunderous Rockslide	47.2
+G43-03-Light Rockslide	32.5
+G43-04-AvalancheRockslide	49.9
+G43-05-Small Rockslide	53.3
+G43-06-Rocks Fall in Heavy Slide	49.4
+G43-07-Rocks Fall in Quarry	72.7
+G43-08-Large Rock Rolls Down Hill	50.6
+G43-09-Low Muffled Rumble	136.2
+G43-10-Volcanic Eruption	273.2
+G43-11-Earth Quake	66.6
+G43-12-Seismic Effects	25.2
+G43-13-Rocket Steam	89.2
+G43-14-25 Distant Explosions	101.1
+G43-15-Rocket Lift Off	91.5
+# GOLD_TAPE_44_Sirens
+G44-01-Sirens	33.2
+G44-02-Air Raid Siren	27.7
+G44-03-Whoopee Whistle Siren	63.7
+G44-04-Ambulance Siren	18.0
+G44-05-Warbling Boat Siren	14.6
+G44-07-Emergency Siren	16.5
+# GOLD_TAPE_45_Submarine_Effects
+G45-01-Sub Alarm	15.8
+G45-02-Short Bursts Sub Alarms	34.1
+G45-03-Submarine Bell Alarm	25.0
+G45-04a-Submarine Sonar Blips 1	18.0
+G45-04b-Submarine Sonar Blips 2	58.1
+G45-04c-Submarine Sonar Blips 3	31.5
+G45-05-Ship Submarine Detector	28.1
+G45-06-Submarine Sonar Variant Blips	61.2
+G45-07-Close Sonar Blips	101.2
+G45-08-Sonar Blips	21.8
+G45-09-Submarine Detector and Short Sonar Blips	15.0
+G45-10-Submarine Battle	87.5
+G45-11-Submarine Depth Charge	60.9
+G45-12-Submarine Missile Explosions	42.8
+G45-13-Submarine Torpedo Fire	10.0
+G45-14-Torpedo Explosion	18.2
+G45-15-Hornlike Sub Alarm	11.8
+G45-16-Submarine Compressor Motor	29.1
+G45-17-Hum in Conning Tower	35.5
+G45-18-Submarine Motor Stop	15.2
+G45-19-Submarine Motor Topside	83.4
+G45-20-Submarine Motor Underwater	42.1
+G45-21-Submarine Interior General	78.7
+G45-22-Submarine Air Conditioner	54.2
+G45-23-Submarine Motors Whine and Stop	63.5
+G45-24-Submarine Interior Engine Room	133.0
+G45-25-Submarine Battery Charger	54.0
+G45-26-Submarine Motor Start Up	76.4
+G45-27-Submarine Interior Control	21.1
+G45-28-Submarine Annunciator	25.6
+G45-29-Submarine Engine Start	83.4
+G45-30-Submarine Hatch Opening	15.8
+G45-31-Submarine Churn Underwater	21.8
+G45-32-Submarine Big Interior	70.1
+G45-33-Interior Forward Torpedo Room	23.8
+G45-34-Reverberant Torpedos	127.8
+G45-35-Distant Explosions Underwater	103.5
+# GOLD_TAPE_46_Thunderstorm_Rain
+G46-01-Light Rain and Natural Thunder	94.5
+G46-02-Quiet Rain Rolling Thunder	59.9
+G46-03-Long Thunder Storm	443.2
+G46-04-Distant Storm	127.2
+G46-05-Thunder Roll with Wind	77.7
+G46-06-Treble-Heavy Thunder Crack	142.3
+G46-07-Loud Muffled Thunder Crack	133.8
+G46-08-Rain Distant Thunder	47.6
+G46-09-Steady Rain and Thunder	52.2
+G46-10-Thunderclap and Roll	8.5
+G46-11-Rolling Thunder	13.5
+G46-12-Thunderclap Fox	270.3
+# GOLD_TAPE_47_48_49_Trains
+G47-01-Fast Steam Train	189.9
+G47-02-Train Wheels Click	130.1
+G47-03-Steam Train Whistle	99.3
+G47-04-Steam Train Starts	53.8
+G47-05-Steam Engine Train	48.6
+G47-06-Steam Train Passes By	53.4
+G47-07-Steam Train Starts  Away	60.0
+G47-08-Steam Train Gets Up To Speed	50.6
+G47-09-Steam Train Leaves Station	100.0
+G47-10-Steam Train Passes By	111.9
+G47-11-Three Trolleys By	96.9
+G47-12-Steam Train Driver Pistons	46.7
+G47-13-Train Wheels on Track	49.7
+G47-14-Train Stock Rolls and Bumps	31.2
+G47-15-Trains-Old Steam Locomotive	234.6
+G47-16-Steam Train In  Stop	119.9
+G47-17-Steam Locomotive Idles and Leaves	130.1
+G47-18-Steam Train Passes By	200.9
+G47-19-Small Train Rolling on Track	49.2
+G48-01-Steam Train Int Ambience	116.1
+G48-02-Interior of Moving Train	39.8
+G48-03-Steam Train Whistle	38.6
+G48-04-Diesel Train Whistle	27.7
+G48-05-Steam Train Whistle	26.3
+G48-06-Steam Train Whistles	66.3
+G48-07-Distant Steam Train Whistle	18.5
+G48-08-Close Train Whistle	35.3
+G48-09-Foreign Steam Train Whistle	19.5
+G48-10-Diesel Trains Pass Quickly	121.2
+G48-11-Diesel Train Passes with Horn	46.5
+G48-12-Diesel Train In  Brakes	55.2
+G48-13-Steam Train Enters Station	118.6
+G48-14-Subway Train Leaves	65.0
+G48-15-Subway By	54.3
+G48-16-Riding Trolley	175.7
+G48-17-Diesel Train Approaches  By	139.5
+G48-18-Steam Train Vents Steam	49.0
+G48-19-Riding Between Train Cars	80.0
+G48-20-Train Pulls Away	43.9
+G48-21-Steam Train Locomotive Whistles	93.7
+G49-01-Wooden Train Compartment Doors	16.4
+G49-02-Rail Crossing Bell	25.2
+G49-03-Rail Crossing Bell	14.2
+G49-04-Long Rail Crossing Bell	20.7
+G49-05-Metal Train Compartment Doors	14.6
+G49-06-Interior Moving Train	21.5
+G49-07-Interior Moving Train	22.3
+G49-08-Open  Close Exterior Luggage Doors	20.2
+G49-09-Train Interior	33.5
+G49-10-Diesel Trolly	95.1
+# GOLD_TAPE_50_Trolley
+G50-01-Trolley Street Scene	27.5
+G50-02-Trolley Rumbling with Clangs	36.9
+G50-03-Trolley Squeak and Rumbling	42.7
+G50-04-Trolley Low Motor Idling	44.3
+G50-05-Trolley Low Motor Rumbling 2	60.4
+G50-05a-Trolley Stops and Starts	133.9
+G50-06-Trolley Drive By	50.6
+G50-07-Trolley Passes By	39.8
+# GOLD_TAPE_51_Voices
+G51-01-Tarzan Yell	28.2
+G51-02-Lady Macbeth Scream	13.4
+G51-03-Hitler Speech	86.0
+G51-04-Ginger Rogers Laugh	18.7
+G51-05-George O'Brien Laugh	11.4
+G51-06-Leon Errol Laugh	8.8
+G51-07-RIchard Dix and Woman Laugh	6.9
+G51-08-Woman Piercing Scream	12.7
+G51-09-Woman Sobs and Laughs	56.2
+# GOLD_TAPE_52_Wagons
+G52-01-Stage Coach	19.3
+G52-02-Steady Stage Coach	13.5
+G52-03-Stage Coach Exit	47.6
+G52-04-Wagon Wheels	28.8
+G52-05-Ox Cart	53.0
+G52-06-Buckboard Wagon	49.7
+G52-07-Horse Drawn Carriage	41.7
+G52-08-Rattling Carriage	60.3
+G52-09-Buggy Entrance and Exit	38.7
+G52-10-Horse and Buggy	27.9
+G52-11-Buggy on Covered Bridge	42.0
+G52-12-Covered Wagon	73.9
+G52-13-Light Wagon	100.3
+G52-14-Stage Coach Entrance and Exit	106.2
+G52-15-Stage Coach Drive By	52.5
+G52-16-Buckboard Creaking	42.8
+G52-17-Squeaky Buckboard Wagon	55.2
+G52-18-Fast Coach	29.1
+G52-19-Buckboard Passing By	48.8
+G52-20-Milk Wagon	51.1
+G52-21-Wagon and Voices	24.9
+G52-22-Carriage and Voices	31.9
+G52-23-Old Wagon	33.1
+# GOLD_TAPE_53_54_Water
+G53-01-Quiet Surf	62.2
+G53-02-Light to Medium Surf	112.0
+G53-03-Foamy Surf	105.8
+G53-04-Wave Hits	68.3
+G53-05-Heavy Wave Hits	45.5
+G53-06-Medium to Heavy Surf	57.6
+G53-07-Surf with Wind	55.0
+G53-08-Medium Waves with Wind	107.6
+G53-09-Steady Ocean Waves	83.8
+G53-10-Surf on Rocks	124.4
+G53-11-Big Surf on Rocks	101.7
+G53-12-Distant Surf on Rocks	198.3
+G53-13-Distant Waves on Rocks	63.0
+G53-14-Distorted Waves on Rocks	78.5
+G53-15-Waves and Gulls	148.5
+G53-16-Water Drip	50.4
+G53-17-Water Trickle	50.4
+G53-18-Water Stream	22.7
+G53-19-Brook or Stream	54.4
+G53-19a-Brook or Creek	75.7
+G53-20-River Running	49.8
+G53-21-River Water	36.0
+G53-22-Faucet Running	51.8
+G53-23-Big River Rapids	29.7
+G53-24-River or Rapids or Waterfall	98.7
+G54-01-Water Splash and Splosh	60.3
+G54-02-Bow Wave	63.0
+G54-03-Light Bow Wave	81.8
+G54-04-Pier Lap	191.2
+G54-05-Varied Slosh	54.8
+G54-06-Bubbles and Splashes	35.2
+G54-07-Slow Waves	57.1
+G54-08-Reverberant Splash	64.7
+G54-25-Swimmer Diving	47.8
+G54-26-Person Swimming	42.2
+G54-27-Oars Rowing	46.8
+G54-28-Rushing Water	56.6
+G54-29-Light Splashing on Bow	68.0
+G54-30-Waves Heard from Ship's Hold	75.7
+G54-31-Water Lapping	91.5
+G54-32-Muffled Waves	31.4
+G54-33-Swimming and Drips	40.8
+G54-34-Metallic Drops	31.1
+G54-36-Wooden Drops	35.5
+# GOLD_TAPE_55_56_Weather-Wind
+G55-01-Superman Blizzard	99.7
+G55-02-Chill Wind	122.1
+G55-03-Wind in Trees	71.6
+G55-04-Cannon Wind	54.0
+G55-05-Whistling Wind	41.1
+G55-06-Desolate Wind	62.9
+G55-07-Howling wind	57.5
+G55-08-Stormy Wind	69.9
+G55-09-Weather-Wind	77.9
+G55-10-Slow Howling Wind	77.5
+G55-11-Cold Wind Gusts	84.0
+G55-12-Moaning Whistle Wind	35.0
+G55-13-Steady Wind	63.1
+G56-13a-Stormy Wind 2	66.7
+G56-14-Dry Wind Gusts	111.5
+G56-15-Cold Wind	77.3
+G56-16-White Noise Wind	61.7
+G56-17-Howling Voices Wind	106.3
+G56-18-Hurricane Wind	77.9
+G56-19-Tape Hiss Wind	64.3
+G56-20-Mid-Range Wind	60.0
+G56-21-Winter Wind	44.1
+G56-22-Sandstorm	69.2
+G56-23-Strong Steady Wind	70.9
+G56-24-Winter Wind 2	70.8
+G56-25-Low Wind	44.0
+G56-26-Steady Blowing Wind	64.1
+G56-27-Storm Wind	82.5
+G56-28-Continuous Wind	48.3
+G56-29-Light Wind	29.2
+G56-30-Wind Storm	42.8
+G56-31-Light Outdoor Wind	27.2
+G56-32-Low Storm Wind	12.0
+# GOLD_TAPE_57_Space_Flight_Chatter
+G57-02-Crunching on Alien Terrain	41.1
+G57-03-Planet Gravel	21.9
+G57-04-Rubbery Crack and Twist	17.5
+G57-05-Creature Getting Stabbed	30.1
+G57-06-Space Wind	34.6
+G57-07-Windy Whir	95.3
+G57-08-Rumbling Space Wind	35.1
+G57-09-Building Wind	76.9
+G57-10-Space Chatter	112.3
+G57-11-Spaceflight Chatter Emergency	241.8
+G57-12-Mission Control to Launch Vehicle	105.5
+G57-13-Chatter Between Mission Control and Launch Vehicle	224.6
+G57-14-Clear Transmission	108.1
+# Red_Library_Air_Industry
+R17-01-Pressurized Air	11.8
+R17-34-Close Steam	16.5
+R17-35-Steam or Compressed Air	10.3
+R18-50-Air Hisses in Waves	12.9
+R19-17-Large Air Hiss with Whistle	18.1
+R19-37-Steam Hiss	6.1
+R19-39-Steam Hiss	2.5
+R19-40-Steam Hiss	8.7
+R28-07-Big Blasts of Air	25.2
+R28-35-Big Blasts of Air	18.8
+R28-37-Big Blasts of Air	19.1
+R30-13-Lighting Gas Torch and Rising Hiss	58.8
+R30-15-Gas Torch Lights and Burns	30.0
+R30-16-Gas Flame Hisses and Sputters	35.0
+# Red_Library_Aircraft_Jets
+R02-38-Astrojet Taxi	61.5
+R02-42-Jet Start Up	28.1
+R02-46-Large Jet Soaring Through Air	32.7
+R02-48-Jet Fighter Canopy Closing	31.5
+R03-01-Military Jet Fly By	39.8
+# Red_Library_Aircraft_Misc
+R02-18-Man Walking with Airplane Overhead	80.6
+R02-20-Inside a Cockpit	25.1
+R02-22-Synthesized Airplane Sound	15.1
+R02-23-Men Talking and Aircraft Overhead	13.6
+R02-24-Airplane Tire Skid	1.2
+R02-26-Airplane Flies and Birds Chirp	103.4
+R02-27-Airplane Whoosh	21.8
+R02-29-Airplane with Loud Hum	31.1
+R02-32-Airplane on Ground	63.3
+R02-33-Airplane Start Ups	42.3
+R02-35-Airplane Flying Through Air and Birds	10.0
+R02-37-Plane Fly By	24.6
+R02-39-Airplane Taxi In	103.0
+R02-41-Airplane Waiting for Take Off	68.5
+R02-43-Airplane Muffled Whistling	41.4
+R02-44-Airplane from Within	90.2
+R02-45-Helicopter Starting, Running	68.4
+R03-02-Helicopter Flying in Place	37.4
+R03-04-Airplane Engine Steady	24.4
+R03-05-Old Plane Taxi By	30.4
+R03-07-Jet Helicopter In and Stop	98.8
+R09-84-Airplane or Car Whoosh	12.9
+R19-38-Rocket Fly By	9.2
+R19-41-Rocket Fly By	8.8
+R20-29-Airplane Taxis	29.1
+# Red_Library_Aircraft_Props
+R02-25-Sputtering Propeller	25.7
+R02-28-Small Craft Propellers	33.1
+R02-30-Airplane with Sputtering Propellers	75.1
+R02-31-Airplane Squeaky Propellers	26.1
+R02-34-Old Prop Plane	60.6
+R02-36-Prop Plane Fly By	37.6
+R02-40-Prop Sputtering Engine	69.3
+R17-03-Prop Plane Idles and Revs	30.2
+R25-02-Props and Jets Fly By	148.9
+# Red_Library_Ambience_1
+R01-23-Beach Scene	28.9
+R01-39-Pig Barnyard Scene	111.1
+R01-61-Exotic Birds and Monkeys	36.7
+R03-45-Truck, Horses, People Being Evacuated	111.3
+R03-46-Truck, Horses, People Being Evacuated	79.1
+R05-17-City Scene	57.5
+R05-18-Dishes and Horses	28.4
+R05-20-Construction Site	74.2
+R05-23-Nearly Empty Station	30.2
+R05-24-Battle Scene	87.4
+R05-27-Highway Sounds	22.6
+R05-37-Playground Sounds	29.0
+R05-40-Constant Outdoor Traffic	8.7
+R07-51-Busy Cityscape	121.6
+R08-47-Outdoor Ambience	11.8
+R09-21-Western Town General Movement	15.5
+R10-01-Suburban Ambience-Noise	32.4
+# Red_Library_Ambience_2
+R10-02-Urban Ambient Noise Whoosh and Hum	62.8
+R10-03-Noisy Room Tone	16.3
+R15-59-Native American Song	62.5
+R15-60-Native American Chant	8.9
+R15-63-Yee-Haws and Whooping	16.8
+R15-67-Gun Shots and Cries	10.5
+R15-69-Native Americans and Horses	41.8
+R15-74-Crowd Shouting and Clapping	32.5
+R15-77-Jungle Night	19.8
+R16-22-Construction Site Ambience	18.6
+R16-24-Construction Site Ambience	48.3
+R16-60-Outdoor Scene with Train	11.9
+R17-12-Movement in a Room	11.1
+R17-31-Noisemakers and Bells	16.8
+R19-51-Vintage Highway Medium Distance	75.1
+R19-52-Distant Urban Traffic	20.0
+R20-05-Distant Traffic in City	103.6
+R20-08-City Traffic Near and Far	29.5
+R20-09-Distant Highway	14.0
+R21-03-Large Metal Cars Roll By with Motor	37.6
+R21-47-Noisy Room Tone	16.5
+R21-53-Very Noisy Room Tone	7.1
+R22-04-Cityscape with Horse-Drawn Carriage	19.4
+# Red_Library_Ambience_3
+R22-07-Big Battle Ambience	102.1
+R22-08-Big Battle Ambience	183.3
+R22-10-Constant Explosions Battle Scene	162.8
+R22-40-Factory Ambience - Large Furnace	23.4
+R23-62-Horses and Marshall	20.2
+R25-01-Big Jungle Ambience	115.8
+R25-11-1930s Urban Traffic	222.9
+R28-19-Swamp or Jungle Background	25.2
+R28-25-Foreign Marketplace	9.3
+R28-28-Busy Foreign Street Scene	21.1
+R29-35-Chinese Soldiers Shout and Run	38.2
+R29-36-Chinese Voices Mongol Market	53.9
+R29-37-Chinese Soldiers Shout and Run To Mic	24.5
+R29-38-Chinese Soldiers Shout and Run From Mic	22.8
+R29-39-Chinese Screams in Battle	43.9
+R29-40-Chinese in Animated Discussion	51.3
+# Red_Library_Animals_Birds
+R01-09-Chickens Agitated and Excited	14.1
+R01-10-Birds Chirping Quickly	2.4
+R01-24-Birds Chirping Outside	21.9
+R01-25-Squawking Gulls or Parrots	16.3
+R01-27-Great Horned Owl Hoot	9.3
+R01-28-Pigeon Coos	14.6
+R01-32-Small Bird Echoes in Forest	5.9
+R01-55-Chicken Vocals	13.2
+R01-57-Chickens Clucking and Shrieking	26.4
+R01-58-Close Chicken Vocals	13.7
+R01-60-Agitated Chickens in Hen House	59.4
+R01-71-Close up Seagull	5.7
+R01-72-Large Group of Hens and Chicks	8.3
+R01-73-Rooster Crowing	14.3
+R04-34-Bird Songs	22.8
+R04-43-Many Exotic Jungle Birds	15.3
+R04-44-Birds in Zoo	62.9
+R04-46-Seagulls at Beach	12.9
+R04-48-Seagull Beach Scene	13.0
+R04-49-Layered Bird Sounds	17.6
+R05-05-Chickens Clucking	20.2
+R21-40b-Bird Wings Flapping	20.8
+R24-06-Barnyard Ambience	39.2
+R28-21-Bird Song with Rising Pitch	29.6
+R30-32-Ducks Quack on Pond	15.7
+R30-33-Bird Chirps near Stream	6.4
+R30-34-Red Tailed Hawk	14.7
+R30-35-Small Bird Singing	11.3
+R30-36-Group of Cliff Swallows Sing	12.4
+R30-37-Group of Cave Swallows	6.9
+R30-38-Small Bird Calling	11.0
+R30-39-Canyon Wren Sings	16.0
+R30-40-Western Meadow Lark Calls	19.8
+# Red_Library_Animals_Dogs
+R01-11-Dog Barking Increasing Intensity	13.2
+R01-12-Hound Dog Baying and Howling	11.2
+R01-13-Dog Whimpering	14.1
+R01-15-Lots of Dogs Barking	38.3
+R01-16-Low Bark and Whine	8.8
+R01-17-Ferocious Barks and Growls	23.2
+R01-19-Dog Panting	15.5
+R01-20-Very Small Dog Barking	29.9
+R01-21-Dog Lapping	40.1
+R01-22-Many Dog Barking	14.7
+R01-50-Dog Playing	18.8
+R01-51-Multiple Dogs Barking Inside	9.1
+R01-52-Large Dog Barking	9.2
+R01-53-Medium-Sized Dog Barking	12.6
+R01-54-Aggressive Dog Bark	43.3
+R01-62-Single Dog Barks	27.2
+R01-63-Dog Snarling and Attacking	71.8
+R01-66-Dogs Barking and Whining	67.4
+R01-67-Dog Howling with Harmonica	11.2
+R01-74-Puppy Barking and Howling	46.4
+R11-45-Growling Dog	40.0
+R24-15-Dog Barking	25.1
+R24-16-Pack of Dogs Barking	46.7
+R24-17-Fast Dog Panting	30.8
+R29-50-Medium Dog Barks	16.2
+R29-51-Large Dog Barks	29.8
+R29-52-Small Dog Barks	12.9
+R29-54-Small Dog Large Room	13.1
+R29-55-Two Dogs Bark in Room	5.0
+R29-56-Large Dog Barks Outdoors	11.5
+R29-57-Tiny Dog Barks	26.3
+# Red_Library_Animals_Farm
+R01-05-Sheep Bleating	16.0
+R01-08-Sheep Bleating	27.9
+R01-29-Herd of Sheep Bleating	17.7
+R01-31-Lamb Bleating	19.4
+R01-36-Goats Bleating	28.8
+R01-37-Lambs and Sheep	28.6
+R01-40-Pigs Snorting and Squealing	39.4
+R01-41-Sheep Herd in Pasture	48.1
+R01-43-Large Herd of Sheep and Goats	33.9
+R01-56-Pig Snorts and Squeals	10.9
+R01-65-Herd of Cattle and Cowboys	20.8
+R01-68-Herd of Sheep with Bells	14.1
+R01-69-Long Pig Squeals	7.4
+R01-70-Adult Pigs Grunting	22.1
+R24-07-Pigs with Cart at Trough	51.0
+# Red_Library_Animals_Horses_1
+R04-54-Horses Walk on Hard Floor in Reverberant Space	12.3
+R12-54-Horse Snorts and Moves Nervously	20.0
+R12-55-Small Horse Whinnies	5.6
+R12-56-Horse Moves Through Heavy Brush	36.8
+R12-57-Horses Snorting	26.6
+R12-58-Several Horse Whinnies	43.5
+R12-60-Horses Snort and Vocalize	17.8
+R13-01-Scared Horse	30.0
+R13-02-Scared Neighs	11.3
+R13-03-Horse Whinny Loop	12.5
+R13-04-Horse Snort	20.5
+R13-05-Horse Breathing	17.8
+R13-06-Horse Pawing	23.9
+R13-07-Horse on Wood	41.8
+R13-08-Horse Walking Through Brush	6.0
+R13-09-Horse on Ground	19.8
+R13-10-Horse Gallop	9.8
+R13-11-Horse on Sand or Dirt	49.8
+R13-12-Horse Crossing Water	18.9
+R13-13-Horse Steady on Dirt	20.4
+R13-14-Horse Running and Pausing	15.8
+R13-15-Horse Steady with Tack Jingle	20.2
+R13-16-Soft Hoof Sounds	21.0
+R13-17-Horse on Stone	14.3
+R13-18-Horses on Ground	34.2
+R13-19-Muffled Hooves	8.5
+R13-20-Horse Heavy Splashing Water	25.5
+R13-21-Horse on Gravel	27.6
+R13-22-Horse Runs on Soft Ground	17.4
+R13-23-Group of Horses in Brush	47.1
+R13-24-Horse in Water Then Land	17.7
+R13-25-Horse on Pavement with Birds	20.1
+R13-26-Horse Muffled Hooves on Dirt	18.4
+R13-27-Horse Gallops and Stops on Stone	16.5
+R13-28-Horse on Rickety Wooden Bridge	9.8
+R13-29-Horse with Slow Pace on Stone	26.0
+R13-30-Horse Approach and Stop	22.9
+R13-31-Horse Comes in From Distance	16.5
+R13-32-Horse in Tall Grass	9.9
+R13-33-Horse Breath and Snort	25.6
+# Red_Library_Animals_Horses_2
+R13-34-Horse and Voices	13.8
+R13-35-Horse and Man Yelling	20.9
+R13-36-Horse on Stone Outside	20.7
+R13-37-Horse Into Water	14.7
+R13-38-Horse in Tunnel	16.6
+R13-39-Horse at Night	16.4
+R13-40-Horse Snort and Man	23.9
+R13-41-Horse Pawing and Rustling	18.7
+R13-42-Horse Galloping with Man's Voice	13.6
+R13-43-Man Falls Off Horse	10.0
+R13-44-Horse Approach Quickly	14.7
+R13-45-Exhausted Horse	46.6
+R13-46-Horse Steady on Ground	27.9
+R13-47-One Horse Steady on Rocks	36.5
+R13-48-Horse Slow Approach and Loud Snort	45.7
+R13-49-Horse Breathing Hard and Galloping	19.7
+R13-50-Horse Heavy Gallop	19.7
+R13-51-Horse Galloping Quickly Past	24.1
+R13-52-Horse with Car Whoosh	24.6
+R13-53-Horse Trotting on Stone	16.2
+R13-54-Horse Running and Breathing Heavily	30.4
+R13-55-Horse Through Tunnel	11.9
+R13-56-Horses on Ground Steady Pace	9.0
+R13-58-Horses Fording Stream	22.8
+R13-59-Horses Approach and By	19.0
+R13-60-Scratchy Rustle and Horses	14.6
+R13-61-Wagon Team Unsteady	25.0
+R13-62-Horse Running Into Distance	5.9
+R13-63-Two Horses and Wagon Squeak	11.8
+R13-64-Horses Through Snow or Brush	28.0
+R13-65-Small Herd of Horses Running	13.8
+R13-66-Large Group of Horses	20.2
+R14-01-Horses Galloping	15.9
+R14-02-Slow Trot on Grass	25.7
+R14-03-One or Two Horses	49.3
+R14-04-Horses Heavy Breathing	24.1
+R14-05-Horses Gallop By	41.2
+R14-10-Horse Long Steady Walk	68.8
+# Red_Library_Animals_Horses_3
+R14-09-Horse Fording a River	23.2
+R14-11-Horses Running By Steady	32.7
+R14-12-Horse Running with Outdoor Ambience	34.3
+R14-13-Horse Running By on Hard Ground	29.5
+R14-14-Fake Horse	32.6
+R14-15-Horse Quick Gallop	18.9
+R14-16-Horse In From Distance	32.7
+R14-17-Horse at Night	36.0
+R14-18-Horses on Hard Ground	14.8
+R14-19-Horse Gallops Interior	33.8
+R14-20-Horse From Distance	23.0
+R14-21-Horse in Reverberant Space	23.6
+R14-22-Horse and Male Voice	21.4
+R14-23-Horses Ride Into Foreground	24.1
+R14-24-Horse Gallops from There to Here	18.6
+R14-25-Horse Gallops By at Full Speed	18.5
+R14-26-Horse on Cobblestone	19.3
+R14-27-Horse Passes By at Full Speed	15.9
+R14-28-Horse and Wooden Creak	12.4
+R14-29-Muffled Horse	14.4
+R14-34-Horses Gallop Steady	39.0
+R14-35-Horses Slow Fade	31.3
+R14-36-Horses Ride Past Waterfall	32.4
+R14-37-Horse Gallop and Stop	19.7
+R14-38-Horse Gallops on Cobblestone	21.4
+R14-39-Two Horses	10.3
+R14-40-Horses in Water	21.8
+R14-41-Very Distorted Horse	53.5
+R14-42-Horse Loop	28.5
+R14-43-Horse Trotting Quiet	7.3
+R14-44-Horses Reverb	89.0
+R14-45-Horses Come In and Stop	33.4
+R16-32-Filing a Horse_s Hoof	58.8
+R17-27-Horses in Tall Grass	19.8
+R19-21-Horse Walks By	15.8
+# Red_Library_Animals_Horses_4
+R14-06-Single Horse Trots Slowly	46.8
+R14-07-Heavy Breathing and Gallop	34.8
+R14-08-Fake Horse Gallop	29.7
+R14-30-Horses Long Approach	55.5
+R14-31-Horse Scene	193.2
+R14-32-Large Team of Horses	86.6
+R14-33-Small Team of Horses	51.3
+R21-55-Horse Walks Interior Concrete	10.8
+R21-56-Horse Gallop In and Stop	24.2
+R21-62-Horse Walk on Wood Interior	10.2
+R22-05-Two Horses on Dirt Road	42.0
+R23-48-Team of Horses	33.2
+R23-49-Horse Breathing	32.1
+R23-50-Lo Fi Horses	22.8
+R23-51-Horses Trotting	31.4
+R23-52-Man with Team of Horses	21.7
+R23-53-Single Horse Riding Up	27.9
+R23-54-Horse Carriage in Distance	19.3
+R23-55-Horses with Man Yelling	32.7
+R23-56-Horse Galloping	23.3
+R23-57-Horses Ride By	32.6
+R23-58-Horses Snorting and Walking	27.1
+R23-59-Horses Running Past	21.9
+R23-60-Fake Horses	14.9
+R23-61-Horses Approach	20.3
+R23-63-Horses in Mud	35.2
+R23-66-Horses Jingle Jangle	35.2
+R24-05-Approach on Horseback	27.1
+R24-11-Horses Approaching From Distance	38.5
+# Red_Library_Animals_Misc
+R01-06-Big Animal Growling Performed by Human	21.0
+R01-07-Monkeys Chirping	26.5
+R01-26-Crickets Chirping at Night	25.3
+R01-30-Buzzing Sound	14.2
+R01-33-Elephant Snort	44.0
+R01-34-Elephant trumpet	52.0
+R01-42-Night Time Crickets	38.7
+R01-44-Frogs Croaking	20.1
+R01-45-Far Away Crickets	22.5
+R01-47-Frog Ribbets	15.0
+R01-48-Steady Cricket Chirps	12.6
+R01-49-Crisp Crickets	15.0
+R01-64-Wall of Crickets	7.7
+R02-01-Excited Monkey	17.3
+R02-02-Small Monkey	16.1
+R19-12-Fantasy Animal Roars	45.7
+R19-13-Bear Roaring	9.7
+R19-14-Fantasy Insects or Birds	27.1
+R24-13-Frogs and Rushing Water	73.5
+R24-14-Cricket Chirps Outside	62.8
+R27-36-Crickets and Flies	39.4
+R28-15-Chirping Crickets	21.9
+R28-16-Two Competing Crickets	13.8
+R28-17-High Chirping Crickets	8.6
+R28-18-Single Frog Chirps	14.1
+R28-20-Two Frogs Chirping	18.4
+# Red_Library_Bells_Horns_Whistles
+R04-22-Long Car Horn Blast	13.8
+R04-23-Steady Horn Beep	18.2
+R04-26-Apartment Buzzer	41.9
+R04-35-Brass Bell	13.0
+R04-36-Small Bell	9.0
+R04-39-Trolley Bell	6.3
+R04-40-Department Store Chimes	23.6
+R04-41-Clock Tower Bells	25.9
+R04-42-Deep Bell	13.0
+R04-45-Long Bells	19.7
+R04-59-Short Bell Tolls	23.5
+R04-60-Small Constant Bell	5.2
+R04-61-Bicycle Bell	32.2
+R04-62-Shop Bell	13.6
+R04-63-Train Crossing	17.6
+R05-01-Metal Bell with Creaking	17.8
+R09-11-Door Bell	8.4
+R09-13-Apartment Buzzer	17.0
+R12-41-Old Car Horn	7.9
+R12-42-Old Car Horn	5.8
+R12-43-Old Car Horns	22.6
+R12-44-Long Old Car Horns	35.8
+R12-45-Car Horn Beeps	2.7
+R12-46-Blowing Note on Cow Horn	12.4
+R12-48-Doppler Horn By	7.5
+R12-50-Old Car Horn Beeps	11.9
+R15-38-Wolf Whistles	20.4
+R18-31-Old Car Ahooga Horn	5.2
+R20-28-Steam Whistle	21.5
+R20-31-Toy Train Toots	11.3
+R20-36-Boat Steam Whistle	43.6
+R20-39-Diesel Train Whistles	75.9
+R21-45-High-Pitched Whistle	7.3
+R21-49-High Train Whistle	33.2
+R21-50-Long Train Whistles	48.1
+R21-51-Slide Whistle	39.5
+R24-21-Haunting Boat Whistles	182.0
+R25-19-Foley Cow Bell	45.1
+R25-20-Two Metal Bells Clank Randomly	121.3
+R28-05-Many Church Bells Ring	27.6
+R30-18-Church Bell Chimes	38.9
+# Red_Library_Boats
+R05-35-Boat Sounds	64.1
+R05-36-Riverboat Paddle	25.4
+R05-38-Motor and Clanks	35.1
+R05-39-Engine Room	9.7
+R05-41-Engine Running	11.7
+R05-42-Large Engine Running	6.0
+R05-43-Motor Shutting Off	8.6
+R05-44-Speed Boat	12.6
+R05-45-Medium Boat Motor	27.4
+R05-46-Boat with Motor in Water	15.4
+R05-47-Boat Speeding Past	77.9
+R05-48-Boat Motor Starting, Idling	36.4
+R05-49-Boat Motor	8.4
+R05-50-Boat Motor Idles, Shuts Off	13.0
+R05-51-Large Boat Motor Idling	16.4
+# Red_Library_Cars_1
+R01-02-Steady Motor Approaching	36.4
+R03-08-Large Auto Start and Drive Off	21.3
+R03-09-Large Auto In, Turn, Out	24.1
+R03-10-Large Auto Drive by	22.3
+R03-11-Large Auto Constant Engine Noise	6.4
+R03-12-Antique Auto Sputter and Backfire	32.0
+R03-14-Old Auto Engine Noise	17.6
+R03-15-Old Auto Door Open and Close	5.1
+R03-17-Large Auto Doors Shut, Start and Leave	21.6
+R03-18-Large Auto Start and Drive Away	13.9
+R03-19-Old Auto Tire Skid	5.6
+R03-20-Footsteps, Open Auto Door, Enter, Close	11.9
+R03-21-Footsteps, Enter Old Auto, Drive Away	14.3
+R03-22-Old Auto Approach, Turn Off Engine	29.9
+R03-23-Old Auto Starts, Leaves, Returns, Stops	42.3
+R03-24-Old Auto Approaches, Stops, Shuts Off	22.3
+R03-31-Get In Large Auto, Start, Drive Off	27.6
+R03-34-Large Old Car Starts and Stops with Brake Squeaks and Gears	38.7
+R03-35-Large Old Auto Enters, Tire Skids, Stops	16.5
+R03-36-Old Auto Tire Skids	35.2
+R03-37-Old Auto Tire Skid Sequence	18.0
+R03-39-Large Old Auto Starts and Leaves	23.8
+R03-40-Old Auto In and Stop	17.7
+# Red_Library_Cars_2
+R03-41-Large Auto Drives By and Away	37.0
+R03-42-Large Auto Drive By Fast	57.9
+R03-43-Old Auto Start and Drive off, In and Stop	38.8
+R03-47-Fast Auto Engine, Constant	5.6
+R03-48-Old Auto Engine, Constant	2.2
+R03-50-Auto Drive By	17.4
+R03-51-Large Auto Starts and Exits	13.5
+R03-52-Old Auto In and Skid to Stop	14.1
+R03-53-Autos Drive by on Highway	34.6
+R03-54-Old Auto Motor Constant High Speed	163.8
+R04-01-Car Start and Away	58.4
+R04-02-Car on Road	16.4
+R04-03-Car Starting and Stopping	26.2
+R04-04-Car Driving and Slowing to Stop	11.8
+R04-05-Car with Tires Squealing	18.6
+R04-06-Car Squeaky Stop	17.9
+R04-07-Car with Small Squeak	20.8
+R04-08-Car with Squeaky Brakes	13.5
+# Red_Library_Cars_3
+R04-09-Car Speeds In on Windy Day	54.4
+R04-10-Noisy Car	16.4
+R04-11-Old Car Won't Start	34.4
+R04-12-Car Comes to a Stop	13.9
+R04-13-Noisy Engine Sputtering	6.8
+R04-14-Big Old Car Speeds By	25.7
+R04-15-Car Drives Up and Idles	24.3
+R04-16-Car Starting and Idles	17.1
+R04-17-Noisy Car Idling in Small Space	10.7
+R04-18-Car Squeaky Turn Around	19.4
+R04-19-Car Turn Around with Tire Squeal	28.3
+R04-20-Old Car Driving	88.5
+R04-21-Car Start and Drive Away with Squeal	13.8
+R04-24-Model T Crank and Start	35.0
+R04-25-Car with Marching Band and Crowd	69.6
+R04-29-Noisy Motor with Man Yelling	22.9
+R04-47-Old Car Engine	10.9
+R09-37-Car Start with Doors	16.4
+R16-10-Car Driving In with Hand Brake	18.6
+R16-54-Loud Motor Running	17.7
+R16-59-Steady Idling Motor	5.2
+R20-14-Car Passes By in Low Gear	43.1
+R20-18-Car approach and By	44.9
+R20-37-Constant Fast Car Engine	29.6
+R20-38-Fast Car Bys	30.0
+# Red_Library_Carts
+R17-36-Large Cart	16.3
+R18-28-Hospital Gurney Near to Far	42.8
+R20-26-Metal Freight Cart	27.1
+R20-27-Large Metal Cart	18.3
+R29-10-Large Cart or Ore Car Roll By	33.9
+R29-11-Large Cart or Ore Car Roll By	35.0
+R29-14-Empty Metal Cart Rumbles By	14.1
+R29-16-Large Cart or Ore Car Roll By	18.1
+R29-17-Huge Industrial Metal Ore Cart	23.3
+R29-18-Cart or Ore Car Roll By	29.0
+# Red_Library_Communications
+R04-27-One Single Telephone Ring	11.9
+R16-41-Typewriter Roller Movements	8.7
+R17-47-Typewriter and Paper	11.2
+R18-11-Oscillator Tuning	30.7
+R18-23-Shortwave Radio Tunes Randomly	38.2
+R19-50-Teletype Machine Printing	50.8
+R19-53-Old Telephone Ringing	40.4
+R20-01-Manual Typewriter in Office	25.0
+R20-02-Manual Typewriter	24.8
+R20-03-Pull Paper Out of Typewriter	4.0
+R20-10-Fast Typing on Manual Typewriter	20.7
+R20-17-Teletype Machine	78.5
+R20-19-Lift and Hang Up Telephone Receiver	18.7
+R20-20-Pay Phone in Phone Booth	28.7
+R20-21-Telephone Rings - Metal Bell	56.5
+R20-22-1930s Telephone Hang Up	1.7
+R20-23-Dial Telephone and listen to rings	63.0
+# Red_Library_Crashes
+R01-01-Long Sustained Wood Crash	41.5
+R16-01-Structure Falling	7.7
+R21-05-Steam Train Enters and Crashes	28.9
+R25-09-Big Sustained Crash - Wood and Metal	17.2
+R25-18-Twirling and Crashing Sci-Fi Crash	4.9
+R27-15-String Twang - Wood Crash	7.9
+R27-17-Drop Object on Hard Surface	16.8
+R27-24-Crashes - Wood and Glass	10.2
+R28-09-Big Glass Breaks	16.8
+R28-10-Many Bottles Break	19.5
+R28-11-Glass Windows Break	7.2
+R28-12-Glass Windows Break	12.8
+R28-13-Glass Windows Smashed	15.0
+R28-14-Glass Bottles Roll and Break	17.2
+R29-02-Long Constant Crash of Destruction	41.8
+R29-04-Crashing Collapse of Wood Building	8.1
+R29-28-Large Metal Vehicle Crashes	23.7
+R29-29-Throwing Junk at Doors	110.4
+R29-32-Large Quick Interior Crash	5.1
+R29-34-Big Object Falls and Crashes in Room	3.2
+# Red_Library_Creaks
+R04-51-Creaky Wood	11.2
+R09-15-Creaky Door	28.8
+R09-16-Long Door Squeak	19.2
+R09-19-Squeaky Door SLam	4.8
+R09-33-Creaky Rattling Door	7.4
+R17-09-Wood Creak and Buzz	10.5
+R17-18-Sliding Objects on Wood Surface	18.0
+R17-38-Wood Clattering	10.5
+R17-41-Wooden Chair	7.2
+R23-02-Creaky Wooden Floor 2	10.7
+R26-05-Very Large Door Creaks	70.0
+R27-16-Wood Splinters and Creaks	62.0
+R28-03-Large Wood Ship Creaking	72.6
+R29-31-Slow Wood Floor Creaks	12.8
+R29-47-Giant Door Creaks and Rattles	79.9
+# Red_Library_Crowds_Applause
+R02-04-Steady Applause	26.0
+R02-05-Large Crowd Applauding	18.6
+R02-06-Medium Crowd Applause	9.9
+R02-07-Steady Applause Medium Crowd	7.0
+R02-08-Applause and Cheering	47.2
+R02-12-Medium Crowd Steadily Applauds	8.7
+R02-13-Group Applause	2.1
+R02-17-Introduction and Applause	9.1
+R07-07-Applause and Cheers	29.7
+R07-08-Applause and Whistles	62.9
+R07-19-Booing, Laughter, Whistles, Applause	15.5
+R07-29-Loud Applause and Cheering	11.6
+R08-26-Crowd Applauding	12.5
+# Red_Library_Crowds_Children
+R07-30-Children Playing	21.5
+R08-11-Many Children Playing	12.7
+R08-12-Kids Playing Outside	50.9
+R08-13-Children Playing	11.6
+R08-15-School Kids at Recess	39.2
+R08-16-Children Playing and Screaming	5.3
+R08-18-Small Group of Children	9.7
+R08-19-Pre-Teens in School Yard	22.6
+R08-21-Children Laughing	19.4
+R08-22-Girls Screaming at Amusement Park	59.1
+R08-23-Outdoor Crowd with Children	14.4
+R08-27-Girls Piercing Screams	5.2
+R08-28-Girls Screaming	5.7
+R08-30-Teenagers Inside	19.8
+R08-33-Pre-Teens Talking and Laughing	23.7
+R08-35-Children Playing	8.7
+R08-36-Large Group of Children	17.6
+R08-39-Children Move and Speak in Hushed Tones	8.0
+R21-35-Teenage Girls Squeal	30.7
+R21-37-Group of Children Saying Farewell	5.6
+# Red_Library_Crowds_Indoor_1
+R05-06-Congenial Crowd	53.8
+R05-14-Indistinct Murmur	54.4
+R05-15-Evangelical Healer	49.3
+R05-16-Large Crowd Rumble	57.1
+R05-21-Large Crowd with Paper Bag	60.7
+R05-22-Bar Sounds	119.5
+R05-26-Office Scene	44.6
+R08-10-Large Crowd Murmur	37.5
+R08-14-Dinner Party or Restaurant	55.8
+R08-24-Large Crowd Screaming and Whistling	77.3
+R08-29-Group of People with Man Yelling	50.2
+R08-41-Small Gathering of Friends	33.3
+R08-48-Crowd in Reverberant Space	77.1
+R15-68-People Laughing in a Crowd	39.0
+R25-06-Interior Crowd Reactions	94.8
+R25-08-Crowd Reaction	37.6
+R27-38-Many People Talk in Large Room	77.7
+R28-27-Crowd Walla in Large Space	60.1
+# Red_Library_Crowds_Indoor_2
+R02-03-Small Crowd Cheering	7.2
+R02-11-Hip Hip Hooray	21.0
+R02-14-One or Two People Clapping	13.7
+R02-15-Small Group Cheering and Clapping	27.6
+R05-12-Call and Response	16.8
+R05-30-Business Setting	11.3
+R07-04-Large Crowd in Closed Space	28.1
+R07-11-Boos, Clapping and Whistling	7.7
+R07-15-Group in Reverberant Space	50.7
+R07-17-Up Close Boos	12.3
+R07-20-Chorus of Boos	14.0
+R07-21-Casual Conversation Large Group	16.6
+R07-22-Close Up Conversation Large Group	14.0
+R07-23-Small Dinner Party	10.6
+R07-24-Small Group at Casual Gathering	13.9
+R07-25-Many Laughs at a Party	12.7
+R07-33-Angry Large Group	40.2
+R07-36-High-pitched Shouting and Laughter	19.1
+R07-39-Angy Exclamations	9.8
+R07-40-Whoops, Whistles, Laughter	13.2
+R07-42-Waves of Cheers	11.2
+R07-45-Low Murmurs	22.7
+R07-54-Small Group in Echoey Space	5.6
+R07-57-Excited Screams	36.1
+R08-17-Family Talking	19.9
+R08-37-Large Group Murmur	39.0
+R08-45-Polite Party	18.1
+R08-46-Zombie Group	27.6
+R08-50-Group at a Party	7.0
+R08-52-Yelling and Scuffling	22.6
+R08-54-Large Crowd Cheering at Event	27.8
+R15-62-Clapping and Whooping	10.2
+R15-83-Group Happy Chatter	8.1
+R15-84-Intimate Group Laughing	12.4
+R16-02-Very Large Group Laughing	11.3
+R16-03-Audience Laughing	10.0
+R17-30-Crowd Yell and Whistle	21.5
+R19-31-Crowd Cheers and Claps	27.1
+R25-05-Crowd Murmurs and Gasps in Courtroom	18.4
+R27-20-Small Crowd Gasps	47.8
+R27-35-Angry Crowd	26.5
+# Red_Library_Crowds_Men
+R02-16-Small Group Applause with Men Yelling	22.7
+R04-57-Men Cheering	20.0
+R05-07-Small Gathering of Men	88.9
+R05-25-Men in Newsroom	67.9
+R05-33-Men Talking Outside	29.6
+R07-28-Two to Four Men Talking Close Up	20.9
+R07-31-Two Men Laughing	7.2
+R07-34-Men Watching Television	7.7
+R07-35-Men Exclaiming	4.4
+R07-44-Group of Men at a Fight	51.3
+R07-46-Men with Gruff Voices Grunting	14.4
+R07-50-Men Entering and Talking	13.2
+R07-58-Excited Men	19.4
+R08-01-Group of non-English Speaking Men	67.2
+R08-03-Men at Fight	64.4
+R08-04-Men Shouting as Audience	69.5
+R08-07-Men Cheering at Event	34.5
+R08-25-Men with Various Reactions	9.6
+R08-34-Men Booing	13.5
+R08-43-Men Laughing and Yelling	8.9
+R08-44-Group of Men Talking	7.7
+R08-49-Men Arguing	28.1
+R08-51-Medium Sized Group of Men Talking	13.7
+R08-53-Men Talking Indoors	26.9
+R08-58-Men Talking Quietly	8.6
+R15-70-Males Shouting	15.8
+R15-71-Men Arguing	27.0
+R15-72-Men Talking and Arguing	17.7
+R15-73-Small Group of Men Shouting	12.5
+R15-82-Men Laughing Heartily	6.5
+R16-08-Men Grunting and Growling	25.4
+R16-17-Men Murmuring	16.8
+R24-01-Men Rallying	22.8
+R26-03-Busy Crowd Scene, Movement, Hammering	14.0
+# Red_Library_Crowds_Mixed
+R05-04-Noisy Mixed Crowd	13.5
+R05-10-Small Group of Men and Women Talking	11.6
+R05-11-Small Group of Men and Women Talking	35.7
+R07-37-Men and Women Laughing Merrily	17.7
+R07-43-Amusement Park Screams	12.7
+R07-47-Medium Group of Men and Women	18.6
+R07-48-Men and Women Laughing in Waves	15.4
+R07-49-Men and Women Talking Quickly	7.3
+R07-53-Mixed Group Yelling and Screaming	24.8
+R08-31-Men and Women Yelling Encouragement	40.9
+R08-32-Men and Women Talking	5.7
+R08-40-Men and Women at Gathering	43.4
+R15-85-Group of Men and Women Laughing Intermittently	29.9
+# Red_Library_Crowds_Outdoor
+R07-26-Train or Subway Station	29.9
+R07-52-Busy City Ambience	91.7
+R08-02-Outdoor Crowd	31.1
+R08-05-Large Group at Event	41.6
+R08-06-Outdoor Voices	42.5
+R08-08-Large Crowd Talking and Shouting	15.5
+R08-09-Large Unhappy Crowd	25.1
+R08-42-Market Scene	10.8
+R20-15-Men Shout Tagalog	47.5
+R21-07-Men Yelling While Fighting	12.4
+R24-04-Unloading Ammunition Truck	72.2
+R25-22-Large Excited Crowd	21.9
+R26-02-Excited Agitated Crowd Approaches	19.2
+R28-24-Angry Riot in Street	8.8
+R28-26-Angry Foreign Crowd on Street	40.1
+R28-29-Large Crowd Quiet, Then Big Reaction	45.1
+R28-30-Attack on Foreign Village	23.0
+# Red_Library_Crowds_Sports
+R05-13-Gambling Group	14.5
+R07-01-Crowd Cheering at Sporting Event	8.2
+R07-02-Large Crowd Booing and Cheering	35.1
+R07-03-Whistling and Cheering	32.0
+R07-05-Crowd at Sporting Event	38.0
+R07-06-Boxing Match	50.7
+R07-09-Crowd Watching Sporting Event	35.7
+R07-10-Sparse Cheers and Burst	26.2
+R07-12-Man Grunting and Referee	15.8
+R07-13-Crowd and Boxing Bell	5.6
+R07-14-Crowd and Coach at Boxing Match	116.7
+R07-16-Medium-Sized Crowd at Boxing Event	52.4
+R07-18-Light Cheering and Crowd Noise	17.4
+R07-27-Sporting Event with Steady Cheers	35.5
+R07-32-Crowd Egging On Team	25.4
+R07-38-Witnessing a Fight	16.0
+R07-41-Race Track Voices	12.2
+R08-38-Cheering Crowd at Sporting Event	115.6
+R19-35-Golf Crowd Reacts to Good Shot	12.3
+# Red_Library_Crowds_Women
+R02-09-Women Clapping and Exclaiming	18.3
+R02-10-Women Exclaiming	5.8
+R07-56-Women Screaming at Criminal	13.8
+R11-46-Women Laughing and Talking in a Group	6.6
+R28-42-Women Scream - Sequence	33.9
+R28-44-Women Screaming and Rapid Talking	8.9
+R28-46-Women Screaming	6.8
+# Red_Library_Doors
+R09-01-Metal Door Slam	5.0
+R09-02-Two Slams	11.2
+R09-03-Slide and Door Slam	3.4
+R09-05-Sliding Door	3.8
+R09-06-Sliding Door	3.4
+R09-07-Springy Door	3.6
+R09-10-Door Shutting	4.0
+R09-12-Wooden Thuds and Slams	19.7
+R09-14-Wooden Bangs	6.9
+R09-17-Sliding Door Slam	4.5
+R09-18-Knocking on DOor	1.9
+R09-20-Light Door Shut	4.9
+R09-23-Door Open and Shut with Knob	15.4
+R09-24-Doors Being Opened and Shut	16.7
+R09-25-Door Knocks	9.9
+R09-26-Various Knocks	23.6
+R09-28-Door and Footsteps	26.7
+R09-29-Screen Door	47.8
+R09-30-Lightweight Door	9.5
+R09-34-Two Doors	6.7
+R09-35-Door Being Opened and Shut	40.5
+R09-36-Rustle and Click	2.7
+R09-39-Persistent Knocks	10.7
+R09-40-Breaking a Wooden Door	3.0
+R09-41-Opening Shutting and Locking Door	8.4
+R09-42-Unlocking a Door with Key Jingle	49.7
+R09-43-Unlocking Door from Inside	8.0
+R09-44-Unlocking a Door	20.4
+R09-45-Chain Lock on Door	50.0
+R09-46-Variety of Door Knocks	24.3
+R09-83-Door Handle	5.4
+R15-79-Wood Door Rustling and Scraping	3.5
+R17-10-Door Slam and Rustle	73.1
+R18-08-Drawbridge Opens or Closes	12.8
+R18-37-Sliding Metal Door Closes	4.4
+R18-51-Door Hinge Squeaks	11.9
+R26-04-Castle Door or Gate	25.5
+R27-47-Drawbridge Opens	12.6
+R29-48-Knocks on Normal Door	41.4
+R29-49-Rattling Door Open and Close	3.4
+R30-22-Wood Door Hardware Variety	70.1
+# Red_Library_Explosions
+R09-47-Booming Blast	15.8
+R09-48-Huge Explosion with Wood and Sand Debris	8.0
+R09-49-Short Explosion with Debris	16.2
+R09-50-Explosion with Debris	9.4
+R09-51-Long Whistle and Hit	15.9
+R09-52-Huge Explosion with Long Decay	28.6
+R09-53-Huge Explosion	7.5
+R11-53-Explosive Blast	6.7
+R11-54-Thunderous Blasts	52.8
+R11-55-Large Blasts	10.5
+R20-34-Steam Engine Explodes	5.7
+R28-38-Eleven Large Explosions	89.6
+R29-03-Long Rumble for Earthquake or Explosion	23.2
+R29-26-Molotov Cocktails through Windows and Explode	14.9
+R29-33-Large Explosion with Metal and Glass Debris	26.0
+R29-59-Three Large Explosions or Shells	7.6
+R29-60-Explosions and Machine Guns	35.0
+R30-01-Large Explosions with Debris	39.5
+R30-02-Explosions with Debris and Voices	58.9
+R30-06-Big Crisp Explosions	29.3
+R30-07-Big Explosions Some Debris	48.1
+R30-12-Large Gun Shells Fly By and Explode	19.6
+# Red_Library_Fights
+R09-56-Rustling Fight	10.0
+R09-75-Series of Falls on Wooden Floor	18.0
+R09-76-Two Falls on Wooden Floor	7.4
+R09-78-Falling with Clatter and Breathing	5.0
+R09-79-Fall on Gravel	3.9
+R09-81-Someone Falling Down	5.2
+R09-82-Falling on Muffled Wood	3.7
+R15-02-Fight Loop	8.9
+R15-03-Boxing Punches	4.8
+R15-12-Loud Slaps or Whacks	23.8
+R15-13-One Short Whack	4.4
+R15-14-Soft Punches	11.1
+R15-15-Two Slaps	7.8
+R15-16-One Slap	2.6
+R15-17-Series of Slaps	8.0
+R15-18-Shot or Hit with Debris	5.2
+R15-19-Muffled Body Fall	9.7
+R15-20-Padded Hits	14.2
+R15-21-Soft Slaps	11.7
+R15-23-Short, Quick Hits	16.2
+R15-27-Men Grunting	8.0
+R15-29-Man Grunting in Pain	18.6
+R15-48-Fight Sounds	8.0
+R16-09-Men Grunting and Shrieking	14.7
+R17-39-Whispering and Punching	20.0
+R17-40-Padded Punches	21.4
+R17-49-Rhythmic Punches	16.3
+R17-50-Slaps or Smacks	37.3
+R19-01-Fight Scuffle	6.1
+R19-02-Boxing Fight or Sparring	54.2
+R19-03-Movement for Fist Fight	13.4
+R19-04-Movement for Fist Fight	26.3
+R19-06-Fist fight on Dirt	22.4
+R19-08-Fist Fight in Room	20.9
+R19-27-Big Fight Punches	9.8
+R22-27-Foley-Objects Move During Fight	9.6
+R23-04-Wood Floor Scuffle	16.1
+R24-08-Single Thumps or Whacks	28.0
+R24-09-Series of Slaps	14.1
+R29-05-Body Falls Stairs	10.1
+# Red_Library_Fire
+R09-54-Clear Crackling Flames	4.6
+R09-57-Steady Fire and Whoosh	4.5
+R09-58-Large Fire with Debris	14.5
+R09-59-Clicking Fire	8.8
+R09-60-Furnace Flame	14.9
+R09-61-Steady Flames	9.2
+R09-63-Large Building Fire	7.3
+R09-65-Kindling Fire	45.6
+R09-66-Close Up Burning Fire	50.5
+R09-67-Small Crackling Fire	28.0
+R09-68-Slightly Muffled Fire	40.0
+R09-70-Building on Fire	42.7
+R09-72-Lighting of Torch	51.7
+R09-73-Campfire Crackle	6.0
+R09-74-Fire Torch	38.6
+R24-12-Fire Burning	33.0
+R27-25-Large Fire Burning	59.6
+R27-33-Torch Pulled Back and Forth	18.4
+R27-34-Fuse Burning	23.3
+R28-02-Large Fire Burning	11.8
+R28-08-Torch or Molotov Cocktail	31.8
+R30-09-Fires Burns Wood and Metal Crackling	73.3
+# Red_Library_Foley_Props_1
+R02-47-Metal Trash Can Foley	67.6
+R04-33-Wrapping Paper	6.8
+R05-29-Dishes and Wood Creaking	17.9
+R09-08-Chair with Metal Wheels	6.4
+R09-09-Creaky Wooden Slam	4.7
+R09-55-Struggle in Dirt	17.6
+R09-64-Pen or Tape Scratches	4.3
+R10-12-Heavy Leather and Wood Foley	14.7
+R10-52-Large Object Dragged on Ground	50.0
+R12-47-Hit or Hammer Wood	9.8
+R12-59-Saddle and Tack Foley	48.7
+R12-62-Bridle and Leather Foley	42.1
+R12-63-Sitting Down on Horse Saddle	5.1
+R15-04-Newspaper Being Opened	1.9
+R15-06-Hitting the Back of an Axel	14.7
+R15-80-Wooden Sticks	3.1
+R15-81-Metal Clanking Coins	4.0
+R15-86-Clinking and Bottle Down	6.2
+R16-12-Wooden Spoon and Bowl	31.5
+R16-13-Match Being Struck and Lit	13.7
+R16-37-Opening a Can	60.5
+R16-38-Drawers Open Shut	49.5
+R16-39-Handling Plastic Objects	27.1
+R16-40-Handling Plastic Objects	17.6
+R16-44-Metal Trash Cans	39.3
+R17-08-Bottles and Dishes	28.2
+R17-15-General Rustling	26.2
+R17-17-Drag and Crinkle	14.6
+R17-20-Rifling Through a Desk	38.3
+R17-24-Moving Small Object Around Room	4.6
+R17-26-Canvas Bag	41.3
+# Red_Library_Foley_Props_2
+R17-28-Dragging Objects Through Room	34.6
+R17-42-Paper Rattling	30.3
+R17-45-Wood Carving	22.4
+R17-48-Paper Crumpling	37.8
+R17-54-Turning Magazine Pages	13.8
+R17-55-Small Object Falling	1.9
+R18-05-Put On and Take Off Coat	55.5
+R18-06-Straw or Brush Rattles and Crackles	24.5
+R18-13-Heavy Clothing Movement in Room	39.6
+R18-14-Heavy Clothing Movement in Room	25.6
+R18-29-Scrub with Brush and Water	19.8
+R18-33-Drag Wood Box on Wood Floor	23.9
+R18-34-Drag Body Across Floor	20.3
+R18-35-Drag Body Across Floor	3.2
+R18-36-Scrub with Stiff Brush	50.8
+R18-38-Move and Scrape Large Wood	33.9
+R18-40-Scrape or Sweep Wood Surface	28.3
+R18-41-Push Broom, Dirty Floor	23.1
+R18-47-Drag Large Object Over Wood	8.6
+R18-58-Crumple Heavy Paper	12.9
+R19-09-Putting Objects onto Wooden Table	31.2
+R19-10-Sheet of Paper Movement and Crumple	23.1
+R19-11-Set Cup Down on Table	15.8
+R19-20-Much Movement in Dirt	7.8
+R19-22-Men or Horses Walk By	9.4
+R19-36-Chopping with Knife	24.3
+R21-40a-Bed or Chair Movement	17.6
+R21-42-Heavy Fabric Rustling	19.8
+R21-44-Bureau Drawer	26.4
+R22-29-Wood Sticks - Foley	72.5
+R22-30-Foley Chop Wood	34.9
+R22-32-Chop and Smash Wood Objects	31.6
+R22-34-Light Wood Creaks	28.8
+# Red_Library_Foley_Props_3
+R15-08-Noisy Metal Item Dropping	34.0
+R22-36-Bang on Wooden Table	140.9
+R22-37-Wooden Drawer Slide and Close	14.4
+R22-38-Crush Leaves and Twigs	18.6
+R22-39-Big Ratchet in Large Room	30.0
+R22-41-Whittle Wood with Knife	22.1
+R22-42-Moving Wood Objects in Room	24.9
+R22-43-Small Wood Drawer Close	18.5
+R22-45-Big Wood Creaks	95.0
+R23-03-Wood and Crickets	5.7
+R23-18-Movement on Dirt	21.6
+R23-26-Sawing Sound	3.1
+R24-18-Tent or Tarp Whoosh	18.9
+R25-12-Large Plucked Bow on Wood	65.6
+R25-13-Pluck Rubber Band	37.8
+R25-14-Pluck Big Rubber Band	95.0
+R25-15-Pluck Giant Rubber Band	57.9
+R25-16-Strum Large Rubber Band	8.6
+R25-17-Strum Many Rubber Bands	69.1
+R26-06-Large Wood Object Put onto Wood Floor	82.2
+R26-07-Large Wooden Object Dragged on Wood Floor	102.8
+R26-10-Shaking Heavy Cloth	94.8
+# Red_Library_Foley_Props_4
+R04-31-Popping Balloons	8.1
+R04-32-Wood Sticks Break	4.8
+R04-38-Crackling and Crunching	11.4
+R09-69-Finger Snapping	8.7
+R17-43-Card Game	60.6
+R17-44-Pool Game	23.0
+R17-46-Pool Cues	13.3
+R17-58-Money Down at a Poker Game	15.0
+R20-12-Paper Rips	15.6
+R21-39-Nut Shells Breaking	107.4
+R22-35-Wood Foley - Hollow Flat Surface	108.5
+R26-18-Foley Horse Hooves Walking	177.8
+R26-19-Foley Chains	113.6
+R26-20-Foley Saddle Leather and Chains	31.4
+R26-22-Hitting Objects on Stone Wall with Breakage	63.2
+R26-23-Smashing Wood on Wall	24.7
+R27-04-Knives Hit and Slide	52.3
+R27-05-Foley Hits - Leather Wood Metal	17.5
+R27-08-Snap and Break Large Stick or Limb	16.4
+R27-09-Sticks or Bones Break	6.2
+# Red_Library_Foley_Props_5
+R27-13-Creak Open and Boxes Fall	71.6
+R27-14-Break Sticks and Twigs	35.3
+R27-30-Drop Heavy Saddle onto Wagon	14.9
+R27-31-Bag of Treasure Moves or Spills	6.9
+R27-32-Heavy Cloth Fluttering or Torch	30.6
+R27-41-Metal Gear Rattles on Army	11.3
+R27-43-Metal Gear Rattles on Army	30.6
+R27-44-Wood Paddles Pounding	18.2
+R28-32-Bottles Moving on Wood Surface	36.8
+R29-08-Small Metal Objects on Metal Tray	16.1
+R29-30-Breaking Wooden Poles	54.8
+R30-08-Big Wooden Scrape and Quick Movement	17.8
+R30-19-Foley Bird Flight with Cloth	29.0
+R30-23-Pour Liquid from Bottle to Glass	20.8
+R30-41-Pull Corks Out of Bottle	10.9
+# Red_Library_Footsteps_1
+R09-31-Woman walking and Door	19.2
+R10-05-Footsteps on Hard Tile Floor	31.0
+R10-06-Dance Steps	16.9
+R10-07-Variety of Light and Heavy Steps	15.9
+R10-08-Walking Outside on Gravel	15.0
+R10-09-Heavy Boots on Wooden Floor	30.8
+R10-10-Sliding Steps on Gravel	37.4
+R10-14-Quick Steps on Wooden Floor	14.2
+R10-15-Man Walking Up Stairs and Running	16.0
+R10-16-High Heels on Wooden Floor	24.5
+R10-17-Running On Gravel	14.6
+R10-18-Steady Jog on Dirt	17.1
+R10-19-High Heels on Tile Floor	27.2
+R10-20-Rustling and Crackling	5.5
+R10-21-Walking with Boots on Wooden Floor	8.1
+R10-22-Shoes on Tile Floor	52.9
+R10-23-Steady Leather Shoe	99.2
+R10-24-Footsteps on Wooden Floor	7.9
+R10-25-Steady Light Steps	31.0
+R10-26-Slow Footsteps on Tile and Wooden Floor	14.7
+# Red_Library_Footsteps_2
+R10-27-Boots with Spurs	32.4
+R10-28-Door Closing and High Heels	20.0
+R10-29-Footsteps in a Tunnel	46.4
+R10-30-Running in Heels	37.4
+R10-31-Walking in Water	29.0
+R10-32-Medium Pace High Heels	11.2
+R10-33-Running By on Tile or Wooden Floor	14.4
+R10-34-Walking and Running with Door Slam	9.0
+R10-35-Footsteps in Deep Snow	63.8
+R10-36-Quick Steps on Gravel and Concrete	26.0
+R10-37-Creaking Footsteps with Shoe Squeak	27.0
+R10-38-Shoes Scraping on Hard Surface	20.3
+R10-39-Outdoor Footsteps	25.1
+R10-40-Muffled Running or Jogging	21.6
+R10-41-Walking Quickly Up Creaky Stairs	31.8
+R10-42-Muffled Steps on Floor or Stairs	30.6
+R10-43-Footsteps on Hard Hollow Floor	16.2
+R10-44-Footsteps in Leaves	66.1
+R10-45-Footsteps in Snow or Outdoor Terrain	48.3
+R10-46-Running in Water	12.4
+R10-47-Running In from Distance	32.1
+R10-48-Light but Quick Steps on Ground	7.4
+R10-49-Heavy Steady Steps	4.6
+R10-50-Footsteps On Hard Stone	34.9
+R10-51-Interior Footsteps	44.0
+R10-53-Slow Deliberate Footsteps	37.9
+R10-54-Sliding Footsteps	64.5
+R10-55-Slow Confident Footsteps	35.4
+R10-56-Footsteps on Metal Staircase	7.4
+R10-57-Footsteps on Short Flight of Stairs	11.2
+R10-58-Running Up and Down Stairs	16.2
+# Red_Library_Footsteps_3
+R11-01-Footsteps on Gravel	94.3
+R11-02-Running Up and Down Wooden Stairs	17.7
+R11-03-Walking on Gravel	21.4
+R11-04-Movement in a Room	47.8
+R11-05-Walking Outside	12.5
+R11-06-Walking Slowly Outside	22.1
+R11-07-Walking at a Medium Pace	32.2
+R11-08-Running on a Tile or Wooden Floor	16.8
+R11-09-Jogging Outside	26.2
+R11-11-Running on Dirt	10.6
+R11-13-Walking Quickly on Sidewalk	16.9
+R11-14-Walking Up Close with Boots	19.2
+R11-15-Multiple People Running	40.0
+R11-16-Rummaging Through a Room	64.0
+R11-17-Multiple People Walking on Floor	9.3
+R11-18-Multiple People Running on Sidewalk	3.8
+R11-19-Army Marching Steadily	41.6
+R11-21-People Running on Hard Floor	31.3
+R11-22-Uneven Footsteps on Dirt	10.1
+R11-23-Group Running Through Tunnel	28.3
+R11-24-People Running Heavily	13.6
+R11-26-Walking on Various Surfaces	48.7
+R11-27-Person Walking Outside with Birds	46.2
+R11-28-Shuffling Shoes and Stairs	21.4
+R11-29-Group of Men Walking and Running	44.0
+R11-30-Men Running Together	25.6
+R11-31-Indistinct Walking Sounds	35.4
+R11-32-Several Women Walking in Heels	64.1
+R11-33-Man Walking Around Room Opening and Closing Doors	44.8
+R11-34-Slow Deliberate Steps	51.0
+# Red_Library_Footsteps_4
+R11-35-High Heels on Two Surfaces	53.7
+R11-36-Shuffling Shoes with a Click	33.7
+R11-37-Lazy Walking	26.4
+R11-38-People Walking Up Stairwell	71.7
+R11-39-Running in High Heels	13.4
+R11-41-Walking Up Metal Stairs	28.3
+R11-42-Careful Steps Up Stairs	12.3
+R11-47-Footsteps and Metal Bucket Drop	25.1
+R15-76-Person Walking Up Stairs and Running	30.2
+R16-15-Army Marching	35.3
+R16-16-Small Platoon Marching	42.4
+R16-28-Footsteps and Men Talking	15.3
+R17-11-Walking on Gravel	41.6
+R17-16-General Movement	46.0
+R17-19-Walking Around a Room	40.6
+R17-22-Cowboy or Soldier Walking	22.5
+R17-23-Clicks Clanks	3.8
+R17-25-Dragging and Sliding	40.0
+R18-15-Fast Varying Footsteps in Room	8.7
+R19-07-Footsteps on wood with Leather	42.3
+R19-18-Footsteps on Gravel Path	10.0
+R19-19-Slow Footsteps Deep Dirt	24.5
+R20-06-Crowd Walks on Sidewalk	20.2
+R22-31-Footsteps Wood Floor with Creaks	25.8
+R23-64-Wagon and Soldiers Marching	42.6
+R24-02-Men Moving Forward with Equipment	22.9
+R25-21-Muddy Footsteps with Bridle Rattles	35.0
+R26-12-Many People Run then Walk on Hard Surface	35.9
+R27-40-March on Gravel Road	41.6
+R27-45-Footsteps on Hard Surface	15.2
+R27-46-Many Run By on Dirty Floor	26.9
+R30-17-Slow Hard Footsteps in Small Room	48.5
+# Red_Library_Guns_Artillery
+R02-21-Missile Whistle and Explosion	4.0
+R12-02-Large Explosions	63.5
+R12-07-Artillery Single Shots	10.4
+R12-11-Artillery Explosion Sequence	30.2
+R12-12-Large Gun in Metal Bunker	6.0
+R12-14-Artillery Explosions	11.9
+R12-15-75mm Gun Sequence	17.7
+R12-19-Intense Artillery Fire	49.8
+R12-20-Large Rhythmic Artillery Gun	68.9
+R12-28-Cannon Shot and Whistling	8.4
+R12-31-Artillery Guns Firing	46.6
+R12-33-Large Automatic Artillery	5.2
+R12-35-105mm Howitzer in Battle	22.4
+R12-36-155mm Howitzer Fires	41.0
+R12-37-75mm Gun Firing	19.6
+R12-38-Large Artillery Gun	9.6
+R12-39-Large Gun Fires with Explosion	13.5
+R12-40-Safety Narrator and Explosion	12.1
+R18-04-Artillery Shells Fly Overhead	8.9
+R30-03-Artillery Gun Sequence	21.6
+R30-04-Large Guns Fire Shells Explode	24.5
+R30-05-Large and Small Guns Firing	25.6
+R30-11-Large Guns Heard from Inside Building	32.0
+# Red_Library_Guns_Machine
+R11-49-Machine Gun with Reverb	3.8
+R12-01-Large Machine Gun	156.3
+R12-04-Browning Machine Gun	12.0
+R12-05-Machine Guns	12.1
+R12-06-Machine Gun Single Shots	14.1
+R12-10-Large Machine Gun	72.5
+R12-13-Chaotic Machine Gun	10.0
+R12-16-Military Machine Gun	17.9
+R12-17-Machine Gun Battle	34.8
+R12-18-Machine Gun Bursts	33.1
+R12-22-Classic Machine Gun	4.2
+R30-20-Classic Slow Machine Gun	19.1
+R30-31-Old Machine Gun Without Ambience	22.8
+R30-43-Rapid-Fire Machine Gun	36.3
+# Red_Library_Guns_Misc
+R09-71-Rapid Gun Shots	6.1
+R11-48-Shotgun Blast	6.2
+R11-50-Cocking Rifle	15.2
+R11-51-Loud Gun Blasts with Ricochet	21.1
+R11-52-Shot Blasts	18.0
+R11-57-Shotgun Blast	7.8
+R11-58-Loud Shotgun Blasts	9.8
+R11-59-Rifle Shot	4.6
+R12-08-Classic Western Rifle	14.5
+R12-09-Rifle Shots, Natural Reverb	54.9
+R12-23-Sharp Pistol File with Reverb	11.6
+R12-24-Rifle Cocking, Close	3.0
+R12-25-Rifle Cocking	1.3
+R12-26-Guns Cocking	16.8
+R12-29-Gun Shot through Window	2.7
+R12-32-Gun Movement in Room	11.2
+R18-09-Big Western Ricochets	11.3
+R18-10-Classic Western Ricochets	55.2
+R22-09-Big Urban Gun Battle	40.8
+R23-27-Rifle Blast	4.6
+R28-34-Heavy Constant Western Gunfire	68.6
+R28-36-Handling and Rattling Rifle	26.0
+R28-39-Classic Western Shooting Battle	18.8
+R28-40-Gun Sweetener Bursts of Noise	6.3
+R30-11a-Distorted Small Arms Fire	43.2
+R30-21-Pistol or Rifle Single Shots	16.0
+R30-27-Distorted indoor Gunshots	17.9
+# Red_Library_Impacts
+R19-29-Banging, Open and Close Large Metal Door	5.3
+R27-18-Axe Hits Wood Door	21.1
+R28-55-Thumps on Large Hollow Wooden Surface	15.6
+R28-56-Sand Bags Dropped onto Wood Floor	13.2
+R29-27-Short Impact Sweeteners	16.8
+# Red_Library_Machines_1
+R03-30-Large Factory Machines Starts, Works, Stops	22.3
+R03-44-Lawnmower or other Gas Engine Machine	29.6
+R03-49-Constant Gas Engine Noise	9.9
+R04-58-Squeaky Metal Machine	18.2
+R05-09-Squeaky Metal Wheels in Busy Space	7.4
+R09-32-Clanking and Rolling	71.2
+R10-13-Bouncing on Squeaky Bed	51.1
+R11-43-Pumping Water from Basin	30.4
+R11-44-Radiation Geiger Counter	10.5
+R12-51-Steady Motor Running	17.6
+R16-23-Construction Motor Running	27.0
+R16-26-Water Pump	28.8
+R16-45-Vacuum Cleaner	30.8
+R16-46-Vacuum Running	23.2
+R16-47-Vacuum Running Closer	33.8
+R16-52-Engine Sputtering	36.5
+R16-55-Outdoor Small Gas Engine	43.4
+R16-58-Metal Sweeping Squeak	2.3
+# Red_Library_Machines_2
+R17-02-Old Office Machines	52.5
+R17-37-Rhythmic Machine	9.1
+R17-53-Steady Machine with Hum	8.1
+R18-18-Chair with Little Wheels Rattles	44.5
+R18-19-Fishing Reel Spins	6.8
+R18-21-Rhythmic Wooden Machine Clicks and Slides	19.8
+R18-26-Open and Close Latches on Wooden Case	69.3
+R18-32-Distant Machine in Factory	30.4
+R18-39-Wood Chair or Cart Rattles	6.5
+R18-44-Wheels Squeak on Chair or Cart	58.6
+R18-46-Cabinet Door Squeaks	68.3
+R18-52-Rhythmic Wooden Machine Clicks	17.2
+R19-49-Old Tape Recorder On and Off	78.6
+R20-11-Machine with Squeaking Metal Wheels	18.8
+R20-16-Mechanical Clock Tick-Tocks	41.5
+R21-36-Vari-Speed Motor	26.1
+R23-20-Scuba Diver	14.2
+R23-47-Zipper being Zipped	3.8
+R28-22-Small Clock Ticking	30.7
+R28-23-Clock Ticking	43.9
+R29-06-Mechanical Machine Constant High-Speed Running	45.5
+R29-07-Mechanical Machine Start Up	9.4
+R29-15-Huge Industrial Machine or Tram	18.5
+R29-19-Conveyor Belt with Workers or Large Machine	62.9
+R30-10-Fire Extinguisher Blasts into Metal Bin	28.8
+# Red_Library_Metal
+R04-50-Metal Scraping	7.3
+R08-55-Metal Clanks	9.1
+R09-22-Metal Banging and Clanging	31.8
+R15-05-Clanging Metal	2.9
+R15-07-Metal Clangs and Hollow Hits	35.4
+R15-22-Metal Clanging and Squeaking	11.3
+R16-29-Squeaky Wheel	22.4
+R16-30-Large Metal Squeak	8.2
+R16-31-Metal Clank and Ring	2.0
+R16-33-Chains Dragging	21.9
+R16-34-Banging Metal Pipe	16.2
+R16-35-Metal Thump	4.9
+R16-36-Screwdriver on Metal	26.2
+R16-42-Metal Scraping and Screeching	55.8
+R16-43-Metal Rattling and Dragging	47.1
+R17-13-Horse Tack	23.2
+R17-14-Jingling Metal	20.0
+R19-46-Wood Hitting Metal Clang	26.4
+R26-14-Hitting Metal with Wood.	19.6
+R27-37-Metal Clanks and Hits	28.0
+R27-39-Metal Clanks and Hits	20.0
+# Red_Library_Motorcycles
+R03-16-Mount Motorbike, Start, Rev Engine	14.1
+R16-19-Motorcycle Run By	25.3
+R16-48-Motorcycle Approaching	16.8
+R16-49-Motorcycle In and Stop	13.6
+R16-50-Motorcycle Approaching from Distance	24.2
+R16-51-Large Motorcycle Running	17.6
+R16-61-Small Motorbike	7.5
+R16-62-Small Motorbike Revving	4.0
+# Red_Library_Music
+R04-30-Music Box	19.3
+R05-02-Gong Hit	16.6
+R05-03-Chinese Gong Crescendo	33.2
+R05-28-Optical Noise	7.9
+R05-34-Accordion Tune	37.3
+R16-11-Snare Drum Roll	12.4
+R17-05-Bad Saxophone	42.2
+R17-06-Accordion Tunes	80.3
+R17-07-Snare Drum	42.9
+R18-17-Fast Bongo Drum	53.3
+R18-53-Automated Optical ID Tag	8.2
+R19-54-Mystery Violin Music	16.0
+R21-46-Strumming Piano Strings	47.0
+# Red_Library_Nature_Rain
+R10-04-Heavy Rain and Wind	103.9
+R22-13-Classic Thunder Strike	27.7
+R22-16-Rain on Hard Surface	28.8
+R22-17-Smooth Rain on Roof	10.0
+R22-18-Hard Driving Rain on Pavement	8.3
+R22-21-Rain on Hard Surface	26.2
+R22-22-Rain Falls on Wet Surface	15.7
+R22-23-Rain Falls Hard on Cement	14.5
+R22-25-General Rain	9.0
+R22-26-Interior with Rain on Roof	10.4
+R22-33-Tree Falls and Hits Ground	25.4
+R22-44-Tree Falls and Hits Ground	27.7
+R23-31-Heavy Rain or Water Running	17.0
+R23-32-Rain Downpour	29.6
+R23-33-Raining from Inside	12.3
+R23-34-Raining on Ground	5.7
+R23-35-Rain with Wind	46.0
+R27-29-Good Heavy Rumble	173.8
+R30-24-Rain on Roof and Concrete	86.2
+R30-25-Strange Rain into Water	60.1
+R30-25a-Steady Heavy Rain	46.0
+R30-28-Classic Thunder Clap	10.4
+R30-29-Classic Thunder Clap	8.3
+R30-30-Classic Thunder Clap	13.9
+# Red_Library_Nature_Wind
+R03-03-Cold Wind on Ship	26.8
+R21-38-Good Mechanical Wind	61.3
+R22-11-Blustery Wind Loop	48.6
+R22-12-Eerie Whistling Wind	16.7
+R22-14-Classic Whistling Wind	34.2
+R22-15-Noisy Dull Wind	43.8
+R22-19-Burst of Whistling Wind	11.4
+R22-20-Whistling Wind Level Varies	16.3
+R27-27-Blustery Whistling Wind	44.4
+R27-28-Big Cold Winter Wind	68.7
+# Red_Library_Sci-Fi
+R02-19-Ray Gun and Explosion	3.0
+R02-49-Space Ship Oscillation	64.2
+R04-37-Animal Sounds with Heavy Reverb	32.1
+R04-52-Sci-Fi Oscillation	20.4
+R04-53-Alien Landscape	82.8
+R04-56-Synthesized Wave	41.8
+R15-53-Blood Sucking	21.6
+R17-04-Delayed Feedback	9.4
+R18-02-Metal Drag for Fantasy	12.5
+R19-15-Fantasy Tones with Reverb	13.3
+R20-48-Noise Slows to Full Stop	4.0
+R21-41-Electric Light Hum	61.5
+R29-58-Huge Drum or Fantasy Footsteps.	29.3
+# Red_Library_Sirens
+R16-18-Vehicles Driving and Police Sirens	24.0
+R18-27-Classic Emergency Siren	24.6
+R18-42-Emergency Vehicle Arrives	30.0
+R18-43-Siren Recorded in Studio	18.5
+R18-45-European Siren	3.7
+R18-55-Two Vehicles Arrive with Sirens	19.3
+R18-56-Sirens and Motorcycle Pass By	10.8
+R18-57-Sirens and Motorcycles Moving	25.0
+# Red_Library_Sports
+R05-31-Fencing Practice	29.8
+R15-01-Golf Swings	38.7
+R18-60-Shoes Squeak on Athletic Court	9.0
+R19-30-Bowling Alley	27.7
+R19-32-Golf Swings	28.4
+R19-33-Golf Club Swings and Hits	32.4
+R19-34-Golf Crowd Applauds	16.8
+R25-10-Ping Pong Match	45.0
+R29-46-Men Yell and Cheer at Sporting Event	28.4
+# Red_Library_Tools
+R08-57-Digging with Shovel	34.7
+R15-09-Axe Hits	36.1
+R15-10-Chopping Wood	25.4
+R15-11-Axe Thuds	12.4
+R17-56-Metal Shovel	37.6
+R18-01-Large Ratchet Turn and Spin	34.3
+R18-20-Small Electric Tool Buzzing	4.2
+R26-21-Metal Hand Tools on Stone	25.6
+R28-06-Cory Electric Knife Sharpener	22.0
+R28-41-Hammer Metal Stakes or Nails	49.2
+R28-57-Dig Tunnel with Pick and Shovel	45.1
+R29-01-Dig Tunnel with Pick and Shovel	12.0
+# Red_Library_Trains
+R05-08-Muffled Sound with Whistling	10.0
+R08-20-Subway Platform	13.0
+R16-20-Train Wheels Clacking	50.5
+R16-25-Train Running	13.6
+R17-32-Inside A Train	30.4
+R20-24-Diesel Train with Air Horn	67.2
+R20-25-Steam Train Radio Effect	90.0
+R20-32-Inside Steam Locomotive	25.6
+R20-33-Train Cars Coupling	9.7
+R20-40-Constant Steam Train	48.5
+R20-41-Locomotive Stops Hard with Steam	5.0
+R20-42-Steam Train Passes By with Voices	50.6
+R20-43-Diesel Train In and Stop	49.2
+R20-44-Steam Train Start and Away	153.5
+R20-45-Steam Train In and Stop	56.0
+R20-46-Train Wheels Clicking on Tracks	9.6
+R20-47-Interior of Moving Train	24.8
+R21-01-Train Passes at Crossing with Bell	87.3
+R21-02-Train Cars Roll By	36.5
+R21-04-Steam Train Approach and Stop	70.2
+R21-65-Unload Boxcar	10.8
+R29-12-Large Constant Train Moving By	32.2
+# Red_Library_Trucks
+R03-25-Old Truck Pulls Up to Dock Men Yell	23.0
+R03-26-Large Old Truck By	38.3
+R03-27-Large Old Truck By Closer	41.4
+R03-28-Large Old Truck By Fast	34.6
+R03-29-Large Truck Constant Engine	10.8
+R03-32-Old Truck Engine Working Hard	33.1
+R03-33-Large Old Truck In and Stop	25.4
+R04-28-Airplane Motor	25.8
+R05-19-Bus Sounds	14.7
+R05-32-Car or Bus Sound	6.3
+R16-21-Large Truck on Gravel	61.1
+R16-53-Truck Turning Onto Freeway	61.2
+R16-56-Loud Sputtering Engine with Squeaks	77.6
+R16-57-Large Truck Moves and Drags Metal	49.5
+R19-48-Old Large Truck Start Idle Out	97.0
+R20-30-Truck Drives in Low Gear	42.0
+# Red_Library_Voices_Children
+R15-26-Long Baby Cries	36.7
+R15-57-Child Crying	15.2
+R16-05-Children Laughing	15.7
+R21-13-Children Laugh	18.2
+R28-52-Baby Cries	15.6
+R28-53-Fussy Baby	9.8
+R28-54-One Year Old Baby Cries	33.5
+R29-41-Group of Children Playing	19.9
+R29-43-Group of Children Playing	17.6
+R29-44-Group of Children Play	28.5
+R29-45-Group of Children Playing	5.5
+# Red_Library_Voices_Men_1
+R15-24-Man Clearing Throat and Coughing	3.2
+R15-25-Man Coughing Once	3.6
+R15-30-Man Breathing Heavily	54.3
+R15-31-Man Growling and Grunting	9.7
+R15-32-Man Laughing Heartily	15.6
+R15-33-Man Out of Breath	9.1
+R15-34-Man Straining	13.5
+R15-35-Man Spitting	6.4
+R15-42-Man Sighing	109.8
+R15-46-Man Choking	32.3
+R15-49-Man Hyperventilating and Screaming	15.2
+R15-51-Man Sleeping Noisily	9.0
+R15-52-Man Breathing In and Out	12.0
+R15-56-Man Groaning in Sleep	17.3
+R15-61-Howling and Screaming	15.8
+R15-65-Native American Man Speaking	28.8
+R15-66-Native American Song with Drums and Yelling	6.7
+R21-06-Man Yell Foreign Language	20.7
+R21-08-Man Moans	11.9
+R21-09-Man Screams	11.5
+R21-11-Man Screams	13.2
+R21-12-Two Men Fight Grunts	16.8
+R21-14-Man Grunts and Struggles	37.9
+R21-18-Gruff Man Shouts to Horses.	26.1
+R21-19-Man Shout for Cattle Drive	15.1
+R21-21-Two Cowboys Whoop	7.9
+R21-22-Cowboy Shouts at Cattle	24.5
+R21-25-Man Yells Hold Up	22.8
+R21-26-Man Reciting Prayer	43.7
+R21-27-Man Whispers	38.7
+R21-28-Shaving Cream Commercial	16.5
+R21-29-Train Station Announcements	30.9
+R21-33-Man Sobs	16.0
+R21-52-Man Says Farewell and Good Luck	39.5
+# Red_Library_Voices_Men_2
+R16-04-Man Laughing	5.2
+R16-14-Man Yawns and Glass Crashes	22.2
+R18-48-Male Doctor Speaks	8.0
+R19-16-Male Grunts	10.0
+R19-23-Soldiers Cheer and Sing with Band	38.5
+R19-24-Men Cheer and Chant	18.2
+R19-25-Group of Men Sing Military or College Song	80.3
+R19-26-Group of Men Sing Military or College Song	40.6
+R24-03-Several Men Shouting Individually	11.7
+R26-08-Man Grunts and Strains	125.5
+R27-21-Medium Group Talk and Cheer	40.9
+R27-22-Medium Group Talk and Cheer	23.2
+R27-23-Man Grunts and Strains	108.7
+R28-31-Struggling and Men Shouting in Mandarin	25.6
+R28-33-Man Long and Short Yells	19.5
+R28-48-Scream Sweeteners	11.2
+R28-49-Soldiers Fight and Yell Mandarin	64.4
+R28-51-1940s Hollywood Japanese Soldiers Scream	47.6
+R30-42-Hopi Native American Voices	104.5
+# Red_Library_Voices_Mixed
+R15-28-Chewing Sounds	13.7
+R15-37-Fart Noises	21.1
+R15-39-Baby Crying with Female Voice in Background	47.2
+R15-45-Heart Beat	17.4
+R15-47-Heavy Breathing	7.6
+R15-58-Zombies Moaning	11.9
+R15-78-A Couple of Kisses	28.9
+R16-07-Woman Laughing and Group of Men Laughing	55.2
+R17-51-Man Breathing	23.0
+R27-19-Small Group Whisper and Laugh	29.2
+R28-47-Man and Woman Screaming	23.0
+R29-42-Soldiers Enter Village and Attack Citizens	50.1
+# Red_Library_Voices_Women
+R15-43-Woman Sobbing	70.5
+R15-44-Woman Crying Angrily	10.5
+R15-50-Woman Sobbing Up Close	4.6
+R15-54-Woman Out of Breath	8.1
+R15-55-Woman Breathing	11.4
+R15-75-Woman Talking Angrily	8.7
+R15-87-Young Woman Laughing	9.7
+R16-06-Woman Laughing	8.6
+R21-15-Female Fighting Grunts	27.9
+R21-20-Woman Speaking French	88.2
+R21-23-Airport Gate Announcement	9.6
+R21-24-Airport Gate Announcement	10.2
+R21-30-Woman Screams	50.1
+R21-31-Woman Moans	31.5
+R21-34-Woman Whimpers	93.2
+R28-45-Woman Screams in Rumbling Space	18.4
+R28-50-Young Women Speak Mandarin and Giggle	46.9
+# Red_Library_Wagons
+R04-55-Creaky Wagon	53.4
+R10-11-Wooden Mechanical Movement	9.1
+R11-20-Large Group Walking with Horses	42.4
+R12-53-Horse-drawn Wagon In and Out	48.7
+R18-03-Wood Wheels on Dirt Road	8.0
+R18-49-Horse-Drawn Wagon Drives By	21.9
+R18-54-Objects Rattle on Horse-Drawn Wagon	10.3
+R18-59-Objects Rattle on Horse-Drawn Wagon	15.0
+R21-54-Horse Pulls Wagon on Hard Ground	10.8
+R21-57-Wagon Pulled By Horses	20.7
+R21-58-Wagon Rolls on hard Ground	10.4
+R21-59-Wagon on Hard Surface	15.5
+R21-60-Wooden Wagon Driver Perspective	29.9
+R21-61-Wooden Wagon, Wooden Surface	24.8
+R21-63-Wooden Wagon Rattles and Rolls	16.0
+R21-64-Poor Wooden Wagon	10.2
+R21-66-Wooden Wagon Stops	7.9
+R22-01-Two Horses Pull Wagon	34.3
+R22-02-Metal Rattle Wood Rattle for Wagon	31.6
+R22-03-Wagon Rolls with Rattles	13.1
+R22-06-Horse and Wagon Pass By Hard Road	25.7
+R22-28-Wood and Metal Movement - Wagon or Room	37.9
+R23-65-Horses and Wagon	44.0
+R23-67-Large Wagon	30.6
+R23-68-Distant Wagon	8.0
+R24-19-Men Approaching in Wagon	34.0
+R26-09-Heavy Wood Cart Crosses Bridge	65.0
+R26-13-Chaotic Wagons and Horses	56.7
+R26-15-Horses and Wagons on Hard Surface	77.8
+R26-16-Horses and Wagons on Dirt	30.8
+R26-17-Horses and Wagons on Dirt	47.5
+R27-26-Wagon Roll Constant	9.9
+R28-01-Large Wood Wagon By	40.2
+R29-20-Wagon Moves Through Tall Gassy Field	22.6
+# Red_Library_Water_1
+R01-18-Animal Drinks Dripping Water Close Up	18.9
+R08-56-Man Choking on Water	16.1
+R09-77-Waves and Splashes	36.6
+R13-57-Heavy Water Gurgles	11.3
+R17-57-Water Bottle Pouring	26.6
+R18-22-Small Waves or Splashes	5.8
+R18-25-Heavy Running Stream	39.9
+R23-05-Water Running Underwater	14.7
+R23-06-Man Splashing	8.2
+R23-07-Fast Water Running	11.0
+R23-08-Splashing on Deck	11.3
+R23-09-Water Splashes	5.9
+R23-10-Water Splashes	17.2
+R23-11-Water Lapping Against Speed Boat	21.6
+R23-12-Men on Boat in Waves	22.9
+R23-13-Whales in Water	22.7
+R23-14-Waves Crashing at Beach	17.2
+R23-15-Several Water Splashes	9.8
+R23-16-Small Stream	9.6
+R23-17-River Running	13.1
+R23-19-Ocean Waves Crashing	17.8
+R23-21-Thunderous Waves	27.0
+R23-22-Water Poured from Bottle	17.1
+R23-23-Water in Bathtub	19.0
+# Red_Library_Water_2
+R23-24-Person Swimming	27.8
+R23-25-Water Splash	13.7
+R23-28-Fast Brook	63.3
+R23-29-Stream Running	14.5
+R23-30-Water Bubbling	128.4
+R23-36-Water Against Wooden Boat	24.3
+R23-37-Water and Squeaky Faucet	16.2
+R23-38-Oar Splash	3.3
+R23-39-Small Stream or River	22.4
+R23-40-Slow Waves	15.6
+R23-41-Water from Sink	7.3
+R23-42-Rowing or Rapids	13.7
+R23-43-Water Against Wood	48.5
+R23-45-Jumping Into Water	8.6
+R23-46-Beach Waves	50.8
+R25-03-Four Big Ocean Waves	43.8
+R25-04-Blow Bubbles with Straw	12.1
+R27-10-Water Pours into Tub	28.6
+R27-11-Water Splash Into and Out of Tub.	54.8
+R27-12-Heavy Splashing in Water	74.2
+R29-21-Waterwheel - Falling Water Sprays	62.8
+R29-22-Waterwheel Turns and Splashes	12.8
+R29-23-Rhythmic Movement of Water	73.2
+R29-24-Hydraulic Mining - Water-Driven Machine	55.1
+R29-25-Pouring Water into Bottles	35.9
+# Red_Library_Weapons_Misc
+R01-03-Catapult Launch and Hit Target	3.9
+R01-04-Catapult Launch	34.6
+R11-56-Loud Repeated Blasts	23.7
+R12-27-Falling Bombs Whistle	12.7
+R21-43-Whip Cracks	21.2
+R24-10-Whip Cracks	15.7
+R24-20-Bombs Exploding	122.2
+# Red_Library_Weapons_Swords
+R16-27-Sword Unsheathed	14.1
+R19-42-Sword Fight - Long	73.3
+R19-43-Sword Fight	69.9
+R19-44-Sword Fight	70.0
+R19-45-Sword or Metal Objects hit Wood	37.3
+R19-47-Sword Fight with Movement and Footsteps	49.3
+R26-24-Drawing Sword from Sheath	25.7
+R26-25-Drawing Swords From Sheaths	46.3
+R26-26-Sword Fight	31.1
+R26-27-Sword Whooshes	21.8
+R26-28-Sword Whooshes	23.1
+R26-29-Sword Whooshes	22.4
+R26-30-Sword Stabs or Scrapes	25.5
+R26-31-Large Sword Whooshes	21.6
+R26-32-Single Sword Hits	34.9
+R26-33-Single Large Sword Hits	47.6
+R27-01-Large Sword Stab and Slide	29.3
+R27-02-Swords Taps and Hits Metal	31.6
+R27-03-Large Sword Rings	44.6
+R27-06-Draw Sword from Sheath	24.6
+R27-07-Sword Plunges and Retracts	107.6
+R28-04-Sword Hits ans Slides	52.7
+# SSE_Library_AIR
+BURST/AIRBrst_Carbon dioxide fire extinguisher; long blast_CS_USC	5.9
+BURST/AIRBrst_Carbon dioxide fire extinguisher_CS_USC	10.5
+BURST/AIRBrst_Steam or fire extinguisher blasts_CS_USC	27.3
+BURST/AIRBrst_Wacky comedy bit; steam spraying out of ears_CS_USC	7.0
+HISS/AIRHiss_Acetylene torch; light; then steady hiss_CS_USC	47.3
+HISS/AIRHiss_Air nozzle spraying this way and that_CS_USC	42.9
+# SSE_Library_AIRCRAFT
+HELICOPTER/AEROHeli_Helicopter fly by_CS_USC	30.8
+HELICOPTER/AEROHeli_Helicopter in; hover; land; take off_CS_USC	96.7
+PROP/AEROProp_L5 airplane flying in and passing close by_CS_USC	41.6
+PROP/AEROProp_Small fighter prop motor sputters; dive_CS_USC	33.2
+RADIO CONTROLLED/AERORadio_Gas powered model airplane flies until motor_CS_USC	50.2
+ROCKET/AERORckt_Atlas missile launch_CS_USC	65.3
+ROCKET/AERORckt_Multiple rocket takeoffs; amazing distortion;_CS_USC	34.4
+ROCKET/AERORckt_Small rocket launch_CS_USC	1.9
+ROCKET/AERORckt_Titan missile launch; long_CS_USC	140.0
+ROCKET/AERORckt_V2 rocket fires_CS_USC	42.0
+# SSE_Library_ALARMS
+BELL/ALRMBell_Old style fire alarm bell; hand cranked_CS_USC	22.8
+BELL/ALRMBell_Train crossing bell; very short loop; okay_CS_USC	1.7
+BUZZER/ALRMBuzr_Bell and buzzer alarm_CS_USC	31.1
+CLOCK/ALRMClok_Electric buzzer alarm clock_CS_USC	10.0
+CLOCK/ALRMClok_Mechanical alarm clock ringing; two different_CS_USC	28.4
+SIREN/ALRMSirn_Air raid siren_CS_USC	56.0
+SIREN/ALRMSirn_Distant siren_CS_USC	49.0
+SIREN/ALRMSirn_French police siren_CS_USC	46.3
+SIREN/ALRMSirn_Hand Cranked siren_CS_USC	56.9
+SIREN/ALRMSirn_Single air raid siren_CS_USC	46.5
+# SSE_Library_AMBIENCE
+AIR/AMBAir_Night noisy urban ambience; air only; interior_CS_USC	7.4
+AMUSEMENT/AMBAmus-COASTER_Crowd waiting for roller coaster_CS_USC	49.2
+AMUSEMENT/AMBAmus_Carnival Ambiance; mainly voices; barkers_CS_USC	44.4
+AMUSEMENT/AMBAmus_Wild & crazy drunken carnival crowd_CS_USC	21.3
+AMUSEMENT/AMBAmus_large agitated crowd in tent before performance_CS_USC	51.4
+CELEBRATION/AMBCele_New Year?s Eve party crowd; much laughter_CS_USC	44.3
+CONSTRUCTION/AMBCnst_Footsteps movement & hammering; reverberant_CS_USC	25.5
+FARM/AMBFarm_Barnyard bg_CS_USC	75.8
+HISTORICAL/AMBHist_Western street background with horses; wagons;_CS_USC	92.6
+HISTORICAL/AMBHist_Western town murmuring; wagons; movement_CS_USC	59.6
+HOSPITAL/AMBHosp_Doctor walla in operating room_CS_USC	15.4
+HOSPITAL/AMBHosp_Doctors talking in operating room; movement_CS_USC	38.0
+HOSPITAL/AMBHosp_Fussy baby throwing things hospital doctor_CS_USC	138.8
+HOSPITAL/AMBHosp_Small group hospital walla_CS_USC	75.4
+INDUSTRIAL/AMBInd-OIL FIELD_Oil field background_CS_USC	60.4
+INDUSTRIAL/AMBInd_Banging around in huge building; interior_CS_USC	125.3
+INDUSTRIAL/AMBInd_Busy factory floor; many voices_CS_USC	15.6
+INDUSTRIAL/AMBInd_Factory interior with large exhaust fan;_CS_USC	20.1
+INDUSTRIAL/AMBInd_General movement on factory or garage floor;_CS_USC	10.5
+INDUSTRIAL/AMBInd_General movement on factory or repair shop_CS_USC	41.1
+INDUSTRIAL/AMBInd_General movement on factory with metal hits_CS_USC	55.6
+INDUSTRIAL/AMBInd_Industrial interior; short; but can be looped_CS_USC	4.9
+INDUSTRIAL/AMBInd_Large industrial factory; much hammering_CS_USC	11.6
+INDUSTRIAL/AMBInd_Many footsteps in reverberant factory interior_CS_USC	40.0
+INDUSTRIAL/AMBInd_Television studio production set walla_CS_USC	67.5
+MARKET/AMBMrkt_Foreign country market; pig squeals_CS_USC	54.6
+MARKET/AMBMrkt_Street market in Marrakesh_CS_USC	103.5
+MISC/AMBMisc-WORKSHOP_Person in distance working with small tools_CS_USC	303.1
+NAUTICAL/AMBNaut_Water background; multiple ships? whistles_CS_USC	29.9
+OFFICE/AMBOffc_Manipulating small objects indoors; room_CS_USC	48.3
+OFFICE/AMBOffc_Movement in indoor space; office or waiting_CS_USC	13.7
+PRISON/AMBPrisn_Interior prison background; mostly fan noise_CS_USC	20.2
+PRISON/AMBPrisn_Prison mess hall; distant voices; reverberant_CS_USC	17.5
+PRISON/AMBPrisn_Prison riot exterior_CS_USC	49.1
+PROTEST/AMBPrtst-CAMPUS_Campus riot ; chanting; sirens ; booing_CS_USC	389.1
+PROTEST/AMBPrtst_Small group of black men react to arrest_CS_USC	25.1
+PUBLIC PLACE/AMBPubl_Courtroom murmur and mild surprise; multiple_CS_USC	37.8
+PUBLIC PLACE/AMBPubl_Crowd in courtroom booing with gavel hits;_CS_USC	14.7
+PUBLIC PLACE/AMBPubl_Crowd walla at outdoor farmers? market_CS_USC	79.4
+PUBLIC PLACE/AMBPubl_Hotel lobby; bg walla_CS_USC	53.5
+PUBLIC PLACE/AMBPubl_Large hotel lobby_CS_USC	22.5
+PUBLIC PLACE/AMBPubl_Low crowd murmur and bell ring_CS_USC	17.5
+PUBLIC PLACE/AMBPubl_Murmur outside a palace; crunchy dirt footsteps_CS_USC	8.7
+PUBLIC PLACE/AMBPubl_Police squad room murmur; big rude laugh_CS_USC	34.4
+PUBLIC PLACE/AMBPubl_Serious walla in government chamber_CS_USC	18.1
+RELIGIOUS/AMBRlgn_Church reactions 1_CS_USC	23.0
+RELIGIOUS/AMBRlgn_Church reactions 2_CS_USC	23.1
+RESIDENTIAL/AMBHome_Busy vintage traffic through city window_CS_USC	68.8
+RESTAURANT & BAR/AMBRest_Active bar walla; crazy drunken laughter_CS_USC	25.9
+RESTAURANT & BAR/AMBRest_Active bar walla; more drunks_CS_USC	28.3
+RESTAURANT & BAR/AMBRest_Banquet crowd walla; outdoors or large quiet_CS_USC	11.9
+RESTAURANT & BAR/AMBRest_Burlesque crowd reaction; Many yahoos_CS_USC	15.0
+RESTAURANT & BAR/AMBRest_Busy restaurant or bar walla; very noisy_CS_USC	45.4
+RESTAURANT & BAR/AMBRest_Cafe ambience; good walla_CS_USC	71.7
+RESTAURANT & BAR/AMBRest_Cantina murmur; Spanish walla_CS_USC	14.4
+RESTAURANT & BAR/AMBRest_Crowd in barroom_CS_USC	20.1
+RESTAURANT & BAR/AMBRest_Restaurant background walla and dishes_CS_USC	45.7
+RESTAURANT & BAR/AMBRest_Saloon; barroom; or indoor party walla; men_CS_USC	18.2
+SCHOOL/AMBSchl_High school students walla in hallway 1 w-Bell_CS_USC	257.3
+SCHOOL/AMBSchl_High school students walla in hallway 1_CS_USC	85.2
+SCHOOL/AMBSchl_High school students walla in hallway 2_CS_USC	137.1
+SCHOOL/AMBSchl_Kids play on school playground outdoors_CS_USC	143.3
+SCHOOL/AMBSchl_Kids playing tag; much running_CS_USC	55.7
+SCHOOL/AMBSchl_Murmur of kids entering s classroom with_CS_USC	10.1
+SCHOOL/AMBSchl_School yard noise; running; ball bouncing;_CS_USC	101.4
+SCIFI/AMBSci_Martian background from Batman TV series_CS_USC	22.7
+SCIFI/AMBSci_Scifi background from Batman TV series_CS_USC	26.8
+SCIFI/AMBSci_Warbling tone background from Batman TV series_CS_USC	24.1
+SEASIDE/AMBSea_Water background; urban noise in background_CS_USC	20.6
+SPORT/AMBSprt_Baseball walla from high in stands_CS_USC	45.4
+TRAFFIC/AMBTraf_Busy French traffic ambience; some voices_CS_USC	88.2
+TRAFFIC/AMBTraf_Distant BG city traffic_CS_USC	15.8
+TRAFFIC/AMBTraf_Distant traffic rumble_CS_USC	67.1
+TRAFFIC/AMBTraf_Heavy 1930s traffic_CS_USC	182.1
+TRAFFIC/AMBTraf_Light traffic on Sunset Blvd_CS_USC	81.8
+TRAFFIC/AMBTraf_Light traffic with a few streetcars; voices_CS_USC	81.9
+TROPICAL/AMBTrop_Jungle background 1_CS_USC	51.6
+TROPICAL/AMBTrop_Jungle background 2_CS_USC	64.0
+TROPICAL/AMBTrop_Jungle background 3_CS_USC	17.4
+TROPICAL/AMBTrop_Jungle background 4_CS_USC	51.6
+TROPICAL/AMBTrop_Night time jungle background_CS_USC	103.5
+TROPICAL/AMBTrop_Prehistoric bird background_CS_USC	25.0
+UNDERWATER/AMBUndwtr_Aqualung underwater_CS_USC	67.2
+UNDERWATER/AMBUndwtr_Underwater metal clanking_CS_USC	36.6
+WARFARE/AMBWar_Air raid background_CS_USC	49.1
+WARFARE/AMBWar_Barrage with many cannons_CS_USC	18.6
+WARFARE/AMBWar_Barrage with many many cannons_CS_USC	20.8
+WARFARE/AMBWar_Barrage with shell whines and heavy guns 1_CS_USC	60.6
+WARFARE/AMBWar_Barrage with shell whines and heavy guns 2_CS_USC	37.6
+WARFARE/AMBWar_Barrage with shell whines and heavy guns 3_CS_USC_USC	47.7
+WARFARE/AMBWar_Battle Background Bombardment_CS_USC	49.5
+WARFARE/AMBWar_Battle background with heavy bombardment_CS_USC	62.3
+WARFARE/AMBWar_Battle background; fairly close; bits strung_CHS_USC	24.6
+WARFARE/AMBWar_Battle background; fairly close_CS_USC	120.4
+WARFARE/AMBWar_Battle background; recorded close_CS_USC	40.8
+WARFARE/AMBWar_Battle background_CS_USC	60.5
+WARFARE/AMBWar_Battle backgrounds with shell whines and_CS_USC	79.4
+WARFARE/AMBWar_Battle effects; variety of machine guns_CS_USC	74.8
+WARFARE/AMBWar_Bombardment with light battle background;_CS_USC	108.8
+WARFARE/AMBWar_Bombardment; bombs only_CHS_USC	69.9
+WARFARE/AMBWar_Bombardment; close up_CS_USC	78.9
+WARFARE/AMBWar_Bombardment; sharp cannon blasts_CS_USC	32.4
+WARFARE/AMBWar_Distant pistol gun battle_CS_USC	32.7
+WARFARE/AMBWar_Hand to hand battle with yelling and armor_CS_USC	16.2
+WARFARE/AMBWar_Irate angry pirates boarding burning ship_CS_USC	55.6
+WARFARE/AMBWar_Medium battle background and bombardment_CS_USC	46.4
+WARFARE/AMBWar_On set production sound outdoor gunfire with_CS_USC	5.2
+WARFARE/AMBWar_Tank battle background_CS_USC	42.5
+WARFARE/AMBWar_Two bombs with bursts of machine gun fire_CHS_USC	26.9
+# SSE_Library_ANIMALS
+AQUATIC/ANMLAqua-WHALE_Whale spouting (not real); or small rocket_CS_USC	3.0
+AQUATIC/ANMLAqua_Seal barks and jumps into water; bird calls_CS_USC	41.1
+AQUATIC/ANMLAqua_Seal call and flipper claps_CS_USC	24.6
+CAT DOMESTIC/ANMLCat_Alley cat scuffles; yells; hits cans_CS_USC	31.4
+CAT DOMESTIC/ANMLCat_Vicious alley cat fight_CS_USC	17.2
+CAT WILD/ANMLWcat_Lion eating with a low growl_CS_USC	88.4
+CAT WILD/ANMLWcat_Lion growl & snarl_CS_USC	31.8
+CAT WILD/ANMLWcat_Lion growls & elephant trumpets in distance_CS_USC	27.5
+CAT WILD/ANMLWcat_Lion growls close up_CS_USC	13.2
+CAT WILD/ANMLWcat_Lion in the distance; jungle ambience_CS_USC	73.0
+CAT WILD/ANMLWcat_Lion roaring with light jungle background_CS_USC	38.9
+CAT WILD/ANMLWcat_Lion roars & snarls 1_CS_USC	22.5
+CAT WILD/ANMLWcat_Lion snarls & roars 2_CS_USC	33.0
+CAT WILD/ANMLWcat_Lion snarls & roars 3_CS_USC	13.2
+CAT WILD/ANMLWcat_Short lion roars_CS_USC	2.9
+CAT WILD/ANMLWcat_Two lions roaring; medium distance_CS_USC	40.4
+DOG WILD/ANMLWdog_Wolf howls with reverb_CS_USC	23.2
+DOG/ANMLDog_Distant dogs barking; growling; whimpering_CS_USC	111.2
+DOG/ANMLDog_Dog barking fast; calling attention to something_CS_USC	86.2
+DOG/ANMLDog_Dog barking viciously_CS_USC	44.0
+DOG/ANMLDog_Dog barks; growls; whines_CS_USC	97.7
+DOG/ANMLDog_Dog whines & barks_CS_USC	67.2
+DOG/ANMLDog_Dog whines; whimpers; snarls_CS_USC	26.5
+DOG/ANMLDog_Interior dog barking_CS_USC	18.6
+DOG/ANMLDog_Interior dogs barking_CS_USC	18.3
+FARM/ANMLFarm_Billy Goat calls_CS_USC	48.9
+FARM/ANMLFarm_Donkey braying_CS_USC	9.6
+FARM/ANMLFarm_Donkey in barn_CS_USC	24.3
+FARM/ANMLFarm_Goat calls_CS_USC	16.1
+FARM/ANMLFarm_Goat with bells calls out_CS_USC	49.4
+FARM/ANMLFarm_Sheep bleating and walking with bells ringing_CS_USC	53.2
+FARM/ANMLFarm_Sheep calling_CS_USC	9.4
+FARM/ANMLFarm_Single goat calling out_CS_USC	56.7
+HORSE/ANMLHors_Classic horse whinny_CS_USC	10.3
+HORSE/ANMLHors_Excited horse whinny; strange squealing;_CS_USC	11.9
+HORSE/ANMLHors_Foley horse gallops by; dirt_CS_USC	18.8
+HORSE/ANMLHors_Foley horse gallops in with bridle jingle;_CS_USC	14.2
+HORSE/ANMLHors_Horse trots in on hard dirt; stops; trotting_CS_USC	54.4
+HORSE/ANMLHors_Horse trots in stable; movement in background_CS_USC	43.6
+HORSE/ANMLHors_Int horse whinny; some distortion_CS_USC	10.1
+HORSE/ANMLHors_One horse fast in on dirt & mill; breathing_CS_USC	19.3
+INSECT/ANMLInsc_Bees swarming_CS_USC	33.8
+INSECT/ANMLInsc_Mosquito buzzing; not real_CS_USC	11.2
+MISC/ANMLMisc-FIGHT_Panther and wild boar fight_CS_USC	41.4
+PRIMATE/ANMLPrim_Chimpanzee Chatter_CS_USC	41.1
+PRIMATE/ANMLPrim_Chimpanzee Loud screams_CS_USC	3.8
+PRIMATE/ANMLPrim_Chimpanzee whimper and scream_CS_USC	12.0
+PRIMATE/ANMLPrim_Gibbon squeals_CS_USC	28.1
+PRIMATE/ANMLPrim_Group of baboons talking and screaming_CS_USC	33.5
+WILD/ANMLWild_Baby monkey and cheetah wrestling and playing_CS_USC	73.7
+WILD/ANMLWild_Bear and hyena fighting_CS_USC	25.6
+WILD/ANMLWild_Camel moaning in distance_CS_USC	56.1
+WILD/ANMLWild_Camels grunt and call; birds in bg_CS_USC	27.6
+WILD/ANMLWild_Elephant running by in dirt_CS_USC	16.9
+WILD/ANMLWild_Lion and hyena fighting_CS_USC	51.5
+WILD/ANMLWild_Porcupine puffing grunting & rattling quills_CS_USC	25.9
+# SSE_Library_ARCHIVED
+ADR/ADR_Comic battle cries and deaths in bad french_CS_USC	54.8
+ADR/ADR_Teens shouting doing adventure sports_CS_USC	39.5
+LOOP GROUP/LPGRP_Aerobics class whooping together at instructor_CS_USC	9.2
+LOOP GROUP/LPGRP_Girls yelling on roller coaster; voices only;_CS_USC	40.4
+# SSE_Library_BEEPS
+MEDICAL/BEEPMed_Cardiac arrest alarm (1 kHz square wave)_CS_USC	19.4
+# SSE_Library_BELLS
+DOORBELL/BELLDoor_Door bell; door chime (Columbia Pictures)_CHS_USC	3.3
+DOORBELL/BELLDoor_Electric bell; long & short rings; could_CS_USC	10.6
+HANDBELL/BELLHand_Glass bell; medium size_CS_USC	24.2
+LARGE/BELLLrg_Todd AO train bell_CS_USC	12.6
+MISC/BELLMisc-BOUY_Bell buoy_CS_USC	90.4
+MISC/BELLMisc-NAVY_Ship?s time bells_CS_USC	44.3
+MISC/BELLMisc-NAVY_Submarine signal bell_CS_USC	4.3
+MISC/BIRDMisc-WINGS_Bird wings flapping quickly; medium size_CS_USC	20.3
+# SSE_Library_BIRDS
+BIRD OF PREY/BIRDPrey_Eagle squawks & calls_CS_USC	40.8
+MISC/BIRDMisc-WINGS_Birds lightly flying and chirping_CS_USC	47.2
+MISC/BIRDMisc-WINGS_Goose wing flaps indoors; or indoor fight_CS_USC	10.2
+MISC/BIRDMisc_Raven scolding_CS_USC	46.0
+TROPICAL/BIRDTrop_Cockatoo screeches_CS_USC	5.8
+TROPICAL/BIRDTrop_McCaw parrot screams_CS_USC	4.1
+TROPICAL/BIRDTrop_Peacock calls_CS_USC	12.7
+TROPICAL/BIRDTrop_Screaming tropical birds_CS_USC	64.5
+# SSE_Library_BOATS
+BOW WASH/BOATWash_Excursion boat with water surges on bow;_CS_USC	27.7
+MECHANISM/BOATMech_Anchor drops over side of boat_CS_USC	13.6
+MILITARY/BOATMil_Navy ship classic danger whistle siren_CS_USC	20.5
+MISC/BOATMisc-CREAKS_Boat creaking; moving against dock_CS_USC	9.3
+MISC/BOATMisc-CREAKS_Boat creaking_CS_USC	11.8
+MISC/BOATMisc-CREAKS_Creak and roll of old sailing boat; closer;_CS_USC	4.6
+MISC/BOATMisc-CREAKS_Creak and roll of old sailing boat; motor_CS_USC	47.9
+SUBMARINE/BOATSub_Blowers & voices in maneuvering room of submarine_CS_USC	42.7
+SUBMARINE/BOATSub_Destroyer horn blasts warning for 5 inch_CS_USC	24.1
+SUBMARINE/BOATSub_Periscope up and down from inside submarine_CS_USC	11.5
+SUBMARINE/BOATSub_Sonar ping_CS_USC	2.8
+SUBMARINE/BOATSub_Sonar pings inside control room_CS_USC	47.8
+SUBMARINE/BOATSub_Submarine ballast release_CS_USC	7.2
+SUBMARINE/BOATSub_Submarine ballast tubes blowing out explosively;_CS_USC	39.1
+SUBMARINE/BOATSub_Submarine ballast tubes blowing out quickly;_CS_USC	8.9
+SUBMARINE/BOATSub_Submarine ballast tubes blowing out_CS_USC	22.9
+SUBMARINE/BOATSub_Submarine control room_CS_USC	44.7
+SUBMARINE/BOATSub_Submarine propeller under water_CS_USC	5.0
+SUBMARINE/BOATSub_Torpedo traveling underwater; popping prop_CS_USC	6.7
+UNDERWATER/BOATUndwtr_Submarine prop churning; surf or rushing_CS_USC	43.3
+# SSE_Library_BULLETS
+IMPACT/BLLTImpt_50 cal Browning machine gun bullet impacts_CS_USC	8.3
+IMPACT/BLLTImpt_Artillery bullets hitting nearby & overhead_CS_USC	5.4
+IMPACT/BLLTImpt_Bullets flying overhead and hitting objects_CS_USC	12.0
+IMPACT/BLLTImpt_Bullets hitting water_CS_USC	18.8
+IMPACT/BLLTImpt_Heavy ammunition bullets flying overhead_CS_USC	13.0
+IMPACT/BLLTImpt_On the receiving end of large guns firing_CS_USC	12.0
+IMPACT/BLLTImpt_Shooting gallery; hitting metal targets_CS_USC	35.3
+IMPACT/BLLTImpt_Shooting gallery_CS_USC	13.6
+RICOCHET/BLLTRico_Comedy ricochets (Warner Brothers)_CS_USC	31.1
+RICOCHET/BLLTRico_Machine gun ricochets_CS_USC	20.2
+RICOCHET/BLLTRico_Ricochets from Bonanza TV series_CS_USC	38.8
+RICOCHET/BLLTRico_Rifle ricochets_CS_USC	13.3
+SHELL/BLLTShel_Ejecting shells from 357 magnum pistol_CS_USC	25.3
+SHELL/BLLTShel_Loading cartridges into a rifle_CS_USC	16.9
+# SSE_Library_CARTOON
+BOING/TOONBoing_Large spring snaps with a twang_CS_USC	7.9
+IMPACT/TOONImpt-CARTOON_Silly cartoon face punches; boxing_CS_USC	16.3
+IMPACT/TOONImpt_Cartoon like karate effects_CS_USC	33.1
+MACHINE/TOONMach_Crazy machine sound from Warner Brothers;_CS_USC	3.8
+MACHINE/TOONMach_Goofy ratchet sound from Warner Brothers;_CS_USC	9.2
+POP/TOONPop_Comedy cartoon cork pop_CS_USC	1.1
+STRETCH/TOONStrch_Stretching bow or balloon_CS_USC	40.9
+VOCAL/TOONVox-FIGHT_Wild men growl and fight_CS_USC	31.7
+# SSE_Library_CERAMICS
+CRASH & DEBRIS/CERMCrsh_Pottery fall and breaks; several takes_CS_USC	17.7
+# SSE_Library_CHAINS
+MOVEMENT/CHAINMvmt_Chains moving on deck of ship; waves_CS_USC	17.9
+MOVEMENT/CHAINMvmt_Hitting chain with metal object; dragging_CS_USC	130.1
+MOVEMENT/CHAINMvmt_Rattling chains or spurs; high metal clinks_CS_USC	59.8
+# SSE_Library_CLOCKS
+CHIME/CLOCKChim_Table clock chiming; then alarm_CS_USC	62.5
+TICK/CLOCKTick_Bomb timing device; mechanical timer_CS_USC	30.3
+# SSE_Library_COMMUNICATIONS
+RADIO/COMRadio_Small transistor radio scanning the dial_CHS_USC	89.4
+RADIO/COMRadio_Weird electronic wind or radio interference_CS_USC	35.1
+STATIC/COMStatic_Shortwave radio with electrical noises &_CS_USC	11.9
+TELEMETRY/COMTelm_Intersteller radio interference_CS_USC	48.5
+TELEMETRY/COMTelm_Muffled Intersteller radio interference_CS_USC	8.3
+TELEMETRY/COMTelm_Teletype or printing machine_CS_USC	15.9
+TELEPHONE/COMTelph_Coin return from pay telephone_CS_USC	24.1
+TELEPHONE/COMTelph_Cranking an old style telephone; crank &_CS_USC	6.4
+TELEPHONE/COMTelph_Old fashioned wall phone crank and ring_CS_USC	28.7
+# SSE_Library_CREATURES
+AVIAN/CREAAvian_Creature scream (parrot_)_CS_USC	7.0
+AVIAN/CREAAvian_Giant fantasy bird wings flapping_CS_USC	4.7
+AVIAN/CREAAvian_Kookaburra bird reversed to make prehistoric_CS_USC	17.3
+AVIAN/CREAAvian_Prehistoric bird; clucking and excited chatter_CS_USC	38.3
+BEAST/CREABeast_Mythical beast groans and screams; lower_CS_USC	31.2
+BEAST/CREABeast_Mythical beast groans and screams_CS_USC	7.2
+BEAST/CREABeast_Young Mythical beast groans and screams_CS_USC	15.3
+DINOSAUR/CREADino_Large alligator growls; dinosaur or monster_CS_USC	7.8
+DINOSAUR/CREADino_Large alligator hiss; twice_CS_USC	26.6
+DINOSAUR/CREADino_Mastodon growls; dinosaur_CS_USC	7.9
+DINOSAUR/CREADino_Prehistoric alligator growl in distance;_CS_USC	13.6
+DINOSAUR/CREADino_Prehistoric lizard and alligator growl at_CS_USC	72.1
+DINOSAUR/CREADino_Prehistoric lizard; alligator; & growl fight;_CS_USC	121.5
+DRAGON/CREADrgn_Dragon screams (slowed horses_)_CS_USC	118.8
+DRAGON/CREADrgn_Dragon spits fire; breathy roar; gas jet_CS_USC	67.3
+DRAGON/CREADrgn_Dragon spits flame_CS_USC	20.4
+DRAGON/CREADrgn_Two dragons scream_CS_USC	20.2
+ETHEREAL/CREAEthr_Demon scream from Sinbad_CS_USC	61.4
+ETHEREAL/CREAEthr_Many demons scream for Sinbad; nested loops_CS_USC	62.6
+HUMANOID/CREAHmn-WEREWOLF_Tired painful panting of a werewolf_CS_USC	80.9
+HUMANOID/CREAHmn-WEREWOLF_Werewolf growls; grunts_CS_USC	37.6
+HUMANOID/CREAHmn-WEREWOLF_Werewolf; heavy breathing and growling_CS_USC	56.8
+HUMANOID/CREAHmn_Mutant whispering; deep & growling_CS_USC	21.4
+INSECTOID/CREAInsc_Synthesized space mosquitos_CS_USC	34.9
+MISC/CREAMisc-TREE_Giant tree groans_CS_USC	16.2
+MONSTER/CREAMnstr_Big Baby monster calls; closer_CS_USC	10.3
+MONSTER/CREAMnstr_Big baby monster calling out; dull; distant_CS_USC	18.2
+MONSTER/CREAMnstr_Cyclops fighting with dragon; monster growl_CS_USC	174.6
+MONSTER/CREAMnstr_Deep throated growls of a big cat slowed_CS_USC	52.6
+MONSTER/CREAMnstr_Elephant grunt and squeal slowed down to_CS_USC	37.2
+MONSTER/CREAMnstr_Giant monsters of dinosaurs fighting; indistinct;_CS_USC	19.1
+MONSTER/CREAMnstr_Half grown monster screaming_CS_USC	9.8
+MONSTER/CREAMnstr_Monster Growls and roars; slowed animal growl_CS_USC	101.0
+MONSTER/CREAMnstr_Monster breathing and heartbeat; mystery_CS_USC	26.5
+MONSTER/CREAMnstr_Panther growl slowed down to create a monster_CS_USC	43.5
+MONSTER/CREAMnstr_Small monster or bats screaming (from gulls_)_CS_USC	63.9
+# SSE_Library_CROWDS
+ANGRY/CRWDAngr_Angry crowd yells_CS_USC	58.1
+ANGRY/CRWDAngr_Angry lynch mob with some dialogue_CS_USC	34.7
+ANGRY/CRWDAngr_Angry voices of mob in distance_CS_USC	42.5
+ANGRY/CRWDAngr_Large group of kids yelling indoors; noisy_CS_USC	8.6
+ANGRY/CRWDAngr_Lynch mob in street fight_CS_USC	34.7
+ANGRY/CRWDAngr_Lynch mob yelling and breaking into jail;_CS_USC	22.6
+ANGRY/CRWDAngr_Lynch mob yelling and breaking into jail_CS_USC	26.3
+ANGRY/CRWDAngr_Lynching crowd of cowboys yelling_CS_USC	13.1
+ANGRY/CRWDAngr_Unhappy mob talking_CS_USC	33.0
+ANGRY/CRWDAngr_Young kids agitated yelling as if at a sporting_CS_USC	18.5
+ANGRY/CRWDAngr_Young kids at party; laughing; talking; watching_CS_USC	52.2
+ANGRY/CRWDAngr_Young kids playing in water sprinkler; crazy_CS_USC	31.0
+ANGRY/CRWDAngr_Young kids yelling as if at a sporting event_CS_USC	13.3
+BATTLE/CRWDBatl-SWORDS_Large crowd fighting indoors with swords_CS_USC	22.8
+BATTLE/CRWDBatl-SWORDS_Large crowd fighting outdoors with swords_CS_USC	16.9
+BATTLE/CRWDBatl_Crowd fights in large room_CS_USC	24.3
+BATTLE/CRWDBatl_Group of men yelling with sword fight clicking_CS_USC	24.2
+BATTLE/CRWDBatl_Sword fight clicking with groans_CS_USC	23.7
+CELEBRATION/CRWDCele_Large group of drunken men laughing wildly;_CS_USC	21.3
+CELEBRATION/CRWDCele_Large party crowd in large room_CS_USC	43.8
+CELEBRATION/CRWDCele_Medium party crowd in large living room_CS_USC	61.4
+CELEBRATION/CRWDCele_Mixed party crowd walla_CS_USC	27.9
+CELEBRATION/CRWDCele_Screaming happy party crowd_CS_USC	15.1
+CELEBRATION/CRWDCele_Wild party in large room; several people_CS_USC	20.9
+CHEERING/CRWDCheer_Bull fighting cheers_CS_USC	36.5
+CHEERING/CRWDCheer_Outdoor crowd reactions; cheering; very happy_CS_USC	51.4
+CHEERING/CRWDCheer_Small group men cheering; encouraging_CS_USC	17.7
+CHILDREN/CRWDChld_Children being entertained; much laughing_CS_USC	7.0
+CHILDREN/CRWDChld_Children laughing_CS_USC	17.7
+CHILDREN/CRWDChld_Happy children walla; short_CS_USC	9.0
+CHILDREN/CRWDChld_Kids react to baseball cheering disappointment_CS_USC	126.4
+CHILDREN/CRWDChld_Kids yelling ?yeah!?_CS_USC	4.0
+CHILDREN/CRWDChld_Large group of children cheer and yell at_CS_USC	28.8
+CHILDREN/CRWDChld_Large group of kids talk and laugh outside_CS_USC	41.5
+CHILDREN/CRWDChld_Small group of children laughing_CS_USC	31.1
+CHILDREN/CRWDChld_Small group of kids playing a marble game_CS_USC	15.0
+CHILDREN/CRWDChld_Young children walla at school or playground_CS_USC	60.0
+CONVERSATION/CRWDConv_Interior crowd walla; men & women; polite_CS_USC	37.0
+CONVERSATION/CRWDConv_Interior crowd walla; short loop_CS_USC	7.3
+CONVERSATION/CRWDConv_Large crowd; mostly men; talking without_CS_USC	40.8
+CONVERSATION/CRWDConv_Larger crowd walla; louder voices; big cocktail_CS_USC	28.9
+LAUGHTER/CRWDLaff_Polite crowd laughter; ?poor guy?; good bg;_CS_USC	23.3
+LAUGHTER/CRWDLaff_Small group laughing loudly indoors; several_CS_USC	27.0
+LOOP GROUP/CRWDLoop_Ad libs and whistles in ?Latin? strip joint_CS_USC	78.1
+MISC/AMBAmus-CROWD_Carnival crowd having fun_CS_USC	64.1
+MISC/CRWDMisc-MURMERING_Filtered auditorium crowd atmosphere; strange;_CS_USC	50.3
+MISC/CRWDMisc_Cowboy corral voices_CS_USC	8.3
+MISC/CRWDMisc_Cowboys yipping & collaring_CS_USC	21.0
+MISC/CRWDMisc_Large walla at outdoor picnic event_CS_USC	45.8
+MISC/CRWDWalla-CAFE_Light cafe background walla; could be party;_CS_USC	24.5
+PANIC/CRWDPanic_A few young women scream_CS_USC	4.5
+PANIC/CRWDPanic_Crowd in a speakeasy during a raid_CS_USC	45.6
+PANIC/CRWDPanic_Large group of adults and children panicking;_CS_USC	96.7
+PANIC/CRWDPanic_Medium distance panic crowd screams as it_CS_USC	15.4
+PANIC/CRWDPanic_Teenage girls excited and screaming indoors_CS_USC	13.2
+QUIET/CRWDQuiet_Courtroom pre trial murmuring_CS_USC	20.8
+REACTION/CRWDReac_?Chinese? crowd reacts to violence_CS_USC	69.1
+REACTION/CRWDReac_Crowd reactions; oohs; ahh; cheering; laughing;_CS_USC	115.1
+REACTION/CRWDReac_Horrified crowd reaction; exterior_CS_USC	13.3
+REACTION/CRWDReac_Large group of men cheer clap and whistle;_CS_USC	41.7
+SPORT/CRWDSprt_Baseball crowd yelling kill the umpire_CS_USC	22.2
+SPORT/CRWDSprt_Baseball crowd yells at umpire_CS_USC	21.4
+SPORT/CRWDSprt_Crowd at sporting event calls ?Charge? after_CS_USC	17.1
+SPORT/CRWDSprt_Crowd reacting to Little League game; indoors_CS_USC	53.9
+SPORT/CRWDSprt_Football cheers; huge excited crowd responds_CS_USC	159.4
+SPORT/CRWDSprt_Football crowd_CS_USC	171.8
+SPORT/CRWDSprt_Male crowd in barroom; very agitated; may_CS_USC	31.5
+SPORT/CRWDSprt_Unhappy baseball crowd_CS_USC	13.5
+SPORT/CRWDSprt_Women screaming; not panicked; sporting event_;_CS_USC	70.0
+WALLA/CRWDWalla_Crowd murmur at the scene of an accident;_CS_USC	14.5
+WALLA/CRWDWalla_Excited unhappy crowd walla_CS_USC	36.4
+WALLA/CRWDWalla_Good church picnic walla with some dishes;_CS_USC	32.6
+WALLA/CRWDWalla_Group of men murmur in indoor space; dice_CS_USC	59.5
+WALLA/CRWDWalla_Medium group walla; mostly ?foreign? sounds_CS_USC	25.4
+# SSE_Library_DESIGNED
+RUMBLE/DSGNRmbl_Background ominous rumble; loopable_CS_USC	7.0
+RUMBLE/DSGNRmbl_Low and ominous sound; gathering storm; Paramount_CS_USC	23.3
+SYNTHETIC/DSGNSynth_8 bit electronic sounds_CS_USC	64.0
+# SSE_Library_DESTRUCTION
+COLLAPSE/DESTRClpse_Mine tunnel collapsing; wooden beams_CS_USC	36.2
+COLLAPSE/DESTRClpse_Wall falls down from fire damage_CS_USC	16.8
+COLLAPSE/DESTRClpse_Wooden building collapses quickly_CS_USC	5.1
+CRASH & DEBRIS/DESTRCrsh_Big auto car crash with glass_CS_USC	4.2
+CRASH & DEBRIS/DESTRCrsh_Big heavy car crash_CS_USC	2.5
+CRASH & DEBRIS/DESTRCrsh_Cadillac car in; skids; rear ends car; bright_CS_USC	15.4
+CRASH & DEBRIS/DESTRCrsh_Car crash; car by; debris; interior; engine_CS_USC	45.4
+CRASH & DEBRIS/DESTRCrsh_Car crash; in; skids; speeds up; crash metal_CS_USC	35.8
+CRASH & DEBRIS/DESTRCrsh_Car crashes into big metal gate; moves away_CS_USC	11.1
+CRASH & DEBRIS/DESTRCrsh_Car dirt skid; hits metal rail; glass_CS_USC	9.0
+CRASH & DEBRIS/DESTRCrsh_Car drives fast; crash into a pile of tires_CS_USC	10.2
+CRASH & DEBRIS/DESTRCrsh_Car hits lumber pile_CS_USC	17.3
+CRASH & DEBRIS/DESTRCrsh_Car hits three news stands; good crunch_CS_USC	7.8
+CRASH & DEBRIS/DESTRCrsh_Car hits two phone booths; metal & glass_CS_USC	8.6
+CRASH & DEBRIS/DESTRCrsh_Car in and around corner with skids hits_CS_USC	14.5
+CRASH & DEBRIS/DESTRCrsh_Car in; breaks; hits trash can_CS_USC	3.5
+CRASH & DEBRIS/DESTRCrsh_Car in; jumps curb and stops; distant; distorted_CS_USC	10.3
+CRASH & DEBRIS/DESTRCrsh_Car in; long skid; pause & crashes_CS_USC	21.2
+CRASH & DEBRIS/DESTRCrsh_Car in; skids; crashes into tree_CS_USC	12.7
+CRASH & DEBRIS/DESTRCrsh_Car rolls down hill; crashing all the way_CS_USC	20.5
+CRASH & DEBRIS/DESTRCrsh_Car skid across vacant lot; down embankment_CS_USC	24.3
+CRASH & DEBRIS/DESTRCrsh_Car starts; revs; skids; crashes; skids;_CS_USC	29.8
+CRASH & DEBRIS/DESTRCrsh_Classic car crash with engine noise and skid_CS_USC	9.1
+CRASH & DEBRIS/DESTRCrsh_Continental enters with skid; big crash_CS_USC	25.2
+CRASH & DEBRIS/DESTRCrsh_Crash inside building; debris and water spraying_CS_USC	16.1
+CRASH & DEBRIS/DESTRCrsh_Crash inside building_CS_USC	4.1
+CRASH & DEBRIS/DESTRCrsh_Huge skid and good crash bits_CS_USC	11.4
+CRASH & DEBRIS/DESTRCrsh_Lincoln Mercury car hits a pile of parked_CS_USC	42.2
+CRASH & DEBRIS/DESTRCrsh_Misc crashes for earthquake; or general_CS_USC	34.6
+CRASH & DEBRIS/DESTRCrsh_Old rattling car crashes through wooden fence_CS_USC	7.8
+CRASH & DEBRIS/DESTRCrsh_Store display falls with big crash; extra_CS_USC	13.3
+CRASH & DEBRIS/DESTRCrsh_Two car crash with engine noise_CS_USC	10.6
+CRASH & DEBRIS/DESTRCrsh_Various side swipes and metallic crashes;_CS_USC	44.5
+CRASH & DEBRIS/DESTRCrsh_Wood and glass crash_CS_USC	4.5
+# SSE_Library_DIRT_SAND
+MISC/DIRTMisc_Digging with shovel; poking ground_CS_USC	5.7
+MOVEMENT/DIRTMvmt_Falling rock & dirt debris_CS_USC	28.6
+# SSE_Library_DOORS
+ELECTRIC/DOORElec_Electric garage door motor open & close_CHS_USC	31.5
+HARDWARE/DOORHdwr_Short door latch_CS_USC	0.7
+METAL/DOORMetl_Elevator doors or large metal cabinet; latches_CS_USC	21.2
+PRISON/DOORPrisn_Jail door squeak; could be other large door_CS_USC	19.3
+PRISON/DOORPrisn_Shaking prison cell door; or other metal_CS_USC	12.2
+SLIDING/DOORSlid_Sliding boxcar door; could be any sliding_CHS_USC	8.3
+SLIDING/DOORSlid_Sliding wooden door; open close & lock_CS_USC	18.8
+SLIDING/DOORSlid_Sliding wooden door_CHS_USC	7.3
+WOOD/DOORWood_Large wooden door opens slowly with extreme_CHS_USC	81.5
+WOOD/DOORWood_Large wooden door opens with extreme creak;_CHS_USC	76.3
+WOOD/DOORWood_Light wooden door open & close_CHS_USC	4.1
+WOOD/DOORWood_Old shack screen door; opens & closes with_CHS_USC	39.7
+WOOD/DOORWood_Wooden door opens and closes with extra movement_CS_USC	9.3
+WOOD/DOORWood_Wooden door opens and closes_CS_USC	4.5
+WOOD/DOORWood_Wooden screen door closing_CHS_USC	5.5
+# SSE_Library_ELECTRICITY
+ARC/ELECArc_Electrical arcing and sparking_CS_USC	31.6
+ARC/ELECArc_Electrical arcs; arcing metal vibration squeals_CS_USC	60.3
+ARC/ELECArc_Electrical arcs; arcing; metallic squeals_CS_USC	96.9
+ARC/ELECArc_Huge electrical arcs_CS_USC	182.7
+BUZZ & HUM/ELECBuzz_Electronic noise modulation; space gun sweetener_CS_USC	10.6
+BUZZ & HUM/ELECBuzz_Tesla coil hum_CHS_USC	50.4
+SPARKS/ELECSprk_Huge hissing electric sparks nearby_CS_USC	7.8
+SPARKS/ELECSprk_Loud electrical effect; sparks and hum_CS_USC	36.0
+SPARKS/ELECSprk_Tesla coil sparking and humming_CHS_USC	18.7
+ZAP/ELECZap_Machine made electrical lightning explosions_CS_USC	26.5
+# SSE_Library_EXPLOSIONS
+DESIGNED/EXPLDsgn_Bomb whine and explosion_CHS_USC	11.2
+MISC/EXPLMisc_Black powder explosion; slow; 3 versions_CHS_USC	10.6
+REAL/EXPLReal-OIL WELL_Oil well bursts; then explodes; very strange noise_CS_USC	152.1
+REAL/EXPLReal_2 small muffled explosions_CS_USC	7.4
+REAL/EXPLReal_Atom bomb explosion; brighter_CS_USC	52.5
+REAL/EXPLReal_Atom bomb explosion_CS_USC	60.3
+REAL/EXPLReal_Atomic bomb blast under water_CS_USC	58.9
+REAL/EXPLReal_Atomic bomb blast; overhead explosion_CS_USC	50.5
+REAL/EXPLReal_Atomic bomb explosion then rumble_CS_USC	14.6
+REAL/EXPLReal_Atomic bomb_CHS_USC	28.8
+REAL/EXPLReal_Depth charge with water sounds_CS_USC	38.0
+REAL/EXPLReal_Dull explosion_CS_USC	2.6
+REAL/EXPLReal_Dynamite explosion_CS_USC	7.1
+REAL/EXPLReal_Explosion with falling debris_CS_USC	4.2
+REAL/EXPLReal_Explosion; bomb or shell_CHS_USC	6.4
+REAL/EXPLReal_Explosion; good_CS_USC	4.5
+REAL/EXPLReal_Grenade explodes_CHS_USC	5.4
+REAL/EXPLReal_Hand grenade; 3 explosions_CHS_USC	3.5
+REAL/EXPLReal_Heavy explosion with reverberation_CS_USC	6.7
+REAL/EXPLReal_Heavy explosions; 2 takes_CS_USC	11.1
+REAL/EXPLReal_Heavy sharp explosion with reverb_CS_USC	3.4
+REAL/EXPLReal_Incoming shells; explosions_CS_USC	33.2
+REAL/EXPLReal_Land explosion_CS_USC	8.0
+REAL/EXPLReal_Large explosion with debris_CS_USC	9.2
+REAL/EXPLReal_Medium distant explosions; cluster_CS_USC	6.4
+REAL/EXPLReal_Napalm bomb burning after hitting tank; flames_CS_USC	22.1
+REAL/EXPLReal_Napalm bomb explosion_CS_USC	6.0
+REAL/EXPLReal_Nitrate vault explode with roaring fire_CS_USC	87.7
+REAL/EXPLReal_Oil well explosion; multiple booms and roars_CS_USC	74.2
+REAL/EXPLReal_Several large buildings exploding_CS_USC	67.7
+REAL/EXPLReal_Single explosion; medium; with reverb_CS_USC	6.7
+REAL/EXPLReal_Single heavy explosions 1_CS_USC	5.9
+REAL/EXPLReal_Single heavy explosions 2_CS_USC	4.6
+REAL/EXPLReal_Underwater explosions; 3 takes_CS_USC	17.7
+REAL/EXPLReal_Violent explosion and debris; 2 takes_CHS_USC	19.9
+# SSE_Library_FIGHT
+BODYFALL/FGHTBf_Body falls on dirt; grunts_CS_USC	12.5
+BODYFALL/FGHTBf_Body hit and crash_CS_USC	1.7
+BODYFALL/FGHTBf_Fight and body falls on stone_CS_USC	29.9
+BODYFALL/FGHTBf_Human falling down stairs twice_CS_USC	23.9
+BODYFALL/FGHTBf_Two body falls on wood_CS_USC	6.4
+IMPACT/FGHTImpt-PIPE_Thumps on the head with steel pipe_CS_USC	5.3
+IMPACT/FGHTImpt_Body hits; boxing punches; very noisy_CS_USC	36.3
+IMPACT/FGHTImpt_Fist crack; face punch_CS_USC	1.2
+IMPACT/FGHTImpt_Punch & body fall; short_CS_USC	1.7
+IMPACT/FGHTImpt_Two men fighting with shovels; shovels ring;_CS_USC	66.5
+MISC/FGHTMisc_Fight in room; throwing and breaking furniture_CS_USC	84.0
+# SSE_Library_FIRE
+BURNING/FIREBurn_Fire burning in cornfield_CS_USC	35.0
+BURNING/FIREBurn_Fire burning with rumble; without crackle_CS_USC	43.3
+BURNING/FIREBurn_Heavy fire crackle_CS_USC	11.4
+BURST/FIREBrst_Flame thrower_CS_USC	84.0
+GAS/FIREGas_Igniting gas jets; trike and gas flame_CS_USC	24.5
+SIZZLE/FIRESizz-FUSE_Fuse burning_CS_USC	11.2
+SIZZLE/FIRESizz_Dynamic fuse burning_CS_USC	28.0
+SIZZLE/FIRESizz_Fire bomb; lights and hisses; fuse_CS_USC	9.0
+SIZZLE/FIRESizz_Fuse burning_CS_USC	7.9
+TORCH/FIRETrch_Acetylene torch; multiple pops_CS_USC	15.2
+WHOOSH/FIREWhsh_Flare whoosh_CS_USC	2.9
+# SSE_Library_FIREWORKS
+COMMERCIAL/FRWKComr_Fireworks rocket launching_CS_USC	3.3
+COMMERCIAL/FRWKComr_Large fireworks with exploding rockets_CS_USC	14.1
+COMMERCIAL/FRWKComr_Many fireworks rockets whiz by_CS_USC	54.3
+RECREATIONAL/FRWKRec_Firecrackers; singles; then group_CHS_USC	55.4
+RECREATIONAL/FRWKRec_Fireworks; Picolo Pete_CS_USC	8.2
+RECREATIONAL/FRWKRec_Fireworks; roman candle_CS_USC	7.3
+RECREATIONAL/FRWKRec_Whistling rockets_CS_USC	37.3
+# SSE_Library_FOLEY
+PROP/FOLYProp-BED_Man jumps into firemen?s net or onto bed_CS_USC	1.6
+# SSE_Library_FOOD_DRINK
+DRINKING/FOODDrnk_Opening a can of beer or soda with opener;_CS_USC	22.0
+MISC/FOODMisc_Cork out of a champagne bottle_CS_USC	0.6
+# SSE_Library_FOOTSTEPS
+HUMAN/FEETHmn_Movement and footsteps on dirt trail; debris_CS_USC	16.6
+MISC/FEETMisc_Mountain climbing; much dirt debris & clothing_CS_USC	81.6
+# SSE_Library_GAMES
+ARCADE/GAMEArcd_Pinball machine sequence 1_CS_USC	70.8
+ARCADE/GAMEArcd_Pinball machine sequence 2_CS_USC	61.7
+CASINO/GAMECas_Casino & barroom walla; roulette table_CS_USC	74.9
+CASINO/GAMECas_Casino gambling walla_CS_USC	34.1
+CASINO/GAMECas_Casino roulette walla; chips clicking_CS_USC	38.1
+CASINO/GAMECas_Gambling casino with betting_CS_USC	27.9
+CASINO/GAMECas_Gambling room background with slight dealer_CS_USC	41.1
+CASINO/GAMECas_Gambling room background_CS_USC	48.9
+CASINO/GAMECas_Wheel of fortune; lucky number wheel; bike_CS_USC	7.6
+# SSE_Library_GEOTHERMAL
+LAVA/GEOLava_Scifi lava bubbling_CS_USC	56.8
+LAVA/GEOLava_Volcano and lava flow_CS_USC	25.7
+LAVA/GEOLava_Volcano explosion; lava runs into water_CS_USC	35.5
+# SSE_Library_GLASS
+BREAK/GLASBrk_Small & medium glass breaking; many takes_CS_USC	97.3
+CRASH & DEBRIS/GLASCrsh_Large pane of glass breaks; dull; sweetener_CS_USC	9.3
+CRASH & DEBRIS/GLASCrsh_Small glass breaks_CS_USC	17.1
+# SSE_Library_GUNS
+ANTIQUE/GUNAntq_Flintlock fire_CS_USC	1.9
+ANTIQUE/GUNAntq_Flintlock rifle fire_CS_USC	2.7
+ANTIQUE/GUNAntq_Gatling gun fire_CS_USC	7.1
+ANTIQUE/GUNAntq_Gatling gun_CS_USC	7.7
+ANTIQUE/GUNAntq_Many muskets firing_CS_USC	50.4
+ANTIQUE/GUNAntq_Musket shots_CS_USC	3.4
+ANTIQUE/GUNAntq_Musket volley_CS_USC	10.1
+ANTIQUE/GUNAntq_Muskets firing in battle_CS_USC	38.6
+ARTILLERY/GUNArtl_Bazooka shooting_CS_USC	20.3
+ARTILLERY/GUNArtl_Bazooka shot_CS_USC	4.8
+ARTILLERY/GUNArtl_Large shells flies overhead_CS_USC	6.3
+ARTILLERY/GUNArtl_Mortar Fire; long reverb_CS_USC	8.1
+ARTILLERY/GUNArtl_Mortar fire_CS_USC	22.5
+ARTILLERY/GUNArtl_PT boat fires_CS_USC	4.3
+ARTILLERY/GUNArtl_Shells overhead with explosions_CS_USC	56.3
+ARTILLERY/GUNArtl_squad firing 37mm anti tank guns_CS_USC	14.1
+AUTOMATIC/GUNAuto_50 cal Browning machine gun_CS_USC	15.3
+AUTOMATIC/GUNAuto_50 cal machine gun with ricochets_CS_USC	17.4
+AUTOMATIC/GUNAuto_Bren machine gun with canyon echo_CS_USC	6.4
+AUTOMATIC/GUNAuto_Large machine gun_CS_USC	8.5
+AUTOMATIC/GUNAuto_Light machine gun from optical_CS_USC	32.4
+AUTOMATIC/GUNAuto_M16 automatic rifle shots_CS_USC	5.5
+AUTOMATIC/GUNAuto_Machine gun bullets hit nearby; ricochet_CS_USC	18.6
+AUTOMATIC/GUNAuto_Machine gun bursts with echo_CS_USC	19.1
+AUTOMATIC/GUNAuto_Machine gun bursts; indoors_CS_USC	13.5
+AUTOMATIC/GUNAuto_Machine gun fire; not close; dull_CS_USC	14.7
+AUTOMATIC/GUNAuto_Machine gun fires with ricochets_CS_USC	11.1
+AUTOMATIC/GUNAuto_Machine gun ricochets_CS_USC	2.6
+AUTOMATIC/GUNAuto_Machine gun with battle in background_CS_USC	95.8
+AUTOMATIC/GUNAuto_On the receiving end of a 50 cal Browning_CS_USC	6.7
+AUTOMATIC/GUNAuto_Tommy gun busts; machine gun_CS_USC	6.0
+AUTOMATIC/GUNAuto_Various groups of machine guns; medium distance_CS_USC	24.0
+AUTOMATIC/GUNAuto_distant sound of a Bren machine gun_CS_USC	21.4
+CANNON/GUNCano_6 inch navel cannon fired up close_CS_USC	6.1
+CANNON/GUNCano_8 inch navel cannon fired with shell whines_CS_USC	48.3
+CANNON/GUNCano_8? gun; cannon_CS_USC	8.4
+CANNON/GUNCano_Big cannon with reverb_CS_USC	4.8
+CANNON/GUNCano_Bombardment with distant explosions; Good_CHS_USC	90.9
+CANNON/GUNCano_Cannon fire with commands_CS_USC	10.6
+CANNON/GUNCano_Cannon fire; shells fall nearby_CS_USC	3.7
+CANNON/GUNCano_Cannon shot_CS_USC	4.8
+CANNON/GUNCano_Distant cannon fire_CS_USC	35.7
+MECHANISM/GUNMech_38 colt; pistol pulling back hammer; open_CS_USC	63.6
+MECHANISM/GUNMech_Cock and fire empty rifle; many takes_CS_USC	6.0
+MECHANISM/GUNMech_Cocking a rifle; indoors_CS_USC	1.3
+MECHANISM/GUNMech_Cocking bolt action rifle; indoors_CS_USC	3.9
+MECHANISM/GUNMech_Loading a clip into a rifle_CS_USC	8.0
+MECHANISM/GUNMech_Loading shotgun; indoors_CS_USC	23.8
+MECHANISM/GUNMech_Pistol revolvers spins and fires without_CS_USC	22.5
+MECHANISM/GUNMech_Slide breech pistol; indoors_CS_USC	9.1
+MECHANISM/GUNMech_Spinning the cylinder for Russian Roulette_CS_USC	13.8
+MECHANISM/GUNMech_Winchester rifle cocking lever; cocking_CS_USC	66.0
+MISC/GUNMisc-FLARE_Flare gun fires_CS_USC	7.4
+MISC/GUNMisc-FLARE_Flares gun fires; shells fall to floor_CS_USC	14.5
+MISC/GUNMisc-TEAR GAS_Tear gas gun_CS_USC	2.0
+PISTOL/GUNPis_Big gun shots; close with long ring out;_CS_USC	54.5
+PISTOL/GUNPis_Big optical gun shot; close_CS_USC	2.6
+PISTOL/GUNPis_Big optical gun shot_CS_USC	2.7
+PISTOL/GUNPis_Classic large gun optical gun shots; dull_CS_USC	6.5
+PISTOL/GUNPis_Classic western optical gunfire; good variety_CS_USC	99.8
+PISTOL/GUNPis_Derringer 22 pistol shots_CS_USC	4.7
+PISTOL/GUNPis_Exterior pistol shot_CS_USC	1.4
+PISTOL/GUNPis_Exterior pistol shots with long reverb_CS_USC	7.6
+PISTOL/GUNPis_Exterior pistol shots with no reverb_CS_USC	2.3
+PISTOL/GUNPis_Exterior pistol shots; medium distance_CS_USC	12.3
+PISTOL/GUNPis_Exterior pistol shots_CS_USC	14.4
+PISTOL/GUNPis_Optical gun shot_CS_USC	0.9
+PISTOL/GUNPis_Rapid revolver fire_CS_USC	16.9
+PISTOL/GUNPis_big revolver shots_CS_USC	10.6
+RIFLE/GUNRif_30 30 rifle shots_CS_USC	9.1
+RIFLE/GUNRif_Active rifle fire_CS_USC	28.6
+RIFLE/GUNRif_Big optical gun shots with ricochets_CS_USC	6.7
+RIFLE/GUNRif_Browning automatic rifle at the receiving_CS_USC	7.7
+RIFLE/GUNRif_Browning automatic rifle_CS_USC	6.2
+RIFLE/GUNRif_Distant rifle shot with long reverb_CS_USC	4.9
+RIFLE/GUNRif_Elephant gun being shot by British soldiers_CS_USC	2.3
+RIFLE/GUNRif_Japanese rifle shot; birds_CS_USC	15.6
+RIFLE/GUNRif_Mountain rifle with reverb_CS_USC	3.2
+RIFLE/GUNRif_Optical rifle shot with long reverb_CS_USC	4.0
+RIFLE/GUNRif_Rifle bullets flying over and hitting objects_CS_USC	14.1
+RIFLE/GUNRif_Rifle fire at the receiving end_CS_USC	12.7
+RIFLE/GUNRif_Rifle shot at some distance_CS_USC	1.2
+RIFLE/GUNRif_Rifle shots battle_CS_USC	79.7
+RIFLE/GUNRif_Rifle shots with good reverb_CS_USC	24.6
+RIFLE/GUNRif_Rifle shots with reverb and noise_CS_USC	60.4
+RIFLE/GUNRif_Rifle shots with reverb_CS_USC	7.4
+RIFLE/GUNRif_Rifle shots; hollow reverb_CS_USC	38.7
+RIFLE/GUNRif_Rifle shots_CS_USC	4.2
+RIFLE/GUNRif_Very sharp small rifle fire_CS_USC	4.1
+SHOTGUN/GUNShotg_Classic western shotgun blast with reverb_CS_USC	14.3
+SHOTGUN/GUNShotg_Gun Shot; very big_CS_USC	2.5
+SHOTGUN/GUNShotg_Rifle being fired & cocked_CS_USC	5.9
+SHOTGUN/GUNShotg_Shotgun_CS_USC	2.4
+SUPPRESSED/GUNSupr_Pistol shots with silencer_CS_USC	1.1
+SUPPRESSED/GUNSupr_Pistol shots; ping; silencer__CS_USC	4.2
+# SSE_Library_HORNS
+AIR POWERED/HORNAir_Fog horn in LA Harbor; boat motor in foreground_CS_USC	78.4
+AIR POWERED/HORNAir_Fog horn with echo_CS_USC	9.3
+AIR POWERED/HORNAir_Two tone fog horn_CS_USC	2.9
+# SSE_Library_HUMAN
+HEARTBEAT/HMNHart_Baby?s heartbeat_CS_USC	73.4
+HEARTBEAT/HMNHart_Human heartbeat; fast_CS_USC	41.1
+HEARTBEAT/HMNHart_Human heartbeat_CS_USC	30.4
+# SSE_Library_ICE
+CRASH & DEBRIS/ICECrsh_Cement slab falling onto ice; ice crash;_CS_USC	2.8
+CRASH & DEBRIS/ICECrsh_Dropping large piece of ice onto cement;_CS_USC	3.0
+# SSE_Library_LIQUID_MUD
+MISC/LIQMisc-OIL WELL_Oil well gushing_CS_USC	48.8
+# SSE_Library_MACHINES
+AMUSEMENT/MACHAmus_Electric pinball robot reaction; comic_CS_USC	10.8
+AMUSEMENT/MACHAmus_Roller coaster by with kids screaming; in_CS_USC	64.9
+AMUSEMENT/MACHAmus_Roller coaster by with kids screaming_CS_USC	54.2
+AMUSEMENT/MACHAmus_Roller coaster; ratchet up hill; rush down_CS_USC	35.8
+AMUSEMENT/MACHAmus_Wheel of fortune spins and stops; 2 takes_CS_USC	45.0
+ANTIQUE/MACHAntq-WINDMILL_Windmill turning and creaking_CS_USC	14.3
+APPLIANCE/MACHAppl_Garbage disposal grinding hard objects_CS_USC	56.7
+APPLIANCE/MACHAppl_Hand massager or vibrator_CHS_USC	6.3
+CONSTRUCTION/MACHCnst_Crane; or other construction equipment; idle_CS_USC	112.8
+CONSTRUCTION/MACHCnst_Power riveting on steel building_CS_USC	37.7
+CONSTRUCTION/MACHCnst_Power saw; medium distance; with construction_CS_USC	20.6
+ELEVATOR/MACHElev_Elevator door open & close_CHS_USC	4.8
+ESCALATOR/MACHEscl_Escalator with odd high frequency element_CHS_USC	68.0
+GARDEN/MACHGrdn-MOWER_Manual push lawn mower_CS_USC	73.2
+HVAC/MACHHvac_Loud exhaust fan in large interior space_CS_USC	23.9
+INDUSTRIAL/MACHInd_Generator building_CS_USC	21.8
+INDUSTRIAL/MACHInd_Large machine cycle; turning drum or dryer_CS_USC	30.5
+INDUSTRIAL/MACHInd_Metallic pounding in factory_CS_USC	52.5
+INDUSTRIAL/MACHInd_Old printing press; no motor noise_CS_USC	46.4
+MECHANISM/MACHMech_Mechanical bull steady; machine noise_CS_USC	6.2
+MECHANISM/MACHMech_Merry go round carousel ? take 1 wooden machine_CS_USC	10.5
+MECHANISM/MACHMech_Merry go round carousel ? take 2 wooden machine_CS_USC	13.3
+MECHANISM/MACHMech_Steam valves hissing in a broken calliope;_CS_USC	61.5
+MEDICAL/MACHMed_EKG heart rate of 120 BPM_CS_USC	14.4
+MEDICAL/MACHMed_EKG heart rate of 44 BPM_CS_USC	12.0
+MEDICAL/MACHMed_EKG heart rate of 70 BPM_CS_USC	17.5
+MEDICAL/MACHMed_EKG heart rate of 90 BPM_CS_USC	15.6
+MEDICAL/MACHMed_EKG monitor speeds up; then steady tone_CS_USC	23.8
+MEDICAL/MACHMed_Iron lung runs steady_CS_USC	10.6
+MEDICAL/MACHMed_Iron lung start & stop_CS_USC	10.4
+MEDICAL/MACHMed_Operating room ventilation machine; Good_CS_USC	20.8
+MEDICAL/MACHMed_Oxygen gas fed into mask or aqualung_CS_USC	10.2
+MEDICAL/MACHMed_Respirator; loopable_CS_USC	9.9
+MISC/MACHMisc_Large machine running; fast tempo_CS_USC	17.1
+# SSE_Library_MAGIC
+ELEMENTAL/MAGElem_Descending magic scifi tone_CS_USC	6.7
+ELEMENTAL/MAGElem_Spooky eerie ghost wind; synthesized tape_CS_USC	19.6
+SHIMMER/MAGShim_Genie appearing from and returning to a bottle_CS_USC	16.9
+# SSE_Library_MECHANICAL
+CLICK/MECHClik_Metal clicks; several takes_CS_USC	24.4
+LOCK/MECHLock_Lock opens; could be door; gun or other small_CS_USC	33.2
+SWITCH/MECHSwtch_Footsteps; turning off several light switches_CS_USC	15.2
+# SSE_Library_METAL
+CRASH & DEBRIS/METLCrsh_Car crash; Mustang hits bridge support with_CS_USC	15.0
+CRASH & DEBRIS/METLCrsh_Car crash; no engine noise; could be any_CS_USC	16.3
+CRASH & DEBRIS/METLCrsh_Car crash; no engine sound until end_CS_USC	14.7
+CRASH & DEBRIS/METLCrsh_Car crash; no motor sound; metallic_CS_USC	11.4
+CRASH & DEBRIS/METLCrsh_Heavy metal objets crashing on stone floor;_CS_USC	5.5
+CRASH & DEBRIS/METLCrsh_Large hard metal crash; optical_CS_USC	1.5
+CRASH & DEBRIS/METLCrsh_Loud diesel small truck enters and crashes_CS_USC	28.5
+CRASH & DEBRIS/METLCrsh_Moving objects around in room; then a crash;_CS_USC	47.4
+CRASH & DEBRIS/METLCrsh_Small metal and glass objects fall onto hard_CS_USC	4.1
+CRASH & DEBRIS/METLCrsh_Two cars crash foley; good metallic bump_CS_USC	5.5
+FRICTION/METLFric_Sliding metal scrapes_CS_USC	25.0
+IMPACT/METLImpt_Blacksmith hitting anvil with hammer; two_CS_USC	46.2
+IMPACT/METLImpt_Car Crashes; four versions_CS_USC	17.8
+IMPACT/METLImpt_Car crash metal sweetener_CS_USC	3.9
+IMPACT/METLImpt_Car crash sweetener; sideswiping fender_CS_USC	2.3
+IMPACT/METLImpt_Man falling on car hood; foley_CS_USC	44.7
+IMPACT/METLImpt_Man falling over car hood; sounds wooden_CS_USC	34.5
+IMPACT/METLImpt_Metal barrel being hit with wooden hammer;_CS_USC	24.9
+IMPACT/METLImpt_Metal foley for car crash; much crunching_CS_USC	17.5
+IMPACT/METLImpt_Metal hits against metal; foley_CS_USC	17.9
+IMPACT/METLImpt_Metal objects hitting and fall_CS_USC	7.4
+IMPACT/METLImpt_Misc metal hitting metal; good tone; bad_CS_USC	36.5
+IMPACT/METLImpt_Shooting gallery or anvil_CS_USC	21.8
+MISC/METLMisc-CAR CRUSHER_Car body crushed by machine; leaks and moans_CS_USC	25.8
+MOVEMENT/METLMvmt-GIRDERS_Steel girders wrench and tear; creaking metal_CS_USC	53.8
+MOVEMENT/METLMvmt_Car skids on its belly on cement; foley_CS_USC	14.4
+MOVEMENT/METLMvmt_Fender flapping on damaged car; bouncing_CS_USC	24.7
+MOVEMENT/METLMvmt_Metallic crank noise; distant & reverberant;_CS_USC	38.0
+MOVEMENT/METLMvmt_Moving large metal objects around in building;_CS_USC	11.0
+MOVEMENT/METLMvmt_Mtetal objects spilling out of car; beer_CS_USC	24.2
+# SSE_Library_MOTORS
+COMBUSTION/MOTRComb-BACKFIRE_Car backfires; reverberant_CS_USC	7.9
+COMBUSTION/MOTRComb-BROKEN_Bad car engine bearings clunking_CS_USC	6.8
+COMBUSTION/MOTRComb-BROKEN_Car bearing knocking; bad auto engine; loop_CS_USC	9.0
+COMBUSTION/MOTRComb_Large industrial generator starting up_CS_USC	98.5
+SERVO/MOTRSrvo_Spaceship servo motors from 2010_CS_USC	29.2
+TURBINE/MOTRTurb_Engine room; high whine from turbines_CS_USC	24.8
+# SSE_Library_MOVEMENT
+ANIMAL/MOVEAnml-HORSES_Many horses running; guns fire; whooping_CS_USC	93.3
+CROWD/MOVECrwd_Large group marching_CS_USC	27.5
+CROWD/MOVECrwd_Marching slowly with cityscape reverb; loop_CS_USC	10.9
+CROWD/MOVECrwd_Outdoor male crowd walking on dirt and talking_CS_USC	41.6
+# SSE_Library_MUSICAL
+SYNTHESIZED/MUSCSynth_Electronic 8 bit beeps and noises_CS_USC	150.6
+SYNTHESIZED/MUSCSynth_Two tone 8 bit electronic buzz_CS_USC	1.3
+WOODWIND/MUSCWind_Japanese noodle vendor plays flute to summon_CS_USC	31.4
+# SSE_Library_NATURAL_DISASTER
+AVALANCHE/NATDAval_Boulders crashing down mountain [two speeds]_CS_USC	32.2
+AVALANCHE/NATDAval_Boulders fall down mountain and crash explosively_CS_USC	61.5
+AVALANCHE/NATDAval_Ice avalanche sliding & breaking up; weird_CS_USC	7.4
+AVALANCHE/NATDAval_Landslide starts and stops_CS_USC	60.0
+AVALANCHE/NATDAval_Landslide_CS_USC	29.4
+AVALANCHE/NATDAval_Rocks falling_CS_USC	46.6
+VOLCANO/NATDVolc_Eruption of a volcano with buildings being_CS_USC	148.2
+VOLCANO/NATDVolc_Volcano explosion with debris and lava; 3_CS_USC	23.5
+VOLCANO/NATDVolc_Volcano explosion with debris; lava rumble;_CS_USC	16.2
+# SSE_Library_OBJECTS
+WHEELED/OBJWhled_Cart rolling in hallway; 2 takes_CS_USC	37.7
+# SSE_Library_RAIN
+INTERIOR/RAINInt_Rain on a flat roof_CS_USC	25.0
+WOOD/RAINWood_Rain on kitchen roof_CS_USC	12.7
+# SSE_Library_ROCKS
+CRASH & DEBRIS/ROCKCrsh_Heavy stone falling onto stone_CS_USC	10.3
+# SSE_Library_SCIFI
+ALARM/SCIAlrm_Crazy scifi alarm_CS_USC	14.9
+ALARM/SCIAlrm_Original Star Trek Enterprise alarm horn_CS_USC	7.9
+COMPUTER/SCICmpt_Computer overload & fail_CS_USC	6.9
+COMPUTER/SCICmpt_Star Trek like scifi computer; loopable_CS_USC	60.5
+DOOR/SCIDoor_Original Star Trek door swish_CS_USC	1.1
+DOOR/SCIDoor_Original Star Trek slowed door swish_CS_USC	1.0
+ENERGY/SCIEnrg_Magical force field_CS_USC	21.6
+ENERGY/SCIEnrg_Magneto with speed manipulations_CS_USC	4.2
+ENERGY/SCIEnrg_Mysterious high pitched space whine_CHS_USC	53.8
+ENERGY/SCIEnrg_Rhythmic low frequency thump or throb_CS_USC	18.9
+ENERGY/SCIEnrg_Spacey musical background with metal taps_CS_USC	14.4
+MACHINE/SCIMach_Original Star Trek Enterprise scanner_CS_USC	25.7
+MACHINE/SCIMach_Pulsing rising machine sound with roar from_CS_USC	54.0
+MACHINE/SCIMach_Sci Fi materializer; Star Trek transporter_CS_USC	29.9
+MECHANISM/SCIMech_Original Star Trek Enterprise Tricorder_CS_USC	31.2
+MISC/SCIMisc-FIREBALL_Fireball pass by; rise & fall; two takes_CS_USC	89.7
+RETRO/SCIRetro_Classic Biplane filtered and tape delayed_CS_USC	20.0
+RETRO/SCIRetro_Classic ethereal spaceship lands_CS_USC	7.8
+RETRO/SCIRetro_Classic ethereal spaceship takes off_CS_USC	14.1
+RETRO/SCIRetro_Classic sci fi time machine; oscillator_CS_USC	27.9
+RETRO/SCIRetro_Classic spaceship fast takeoff_CS_USC	5.1
+RETRO/SCIRetro_Classic spaceship time machine in_CS_USC	8.5
+RETRO/SCIRetro_Classic spaceship time machine out_CS_USC	7.6
+RETRO/SCIRetro_Electronic music scifi computer of the_CS_USC	30.0
+RETRO/SCIRetro_Laser zaps from War of the Worlds_CS_USC	10.3
+RETRO/SCIRetro_Old fashioned space rocket crashes with debris_CS_USC	5.8
+RETRO/SCIRetro_Telemetric background from Star Trek_CS_USC	18.7
+SPACESHIP/SCIShip_Alien hum or space ship interior_CS_USC	22.8
+SPACESHIP/SCIShip_Alien spacecraft (tape delay feedback)_CHS_USC	23.2
+SPACESHIP/SCIShip_Angry buzz or spaceship interior_CS_USC	4.8
+SPACESHIP/SCIShip_Flying saucer flight tone; scifi machine;_CS_USC	4.5
+SPACESHIP/SCIShip_Flying saucer; in & steady_CS_USC	72.0
+SPACESHIP/SCIShip_Huge flying vacuum cleaners fly by_CS_USC	23.3
+SPACESHIP/SCIShip_Original Star Trek Enterprise Electronic_CS_USC	51.0
+SPACESHIP/SCIShip_Power drone for space ship interior_CS_USC	25.9
+SPACESHIP/SCIShip_Small space rocket drone; voices; industrial_CS_USC	62.1
+SPACESHIP/SCIShip_Space ship with beeps; loopable_CS_USC	35.3
+VEHICLE/SCIVeh_Electric pod motor moving futuristic pod;_CS_USC	64.1
+VEHICLE/SCIVeh_Futuristic electric pod being sent on factory_CS_USC	46.6
+VEHICLE/SCIVeh_Jet used for TV Batmobile; start and idle;_CS_USC	159.5
+VEHICLE/SCIVeh_Scifi jet car #1_CS_USC	43.3
+VEHICLE/SCIVeh_Scifi jet car by fast_CS_USC	9.8
+VEHICLE/SCIVeh_Scifi jet car by medium_CS_USC	38.6
+VEHICLE/SCIVeh_Scifi jet car by three times_CS_USC	79.2
+VEHICLE/SCIVeh_Scifi pod by_CS_USC	71.9
+VEHICLE/SCIVeh_Scifi turbo motor running at constant speed_CS_USC	3.2
+VEHICLE/SCIVeh_TV Batmobile being shut down_CS_USC	12.3
+VEHICLE/SCIVeh_TV Batmobile dynamo_CS_USC	27.5
+VEHICLE/SCIVeh_TV Batmobile starts and out_CS_USC	12.1
+VEHICLE/SCIVeh_TV Batmobile; high forced air; engine ramps_CS_USC	49.9
+WEAPON/SCIWeap_1950s ray gun_CS_USC	2.0
+WEAPON/SCIWeap_Laser zaps_CS_USC	29.1
+WEAPON/SCIWeap_Odd ray gun_CS_USC	2.2
+WEAPON/SCIWeap_Phaser blast_CS_USC	10.2
+# SSE_Library_SNOW
+IMPACT/SNOWImpt_Body falls in hard snow_CS_USC	26.7
+# SSE_Library_SPORTS
+COURT/SPRTCourt_Basketball being dropped no cement_CS_USC	117.5
+COURT/SPRTCourt_Basketball dribble; hit backboard_CS_USC	46.2
+COURT/SPRTCourt_Basketball hard against backboard_CS_USC	22.8
+COURT/SPRTCourt_Basketball; dribbling and shooting hoops_CS_USC	53.7
+COURT/SPRTCourt_Handball game_CS_USC	34.6
+COURT/SPRTCourt_Short basketball scuffle with talking_CS_USC	7.6
+COURT/SPRTCourt_Small group playing basketball_CS_USC	38.4
+COURT/SPRTCourt_Squash or handball game_CS_USC	19.1
+FIELD/SPRTField_Big League baseball game crowd; 4 takes_CS_USC	91.8
+FIELD/SPRTField_Football grunts and hits on field; bits &_CS_USC	131.5
+FIELD/SPRTField_Golf swing; ball hits wall_CS_USC	6.1
+FIELD/SPRTField_Golf swings_CS_USC	57.4
+GYM/SPRTGym_Hitting punching bag_CS_USC	41.0
+INDOOR/SPRTIndor_Billiards cue stick hits ball; very close_CS_USC	116.6
+INDOOR/SPRTIndor_Bowling Ball_CS_USC	81.8
+INDOOR/SPRTIndor_Bowling from pin setting machine perspective_CS_USC	66.5
+INDOOR/SPRTIndor_Bowling_CS_USC	68.0
+INDOOR/SPRTIndor_Ping Pong game; steady_CS_USC	9.2
+MISC/SPRTMisc_Bouncing a big red rubber ball_CS_USC	21.6
+MISC/SPRTMisc_Golf bag; movement of golf clubs_CS_USC	37.7
+MISC/SPRTMisc_Japanese stick game with men?s voices_CS_USC	39.1
+MISC/SPRTMisc_Pitching horse shoes against metal; long_CS_USC	34.6
+# SSE_Library_SWOOSHES
+SWISH/SWSH_Processed swishes_CS_USC	26.1
+WHOOSH/WHSH-FIREWORKS_Fireworks launching swooshes_CS_USC	4.8
+WHOOSH/WHSH_Scifi swish by_CS_USC	59.9
+# SSE_Library_TOOLS
+HAND/TOOLHand_Chiseling; Striking chisel with wooden hammer_CS_USC	26.6
+HAND/TOOLHand_Gavel pounding short & long_CS_USC	14.6
+MISC/TOOLMisc_Gavel tapping & hitting_CS_USC	13.4
+PNEUMATIC/TOOLPneu_Pneumatic jack hammer; not much detail_CS_USC	43.6
+PNEUMATIC/TOOLPneu_Riveting gun_CS_USC	22.6
+POWER/TOOLPowr_Dentist drill or Dremel tool_CS_USC	49.5
+POWER/TOOLPowr_Large industrial buzz saw cutting wood_CS_USC	16.3
+POWER/TOOLPowr_Sawing large object; Could be steam engine_CS_USC	12.4
+# SSE_Library_TRAINS
+BRAKE/TRNBrake_Train wheels stopping hard; rusty squeaks_CS_USC	4.7
+CLACK/TRNClak_Empty train cars pass by; no engine noise_CS_USC	51.0
+CLACK/TRNClak_Train coasts by at distance; then close;_CS_USC	55.0
+CLACK/TRNClak_Train passes; wheels click at 20 mph_CS_USC	23.3
+CLACK/TRNClak_Train wheel clicks at 50 mph_CS_USC	105.3
+CLACK/TRNClak_Train wheels clicking ; isolated sweetener_CS_USC	3.3
+CLACK/TRNClak_Train wheels moving 70 mph_CS_USC	101.0
+INTERIOR/TRNInt_Diesel Pullman car; interior_CS_USC	97.2
+MECHANISM/TRNMech_Freight train car bumps & couples; steam_CS_USC	8.7
+MISC/TRNMisc-RAILS_Interior rail clicks steady_CS_USC	31.1
+MISC/TRNMisc-RAILS_Rail clicks; slight speed up in middle_CS_USC	169.2
+STEAM/TRNSteam_English steam train; slow in; hiss; stop_CS_USC	48.4
+STEAM/TRNSteam_French steam train; idle whistle; pull out_CS_USC	41.5
+STEAM/TRNSteam_French train; moving slowly; stop & idle;_CS_USC	57.6
+STEAM/TRNSteam_Old steam engine train idling and pumping_CS_USC	7.0
+STEAM/TRNSteam_Steam engine train starts and pulls away_CS_USC	109.9
+STEAM/TRNSteam_Steam train engine puffs to full speed_CS_USC	65.0
+STEAM/TRNSteam_Steam train in and stops quickly_CS_USC	28.7
+STEAM/TRNSteam_Steam train moving fast; steady_CS_USC	11.8
+STEAM/TRNSteam_Steam train whistles then pulls out_CS_USC	60.2
+TRAM/TRNTram_San Francisco cable car on turntable; then_CS_USC	61.3
+TRAM/TRNTram_Streetcar with bell and traffic_CS_USC	107.3
+# SSE_Library_VEHICLES
+ANTIQUE/VEHAntq_Large car interior start & drive; speeds_CS_USC	47.0
+ANTIQUE/VEHAntq_Model T Ford Car steady idle_CS_USC	34.3
+ANTIQUE/VEHAntq_Model T Ford drives away_CS_USC	16.8
+ANTIQUE/VEHAntq_Model T Ford in & stop_CS_USC	20.5
+ANTIQUE/VEHAntq_Model T idle or very slow by_CS_USC	12.1
+ANTIQUE/VEHAntq_Model T steady; clatters; could be film projector_CS_USC	20.8
+ANTIQUE/VEHAntq_Old crank car tries to start; fails_CS_USC	20.2
+ANTIQUE/VEHAntq_Stanley Steamer automobile; steady idle;_CS_USC	53.5
+ATV/VEHAtv_VW dune buggy starts & drives around_CS_USC	109.2
+ATV/VEHAtv_go cart or lawnmower idling_CS_USC	25.6
+BICYCLE/VEHBike_10 speed bicycle; very close_CS_USC	28.9
+BUS/VEHBus_Partridge Family bus (school bus) idle_CS_USC	25.1
+BUS/VEHBus_Partridge Family school bus; in and stop_CS_USC	29.0
+CAR/VEHCar-CRASH_Car crashes into metal sign_CS_USC	8.9
+CAR/VEHCar-CRASH_Car in and run into metal fence_CS_USC	13.2
+CAR/VEHCar-CRASH_Heavy automobile crash_CS_USC	5.0
+CAR/VEHCar-CRASH_Heavy short car crash_CS_USC	2.5
+CAR/VEHCar-CRASH_Jeep pushed over incline; rolling crash_CS_USC	12.9
+CAR/VEHCar-CRASH_Two cars crash (or gun shots) with screams_CS_USC	26.9
+CAR/VEHCar_Car drives in fast; revs close; stops; starts;_CS_USC	55.7
+CAR/VEHCar_Car engine start medium distance; idle; idle_CS_USC	102.3
+CAR/VEHCar_Car engine tries to start with week battery;_CS_USC	31.6
+CAR/VEHCar_Car idles in garage_CS_USC	12.8
+CAR/VEHCar_Car in on dirt; drives away_CS_USC	27.6
+CAR/VEHCar_Car starts; peels out on dirt; drives off;_CS_USC	60.8
+CAR/VEHCar_Distant car drive in slow to driveway; back_CS_USC	41.6
+CAR/VEHCar_Large 1946 buick with bad exhaust by slowly_CS_USC	26.8
+CAR/VEHCar_Large car by medium speed_CS_USC	22.2
+CAR/VEHCar_Large car engine tries to start; never does_CS_USC	19.9
+CAR/VEHCar_Large car interior start & drive; speeds_CS_USC	111.1
+CAR/VEHCar_Large old car drives in and stops_CS_USC	10.4
+CAR/VEHCar_Thunderbird in fast and stop with skid; engine_CS_USC	22.9
+CAR/VEHCar_Volkswagen in & stop in large garage_CS_USC	10.1
+CONSTRUCTION/VEHCnst_Bulldozer_CS_USC	57.8
+CONSTRUCTION/VEHCnst_Construction crane lifts large object_CS_USC	82.9
+CONSTRUCTION/VEHCnst_Construction scene; bulldozer or backhoe;_CS_USC	107.0
+DOOR/VEHDoor_Car door movement_CS_USC	9.8
+EMERGENCY/VEHEmrg-EUROPE_European siren by with Doppler effect_CS_USC	9.6
+GENERIC BY/VEHBy_Car by_CS_USC	14.0
+GENERIC BY/VEHBy_Citroen; two takes_CS_USC	25.4
+GENERIC BY/VEHBy_Large old car by medium speed on paved road_CS_USC	24.8
+HORN/VEHHorn_Car drive by with horn; doppler effect_CS_USC	16.4
+HORN/VEHHorn_Impatient car horns with voices; int perspective_CS_USC	40.3
+HORN/VEHHorn_Many car horns in traffic jam_CS_USC	19.1
+INTERIOR/VEHInt_Steady car driving; Could be interior or_CS_USC	61.1
+MILITARY/VEHMil_Army convoy in & by_CS_USC	88.8
+MILITARY/VEHMil_Army tank starts drives_CS_USC	54.4
+MILITARY/VEHMil_Military Tank or bulldozer; short_CS_USC	12.5
+MILITARY/VEHMil_Vintage jeep drives in & stops_CS_USC	14.7
+MISC/VEHMisc-CAR CHASE_Cherry street car chase; traffic; skids;_CS_USC	292.9
+MISC/VEHMisc-MUD_car stuck in mud; medium distance engine_CS_USC	97.8
+MISC/VEHMisc_Car gear shift lever_CS_USC	33.6
+MOTORCYCLE/VEHMoto_2 Stroke dirt bike; small motorcycle_CS_USC	25.7
+MOTORCYCLE/VEHMoto_Chopper motorcycle jumping hill_CS_USC	16.2
+MOTORCYCLE/VEHMoto_Harley Davidson motorcycle start and away_CS_USC	158.8
+MOTORCYCLE/VEHMoto_Harley Davidson tries to start; fails_CS_USC	17.2
+MOTORCYCLE/VEHMoto_Large motorcycle rides away fast_CS_USC	13.8
+MOTORCYCLE/VEHMoto_Motorcycle in slow and stop_CS_USC	18.6
+MOTORCYCLE/VEHMoto_Motorcycle start and ride away; comes back;_CS_USC	42.8
+MOTORCYCLE/VEHMoto_Motorcycle start and ride by; very loud_CS_USC	20.6
+MOTORCYCLE/VEHMoto_Small motorcycle idles; the starts up & rides_CS_USC	25.8
+MOTORCYCLE/VEHMoto_Vespa scooter_CS_USC	44.0
+MOTORCYCLE/VEHMoto_Yamaha in and stop_CS_USC	26.5
+MOTORCYCLE/VEHMoto_Yamaha motorcycle roaring by fast_CS_USC	20.2
+RACING/VEHRace_1972 Porsche drive by fastw_CS_USC	30.7
+RACING/VEHRace_1972 Porsche in fast; idle; stop_CS_USC	14.4
+SIREN/VEHSirn_Old mechanical police siren_CS_USC	27.8
+SKID/VEHSkid_1970s Ford; in; skid; out of car; footsteps_CS_USC	21.7
+SKID/VEHSkid_3 cars in; skid sequentially_CS_USC	30.7
+SKID/VEHSkid_Big optical car skids_CS_USC	33.4
+SKID/VEHSkid_Car comes in; skids; stops; backs up; skids_CS_USC	21.4
+SKID/VEHSkid_Car drive in & skid_CS_USC	9.8
+SKID/VEHSkid_Car drives in and stops; brakes squeak_CS_USC	15.5
+SKID/VEHSkid_Car in and skids to stop; car doors_CS_USC	26.8
+SKID/VEHSkid_Car in and skids; several connected pieces_CS_USC	32.7
+SKID/VEHSkid_Car skid on dirt; no engine_CS_USC	9.6
+SKID/VEHSkid_Car skids around corner; multiple takes_CS_USC	10.4
+SKID/VEHSkid_Car skids in underground garage_CS_USC	72.7
+SKID/VEHSkid_Car skids in underground parking garage_CS_USC	48.4
+SKID/VEHSkid_Car skids with heavy to medium motor noise;_CS_USC	58.0
+SKID/VEHSkid_Car skids; dirt_CS_USC	92.5
+SKID/VEHSkid_Cars skidding around corners_CS_USC	14.9
+SKID/VEHSkid_Choice heavy car skids; medium distance;_CS_USC	37.6
+SKID/VEHSkid_Classic car skid_CS_USC	25.6
+SKID/VEHSkid_Crazy distorted car skids; loop_CS_USC	5.4
+SKID/VEHSkid_Dull car skids; might work as sweeteners_CS_USC	6.3
+SKID/VEHSkid_Ford fast in & skid in parking garage_CS_USC	18.1
+SKID/VEHSkid_Several skids in parking structure; small_CS_USC	13.4
+SKID/VEHSkid_Underground parking lot chase_CS_USC	30.4
+SKID/VEHSkid_VW & Mustang in; skid around corner; out_CS_USC	48.0
+TIRE/VEHTire_Car tire blows out; very sharp like gun_CS_USC	4.7
+TRUCK VAN & SUV/VEHTruck_Land Rover starts drives 35 mph over grassy_CS_USC	56.9
+TRUCK VAN & SUV/VEHTruck_Van by_CS_USC	19.3
+TRUCK VAN & SUV/VEHTruck_Van in; skid out; distorted but fun; birds_CS_USC	13.1
+WAGON/VEHWagn_Large wood rattles; wagon hitting big bumps_CS_USC	74.6
+WAGON/VEHWagn_Large wooden wagon rolls down mountain_CS_USC	11.1
+# SSE_Library_VOICES
+ALIEN/VOXAlien_Goofy aliens or gnomes or small animals laughing_CS_USC	106.6
+ALIEN/VOXAlien_Space monkey screams_CS_USC	2.1
+CHILD/VOXChld_Young child being tickled; silly laughter_CS_USC	21.7
+EFFORTS/VOXEfrt_Man Grunts_CS_USC	18.1
+FEMALE/VOXFem_Group of girls talking; laughing; giggling;_CS_USC	48.3
+MALE/VOXMale_Dagwood calling Blondie_CS_USC	20.2
+MALE/VOXMale_Wheezing of dying man who?s been shot_CS_USC	21.6
+MISC/VOXMisc-CHILDREN_Six to eight kids talking in hospital; dull;_CS_USC	29.0
+SCREAM/VOXScrm_Male scream_CS_USC	3.5
+SCREAM/VOXScrm_Man eaten by alligator; screams [Wilhelm_CS_USC	39.3
+SCREAM/VOXScrm_Man grunts and falls off cliff_CS_USC	6.9
+SCREAM/VOXScrm_Man screams as he falls off cliff (sounds_CS_USC	16.5
+SCREAM/VOXScrm_Man?s death scream_CS_USC	3.8
+SCREAM/VOXScrm_Woman screams in dismay_CS_USC	50.0
+SCREAM/VOXScrm_Woman screams_CS_USC	26.7
+# SSE_Library_WATER
+FLOW/WATRFlow_Gentle river or stream flowing_CS_USC	99.5
+FLOW/WATRFlow_Mountain stream gurgling and splashing_CS_USC	30.5
+FLOW/WATRFlow_River rapids_CS_USC	46.2
+FLOW/WATRFlow_River running fast; steady_CS_USC	11.8
+FLOW/WATRFlow_Slow river; small water movement_CS_USC	31.7
+FLOW/WATRFlow_Stream moves fast; medium distance_CS_USC	12.1
+FLOW/WATRFlow_large water flowing movement_CS_USC	20.5
+FOUNTAIN/WATRFoun_Water fountain; decorative; courtyard_CS_USC	23.4
+SPLASH/WATRSplsh_Swimming in pool_CS_USC	8.9
+SPRAY/WATRSpray_Fire Hose_CS_USC	31.3
+SPRAY/WATRSpray_Garden lawn sprinkler_CS_USC	47.8
+SPRAY/WATRSpray_Garden sprinkler; impact; Rainbird_CS_USC	21.0
+STEAM/WATRStm_Large burst of steam_CS_USC	14.6
+STEAM/WATRStm_Steam or air hissing_CS_USC	24.6
+SURF/WATRSurf_Close up surf_CS_USC	48.9
+SURF/WATRSurf_Medium surf on a flat beach_CS_USC	85.8
+SURF/WATRSurf_Surf; medium distance; loopable_CS_USC	41.7
+TURBULENT/WATRTurb_Flood waters big flood_CS_USC	92.0
+# SSE_Library_WEAPONS
+ARMOR/WEAPArmr_metal armor helmet open & close; hinges and_CS_USC	40.6
+ARROW/WEAPArro_Arrow being pulled out of wood_CS_USC	16.0
+ARROW/WEAPArro_Arrow being shot into hard wood_CS_USC	13.9
+ARROW/WEAPArro_Arrows fly & hit; indoors_CS_USC	4.5
+ARROW/WEAPArro_Five arrows whoosh by_CS_USC	5.6
+ARROW/WEAPArro_Hard arrow thud into wooden po_CS_USC	0.9
+ARROW/WEAPArro_Hard arrow thuds into soft wood_CS_USC	1.0
+ARROW/WEAPArro_Shooting arrows from bow; indoors_CS_USC	37.6
+ARROW/WEAPArro_Shooting person with arrow_CS_USC	8.7
+BOW/WEAPBow_Cross bow load and shot_CS_USC	15.0
+SIEGE/WEAPSiege_Battering ram an large heavy door_CS_USC	23.7
+SWORD/WEAPSwrd_Hitting large object with sword_CS_USC	6.9
+SWORD/WEAPSwrd_Light swords fencing_CS_USC	82.4
+SWORD/WEAPSwrd_Machete hits door and vibrates_CS_USC	6.6
+SWORD/WEAPSwrd_Sword fight_CS_USC	4.9
+WEAPSwrd_Sword duel large room; gets closer_CS_USC	99.2
+WHIP/WEAPWhip_Whip crack_CS_USC	1.2
+WHIP/WEAPWhip_Whip swishes; Columbia Pictures_CS_USC	6.1
+WHIP/WEAPWhip_Whip swishes; several_CS_USC	41.0
+WHIP/WEAPWhip_Whip whoosh_CS_USC	15.4
+# SSE_Library_WEATHER
+THUNDER/THUN_Rolling thunder rumble_CS_USC	21.2
+THUNDER/THUN_Thunder claps with long ring out; variation_CS_USC	26.1
+THUNDER/THUN_Thunder claps; Universal?s ?Castle Thunder?_CS_USC	17.1
+THUNDER/THUN_Thunder claps; variation edit of Universal?s_CS_USC	21.8
+THUNDER/THUN_Thunder; long distant rolling sound_CS_USC	15.7
+THUNDER/THUN_Thunderclap; strong but dull; could be explo_CS_USC	10.5
+THUNDER/THUN_Thunderclap; strong; distant; could be explo_CS_USC	10.3
+# SSE_Library_WHISTLES
+HUMAN/WHSTHmn_Wolf whistles_CS_USC	21.1
+MECHANICAL/WHSTMech_English train long whistle_CS_USC	18.1
+MISC/WHSTMisc-PARTY_Snake whistle; party favor_CS_USC	10.4
+# SSE_Library_WIND
+DESIGNED/WINDDsgn_Blizzard wind cold; canvas wind machine_CS_USC	45.2
+DESIGNED/WINDDsgn_Cold wind with changing tones; very spooky_CS_USC	58.9
+DESIGNED/WINDDsgn_Eerie wind with mysterious machine_CS_USC	21.1
+DESIGNED/WINDDsgn_Eerie wind; mainly oscillating tones; magic_CS_USC	40.9
+DESIGNED/WINDDsgn_Ghost town wind; hinges squeak_CS_USC	10.7
+DESIGNED/WINDDsgn_Light wind with metal squeaks; sign or porch_CS_USC	70.7
+DESIGNED/WINDDsgn_Stormy wind made from overlapping sped up_CS_USC	8.2
+DESIGNED/WINDDsgn_Tornado wind; canvas wind machine_CS_USC	29.1
+GENERAL/WIND_Cold Arctic wind_CS_USC	81.5
+GENERAL/WIND_Jim Cook?s wind; bluster; prairie wind_CS_USC	72.0
+GENERAL/WIND_Phoenix wind_CS_USC	13.4
+GENERAL/WIND_Steady wind_CS_USC	16.5
+GENERAL/WIND_Whistling wind; good rumble_CS_USC	57.0
+GUST/WIND_Gusty desert wind_CS_USC	21.6
+TONAL/WINDTonl_Eerie wind; strong whistling; very tonal_CS_USC	22.3
+TONAL/WINDTonl_Spooky singing ghost wind_CS_USC	15.3
+# SSE_Library_WOOD
+CRASH & DEBRIS/WOODCrsh_Falling wooden beam; big interior crash;_CS_USC	49.0
+HANDLE/WOODHandl_Setting axe down on floor; leans on wall;_CS_USC	34.6
+IMPACT/WOODImpt_Battering ram bangs against heavy door_CS_USC	10.5
+IMPACT/WOODImpt_Battering ram hits castle door; big wooden_CS_USC	26.3
+IMPACT/WOODImpt_Cutting or chopping with large knife or machete_CS_USC	24.4
+IMPACT/WOODImpt_Gallows trap being sprung 1_CS_USC	8.9
+IMPACT/WOODImpt_Gallows trap being sprung 2_CS_USC	2.3
+IMPACT/WOODImpt_Two people chopping a tree with axes_CS_USC	16.9
+IMPACT/WOODImpt_Wooden barrel drop; several_CS_USC	34.1
+IMPACT/WOODImpt_Wooden object falls but does not break_CS_USC	1.5
