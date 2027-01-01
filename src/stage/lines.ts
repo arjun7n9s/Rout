@@ -94,7 +94,12 @@ export function lineOf({ color, thick, arrow, glow, dots, ring }: LineLook): Lin
           wide *= sqrt(clamp(share * (to - from) * length1 / (thick * .5), 0., 1.));
         }
         dot1 = 0.;
-        if (dots > 0.) { float x = fract(u * dots - run * dots); dot1 = exp(-pow((x - .5) * 7., 2.)); wide *= 1. + 1.1 * dot1; }
+        if (dots > 0.) {
+          // A round drop with a tail of light behind it, never shorter than the tube can show.
+          float room = length1 / dots, away = (fract(u * dots - run * dots) - .5) * room;
+          float drop = exp(-pow(away / max(thick * 1.5, length1 * (to - from) / 110.), 2.));
+          dot1 = max(drop, away < 0. ? .9 * exp(away / (.14 * room)) : 0.); wide *= 1. + drop;
+        }
         if (to - from < .0005) wide = 0.;
         along = u; normalAt = normalMatrix * out1;
         vec4 at = modelViewMatrix * vec4(here + out1 * wide, 1.); seenAt = -at.xyz;
