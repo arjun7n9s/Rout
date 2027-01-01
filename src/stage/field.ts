@@ -20,8 +20,8 @@ export interface FieldLook {
 
 export interface Field {
   mesh: Mesh;
-  /** How high each is and which colour it has, 0 to 1, row by row from the back. */
-  put: (high: Float32Array, tint: Float32Array, size: Float32Array | null) => void;
+  /** How high each is and which colour it has, 0 to 1, row by row from the back. size: how big, aside: how far it has gone sideways. */
+  put: (high: Float32Array, tint: Float32Array, size: Float32Array | null, aside: Float32Array | null) => void;
 }
 
 const ramp = (colors: Color[], much: number, into: Color): Color => {
@@ -70,12 +70,12 @@ export function fieldOf({ as, wide, deep, cols, rows, fill, colors, glow }: Fiel
   const across = Math.min(dx, dz) * fill;
   return {
     mesh,
-    put(high, tint, size) {
+    put(high, tint, size, aside) {
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           const i = row * cols + col;
           const wideNow = Math.max(1e-5, across * (size ? size[i] : 1));
-          one.makeScale(wideNow, bars ? Math.max(1e-4, high[i]) : wideNow, wideNow).setPosition(-wide / 2 + col * dx, bars ? 0 : high[i], -deep / 2 + row * dz);
+          one.makeScale(wideNow, bars ? Math.max(1e-4, high[i]) : wideNow, wideNow).setPosition(-wide / 2 + col * dx + (aside ? aside[i] : 0), bars ? 0 : high[i], -deep / 2 + row * dz);
           mesh.setMatrixAt(i, one);
           mesh.setColorAt(i, ramp(ramped, tint[i], tone));
         }

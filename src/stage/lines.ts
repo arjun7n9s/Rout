@@ -2,7 +2,7 @@
 // goes through points that may move, draws itself, and something can run along it.
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, NormalBlending, ShaderMaterial, Vector3 } from 'three';
 
-export const MOST_POINTS = 24;
+export const MOST_POINTS = 120;
 const [LONG, ROUND] = [260, 12];
 
 let tube: BufferGeometry | null = null;

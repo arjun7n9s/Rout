@@ -63,8 +63,8 @@ export interface ThingNow {
   marks: Array<{ which: number[]; color: string; much: number }>;
   /** A line: where it goes now. */
   way: LineNow | null;
-  /** A field: how high each is, its colour from 0 to 1, and its size. */
-  field: { high: Float32Array; tint: Float32Array; size: Float32Array | null } | null;
+  /** A field: how high each is, its colour from 0 to 1, its size, and how far it has gone sideways. */
+  field: { high: Float32Array; tint: Float32Array; size: Float32Array | null; aside: Float32Array | null } | null;
 }
 
 export interface ThingSpec {
@@ -808,7 +808,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
   const exact = (): { parts: Map<string, Object3D>; also: Map<string, string> } => {
     const all = new Map<string, Object3D>();
     scene.traverse((node) => {
-      if (node.name && node !== scene && !all.has(node.name)) {
+      if (node.name && node !== scene && !all.has(node.name) && (!spec.pieces || /^piece \d+$/.test(node.name))) {
         all.set(node.name, node);
       }
     });
@@ -1535,7 +1535,7 @@ export async function open(studio: Studio): Promise<Drawn> {
         return;
       }
       if (now.field) {
-        things[i].field?.put(now.field.high, now.field.tint, now.field.size);
+        things[i].field?.put(now.field.high, now.field.tint, now.field.size, now.field.aside);
         return;
       }
       if (player && now.play) {
