@@ -9,6 +9,8 @@ export interface Shelf {
   node: HTMLElement | SVGSVGElement;
   /** How the scene calls it: #map. */
   name: string;
+  /** A room that is on a screen and is seen for itself as well: what stands in its place. */
+  twin?: HTMLCanvasElement | null;
 }
 
 export interface Page {
@@ -69,7 +71,7 @@ export async function pageOf(shelf: Shelf): Promise<Page> {
   const sharp = Math.min(4 / small, Math.max(1, LONGEST / Math.max(wide, high)));
   const [w, h] = [Math.round(wide * sharp), Math.round(high * sharp)];
   Object.assign(canvas, { width: w, height: h });
-  const picture = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const picture = Object.assign(shelf.twin ?? document.createElement('canvas'), { width: w, height: h });
   const brush = picture.getContext('2d') as CanvasRenderingContext2D;
   const texture = new Texture(picture);
   Object.assign(texture, { colorSpace: SRGBColorSpace, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, anisotropy: 16, needsUpdate: true });

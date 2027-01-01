@@ -89,6 +89,8 @@ function page(index: string, order: Order): string {
     if (root) {
       Object.assign(root.style, { width: `${root.dataset.width}px`, height: `${root.dataset.height}px` });
     }
+    // In the order they were written in: a script may lay one of them on a screen somewhere else.
+    const boxes = [...document.querySelectorAll('.kit-shot')];
     await Promise.all([...document.images].map((image) => image.decode().catch(() => undefined)));
     for (const old of scripts) {
       const script = document.createElement('script');
@@ -103,11 +105,19 @@ function page(index: string, order: Order): string {
     if (!root || !timeline) {
       throw new Error('This scene has no timeline.');
     }
-    const boxes = [...document.querySelectorAll('.kit-shot')];
     const layers = boxes.flatMap((box, shot) => [...box.querySelectorAll<HTMLCanvasElement>(':scope > canvas')].map((canvas, i) => ({ shot, front: i > 0, clear: canvas.dataset.clear !== undefined, canvas })));
     // A studio needs its models and pictures first.
     const stages = film.__kitStages ?? [];
     await Promise.all(stages.map((one) => one.ready));
+    // A room that runs on a screen in another one is drawn before that one is.
+    const deep = (one: Stage): boolean => Boolean(one.box.closest('.kit-shelf'));
+    const settled = async (): Promise<number[][][]> => {
+      const spots = new Map<Stage, number[][]>();
+      for (const group of [stages.filter(deep), stages.filter((one) => !deep(one))]) {
+        await Promise.all(group.map(async (one) => spots.set(one, await one.settle())));
+      }
+      return stages.map((one) => spots.get(one) ?? []);
+    };
     // Frames are packed by workers. On the page itself Chromium waits for a quiet moment to do it, and a window that is never
     // shown has none.
     const packer = `const page = new OffscreenCanvas(1, 1); const pen = page.getContext('bitmaprenderer');
@@ -149,7 +159,7 @@ function page(index: string, order: Order): string {
         timeline.time(at + 0.0002);
         // The kit paints as soon as the timeline has settled.
         await null;
-        before = { at, spots: await Promise.all(stages.map((one) => one.settle())) };
+        before = { at, spots: await settled() };
         spots.push(before.spots);
         pictures.push(...layers.map(({ canvas, front, clear }) => packed(canvas, front || clear)));
       }
