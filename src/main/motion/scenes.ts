@@ -128,7 +128,10 @@ export function scenes(frames: Uint8Array, seconds: number): Shot[] {
         where = i;
       }
     }
-    if (top > 0.52 * sum && top > 0.05) {
+    // In a lively picture a cut is one step among many, and still several times as large as those around it.
+    const others = [...step.slice(from, where), ...step.slice(where + 1, to + 1)].sort((a, b) => a - b);
+    const busy = others[Math.floor(others.length * 0.85)] ?? 0;
+    if ((top > 0.52 * sum && top > 0.05) || (top > 3.8 * busy && top > 0.1)) {
       return { at: where / FPS, by: 'cut' as const, took: 0 };
     }
     // The stretch in which most of the change happens.

@@ -83,7 +83,7 @@ export function named(spot: Spot, read?: ReadStill): string {
   return near ? `“${near.text.slice(0, 40)}”` : placeOf(spot);
 }
 
-/** Two places want the eye at once, or none of them holds it. Null when it knows where to go, as in 198 of 200 frames of good reels. */
+/** Two places want the eye at once, or none of them holds it. Null when it knows where to go, as in 365 of 374 frames of good reels. */
 export function trouble({ spots, map }: Gaze): 'torn' | 'lost' | null {
   const [first, second] = spots;
   if (!first || first.share < 0.17) {
@@ -153,7 +153,7 @@ export function aboutJumps(jumps: Jump[]): string {
   }
   const hard = tooFar(jumps);
   const mean = jumps.reduce((sum, { far }) => sum + far, 0) / jumps.length;
-  const head = `At a cut the eye has to go ${percent(mean)} of the frame on average. In a hundred cuts of well-made reels it was 12%, and only one fast cut in fifty went over 30%.`;
+  const head = `At a cut the eye has to go ${percent(mean)} of the frame on average. In nearly two hundred cuts of well-made reels it was 11%, and of the fast ones only four in a hundred went over 30%.`;
   return hard.length
     ? `${head}\nToo far for shots this short:\n${hard.slice(0, 6).map(({ at, seconds, far, from, to }) => `- ${second(at)}: from the ${placeOf(from)} to the ${placeOf(to)}, ${percent(far)}, and the shot is over after ${second(seconds)}`).join('\n')}\nMove the crop so that what matters lies where the eye already is (craft: eye-trace, locked-on), or let the shot stand longer.`
     : head;
