@@ -130,18 +130,54 @@ async function nasa(what: string, type: 'image' | 'video', count: number): Promi
   });
 }
 
+/** Words that say nothing about what is seen. Archives look for them all the same. */
+const IDLE = /^(an?|the|of|at|in|on|to|and|or|from|for|with|by|old|vintage|archival|archives?|internet|prelinger|newsreels?|footage|films?|videos?|clips?|movies?|public|domain|free|stock|hd|4k)$/i;
+export const wordsOf = (what: string): string[] =>
+  [...new Set((what.replace(/\b\d+:\d+\b/g, ' ').match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length > 1 && !IDLE.test(word)).map((word) => word.toLowerCase()))].slice(0, 7);
+
+/** Archives of films that belong to everybody. */
+const ARCHIVES: Record<string, string> = { prelinger: 'Prelinger Archives', universal_newsreels: 'Universal Newsreels' };
+
+interface OldFilm {
+  identifier: string;
+  title: string;
+  year?: string;
+  collection?: string | string[];
+  creator?: string | string[];
+  licenseurl?: string;
+}
+
+/** Whose it is, as far as the archive knows. */
+function rightsOf({ collection = [], licenseurl = '', creator }: OldFilm): string {
+  const home = [collection].flat().map((name) => ARCHIVES[name]).find(Boolean);
+  if (home || /publicdomain/i.test(licenseurl)) {
+    return `${home ?? 'Internet Archive'}, public domain`;
+  }
+  const open = /creativecommons\.org\/licenses\/([a-z-]+)\/([\d.]+)/i.exec(licenseurl);
+  return `${[creator].flat()[0] ?? 'Internet Archive'}, ${open ? `CC ${open[1].toUpperCase()} ${open[2]}` : 'rights not stated: look at the page before you publish it'}`;
+}
+
 /** Old films nobody owns: advertising, newsreels, classroom films. The look of half the documentaries there are. */
 async function archive(what: string, count: number): Promise<Bare[]> {
-  const words = what.replace(/[^\p{L}\p{N} ]+/gu, ' ').trim();
-  const data = await json<{ response: { docs: Array<{ identifier: string; title: string; year?: string }> } }>(
-    `https://archive.org/advancedsearch.php?q=${encodeURIComponent(`(${words}) AND collection:(prelinger) AND mediatype:(movies)`)}&fl[]=identifier&fl[]=title&fl[]=year&rows=${count}&output=json`,
-  );
-  return data.response.docs.map((item) => ({
+  const words = wordsOf(what);
+  const ask = async (said: string): Promise<OldFilm[]> => {
+    const fields = ['identifier', 'title', 'year', 'collection'].map((name) => `fl[]=${name}`).join('&');
+    const wanted = `(${said}) AND collection:(${Object.keys(ARCHIVES).join(' OR ')}) AND mediatype:(movies)`;
+    return (await json<{ response: { docs: OldFilm[] } }>(`https://archive.org/advancedsearch.php?q=${encodeURIComponent(wanted)}&${fields}&rows=${count}&output=json`)).response.docs;
+  };
+  let films = words.length ? await ask(words.join(' AND ')) : [];
+  // Nothing has all the words, but something may have two of them.
+  if (films.length < 4 && words.length > 2) {
+    const pairs = words.flatMap((one, i) => words.slice(i + 1).map((other) => `(${one} AND ${other})`));
+    const more = await ask(pairs.join(' OR '));
+    films = [...films, ...more.filter(({ identifier }) => !films.some((film) => film.identifier === identifier))].slice(0, count);
+  }
+  return films.map((item) => ({
     title: short(plain(item.title)),
     thumb: `https://archive.org/services/img/${item.identifier}`,
     url: `archive:${item.identifier}`,
     page: `https://archive.org/details/${item.identifier}`,
-    credit: `${short(plain(item.title), 60)}${item.year ? ` (${item.year})` : ''}, Prelinger Archives, public domain`,
+    credit: `${short(plain(item.title), 60)}${item.year ? ` (${item.year})` : ''}, ${rightsOf(item)}`,
     detail: `${item.year ? `${item.year} · ` : ''}archive film · public domain`,
     name: plain(item.title),
   }));
@@ -308,7 +344,14 @@ export async function search(kind: FindKind, what: string, count: number, tall =
     block: () => [Promise.resolve(findBlocks(what, count, tall))],
     '3d': () => [ask('Poly Haven', threeD(what, count))],
   };
-  return { items: mix(await Promise.all(sources[kind]()), count), quiet };
+  const items = mix(await Promise.all(sources[kind]()), count);
+  // Every library wants all of the words. Too many of them, and the best picture there is stays where it is.
+  const words = wordsOf(what);
+  if (items.length || words.length < 3 || !/photo|video|music|sound/.test(kind)) {
+    return { items, quiet };
+  }
+  const again = await search(kind, words.slice(0, words.length > 3 ? 3 : 2).join(' '), count, tall);
+  return { items: again.items, quiet: [...new Set([...quiet, ...again.quiet])] };
 }
 
 /** The small pictures of what was found, on disk, for the sheet an agent looks at. */
@@ -368,6 +411,33 @@ async function archiveFile(id: string): Promise<string> {
     throw new Error('The archive has no video file of a workable size for this one.');
   }
   return `https://archive.org/download/${encodeURIComponent(id)}/${best.name.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+export interface Meant {
+  url: string;
+  credit?: string;
+  page?: string;
+}
+
+/** The file somebody means by the address of a page about it, as one finds them on the web. */
+export async function meant(address: string): Promise<Meant> {
+  const [, id] = /^https?:\/\/(?:www\.)?archive\.org\/(?:details|embed|download)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(address) ?? [];
+  if (id) {
+    const about = (await json<{ result?: Omit<OldFilm, 'identifier'> }>(`https://archive.org/metadata/${id}/metadata`).catch(() => null))?.result;
+    return { url: `archive:${decodeURIComponent(id)}`, page: `https://archive.org/details/${id}`, credit: about && `${short(plain(about.title ?? id), 60)}${about.year ? ` (${about.year})` : ''}, ${rightsOf({ identifier: id, ...about })}` };
+  }
+  const [, file] = /^https?:\/\/commons\.(?:m\.)?wikimedia\.org\/wiki\/File:([^?#]+)/i.exec(address) ?? [];
+  if (file) {
+    return { url: `https://commons.wikimedia.org/wiki/Special:FilePath/${file}`, page: address, credit: `${short(decodeURIComponent(file).replace(/_/g, ' ').replace(/\.\w+$/, ''), 60)}, Wikimedia Commons, licence on its page` };
+  }
+  const [, photo] = /^https?:\/\/images\.nasa\.gov\/details[/-]([^/?#]+?)(?:\.html)?(?:[?#].*)?$/i.exec(address) ?? [];
+  if (photo) {
+    const item = (await json<{ collection: { items: NasaItem[] } }>(`https://images-api.nasa.gov/search?${query({ nasa_id: decodeURIComponent(photo) })}`)).collection.items[0];
+    if (item) {
+      return { url: `nasa:${item.href.replace(/^http:/, 'https:')}`, page: address, credit: `${short(plain(item.data[0].title), 60)}, NASA` };
+    }
+  }
+  return { url: address };
 }
 
 /** What a file is by its first bytes, for servers that don't say. */
