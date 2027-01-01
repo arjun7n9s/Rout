@@ -1,5 +1,6 @@
 // The workbench page: a hidden window in a process of its own, where Rout runs small open models on the graphics card and
 // draws the picture sheets agents look at. Only Rout's own code runs here. Files come and go through bench:// addresses.
+import { makeEyes } from './eyes.mjs';
 import { makeFlow } from './flow.mjs';
 import { makeReader } from './speech.mjs';
 
@@ -822,6 +823,41 @@ async function model({ home, stage, code, src, out }) {
 // ---- sheets ----------------------------------------------------------------------------------------------------------
 const FACE = '600 15px "Segoe UI", sans-serif';
 
+/** Where people look, in the order they do it: rings with numbers, the larger the longer. */
+function looked(g, spots, left, top, width, height) {
+  const at = ({ x, y }) => [left + (x / 100) * width, top + (y / 100) * height];
+  const size = ({ share }) => Math.max(width * 0.022, width * 0.085 * Math.sqrt(share));
+  const pen = (thick, color, dash = []) => Object.assign(g, { lineWidth: thick, strokeStyle: color }).setLineDash(dash);
+  spots.slice(1).forEach((spot, i) => {
+    for (const [thick, color] of [[4, 'rgba(0,0,0,.55)'], [2, '#ffe14a']]) {
+      pen(thick, color, [7, 6]);
+      g.beginPath();
+      g.moveTo(...at(spots[i]));
+      g.lineTo(...at(spot));
+      g.stroke();
+    }
+  });
+  spots.forEach((spot, i) => {
+    const [x, y] = at(spot);
+    g.beginPath();
+    g.arc(x, y, size(spot), 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255, 225, 74, .2)';
+    g.fill();
+    for (const [thick, color] of [[5, 'rgba(0,0,0,.6)'], [2.5, '#ffe14a']]) {
+      pen(thick, color);
+      g.stroke();
+    }
+    g.font = '700 15px "Segoe UI", sans-serif';
+    g.textAlign = 'center';
+    g.lineWidth = 4;
+    g.strokeStyle = '#000';
+    g.strokeText(String(i + 1), x, y + 1);
+    g.fillStyle = '#fff';
+    g.fillText(String(i + 1), x, y + 1);
+    g.textAlign = 'left';
+  });
+}
+
 /** Pictures side by side with a line of words under each. */
 async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title, contain = false }) {
   const across = Math.min(cells.length, columns ?? Math.min(4, Math.ceil(Math.sqrt(cells.length * 1.2))));
@@ -870,6 +906,7 @@ async function sheet({ cells, columns, width = 1500, ratio = 16 / 9, out, title,
             g.strokeRect(left + bx, high + by, bw, bh);
           }
         }
+        if (cell.eyes) looked(g, cell.eyes, left, high, image.width * scale, image.height * scale);
       }
       g.restore();
       g.fillStyle = '#e8eaf0';
@@ -1004,10 +1041,12 @@ async function card() {
 
 const { flow } = makeFlow({ ortReady, file, picture, write, canvas });
 
-const jobs = { cutout, where, depth, hold, lies, speak, model, about, sheet, strip, mark, palette, card, flow };
+const eyes = makeEyes({ session, picture, canvas });
+
+const jobs = { cutout, where, depth, hold, lies, speak, model, about, sheet, strip, mark, palette, card, flow, eyes };
 
 // The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
-const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow']);
+const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow', 'eyes']);
 let last = Promise.resolve();
 
 window.bench = async (name, args) => {

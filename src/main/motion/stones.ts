@@ -99,6 +99,13 @@ const FETCHED: Fetched[] = [
     parts: [...RUNNER, part('https://huggingface.co/t9749/rife-4.25-lite-onnx/resolve/8d1488a82e19fd2f2ca5b3ee1d1bfacd6787b9df/rife_v425lite.onnx', '702802d0862ab78f2d72133c6bc3768e7e89b81756f7cd51d1055a2fe3d06577', 'models/flow.onnx')],
   },
   {
+    id: 'eyes',
+    name: 'Eyes',
+    what: 'Knows where people look first in a frame. It learned that from sixty-two people whose eyes were followed. Comes by itself when a film is looked at. MSI-Net on UEyes',
+    megabytes: 54,
+    parts: [...RUNNER, part('https://github.com/khawkins98/foveacast-training/releases/download/v0.2.0/foveacast-v3-1s-fp16.onnx', '4b9fdc2734e36c612a120ab7b0050ae276723160ccc625c6f554e906dd6345d5', 'models/eyes.onnx')],
+  },
+  {
     id: 'shapes',
     name: 'Models',
     what: 'Builds things in three dimensions for a film, from a script: devices, products, machines. Comes by itself when a film needs one. Sculta',

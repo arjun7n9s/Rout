@@ -15,6 +15,8 @@ Fetched on the person's computer when they ask for it, each from its makers and 
 - [bloodmotion](https://github.com/bikinmotion/bloodmotion) 0.5.0 draws, checks and writes films. Written in Blood. Apache-2.0.
 - [BEN2](https://huggingface.co/PramaLLC/BEN2) lifts subjects off their background. MIT.
 - [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) sees depth in a photo. Apache-2.0.
+- [RIFE](https://github.com/hzwer/Practical-RIFE) draws the pictures between two frames, for slow motion. MIT.
+- [Foveacast](https://github.com/khawkins98/foveacast-training) 0.2.0 says where people look first. It's [MSI-Net](https://github.com/alexanderkroner/saliency) by Alexander Kroner and others, taught by Ken Hawkins with [UEyes](https://zenodo.org/records/8010312) by Yue Jiang and others, which followed the eyes of sixty-two people. MIT, MIT and CC BY 4.0.
 - [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) speaks. Apache-2.0.
 - [Whisper](https://github.com/openai/whisper) by way of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) writes down speech. MIT.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) runs the models. MIT.
