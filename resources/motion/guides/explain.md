@@ -10,6 +10,12 @@ Nothing is built before the script is done and spoken. The voice is the clock.
 - **The shape of a minute:** the contradiction (5 s), where it begins (10 s), inside it (15 s), the trick itself (10 s, the peak, then silence), "there is one catch" (15 s: every good explanation has one), what that means for you (5 s), and a last line that turns the first one round.
 - One example all the way through, one comparison from the kitchen. Real numbers you looked up.
 
+## Who tells it
+Decide it before the first picture.
+- **The thing itself**, with a voice over it, when it is a spectacle: a jet, a heart, a volcano.
+- **Somebody**, when it is dry, everyday, invisible, about money, rules, people, or when the joke is half of it: a host in a place of his own (style from-the-sofa, technique acts-it-out). He says the contradiction, gets the board, draws what one thinks it is, is wrong; then the film goes into the drawing, and in there it is the real thing, in another light, without him; he comes back for the catch and has the last line. A third to a half of the film is him, never more than 12 s at once. The change from his drawn room to the real thing is the blend of styles nobody forgets.
+- Either way nothing floats in the dark for long: one thing in an empty dark studio is a third of the film at most. The rest has a floor, a wall, a sky, a table in a loud colour, somebody.
+
 ## 2. One event for each phrase
 Write the script down phrase by phrase and give each its own event before you think about how it looks. An event is a thing that does something: not "microphone" but "the microphone comes off the cup and rings close in on it".
 - The noun of the phrase is on screen while it is said, large, from its first syllable. The verb happens on the verb.
@@ -55,7 +61,7 @@ What every machine does first is the last thing to do: thin lines on an empty gr
 A thing stays for as long as something new happens to it, and not longer: two to four phrases if it opens, turns, is measured; one if it only stands there.
 
 ## 4. More than one world
-Guide blend: which worlds, how much of each, the doors between them. For a minute: about half in one dark studio, a quarter in a bright one with toys, an eighth real photos, the rest type and lines.
+Guide blend: which worlds, how much of each, the doors between them. For a minute: a third in a room with somebody in it or in real places, a third in one dark studio, a quarter in a bright one with toys, the rest type and lines.
 
 ## 5. Everything hangs on the words
 ```js

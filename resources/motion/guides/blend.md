@@ -4,6 +4,7 @@ One look for a minute is a slide show. Six looks are a mess. Films that hold peo
 
 ## Worlds
 A world is a ground, a light, what things are made of, and how they move.
+- **The room**: a place of somebody's own, drawn, with him in it: sofa, lamp, blackboard (studio.host, studio.board, guide 3d). For the first person, for what is dry, for doubt and jokes. The warmest home a film can have.
 - **The lab**: a dark studio, strips of light, one thing that opens and turns. For what is inside, for energy, sound, anything that shines.
 - **The table**: a bright studio in one flat colour, toys, balls, a track, soft shadows. For rules, races, comparisons, jokes.
 - **The place**: a model under a real sky, a photo, old film. Proof. One to two seconds are enough.
@@ -18,8 +19,9 @@ Where to start from. Your film may have reasons of its own; know them.
 
 | Film | Home | Second | The rest |
 |---|---|---|---|
-| How it works, 60 s | lab 50% | table 22%, one chapter | place 12%, line and word 13%, burst 3% |
-| Product with a body, 30 s | lab 45% | its use in real places 20% | its parts very near 15%, word on colour 15%, burst 5% |
+| Somebody explains it, 60 s | room 40% | lab 30%, inside what he drew | table or place 20%, line and word 10% |
+| How it works, no host, 60 s | lab 35% | table 25%, one chapter | place 25%, line and word 12%, burst 3% |
+| Product with a body, 30 s | lab 40% | its use in real places or in somebody's room 25% | its parts very near 15%, word on colour 15%, burst 5% |
 | App or service, 30 s | its screens in space 40% | its idea as things on a black stage 25%, first and last | what hurts on one loud colour 20%, a heap of nobody's windows 15% |
 | Story of a person or a thing, 60 s | photos and footage 45% | map or timeline 15% | objects in the studio 20%, paper 10%, word 10% |
 | News, money, numbers, 60 s | charts made of things 40% | footage 25% | map 15%, word 15%, burst 5% |
@@ -27,6 +29,7 @@ Where to start from. Your film may have reasons of its own; know them.
 
 - Never more than four, and each comes at least twice, except the burst. The home world opens the film or ends it, best both.
 - **The kind of statement chooses the world**, not the wish for a change: how it works is the lab, what follows from it is the table, you know this is the place, in other words is the line, so is the word.
+- One thing in an empty dark studio is a third of a film at most, whatever it is about. It looks expensive for ten seconds and is cold after that: no place, nobody there.
 - Three to five shots in a world, then the next. Dark for a long time makes the bright one a present: put it where attention sinks, a little after the middle.
 
 ## What holds them together

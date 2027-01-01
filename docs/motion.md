@@ -44,7 +44,7 @@ It's where an edit starts. Throw out what you don't care for, or tell the agent 
 
 ## Styles
 
-A style is a whole way of cutting: how long a shot stands, which type and where, which colours, what kind of pictures, which shot comes after which, what one hears. There are fourteen to begin with, on the first page and under Moves, and they play when the mouse is on them. Pick one and it goes along with your wish. Pick none and the agent chooses, or shows you three.
+A style is a whole way of cutting: how long a shot stands, which type and where, which colours, what kind of pictures, which shot comes after which, what one hears. There are fifteen to begin with, on the first page and under Moves, and they play when the mouse is on them. Pick one and it goes along with your wish. Pick none and the agent chooses, or shows you three.
 
 ![Archive and serif, locked and fast, fire and shadow, straight to you, dark documentary, type does it, a picture for every phrase, rooms with words in them, paper and marker, an old voice then you, pictures in the dark, shown and never explained](motion-styles.webp)
 
@@ -60,6 +60,16 @@ Every phrase gets its own thing to see. We measured eight explainers that people
 
 And it's made of things, not of slides. The storyboard says which world each shot plays in (a dark studio, a bright table, a real place, a page of paper, one word) and what stands in it. If it all happens in one world, or most of it is drawn lines on an empty ground, the plan goes back before anything is built. And a studio with one box in it and the rest drawn on top doesn't get through: Rout measures how much of the picture really stands in there.
 
+## Somebody to tell it
+
+Not every subject is something to look at. Rules, money, how a signal finds its way: then it helps if somebody is there, and nobody wants to be filmed. So Rout can build somebody. Hair, clothes, glasses and colours are up to you, he sits in a room with a lamp and a shelf, and when he needs something to show, his arm goes out of the picture and comes back with a blackboard.
+
+![He talks, draws a satellite, points with his foot, and all of it was on a screen](motion-host.webp)
+
+He has no mouth, so there is nothing to sync. He acts the way drawn figures do: he is in a pose, stays in it, and is in the next one three frames later, on the word that counts. `talks()` reads what is said and gives him something to do for it: wide arms for "everything", two hands close together for "tiny", a wagging finger for "no". What you ask for in the chat goes before that ("let him look proud there").
+
+What is on the board is drawn in chalk, stroke by stroke or from one frame to the next, and a drawing can leave the board: it's solid then, and turns into the real thing. None of this is a file. The room, the sofa, the board and he are a few thousand lines of numbers, so they weigh nothing and every film gets its own.
+
 ## Where people look
 
 Press `E` and the picture goes dark except where people look first. The first three places have a number and their share of all looks, and it goes along while the film plays. If the light isn't on what the shot is about, something else is louder.
@@ -72,7 +82,7 @@ It comes from a small model that learned it from sixty-two people whose eyes wer
 
 ## What it knows
 
-Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 140 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
+Agents know a lot about code and little about cutting, so Rout brings the craft along. In `resources/motion/craft` there are 144 techniques, each a small scene that plays: whip pans, match cuts, a photo you can walk into, routes on a map, a chart that breaks its own scale, a newspaper with the line that matters, type that stands behind somebody or lies on the road like paint, a picture that breaks where it's hit. Each says what it makes people feel, when it's wrong, its numbers and the sound under it. Next to them are 75 rules without a scene: where to cut, how long a shot holds, levels before looks, when to shut up, and what to show when the voice talks about something nobody can photograph.
 
 ![A few of them](motion-moves.webp)
 
@@ -92,12 +102,12 @@ What an agent is good at anyway, drawing pages, lies on the things in there: an 
 
 Nobody needs Blender for this, and nobody needs to have the right model lying around:
 
-- **Shapes** are there at once: balls, blocks, coins, people, keys of a keyboard, a glass dome, drops, a clock whose hands turn, a phone, a tablet, a laptop, a monitor. Much of what one wants to say can be said with them: a race of two balls, a pile that tips the scales, a key with one word on it that falls in two.
+- **Shapes** are there at once: a room with a sofa, a desk and a lamp in it, balls, blocks, coins, people, keys of a keyboard, a glass dome, drops, a clock whose hands turn, a phone, a tablet, a laptop, a monitor. Much of what one wants to say can be said with them: a race of two balls, a pile that tips the scales, a key with one word on it that falls in two.
 - **The prop house** has eighty thousand models that people built and gave away: hearts, engines, planes, clocks, animals, food. `find` looks at them and brings the ones that fit, with the name of who made them.
 - **Built**: what nobody has, the agent makes from a short script (`model`) and sees from four sides a second later.
 - **Yours**: any .glb.
 
-And then something is done to them. They are painted into one family, turned to glass, cut open with their parts pulled from each other, broken, turned into one another grain by grain, set up a hundred times. Air can be seen as a field of dots that bunches up, a line goes from one thing to the next and something runs along it, the globe turns to a city. A line on a page comes out with light around it while the rest goes dark.
+And then something is done to them. They are painted into one family, printed like a comic with dots and a brush for what is far off, turned to glass, cut open with their parts pulled from each other, broken, turned into one another grain by grain, set up a hundred times. Air can be seen as a field of dots that bunches up, a line goes from one thing to the next and something runs along it, the globe turns to a city. A line on a page comes out with light around it while the rest goes dark.
 
 ## Films about an app
 
