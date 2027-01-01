@@ -301,6 +301,20 @@ function mix(lists: Bare[][], count: number): Bare[] {
   return out;
 }
 
+/** What came within a few seconds, when that is enough: a library that is slow today doesn't hold up all the others. */
+async function gathered(works: Array<Promise<Bare[]>>, enough: number): Promise<Bare[][]> {
+  const lists = works.map((): Bare[] => []);
+  const all = Promise.all(works.map((work, i) => work.then((list) => (lists[i] = list)))).then(() => true);
+  for (const wait of [6000, 6000]) {
+    const whole = await Promise.race([all, new Promise<boolean>((done) => setTimeout(() => done(false), wait))]);
+    if (whole || lists.flat().length >= enough) {
+      return lists;
+    }
+  }
+  await all;
+  return lists;
+}
+
 /** quiet: who didn't answer. loose: nothing has all the words, these have two of them. */
 export async function search(kind: FindKind, what: string, count: number, tall = false, again = false): Promise<{ items: Bare[]; quiet: string[]; loose?: boolean }> {
   const quiet: string[] = [];
@@ -336,7 +350,7 @@ export async function search(kind: FindKind, what: string, count: number, tall =
     ground: () => [ask('Poly Haven', haven('textures', what, count))],
     sky: () => [ask('Poly Haven', haven('hdris', what, count))],
   };
-  const items = mix(await Promise.all(sources[kind]()), count);
+  const items = mix(await gathered(sources[kind](), count), count);
   // Every library wants all of the words. Too many of them, and the best picture there is stays where it is. Two that stand
   // next to each other belong together.
   const words = wordsOf(what);
@@ -360,7 +374,7 @@ export async function thumbs(items: Found[], folder: string): Promise<Map<string
         return;
       }
       try {
-        const answer = await net.fetch(item.thumb, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(12_000) });
+        const answer = await net.fetch(item.thumb, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(6_000) });
         const type = answer.headers.get('content-type') ?? '';
         if (answer.ok && /^image\//.test(type)) {
           const path = join(folder, `${item.id}${/svg/.test(type) ? '.svg' : /png/.test(type) ? '.png' : '.jpg'}`);
