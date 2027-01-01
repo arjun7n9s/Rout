@@ -101,6 +101,61 @@ export function aboutDim(stills: Still[], room = false): string {
   }`;
 }
 
+/** Percent of a frame that has something in it, and percent that is perfectly even, as only a drawing is. */
+export function fillOf(path: string): { full: number; even: number } | null {
+  const whole = nativeImage.createFromPath(path);
+  if (whole.isEmpty()) {
+    return null;
+  }
+  const size = whole.getSize();
+  const small = whole.resize(size.width >= size.height ? { width: 256, quality: 'best' } : { height: 256, quality: 'best' });
+  const { width, height } = small.getSize();
+  const pixels = small.toBitmap();
+  const [across, down] = [width >> 3, height >> 3];
+  const blocks = Array.from({ length: across * down }, (_, i) => {
+    const [left, top] = [(i % across) * 8, Math.floor(i / across) * 8];
+    const [low, high, sum] = [[255, 255, 255], [0, 0, 0], [0, 0, 0]];
+    for (let y = top; y < top + 8; y++) {
+      for (let x = left; x < left + 8; x++) {
+        for (let k = 0; k < 3; k++) {
+          const value = pixels[(y * width + x) * 4 + k];
+          low[k] = Math.min(low[k], value);
+          high[k] = Math.max(high[k], value);
+          sum[k] += value / 64;
+        }
+      }
+    }
+    return { spread: Math.max(high[0] - low[0], high[1] - low[1], high[2] - low[2]), mean: sum };
+  });
+  // The ground is the colour most of it has.
+  const kinds = new Map<string, number[][]>();
+  for (const { mean } of blocks) {
+    const key = mean.map((value) => Math.floor(value / 24)).join();
+    kinds.set(key, [...(kinds.get(key) ?? []), mean]);
+  }
+  const most = [...kinds.values()].reduce((a, b) => (b.length > a.length ? b : a), []);
+  const ground = [0, 1, 2].map((k) => most.reduce((sum, mean) => sum + mean[k], 0) / Math.max(1, most.length));
+  const full = blocks.filter(({ spread, mean }) => spread > 16 || Math.max(...mean.map((value, k) => Math.abs(value - ground[k]))) > 26).length;
+  const light = (x: number, y: number): number => (pixels[(y * width + x) * 4] * 0.11 + pixels[(y * width + x) * 4 + 1] * 0.59 + pixels[(y * width + x) * 4 + 2] * 0.3);
+  let even = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 1; x < width; x++) {
+      even += Math.abs(light(x, y) - light(x - 1, y)) <= 0.5 ? 1 : 0;
+    }
+  }
+  return { full: Math.round((full / blocks.length) * 100), even: Math.round((even / (height * (width - 1))) * 100) };
+}
+
+/** A drawn scene with next to nothing in it: a slide. In drawn films people like to watch, half of the frame is filled. */
+export function aboutEmpty(stills: Still[]): string {
+  const seen = stills.flatMap(({ path, time }) => {
+    const fill = fillOf(path);
+    return fill ? [{ time, ...fill }] : [];
+  });
+  const middle = seen.map(({ full }) => full).sort((a, b) => a - b)[Math.floor(seen.length / 2)] ?? 100;
+  return middle >= 35 ? '' : `This is a slide: thin lines and small type on an empty ground. Only ${middle}% of the frame has anything in it. In drawn films people watch to the end it is half of it and more. Make a thing of it in the studio (guide 3d), or make what counts as large as the frame, in flat colour, and throw the small labels out.`;
+}
+
 /** The light and colour of a whole frame in three numbers: how light, green to red, blue to yellow, as the eye measures them. */
 function moodOf(path: string): number[] | null {
   const whole = nativeImage.createFromPath(path);

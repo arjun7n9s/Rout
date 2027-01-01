@@ -4,7 +4,7 @@ import { app } from 'electron';
 import { existsSync } from 'node:fs';
 import { appendFile, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
-import type { BoardShot, MotionOption, SoundMove, SoundPlan, Speeds, TimelineEdit } from '../../shared/motion';
+import type { BoardShot, MotionOption, SoundMove, SoundPlan, Speeds, TimelineEdit, World } from '../../shared/motion';
 import { JOINS, LOOKS, setInWords } from '../../shared/shot';
 import type { AgentId } from '../../shared/types';
 import { onBench } from './bench';
@@ -45,8 +45,9 @@ import { goThrough, rawIn, roughCut } from './rushes';
 import { bestIn, RATE, soundInWords, type Pace } from './sift';
 import { aboutTake, followed, keepTake, takeOf } from './takes';
 import { tellingInWords, tellingOf, tellingSheets } from './telling';
-import { aboutDim, aboutMurk } from './values';
+import { aboutDim, aboutEmpty, aboutMurk } from './values';
 import { walk, type Step } from './walk';
+import { astray, isStudio, madeOf, planOf, sharesIn, WORLDS } from './worlds';
 
 export interface StepEnd {
   title?: string;
@@ -215,6 +216,9 @@ function onFlat(prompt: string, sheet: string[]): string {
 
 export function filmTools(film: Film, stage: Stage): Tool[] {
   const finds = new Map<string, Found>();
+  /** The guides it has read. */
+  const knows = new Set<string>();
+  const shares = async (): Promise<{ line: string; note: string }> => sharesIn(film, (await styleOf(film))?.style?.drawn);
   let nextFind = 1;
   const shown = (name: string): string => film.own('looks', 'shown', `${stamp()}-${name}.jpg`);
   const cache = film.own('cache');
@@ -539,12 +543,16 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           if (clip) {
             stage.seek(clip.start + Math.min(at[0], clip.duration / 2));
           }
+          const so = await shares();
           const words = [
             `${src} is written${clip ? ` and plays from ${round(clip.start)} to ${round(clip.start + clip.duration)} s of the film` : ', off the timeline'}. By itself at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}:`,
             aboutMurk(made.stills),
             aboutDim(made.stills, html.includes('kit.stage(')),
             aboutReading(read, ownWords(html)),
             aboutGaze(seen, read),
+            made.stills.length > 2 && madeOf(html) === 'drawn' ? aboutEmpty(made.stills) : '',
+            clip ? astray(madeOf(html), clip.start, clip.duration, await planOf(film)) : '',
+            so.line && clip ? `${so.line.replace('Made of', 'The film so far')}${so.note ? ` ${so.note}` : ''}` : '',
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
             left.length ? `It still shows example pictures: ${left.join(', ')}. Put yours in their place with changes.` : '',
@@ -588,8 +596,9 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         const eyes = aboutJumps(await jumpsOf(film, own, signal).catch(() => []));
         const along = await tellingOf(film, signal).catch(() => null);
         const { lines, notes: wants } = along ? tellingInWords(along) : { lines: [], notes: [] };
-        notes.push(...wants);
-        return { text: `${[table, eyes, ...lines].filter(Boolean).join('\n')}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
+        const so = await shares();
+        notes.push(...wants, ...(so.note ? [so.note] : []));
+        return { text: `${[table, so.line, eyes, ...lines].filter(Boolean).join('\n')}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
       },
       { looks: true },
     ),
@@ -1732,7 +1741,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'storyboard',
-      'Puts your plan for the film in front of the person, shot by shot, before you build anything, and tells you what is weak about it. idea: one sentence that makes somebody say "wait, what?", not the topic. dropped: the ideas you had and did not take. thread: what runs through the whole film and changes, on screen or in the ear. Each shot: see is what is in the frame, as something one could photograph, draw or build, not "text" or "icon"; where the voice says something nobody can photograph, it is what one sees instead (craft, group showing). Words that stand in the frame go into see, in quotes. size is how near it is. words is what is spoken over it. arrives is how it comes in (slams down, camera dives into it, torn open…), different every time. pictures are the names of the pictures it needs, the same names you give to imagine, get or capture: each shows up on the board when it is there. peak marks the one shot the film is made for. A new film of more than ten seconds starts with this, after the voice or music is made, because the times come from there. Improve it until it says it is good, then order all the pictures at once.',
+      'Puts your plan for the film in front of the person, shot by shot, before you build anything, and tells you what is weak about it. idea: one sentence that makes somebody say "wait, what?", not the topic. dropped: the ideas you had and did not take. thread: what runs through the whole film and changes, on screen or in the ear. Each shot: see is what is in the frame, as something one could photograph, draw or build, not "text" or "icon"; where the voice says something nobody can photograph, it is what one sees instead (craft, group showing). Words that stand in the frame go into see, in quotes. world is where the shot is and what it is made of: a studio in three dimensions (lab, table) is the first choice for whatever one could touch, lines and type the last. things are what stands in it, as you would order them. size is how near it is. words is what is spoken over it. arrives is how it comes in (slams down, camera dives into it, torn open…), different every time. pictures are the names of the pictures it needs, the same names you give to imagine, get or capture: each shows up on the board when it is there. peak marks the one shot the film is made for. A new film of more than ten seconds starts with this, after the voice or music is made, because the times come from there. Improve it until it says it is good, then order all the pictures at once.',
       {
         idea: { type: 'string' },
         dropped: { type: 'array', items: { type: 'string' }, maxItems: 8 },
@@ -1744,7 +1753,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
           maxItems: 60,
           items: {
             type: 'object',
-            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, size: { type: 'string', enum: ['wide', 'medium', 'close', 'detail'] }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } }, peak: { type: 'boolean' } },
+            properties: { from: { type: 'number' }, to: { type: 'number' }, see: { type: 'string' }, world: { type: 'string', enum: Object.keys(WORLDS), description: Object.entries(WORLDS).map(([name, about]) => `${name}: ${about}`).join('. ') }, things: { type: 'array', items: { type: 'string' }, description: 'What stands in it that one could touch: "jet engine, cut open", "two balls on a track"' }, size: { type: 'string', enum: ['wide', 'medium', 'close', 'detail'] }, words: { type: 'string' }, arrives: { type: 'string' }, technique: { type: 'string', description: 'What does it, by its name in craft' }, sound: { type: 'string' }, pictures: { type: 'array', items: { type: 'string' } }, peak: { type: 'boolean' } },
             required: ['from', 'to', 'see'],
           },
         },
@@ -1765,6 +1774,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             from: round(Number(shot.from) || 0),
             to: round(Number(shot.to) || 0),
             see: text(shot.see).slice(0, 300),
+            ...(text(shot.world) in WORLDS ? { world: text(shot.world) as World } : {}),
+            ...(Array.isArray(shot.things) && shot.things.length ? { things: shot.things.map((thing) => text(thing).slice(0, 60)).filter(Boolean).slice(0, 6) } : {}),
             ...(/^(wide|medium|close|detail)$/.test(text(shot.size)) ? { size: text(shot.size) as BoardShot['size'] } : {}),
             ...(text(shot.words) ? { words: text(shot.words).slice(0, 300) } : {}),
             ...(text(shot.arrives) ? { arrives: text(shot.arrives).slice(0, 120) } : {}),
@@ -1782,6 +1793,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         if (style) {
           await writeFile(film.own('style'), `${style.id}\n`);
         }
+        await writeFile(film.own('board.json'), JSON.stringify(shots));
         const model = await paceOfReference(film).catch(() => null);
         const dropped = (Array.isArray(args.dropped) ? args.dropped : []).map(text).filter(Boolean);
         const spoken = Boolean(film.timeline?.clips.some((clip) => clip.kind === 'audio' && clip.mix?.role === 'voice'));
@@ -1819,8 +1831,14 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const there = better.length ? `\n\nThere already, with a scene to start from:\n${better.slice(0, 6).join('\n')}` : '';
         const more = weak.length && ideas.length ? `\n\nWays to show it instead, for the shots that only have a picture (craft tells how, scene with from starts from one that moves):\n${ideas.slice(0, 12).join('\n')}` : '';
+        // Whoever plans a studio has to know what it can do before the plan stands.
+        const studio = shots.filter(({ world }) => isStudio(world)).length;
+        const how = studio && !knows.has('3d') ? `\n\n${plural(studio, 'shot')} in the studio. This is what it can do:\n\n${await guide('3d')}` : '';
+        if (how) {
+          knows.add('3d');
+        }
         return {
-          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + there + more,
+          text: (weak.length ? `The person sees it. Before you build it, make it better and call this again:\n${weak.map((one) => `- ${one}`).join('\n')}` : `The person sees it, and it stands. Order the pictures now, all in one go, then build scene by scene, the peak first.${style?.style ? `\nIn every scene, for ${style.title}: type: ${style.style.type}. Colours: ${style.style.colours}. Sound: ${style.sound}` : ''}`) + there + more + how,
           say: { title: `Storyboard: ${plural(shots.length, 'shot')}`, detail: weak.length ? 'not good enough yet' : idea || undefined },
         };
       },
@@ -1926,7 +1944,10 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
       takes: { topic: { type: 'string' } },
       needs: ['topic'],
       looks: true,
-      run: async ({ topic }) => ({ text: await guide(text(topic)) }),
+      run: async ({ topic }) => {
+        knows.add(text(topic).toLowerCase());
+        return { text: await guide(text(topic)) };
+      },
     },
   ];
 }
