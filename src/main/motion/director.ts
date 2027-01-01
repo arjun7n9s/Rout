@@ -24,6 +24,7 @@ import { judge, paceOfFilm, paceOfReference } from './study';
 import { hints, styleOf } from './craft';
 import { describeGuides, filmTools, outline, tasteOf, whatTheySee, type StepEnd } from './tools';
 import { aboutMood, aboutMurk } from './values';
+import { tellingInWords, tellingOf } from './telling';
 import { sharesIn } from './worlds';
 
 interface Kept {
@@ -606,6 +607,9 @@ ${taste ? `\n## What the person wants, learned before\n${taste}` : ''}`;
       const said = await Promise.all((film.timeline?.clips ?? []).map((clip) => (clip.kind === 'scene' && clip.src ? readFile(film.path(clip.src), 'utf8').then(ownWords, () => []) : [])));
       const read = await readStills(stills);
       notes.push((await sharesIn(film, style?.style?.drawn)).note, ...judge(own, model, style).notes, aboutMurk(stills, true), length >= 12 ? aboutMood(stills) : '', aboutReading(read, said.flat()), aboutTemplate(read, film.timeline?.width ?? 1920, film.timeline?.height ?? 1080));
+      // Somebody speaks: then the eye gets something for every phrase.
+      const along = await tellingOf(film).catch(() => null);
+      notes.push(...(along ? tellingInWords(along).notes : []));
       const everybody = await seats(film);
       const hidden = (await clarity(film, everybody)).filter(({ over }) => over < HEARD);
       notes.push(hidden.length ? `The voice is hard to follow at ${hidden.slice(0, 5).map(({ start, end }) => `${start}–${end} s`).join(', ')}: something else is about as loud. mix sets that right.` : '');
