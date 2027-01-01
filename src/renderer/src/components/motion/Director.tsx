@@ -405,8 +405,10 @@ export function Director({ film }: { film: FilmState }) {
     // Pictures arrive after their row did.
     const node = box.current;
     const onLoad = () => stuck.current && node && (node.scrollTop = node.scrollHeight);
-    node?.addEventListener('load', onLoad, true);
-    return () => node?.removeEventListener('load', onLoad, true);
+    // A video has its size once it knows how long it is.
+    const kinds = ['load', 'loadedmetadata'];
+    kinds.forEach((kind) => node?.addEventListener(kind, onLoad, true));
+    return () => kinds.forEach((kind) => node?.removeEventListener(kind, onLoad, true));
   }, []);
   useEffect(() => {
     stuck.current = true;
