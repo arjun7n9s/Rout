@@ -1,0 +1,90 @@
+<!--
+On stage
+group: style
+also: product launch, product intro, product film, app promo, saas launch video, startup video, keynote opener, feature launch, apple style, teaser, commercial, ad, demo video, explainer for a product
+feels: sure of itself, dry humour, expensive
+use: presenting a product, an app, a feature, a service: 20 to 60 s, with an actor's voice
+not: for how something works inside (opened-up), for a mood or a person
+how: a play with a small cast. What the film is about are things on a black glass stage: the apps are glowing marks, the task is a key, the data is a stack. First one sees them apart, and that is the joke and the pain in one. What hurts comes in one loud flat colour, large and near, and it comes again and again. Then silence, one stroke, and the real product stands there for the first time: real screens, as panes in space, and never for long as a whole. The camera goes so near that one line of it is the picture; that line comes out, the rest goes dark. At the end the cast from the beginning stands together under the name. One colour belongs to what the person says or does, and it is on every one of those things: the sheet that is carried, the word on the key, the edge of the line, the last light over the name
+cut: 1.75, 3.1, 5.05
+pace: the cast 1.2 to 3 s, what hurts in hits of 0.5 to 1 s that get quicker, the silence one full second, then shots of 2 to 4 s in which the camera never stands still; the name stands for 2 s
+type: one bold grotesk. Three or four times in the whole film a line of two to four words; the rest says the voice, and things show it
+colours: black with a little of the brand in it, one alarm colour for what hurts, one warm light for what is the person's own, and the product's own colours, which one sees only after the turn
+pictures: the brand's own marks as solid things that glow, glass, keys, real screens in panes; nobody's windows for the mess. No stock people, no icons, no lists of features
+order: who they are and that they stand apart; what one does because of that, again and again; it piles up; silence; the stroke, and the product; where one sees it in one line; what else is there, in two shots; the thing that hurt is cut in two; all of them under one name
+voice: short sentences somebody would say to a friend, half of them without a verb. Each has one thing to see. The joke comes before the product, the promise after it
+sound: each of the cast has a note, and at the end they are a chord; real keys; a nervous piece that stops dead at the silence, and after the stroke another one, wide and warm, that stops again for the cut and ends with the name
+with: under-glass, key-pressed, window-swarm, slash, side-by-side, passed-on, never-again, one-name
+see: 0.3, 1.5, 2.3, 3.2, 4.2, 5.3, 7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #050709; }
+  .os-shot { position: absolute; inset: 0; visibility: hidden; }
+  #os-shade { position: absolute; inset: 0; background: linear-gradient(transparent 63%, rgba(3, 5, 7, .9) 74%, #030507 82%); }
+  #os-line { position: absolute; left: 0; right: 0; top: 830px; margin: 0; text-align: center; font: 700 88px/1 Inter; letter-spacing: -.045em; color: #f4f1ea; }
+</style>
+<div id="root" data-composition-id="on-stage" data-width="1920" data-height="1080" data-duration="7.4">
+  <div class="os-shot" id="os-apart"><div id="os-apart-studio" class="kit-shot kit-stage"></div></div>
+  <div class="os-shot" id="os-key"><div id="os-key-studio" class="kit-shot kit-stage"></div></div>
+  <div class="os-shot" id="os-page"><div id="os-page-studio" class="kit-shot kit-stage"></div></div>
+  <div class="os-shot" id="os-name"><div id="os-name-studio" class="kit-shot kit-stage"></div><div id="os-shade"></div><h1 id="os-line">Say it once.</h1></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const at = { key: 1.75, page: 3.1, name: 5.05, end: 7.4 };
+  const [gold, red, black] = ['#f2b04a', '#ff4b33', '#050709'];
+  const shot = (id, from, to) => tl.set(id, { visibility: 'visible' }, from).set(id, { visibility: 'hidden' }, to);
+  tl.set('#os-apart', { visibility: 'visible' }, 0).set('#os-apart', { visibility: 'hidden' }, at.key);
+  shot('#os-key', at.key, at.page);
+  shot('#os-page', at.page, at.name);
+  tl.set('#os-name', { visibility: 'visible' }, at.name);
+
+  // What it is about, as things: each alone under its glass.
+  const colors = ['#ff8a5c', '#8fa9ff', '#58d6c0'];
+  const forms = [['box', { edge: 0.1 }], ['ball', {}], ['ring', { wall: 0.13 }]];
+  const apart = kit.stage(tl, '#os-apart-studio', { look: 'dark', floor: 'gloss', back: black, turn: -12, tilt: 4, far: 2.6, x: -1.5, y: 0.66, lens: 46, blur: 12, bloom: 0.8, key: 1.2, rim: 1.4, edge: 0.55 });
+  forms.forEach(([name, more], i) => {
+    const x = (i - 1) * 1.55;
+    apart.shape('dome', { size: 1.5, x, color: '#2a1d14' });
+    const mark = apart.shape(name, { size: 0.46, x, y: 0.42, color: colors[i], stuff: 'glow', glow: 0.06, float: 0.5, ...more });
+    mark.to(0.18 + i * 0.3, { glow: 1.2, seconds: 0.05 });
+    mark.to(0.24 + i * 0.3, { glow: 0.85, seconds: 0.5 });
+  });
+  apart.to(0, { x: 1.1, turn: 4, seconds: 0.95, ease: 'sine.inOut' });
+  apart.to(0.98, { x: 0, y: 0.55, far: 5.6, tilt: 16, turn: -4, blur: 3, seconds: 0.5, ease: 'power3.inOut' });
+
+  // What hurts, as one key on one loud colour.
+  const table = kit.stage(tl, '#os-key-studio', { look: 'soft', back: red, floor: 'matte', turn: -22, tilt: 34, far: 3.9, y: 0.26, lens: 40, blur: 6, key: 1.15 });
+  const key = table.shape('key', { wide: 2.5, deep: 1, high: 0.56, color: '#2a1612', words: 'again', ink: gold, font: '800 Inter' });
+  [0.16, 0.5, 0.84].forEach((when) => {
+    key.to(at.key + when, { y: -0.14, seconds: 0.05, ease: 'power3.in' });
+    key.to(at.key + when + 0.07, { y: 0, seconds: 0.2, ease: 'back.out(2)' });
+    table.to(at.key + when, { far: '*=0.93', turn: '+=9', seconds: 0.06, ease: 'power3.out' });
+  });
+
+  // The real thing, so near that one line of it is the picture.
+  const room = kit.stage(tl, '#os-page-studio', { look: 'dark', floor: 'none', back: black, lens: 46, blur: 9, bloom: 0.5, rim: 1.8 });
+  const page = room.card('stock/pane-chat.webp', { size: 1.8, ry: 8, round: 0.03, cuts: { line: [3.95, 37.9, 75.5, 7.9] } });
+  room.see(at.page - 0.02, page.part('line'), { fill: 0.5, turn: -20, tilt: 3 });
+  room.to(at.page, { turn: 6, far: '*=0.93', seconds: at.name - at.page, ease: 'power1.out' });
+  page.lift(at.page + 0.32, 'line', { edge: gold });
+
+  // The things from the beginning, together, and the name.
+  const last = kit.stage(tl, '#os-name-studio', { look: 'dark', floor: 'gloss', back: black, turn: -3, tilt: 16, far: 6.9, y: 0.66, lens: 46, blur: 5, bloom: 0.8, key: 1.25, rim: 2.4, lamp: -60, edge: 0.55 });
+  forms.forEach(([name, more], i) => {
+    const mark = last.shape(name, { size: 0.3, x: (i - 1) * 2.4, z: 0.5, y: 0.14, color: colors[i], stuff: 'glow', glow: 0.8, float: 0.3, ...more });
+    mark.to(at.name + 0.02, { x: (i - 1) * 0.5, seconds: 0.36, ease: 'power3.in' });
+  });
+  const name = last.solid({ words: 'Harbor', font: '800 Inter' }, { size: 3.9, y: 0.86, z: -0.3, rx: -12, deep: 0.2, bevel: 0.02, stuff: 'chrome', color: '#ffffff' });
+  name.show(at.name + 0.36);
+  name.from(at.name + 0.36, { z: 3.2, ry: 22, seconds: 0.4, ease: 'power4.out' });
+  name.paint(at.name + 0.85, 'glow', { color: '#fffaf0', seconds: 0.5, along: 'right', line: gold });
+  last.to(at.name + 0.4, { lamp: 64, turn: 2, far: 6.6, seconds: 1.9, ease: 'power1.inOut' });
+  kit.enter(tl, '#os-line', at.name + 0.95, 'rise', { by: 'words', each: 0.06 });
+  window.__timelines['on-stage'] = tl;
+})();
+</script>
+</template>
