@@ -94,7 +94,9 @@ export function techniques(): Promise<Technique[]> {
     const own = [...scenes, ...seen.filter((one) => !scenes.some((other) => other.id === one.id))];
     const taken = new Set(own.map((one) => one.id));
     const order = Object.keys(GROUPS);
-    return [...own, ...given.filter((one) => !taken.has(one.id)), ...written.filter((one) => !taken.has(one.id))].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    // What the person taught Rout comes first, then what most films are about: how something works, and a product.
+    const rank = (one: Technique): number => (one.own ? 0 : one.id === 'opened-up' ? 1 : one.id === 'on-stage' ? 2 : 3);
+    return [...own, ...given.filter((one) => !taken.has(one.id)), ...written.filter((one) => !taken.has(one.id))].sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || rank(a) - rank(b));
   })();
   return known;
 }
