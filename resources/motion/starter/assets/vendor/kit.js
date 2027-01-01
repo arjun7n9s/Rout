@@ -652,7 +652,7 @@
       const nodes = all(what);
       nodes.forEach((node, i) => {
         const lean = Array.isArray(tilt) ? (tilt[i] ?? 0) : tilt;
-        tl.fromTo(node, { opacity: 0, ...ways[from], rotation: lean + (from === 'left' ? -14 : from === 'right' ? 14 : 9) }, { opacity: 1, x: 0, y: 0, scale: 1, rotation: lean, duration: seconds, ease: 'power4.out' }, at + i * each);
+        tl.fromTo(node, { ...ways[from], rotation: lean + (from === 'left' ? -14 : from === 'right' ? 14 : 9) }, { x: 0, y: 0, scale: 1, rotation: lean, duration: seconds, ease: 'power4.out' }, at + i * each);
         tl.fromTo(node, { opacity: 0 }, { opacity: 1, duration: 0.05, ease: 'none' }, at + i * each);
       });
       return at + seconds + each * (nodes.length - 1);
@@ -664,7 +664,7 @@
         path.setAttribute('pathLength', '100');
         path.style.strokeDasharray = '100 220';
         path.style.strokeDashoffset = '100.5';
-        tl.fromTo(path, { strokeDashoffset: 100.5, opacity: 0 }, { strokeDashoffset: 0, opacity: 1, duration: seconds, ease, autoRound: false }, at + i * each);
+        tl.fromTo(path, { strokeDashoffset: 100.5 }, { strokeDashoffset: 0, duration: seconds, ease, autoRound: false }, at + i * each);
         tl.fromTo(path, { opacity: 0 }, { opacity: 1, duration: 0.03, ease: 'none' }, at + i * each);
       });
       return at + seconds + each * Math.max(0, all(what).length - 1);
