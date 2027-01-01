@@ -1,0 +1,39 @@
+<!--
+It runs out
+group: studio
+also: countdown, time runs out, deadline, fuel, battery, tank, water, budget, limited, last chance, less and less, drains, empty, race against time
+feels: tense, closer and closer
+use: anything with an end that comes nearer: water, fuel, money, patience, storage
+not: a gauge that is shown once and forgotten
+how: one glass with something in it, and it only goes one way. Slow at first, then faster, and its colour goes from calm to alarm at a third. At the end the camera goes down to what is left. Come back to the same glass, from the same side, as often as the film needs it: that is what makes it tense
+sound: a tone that sinks with it, and gets thinner; at the end one drop
+with: rolling-number, pace-curve, rhyme
+see: 0.3, 1.1, 1.9, 2.8, 4.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #dfe7e2; }
+
+</style>
+<div id="root" data-composition-id="running-out" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="running-out-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#running-out-studio', { look: 'soft', floor: 'matte', back: '#dfe7e2', turn: -16, tilt: 7, far: 5.3, y: 1.08, lens: 45, blur: 5, key: 1.3 });
+  studio.shape('pipe', { wide: 1.34, high: 2, wall: 0.04, y: 0.1, stuff: 'glass' });
+  studio.shape('plate', { wide: 1.6, high: 0.2, color: '#1c2a26' });
+  studio.shape('plate', { wide: 1.6, high: 0.16, y: 2.05, color: '#1c2a26' });
+  // What is in it sinks through the floor, and turns as it gets less.
+  const juice = studio.shape('can', { wide: 1.2, high: 1.86, edge: 0.03, y: 0.14, color: '#19c37d', stuff: 'gloss' });
+  juice.to(0.35, { y: -1.5, seconds: 3.1, ease: 'power1.in' });
+  juice.paint(1.95, 'gloss', { color: '#ffae22', seconds: 0.45, along: 'down', line: '' });
+  juice.paint(2.85, 'gloss', { color: '#ff3d2e', seconds: 0.25, along: 'down', line: '' });
+  studio.to(0, { turn: 10, far: 4.8, seconds: 3.45, ease: 'none' });
+  studio.to(3.45, { turn: 14, far: 3.1, y: 0.5, seconds: 1.1, ease: 'power2.inOut' });
+  window.__timelines['running-out'] = tl;
+})();
+</script>
+</template>

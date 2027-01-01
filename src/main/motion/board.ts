@@ -6,7 +6,7 @@ import { aboutWorlds } from './worlds';
 const FLAT = /^(big |large |bold |the |a |an |animated |kinetic )*(title|text|headline|typography|type|words?|caption|logo|icons?|background|gradient|shapes?|card|cards|slide|bullet)/i;
 const DULL = /fade|slides? (in|up)|appears?|comes? in|shows? up/i;
 /** Families of techniques that make something to look at. The others move a camera over a picture, or cut. */
-const MAKES = new Set(['type', 'paper', 'data', 'screens', 'shapes', 'light', 'old', 'energy', 'time']);
+const MAKES = new Set(['type', 'paper', 'data', 'studio', 'showing', 'screens', 'shapes', 'light', 'old', 'energy', 'time']);
 const MADE = new Set(['before-after', 'callout', 'panels', 'type-portal', 'multiplane', 'stick-to-it', 'locked-on', 'the-one', 'who-knows-whom', 'dial', 'found-you', 'tv-in-the-room', 'colour-chapters', 'in-its-place']);
 const LOOSE = new Set('the and that with from into over this one its his her their what which through whole film every shot runs until then all along same comes back again always never more less goes down each'.split(' '));
 

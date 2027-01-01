@@ -1,0 +1,51 @@
+<!--
+On the scales
+group: studio
+also: balance, weigh, outweighs, more important, trade-off, pros and cons, justice, compare, worth more, tips, heavier, decision
+feels: and then it tips
+use: many small things against one big one, price against value, arguments, risks
+not: for two numbers that are nearly the same
+how: one side is filled, box by box, and lies deep: it's decided, one thinks. Then one single thing falls on the other side, and all of it goes up. The camera jumps with the blow. What lies on the pans may be anything: coins, people, models, a word made solid
+sound: dull knocks, quicker and quicker; a pause; something heavy, and wood that creaks
+with: before-after, decision, impact
+see: 0.3, 1.2, 2.0, 2.9, 3.3, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #e8452f; }
+
+</style>
+<div id="root" data-composition-id="on-the-scales" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="on-the-scales-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#on-the-scales-studio', { look: 'soft', back: '#e8452f', floor: 'matte', turn: -14, tilt: 7, far: 6.6, y: 1.35, lens: 45, blur: 4 });
+  const cream = '#fbf3e4';
+  studio.shape('can', { wide: 1.5, high: 0.16, color: cream });
+  studio.shape('can', { wide: 0.16, high: 1.9, y: 0.1, color: cream });
+  studio.shape('ball', { size: 0.34, y: 1.88, stuff: 'gold', color: '#ffc65c' });
+  const beam = studio.shape('box', { wide: 4, high: 0.13, deep: 0.16, y: 1.98, rz: 15, color: cream });
+  // Where a pan is when the beam leans so far. Everything that lies on it goes along.
+  const pan = (side, lean) => [side * 2 * Math.cos((lean * Math.PI) / 180), 1.05 + side * 2 * Math.sin((lean * Math.PI) / 180)];
+  const tips = 2.95;
+  const on = (side, name, [x, y], look, lands) => {
+    const [[ax, ay], [bx, by]] = [pan(side, 15), pan(side, -13)];
+    const one = studio.shape(name, { x: ax + x, y: ay + y, ...look });
+    if (lands !== undefined) one.from(lands, { y: ay + y + 3.4, seconds: 0.3, ease: 'power2.in' });
+    one.to(tips, { x: bx + x, y: by + y, seconds: 0.75, ease: 'back.out(1.5)' });
+  };
+  [-1, 1].forEach((side) => on(side, 'plate', [0, 0], { wide: 1.35, high: 0.09, color: cream }));
+  // Nine boxes on the left. It leans their way, until one ball lands on the right.
+  for (let i = 0; i < 9; i++) on(-1, 'box', [[-0.38, 0, 0.38][i % 3], 0.09 + Math.floor(i / 3) * 0.365], { size: 0.36, color: ['#ffd23f', '#ffe9b0', '#f4a63a'][i % 3] }, i * 0.15 - 0.25);
+  on(1, 'ball', [0, 0.09], { size: 0.62, stuff: 'gloss', color: '#1f2238' }, tips - 0.29);
+  beam.to(tips, { rz: -13, seconds: 0.75, ease: 'back.out(1.5)' });
+  studio.to(0, { turn: 4, seconds: 2.9, ease: 'none' });
+  studio.to(tips, { far: '*=0.95', seconds: 0.08, ease: 'power3.out' });
+  studio.to(tips + 0.08, { turn: 12, seconds: 1.76, ease: 'power1.out' });
+  window.__timelines['on-the-scales'] = tl;
+})();
+</script>
+</template>

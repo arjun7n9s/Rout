@@ -1,0 +1,36 @@
+<!--
+Under glass
+group: studio
+also: isolated, protected, fragile, precious, trapped, locked in, alone, silo, museum, bell jar, break free, glass shatters, liberated
+feels: kept away, then free
+use: something that is shut off from everything else: a program that knows nothing of the others, a secret, a talent, a market. And the moment it gets out
+how: what it is about shines under a dome, and the camera comes closer as if one could touch it. One blow from one side; for two frames nothing, then the glass goes, the camera is thrown back, and what was inside rises. stays: 'foot' keeps the base whole. Several domes next to each other, each with its own colour: none of them hears the others
+sound: a hum one hears through glass, dull. Silence. A bright shatter, and the hum is open and wide
+with: shatter, negative-beat, who-knows-whom
+see: 0.3, 1.5, 1.8, 2.1, 2.6, 4.2
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0c0a10; }
+
+</style>
+<div id="root" data-composition-id="under-glass" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="under-glass-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#under-glass-studio', { look: 'dark', floor: 'gloss', back: '#0c0a10', turn: -18, tilt: 6, far: 3.7, y: 0.8, lens: 50, blur: 8, bloom: 0.8 });
+  const dome = studio.shape('dome', { size: 1.7, color: '#4a2f1d' });
+  const heart = studio.shape('ball', { size: 0.46, y: 0.45, color: '#ffb04a', stuff: 'glow', float: 1 });
+  studio.to(0, { turn: 4, far: 3.4, seconds: 1.7, ease: 'none' });
+  // One blow, and it is free.
+  dome.shatter(1.7, { from: 'right', power: 1, shards: 220, stays: 'foot' });
+  studio.to(1.7, { far: 3.1, seconds: 0.07, ease: 'power3.out' });
+  studio.to(1.77, { far: 4.1, turn: 16, seconds: 2.6, ease: 'power3.out' });
+  heart.to(1.95, { y: 0.72, scale: 1.5, seconds: 1.5, ease: 'power2.out' });
+  window.__timelines['under-glass'] = tl;
+})();
+</script>
+</template>

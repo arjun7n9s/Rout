@@ -1,0 +1,41 @@
+<!--
+One key
+group: studio
+also: keyboard, keycap, shortcut, type, press, click, copy, paste, delete, enter, escape, command, button, hotkey, mechanical keyboard
+feels: decided
+use: what somebody does at a computer, told with the hand instead of the screen: copy, paste, send, delete; a product that needs only one key
+how: keys as large as houses. The camera is at the key before it goes down, and feels the blow: 7% closer in a twentieth of a second, then back. Each letter of a list is another angle. words is what stands on a key, also esc, del, an arrow or a whole word on a wide one (wide: 2.2)
+sound: a real key under each press, close and dry, and a deep thump under the last
+with: slam, impact, beat-montage
+see: 0.2, 0.9, 1.5, 2.0, 3.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #ff4f30; }
+
+</style>
+<div id="root" data-composition-id="key-pressed" data-width="1920" data-height="1080" data-duration="3.6">
+  <div id="key-pressed-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#key-pressed-studio', { look: 'soft', back: '#ff4f30', floor: 'matte', turn: -24, tilt: 34, far: 6.2, y: 0.4, lens: 42, blur: 8 });
+  const row = ['Q', 'W', 'E', 'R', 'A', 'S', 'D', 'F', 'Z', 'X', 'C', 'V'];
+  const keys = new Map(row.map((letter, i) => [letter, studio.shape('key', { size: 1, x: ((i % 4) - 1.5) * 1.08 + Math.floor(i / 4) * 0.28, z: (Math.floor(i / 4) - 1) * 1.08, color: '#fff7ee', words: letter, ink: '#2a1612' })]));
+  // The camera is there first, then the key goes down and the camera feels it.
+  const press = (letter, at, turn) => {
+    studio.see(at - 0.65, keys.get(letter), { fill: 0.42, turn, tilt: 38, seconds: 0.5, ease: 'power3.inOut' });
+    keys.get(letter).to(at - 0.05, { y: -0.2, seconds: 0.05, ease: 'power3.in' });
+    keys.get(letter).to(at + 0.12, { y: 0, seconds: 0.22, ease: 'back.out(2)' });
+    studio.to(at, { far: '*=0.93', seconds: 0.05, ease: 'power3.out' });
+    studio.to(at + 0.05, { far: '*=1.06', seconds: 0.3, ease: 'power2.out' });
+  };
+  press('C', 0.95, -10);
+  press('V', 1.95, 14);
+  studio.to(2.35, { turn: 22, seconds: 1.25, ease: 'none' });
+  window.__timelines['key-pressed'] = tl;
+})();
+</script>
+</template>

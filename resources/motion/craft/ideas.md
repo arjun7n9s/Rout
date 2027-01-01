@@ -469,26 +469,6 @@ how: let it happen. One lands, then two, then four, each sooner than the last an
 with: window-swarm, people-dots, evidence-board, silence
 
 
-## running-out: It runs out
-group: showing
-also: countdown, time runs out, deadline, fuel, battery, altitude, seconds left, budget, last chance, limited, race against time
-feels: tense, closer and closer
-use: anything with an end that comes nearer: time, fuel, height, money, breath
-not: a clock that is shown once and forgotten
-how: one gauge that stays in the same place from the first shot to the last and only goes one way: a height that falls, a bar that burns down. Small and calm at first. In the last fifth it takes the accent colour and grows, and the cuts get shorter with it. At zero everything stops for a whole second. The number is true at every moment
-with: rolling-number, share-ring, pace-curve, rhyme
-
-
-## how-big: How big is that
-group: showing
-also: scale, huge, enormous, billions, millions, tiny, size comparison, how much is, compared to, enough to fill
-feels: wow
-use: numbers nobody can imagine: large, small, far, long
-not: three comparisons in a row, or a football field
-how: put it next to something everybody has held or stood beside, on the same ground. Fill the frame with the small one first, then pull back until it's a dot next to the big one, and keep pulling longer than expected. Say the number only after it has been seen
-with: pull-back, people-dots, small-in-big, bars
-
-
 ## in-its-place: Only one thing changes
 group: showing
 also: a/b, swap, toggle, compare versions, same frame, spot the difference, live change
@@ -507,34 +487,6 @@ how: split the frame. Both sides run at the same time, each with its own colour 
 with: before-after, panels, breath, smash-cut
 
 
-## inside-it: What nobody sees
-group: showing
-also: how it works, inside, behind the scenes, hidden, invisible, mechanism, under the hood, secret, explain a machine, software, process
-feels: aha
-use: machines, software, bodies, companies: anything that works behind a surface
-how: go in. The surface opens along a line that wipes across it, or the camera passes through, or the parts come apart along one axis. Then one thing travels through all of it (a drop, a message, a job) and the camera stays with it. Three labels at most, one at a time
-with: exploded-view, type-portal, zoom-through, callout
-
-
-## chain: One thing leads to the next
-group: showing
-also: because of that, chain reaction, domino, consequence, step by step, sequence, led to, causes, butterfly effect
-feels: it had to come like this
-use: how something small became something big, processes with steps
-how: something keeps moving through every shot: what leaves the frame on the right comes in on the left of the next one, and each touch starts the next thing within a beat. No two steps look the same, all go in the same direction. Each lands on a beat
-with: match-cut, cut-on-action, timeline-walk, passer-by
-
-
-## growing: It grows and grows
-group: showing
-also: growth, grew, viral, spread, exponential, explode, record, more and more, doubled, popular, success
-feels: unstoppable
-use: users, money, followers, a fire, a rumour
-not: a bar chart that is simply there
-how: the frame isn't big enough. The line hits the upper edge and the camera has to pull back, twice, the second time further. Or one dot becomes two, four, eight on every beat until they are a colour. The last number comes after the camera has stopped
-with: line-chart, people-dots, pull-back, rolling-number
-
-
 ## it-breaks: Something goes wrong
 group: showing
 also: error, bug, failure, crash, mistake, problem, breaks, wrong number, alarm, malfunction, disaster, plan fails
@@ -542,15 +494,6 @@ feels: that wasn't supposed to happen
 use: the turn of the story, the bug, the crack in the plan
 how: show it working first, three times in the same rhythm, same frame, same sound. The fourth time something is missing: the colour is wrong, the sound doesn't come, it stands still. Half a second of nothing. Then as close as possible to the exact spot
 with: three-and-one, glitch-cut, stamp, tape-stop
-
-
-## connected: They belong together
-group: showing
-also: connection, network, communicate, link, message arrives, signal, team, sync, talk to each other, internet, relationship
-feels: something passes between them
-use: people, places, programs that reach each other, or don't
-how: a line drawn from one to the other at the speed of a look, and what is at the end reacts when it arrives: a face turns, a lamp goes on. For no connection the line starts, searches and falls short. The distance has to be seen
-with: evidence-board, map-route, chat, lamp-on
 
 
 ## waiting: Nothing happens
