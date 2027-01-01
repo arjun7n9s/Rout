@@ -187,7 +187,8 @@ const SHAPES: Record<string, (look: ShapeLook, stuff: Stuff) => Promise<Mesh[]> 
     const [w, d] = [wide / 2, deep / 2];
     const inset = small * 0.11;
     const r = small * 0.13;
-    const rows: Array<[number, number, number, number]> = [[w * 0.985, d * 0.985, 0, r], [w, d, high * 0.05, r]];
+    // It has a floor, so that a key that is cut in two is full inside.
+    const rows: Array<[number, number, number, number]> = [[0.0005, 0.0005, 0, r], [w * 0.985, d * 0.985, 0, r], [w, d, high * 0.05, r]];
     for (let i = 1; i <= 8; i++) {
       const s = i / 8;
       rows.push([w - inset * s ** 1.15, d - inset * s ** 1.15, high * (0.05 + 0.83 * s), r]);
