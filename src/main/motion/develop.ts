@@ -32,7 +32,7 @@ function withTakes(film: Film, html: string, takes: Take[], pins: Pins[], fps: n
   return out;
 }
 
-async function orderOf(film: Film, src: string, html: string, rest: Pick<Order, 'out' | 'ffmpeg' | 'fps' | 'size'>): Promise<Order> {
+async function orderOf(film: Film, src: string, html: string, rest: Pick<Order, 'out' | 'ffmpeg' | 'fps' | 'size' | 'pictures' | 'at'>): Promise<Order> {
   const index = await readFile(film.path('index.html'), 'utf8').catch(() => '');
   return { root: film.root, scene: src, width: film.timeline?.width ?? 1920, height: film.timeline?.height ?? 1080, fonts: { css: fontStyles(index + html), pack: fontPack() ?? '' }, ...rest };
 }
@@ -45,7 +45,7 @@ export async function rehearsed(film: Film, sources: string[]): Promise<string[]
   const slips = await Promise.all(
     sources.slice(0, 24).map(async (src) => {
       const html = await readFile(film.path(src), 'utf8').catch(() => '');
-      const order = html && (await orderOf(film, src, html, { out: '', ffmpeg: '', fps: 30, size: 1 }));
+      const order = html && (await orderOf(film, src, html, { out: '', ffmpeg: '', fps: 30, size: 1, pictures: 1 }));
       // A scene that doesn't even run is the film engine's to complain about.
       const found = order ? await onBench<Slip[]>('rehearse', { ...order }).catch(() => []) : [];
       return found.slice(0, 4).map(({ name, at, what }) => `${sources.length > 1 ? `${basename(src, '.html')} ` : ''}${name} ${what} (${at} s)`);
@@ -57,13 +57,23 @@ export async function rehearsed(film: Film, sources: string[]): Promise<string[]
     : [];
 }
 
+/**
+ * How finely a scene is drawn ahead. For the finished film every frame is made of forty pictures, and that takes its time. To
+ * measure it, small and fewer do. And for somebody who looks at some moments, only those are drawn.
+ */
+type Grade = Pick<Order, 'fps' | 'size' | 'pictures' | 'at'>;
+const FINE = 40;
+const ROUGH: Grade = { fps: 15, size: 0.5, pictures: 8 };
+const nameOf = ({ fps, size, pictures, at }: Grade): string =>
+  at ? `at-${createHash('sha1').update(at.join()).digest('hex').slice(0, 10)}` : pictures === FINE ? `${fps}x${size}` : `rough-${fps}x${size}`;
+
 /** The scene's page with its shots developed, or null when it has none. */
-async function sceneOf(film: Film, src: string, fps: number, size: number): Promise<string | null> {
+async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | null> {
   const html = await readFile(film.path(src), 'utf8').catch(() => '');
   if (!SHOT.test(html)) {
     return null;
   }
-  const hash = createHash('sha1').update(`3 ${fps} ${size} ${film.timeline?.width}x${film.timeline?.height}\u0000${html}`);
+  const hash = createHash('sha1').update(`4 ${film.timeline?.width}x${film.timeline?.height}\u0000${html}`);
   for (const vendor of ['kit.js', ...(STUDIO.test(html) ? ['stage.js'] : [])]) {
     hash.update(await readFile(film.path(`assets/vendor/${vendor}`), 'utf8').catch(() => ''));
   }
@@ -78,10 +88,16 @@ async function sceneOf(film: Film, src: string, fps: number, size: number): Prom
     hash.update(JSON.stringify(placed ? heardDuring(film.spoken, placed.start, placed.duration) : film.spoken));
   }
   const stem = basename(src).replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-');
-  const key = `${stem}.${hash.digest('hex').slice(0, 14)}`;
+  const version = `${stem}.${hash.digest('hex').slice(0, 14)}`;
+  const key = `${version}-${nameOf(grade)}`;
   const page = film.own('takes', key, 'scene.html');
   if (existsSync(page)) {
     return page;
+  }
+  // What is there already in full is good enough for a look.
+  const full = grade.at || grade.pictures < FINE ? [`${film.rate}x1`, '30x1', '60x1'].map((one) => film.own('takes', `${version}-${one}`, 'scene.html')).find((one) => existsSync(one)) : null;
+  if (full) {
+    return full;
   }
   const known = making.get(page);
   if (known) {
@@ -94,10 +110,10 @@ async function sceneOf(film: Film, src: string, fps: number, size: number): Prom
     }
     const draft = film.own('takes', `${key}.making`);
     await rm(draft, { recursive: true, force: true });
-    const order = await orderOf(film, src, html, { out: draft, ffmpeg, fps, size });
+    const order = await orderOf(film, src, html, { out: draft, ffmpeg, ...grade });
     const { takes, pins, seconds } = await onBench<{ takes: Take[]; pins: Pins[]; seconds: number }>('develop', { ...order });
     const placed = takes.map((take) => ({ ...take, path: film.own('takes', key, basename(take.path)) }));
-    await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, pins, fps, seconds));
+    await writeFile(join(draft, 'scene.html'), withTakes(film, html, placed, pins, grade.fps, seconds));
     await rm(film.own('takes', key), { recursive: true, force: true });
     await rename(draft, film.own('takes', key));
     void forget(film, stem);
@@ -112,7 +128,9 @@ async function forget(film: Film, stem: string): Promise<void> {
   const folder = film.own('takes');
   const names = (await readdir(folder).catch(() => [])).filter((name) => name.startsWith(`${stem}.`) && !name.endsWith('.making'));
   const dated = await Promise.all(names.map(async (name) => ({ name, at: (await stat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0 })));
-  await Promise.all(dated.sort((a, b) => b.at - a.at).slice(3).map(({ name }) => rm(join(folder, name), { recursive: true, force: true })));
+  const newest = dated.sort((a, b) => b.at - a.at);
+  const some = (kind: RegExp, count: number) => newest.filter(({ name }) => kind.test(name)).slice(count);
+  await Promise.all([...some(/-\d+x[\d.]+$/, 3), ...some(/-rough-/, 1), ...some(/-at-/, 4)].map(({ name }) => rm(join(folder, name), { recursive: true, force: true })));
 }
 
 export interface Drawable {
@@ -123,14 +141,38 @@ export interface Drawable {
   done: () => Promise<void>;
 }
 
+export interface Wanted {
+  fps?: number;
+  size?: number;
+  /** Only these moments of the page are looked at. */
+  at?: number[];
+  /** One moment in so many seconds is enough. */
+  every?: number;
+  /** It is measured, not looked at. */
+  rough?: boolean;
+}
+
 /** The film, or one page of it, as the film engine can draw it. */
-export async function developed(film: Film, page: string | null, { fps = 30, size = 1 } = {}): Promise<Drawable> {
+export async function developed(film: Film, page: string | null, { fps = film.rate, size = 1, at, every, rough }: Wanted = {}): Promise<Drawable> {
   const asIs: Drawable = { page: page ?? film.root, plain: (text) => text, done: async () => undefined };
   const html = await readFile(page ?? film.path('index.html'), 'utf8').catch(() => '');
   const names = new Map<string, string>();
   let out = html;
-  for (const src of new Set([...html.matchAll(/data-composition-src\s*=\s*["']([^"']+)["']/gi)].map(([, found]) => found))) {
-    const made = await sceneOf(film, src, fps, size).catch(async (error: Error) => {
+  const placed = parse(html).flatMap((tag) => (attr(tag, 'data-composition-src') ? [{ src: attr(tag, 'data-composition-src') as string, start: Number(attr(tag, 'data-start')) || 0, seconds: Number(attr(tag, 'data-duration')) || 0 }] : []));
+  const gradeOf = (src: string): Grade => {
+    if (rough) {
+      return ROUGH;
+    }
+    if (!at && !every) {
+      return { fps, size, pictures: FINE };
+    }
+    const own = placed.filter((one) => one.src === src);
+    const moments = own.flatMap(({ start, seconds }) => (at ? at.map((time) => time - start).filter((time) => time > -0.1 && time < seconds + 0.1) : Array.from({ length: Math.max(1, Math.round(seconds / (every as number))) }, (_, i) => (i + 0.5) * (every as number))));
+    const wanted = [...new Set(moments.map((time) => Math.round(Math.max(0, time) * 1000) / 1000))].sort((a, b) => a - b);
+    return { fps: 30, size, pictures: FINE, at: wanted.length ? wanted : [0] };
+  };
+  for (const src of new Set(placed.map((one) => one.src))) {
+    const made = await sceneOf(film, src, gradeOf(src)).catch(async (error: Error) => {
       if (STUDIO.test(await readFile(film.path(src), 'utf8').catch(() => ''))) {
         throw new Error(`The studio in ${src} can't be drawn: ${error.message.replace(/^(Uncaught )?(\(in promise\) )?(Error: )?/, '')}`);
       }
@@ -148,7 +190,7 @@ export async function developed(film: Film, page: string | null, { fps = 30, siz
   }
   const temporary = page !== null;
   // The whole film keeps its page, so the engine finds again what it has already drawn.
-  const own = page?.replace(/\.html$/, '.dev.html') ?? film.path(`.alone-film-${fps}-${size}.html`);
+  const own = page?.replace(/\.html$/, '.dev.html') ?? film.path(`.alone-film-${rough ? 'rough' : at || every ? 'look' : `${fps}-${size}`}.html`);
   await mkdir(film.own('takes'), { recursive: true });
   await writeFile(own, out);
   return {

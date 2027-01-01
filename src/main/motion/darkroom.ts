@@ -27,6 +27,10 @@ export interface Order {
   fps: number;
   /** Pixels for each pixel of the film: 2 for a film twice as large. */
   size: number;
+  /** How many pictures of a studio are added up for a frame. */
+  pictures: number;
+  /** Only these moments, in the scene's seconds, will be looked at. Between them the nearest one stands still. */
+  at?: number[];
   /** The styles of the fonts the scene names, and the folder their files are in. */
   fonts: { css: string; pack: string };
 }
@@ -48,8 +52,6 @@ export interface Pins {
 }
 
 const AT_ONCE = 6;
-/** So many pictures are taken of a studio for each frame. */
-const PICTURES = 40;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const POLICY = "default-src rout-take: data: blob: 'unsafe-inline'; script-src rout-take: 'unsafe-inline' 'unsafe-eval' blob: data:; worker-src blob:; connect-src rout-take: data: blob:; frame-src 'none'; form-action 'none'";
 
@@ -125,14 +127,23 @@ function page(index: string, order: Order): string {
       one.last = done.catch(() => undefined);
       return done;
     };
-    film.take = async (from: number, to: number, fps: number): Promise<{ pictures: Uint8Array[]; spots: number[][][][] }> => {
-      const pictures: Array<Promise<Uint8Array>> = [];
+    let before: { at: number; spots: number[][][] } | null = null;
+    film.take = async (from: number, to: number, fps: number, only?: number[]): Promise<{ pictures: Array<Uint8Array | null>; spots: number[][][][] }> => {
+      const pictures: Array<Promise<Uint8Array> | null> = [];
       const spots: number[][][][] = [];
       for (let n = from; n < to; n++) {
-        timeline.time(n / fps + 0.0002);
+        const at = only?.length ? only.reduce((best, one) => (Math.abs(one - n / fps) < Math.abs(best - n / fps) ? one : best)) : n / fps;
+        if (before?.at === at) {
+          // The same picture as before.
+          spots.push(before.spots);
+          pictures.push(...layers.map(() => null));
+          continue;
+        }
+        timeline.time(at + 0.0002);
         // The kit paints as soon as the timeline has settled.
         await null;
-        spots.push(await Promise.all(stages.map((one) => one.settle())));
+        before = { at, spots: await Promise.all(stages.map((one) => one.settle())) };
+        spots.push(before.spots);
         pictures.push(...layers.map(({ canvas, front, clear }) => packed(canvas, front || clear)));
       }
       return { pictures: await Promise.all(pictures), spots };
@@ -195,7 +206,7 @@ function page(index: string, order: Order): string {
     };
     return { seconds: Number(root.dataset.duration) || timeline.duration(), layers: layers.map(({ shot, front, clear }) => ({ shot, front, clear })), pinned: stages.map(({ box }) => boxes.indexOf(box)) };
   };
-  return `<!doctype html><html><head><meta charset="utf-8"><script>window.__kitPictures = ${PICTURES};</script><style>${order.fonts.css}</style>${head}<style>html,body{margin:0;background:#000}#stage{position:relative;width:${order.width}px;height:${order.height}px;overflow:hidden}</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><script>window.__kitPictures = ${order.pictures};</script><style>${order.fonts.css}</style>${head}<style>html,body{margin:0;background:#000}#stage{position:relative;width:${order.width}px;height:${order.height}px;overflow:hidden}</style></head>
 <body><div id="stage"></div><script>window.ready = (${start.toString()})(${JSON.stringify(order.scene)});</script></body></html>`;
 }
 
@@ -319,11 +330,14 @@ export const develop = (order: Order): Promise<{ seconds: number; takes: Take[];
     const writers = takes.map(({ path, front, clear }) => writer(order, path, front || clear));
     const pins = pinned.map((shot): Pins => ({ shot, spots: [] }));
     const frames = Math.max(1, Math.round(seconds * order.fps));
+    const shown: Uint8Array[] = [];
     for (let n = 0; n < frames; n += AT_ONCE) {
-      const { pictures, spots } = (await web.executeJavaScript(`take(${n}, ${Math.min(frames, n + AT_ONCE)}, ${order.fps})`)) as { pictures: Uint8Array[]; spots: number[][][][] };
+      const { pictures, spots } = (await web.executeJavaScript(`take(${n}, ${Math.min(frames, n + AT_ONCE)}, ${order.fps}, ${JSON.stringify(order.at)})`)) as { pictures: Array<Uint8Array | null>; spots: number[][][][] };
       spots.forEach((frame) => frame.forEach((one, i) => pins[i].spots.push(one)));
       for (const [i, picture] of pictures.entries()) {
-        await writers[i % writers.length].add(picture);
+        const layer = i % writers.length;
+        shown[layer] = picture ?? shown[layer];
+        await writers[layer].add(shown[layer]);
       }
     }
     await Promise.all(writers.map((one) => one.end()));

@@ -80,10 +80,14 @@ async function tidy(film: Film): Promise<void> {
 export function look(film: Film, what: { at?: number[]; range?: [number, number]; count?: number; review?: boolean; page?: string }, signal?: AbortSignal): Promise<Looked> {
   return inTurn(async () => {
     const out = newLook(film);
-    const drawable = await developed(film, what.page ?? null);
+    // Moments spread over the whole film or a part of it are moments too. Only the sheets of the review need everything.
+    const [from, to] = what.range ?? [0, film.timeline?.duration ?? 0];
+    const count = what.count ?? 8;
+    const at = what.at?.length ? what.at : !what.review && !what.page && to > from ? Array.from({ length: count }, (_, i) => from + ((i + 0.5) * (to - from)) / count) : null;
+    const drawable = await developed(film, what.page ?? null, at ? { at } : {});
     const args = ['snapshot', drawable.page, '--json', '-o', out];
-    if (what.at?.length) {
-      args.push('--at', what.at.map((time) => String(Math.round(time * 1000) / 1000)).join(','), '--no-end');
+    if (at) {
+      args.push('--at', at.map((time) => String(Math.round(time * 1000) / 1000)).join(','), '--no-end');
     } else {
       if (what.range) {
         args.push('--range', what.range.map((time) => String(Math.round(time * 1000) / 1000)).join(','));
@@ -162,7 +166,7 @@ function gather(lines: string[]): string[] {
 /** Everything the engine finds wrong with a film, and files it names that aren't there. Or with one scene, on its page. */
 export function check(film: Film, signal?: AbortSignal, scene?: { src: string; page: string }): Promise<Checked> {
   return inTurn(async () => {
-    const drawable = await developed(film, scene?.page ?? null);
+    const drawable = await developed(film, scene?.page ?? null, { every: 0.5 });
     const data = JSON.parse(drawable.plain(JSON.stringify(answer<CheckAnswer>(await engine(film, ['check', drawable.page, '--json'], { timeout: 180_000, signal }).finally(drawable.done))))) as CheckAnswer;
     const cannot = (data.unsupported ?? []).filter((item) => item.effect !== 'harmless');
     const scenes = scene ? [{ id: basename(scene.src, '.html'), src: scene.src }] : (film.timeline?.clips ?? []).filter((clip) => clip.kind === 'scene' && clip.src).map((clip) => ({ id: clip.id, src: clip.src as string }));
@@ -265,7 +269,7 @@ export function sketch(film: Film, out: string, signal?: AbortSignal): Promise<s
     await rm(out, { force: true });
     const shape = (film.timeline?.width ?? 16) / (film.timeline?.height ?? 9);
     const size = [['landscape', 16 / 9], ['portrait', 9 / 16], ['square', 1]].find(([, ratio]) => Math.abs(shape - (ratio as number)) < 0.01)?.[0];
-    const { page } = await developed(film, null);
+    const { page } = await developed(film, null, { rough: true });
     const ran = await engine(film, ['render', page, '-o', out, '--quality', 'draft', '--fps', '15', ...(size ? ['--resolution', `${size}-480p`] : [])], { timeout: 600_000, signal });
     if (ran.code !== 0 || !existsSync(out)) {
       throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || "The film couldn't be drawn.");
@@ -280,7 +284,7 @@ export function sample(film: Film, page: string, out: string, signal?: AbortSign
     await mkdir(dirname(out), { recursive: true });
     const shape = (film.timeline?.width ?? 16) / (film.timeline?.height ?? 9);
     const size = [['landscape', 16 / 9], ['portrait', 9 / 16], ['square', 1]].find(([, ratio]) => Math.abs(shape - (ratio as number)) < 0.01)?.[0];
-    const drawable = await developed(film, page);
+    const drawable = await developed(film, page, { fps: 30 });
     const ran = await engine(film, ['render', drawable.page, '-o', out, '--quality', 'draft', '--no-cache', ...(size ? ['--resolution', `${size}-720p`] : [])], { timeout: 180_000, signal }).finally(drawable.done);
     if (ran.code !== 0 || !existsSync(out)) {
       throw new Error((ran.stderr.trim() || ran.stdout.trim()).split(/\r?\n/).slice(-3).join(' ').slice(-300) || 'The sample could not be drawn.');
