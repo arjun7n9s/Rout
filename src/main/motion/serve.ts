@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fromDisk } from '../disk';
 import { CRAFT_HOST, posterOf, previewPage, roomRoot } from './craft';
+import { developedBefore } from './develop';
 import { motionResources, type Films } from './films';
 import { fontFile, fontStyles } from './fonts';
 import { peaks } from './hear';
@@ -64,7 +65,9 @@ export function serveFilms(films: Films): void {
       const type = TYPES[extname(path).toLowerCase()];
       const text = state && film ? await film.past(state[1], rel) : null;
       if (type?.startsWith('text/html')) {
-        const html = text ?? (await readFile(path, 'utf8'));
+        // A studio that was drawn in full, for the finished video, plays as that.
+        const drawn = !state && film && rel.startsWith('compositions/') ? await developedBefore(film, rel).catch(() => null) : null;
+        const html = text ?? (await readFile(drawn ?? path, 'utf8'));
         const words = rel === 'index.html' && film ? html + (await sceneWords(film.root, film.timeline?.clips.map((clip) => clip.src ?? '') ?? [])) : html;
         return new Response(readable(rel === 'index.html' ? dress(html, fontStyles(words)) : html), { headers: { ...headers, 'Content-Type': type, 'Content-Security-Policy': POLICY } });
       }

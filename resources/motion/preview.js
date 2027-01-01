@@ -95,8 +95,12 @@
 
   const describe = (node, box, words, media, scene = false) => {
     const clip = clipOf(node);
-    const src = node.getAttribute('src') ?? '';
     const tag = node.tagName.toLowerCase();
+    // A studio is a canvas while it is drawn live, and a film of itself once it was drawn in full. In the scene's file it is
+    // the box around that.
+    const studio = /^(canvas|video)$/.test(tag) && node.parentElement?.matches('.kit-stage');
+    const own = studio ? node.parentElement : node;
+    const src = studio ? '' : (node.getAttribute('src') ?? '');
     const label = scene
       ? `the whole scene${clip ? ` “${nice(clip.id)}”` : ''}`
       : words
@@ -105,7 +109,7 @@
           ? `${tag === 'video' ? 'the clip' : 'the picture'} ${nice(decodeURIComponent(src))}`
           : tag === 'svg'
             ? 'the drawing'
-            : tag === 'canvas'
+            : tag === 'canvas' || studio
               ? 'the picture'
               : node.id
                 ? nice(node.id.replace(/^[a-z0-9]+-(?=[a-z])/i, ''))
@@ -113,10 +117,10 @@
     const left = Math.max(0, box.left);
     const top = Math.max(0, box.top);
     return {
-      selector: selectorOf(node, null) || `#${clip?.id ?? 'root'}`,
+      selector: selectorOf(own, null) || `#${clip?.id ?? 'root'}`,
       label,
       ...(words ? { text: cut(words, 400) } : {}),
-      ...(node.id ? { id: node.id } : {}),
+      ...(own.id ? { id: own.id } : {}),
       ...(clip?.id ? { clip: clip.id } : {}),
       file: clip?.getAttribute('data-composition-src') || clip?.getAttribute('data-composition-file') || 'index.html',
       box: { x: left, y: top, width: Math.max(4, Math.min(innerWidth, box.right) - left), height: Math.max(4, Math.min(innerHeight, box.bottom) - top) },

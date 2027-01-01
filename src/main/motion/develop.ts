@@ -69,12 +69,8 @@ const nameOf = ({ fps, size, pictures, at }: Grade): string =>
 
 const stemOf = (src: string): string => basename(src).replace(/\.\w+$/, '').replace(/[^\w-]+/g, '-');
 
-/** The scene's page with its shots developed, or null when it has none. */
-async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | null> {
-  const html = await readFile(film.path(src), 'utf8').catch(() => '');
-  if (!SHOT.test(html)) {
-    return null;
-  }
+/** A scene as it is now: its name, and a number that changes with everything one could see in its shots. */
+async function versionOf(film: Film, src: string, html: string): Promise<string> {
   const hash = createHash('sha1').update(`4 ${film.timeline?.width}x${film.timeline?.height}\u0000${html}`);
   for (const vendor of ['kit.js', ...(STUDIO.test(html) ? ['stage.js'] : [])]) {
     hash.update(await readFile(film.path(`assets/vendor/${vendor}`), 'utf8').catch(() => ''));
@@ -89,14 +85,35 @@ async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | 
     const placed = film.timeline?.clips.find((clip) => clip.src === src);
     hash.update(JSON.stringify(placed ? heardDuring(film.spoken, placed.start, placed.duration) : film.spoken));
   }
-  const version = `${stemOf(src)}.${hash.digest('hex').slice(0, 14)}`;
+  return `${stemOf(src)}.${hash.digest('hex').slice(0, 14)}`;
+}
+
+/** Its page with shots that were developed in full, when there is one. */
+const inFull = (film: Film, version: string): string | null => [`${film.rate}x1`, '30x1', '60x1'].map((one) => film.own('takes', `${version}-${one}`, 'scene.html')).find((one) => existsSync(one)) ?? null;
+
+/**
+ * The page of a scene whose studio was developed in full before, for the preview: it plays that, as fine and as smooth as
+ * the finished film. null when the scene has changed since, or nobody has written the film yet: then it is drawn live.
+ */
+export async function developedBefore(film: Film, src: string): Promise<string | null> {
+  const html = await readFile(film.path(src), 'utf8').catch(() => '');
+  return STUDIO.test(html) ? inFull(film, await versionOf(film, src, html)) : null;
+}
+
+/** The scene's page with its shots developed, or null when it has none. */
+async function sceneOf(film: Film, src: string, grade: Grade): Promise<string | null> {
+  const html = await readFile(film.path(src), 'utf8').catch(() => '');
+  if (!SHOT.test(html)) {
+    return null;
+  }
+  const version = await versionOf(film, src, html);
   const key = `${version}-${nameOf(grade)}`;
   const page = film.own('takes', key, 'scene.html');
   if (existsSync(page)) {
     return page;
   }
   // What is there already in full is good enough for a look.
-  const full = grade.at || grade.pictures < FINE ? [`${film.rate}x1`, '30x1', '60x1'].map((one) => film.own('takes', `${version}-${one}`, 'scene.html')).find((one) => existsSync(one)) : null;
+  const full = grade.at || grade.pictures < FINE ? inFull(film, version) : null;
   if (full) {
     return full;
   }
