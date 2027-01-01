@@ -14,6 +14,16 @@ Before and after have nothing in common, and one sees it from across the room. B
 - **A program on their computer, or behind their sign-in.** You can't open it, they can: `ask` with film: true and say what to show in one or two steps ("open Figma, make a new frame, type a name into it"). They use it once, and you get a recording without the pointer in it, with every click by name, what came of it, and what they said meanwhile. `scene` with from: that recording is the shot, with the camera and a smooth pointer in it. Change its wall, its speed and where it starts; cut in when something happens.
 - Rebuild only what has to move (a field that is typed into, a list that fills), with its real words, colours and corners, exactly over the screenshot.
 
+## How the good ones look
+One of these is home, one more is the second world (guide blend). Don't mix four.
+- **White and near.** The product on white or one pale colour, so close that one sees what it is made of; light goes over its edge; then it turns to glass (`paint` 'xray') or opens (`cut`, `apart`) and one part is named. For things with a body.
+- **Things in the sentence.** Huge type on flat colour, and where a noun would be the thing itself drops into the line, a model that pushes the letters aside and turns. For assistants, shops, services.
+- **Glass.** Panes of the real interface in space, soft coloured light; for each thing it does one pane comes forward and the rest goes out of focus.
+- **The void.** Black, a screen that stands at an angle, the camera goes along it so near that one line of it fills the frame, one part lights up. For tools, code, sound.
+- **Colour fields and a pointer.** Each claim has a colour as large as the frame. The pointer clicks, and the button grows into the next one. Quick, flat, funny.
+- **The problem as things.** Three hundred envelopes fall on a desk, a knot of cables, a queue (`find` 3d, `many`). Then one, tidy. It says in two seconds what a list says in ten.
+A thing holds 1 to 1.5 s, a screen 1.5 to 2.5 s, a line of type 0.7 to 1.2 s. Never two screens in a row.
+
 ## Moves that do it
 In `craft`. The mess: window-swarm, window-trails, too-much. The turn: slash, into-place, flows-into-one, hard-stop, light-cuts. The product: lifted-out, screen-zoom, exploded-view, search and chat, many-hands, read-by-light, day-to-night. The proof: before-after, share-ring, bars. The end: logo-in-metal, logo-build. Start scenes from them.
 In a studio (guide 3d): screen-in-layers when the parts of a screen should come out of it, device-wakes with their own recording on the screen, panes-in-space for several windows, close-along, taken-apart. Two or three of these in a film, for the moments when the thing should be wanted.
