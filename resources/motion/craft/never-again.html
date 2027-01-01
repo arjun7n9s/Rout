@@ -1,0 +1,54 @@
+<!--
+Cut in two: never again
+group: studio
+also: no more, stop doing this, end of, button sliced, key sliced in half, slash, cut the crap, the old way is over, double-shot keycap
+feels: final, funny, satisfying
+use: to end something the film has complained about: a word, a button, a task. Best when the very same key was pressed again and again earlier
+not: for something one is sorry about
+how: the key is pressed three times and every time one thinks it goes on like that. Then for two frames there is a white line, and it falls apart to the left and the right, its cut sides to the camera and full of the film's second colour. Music and everything else stop with the cut: only the two halves are heard, landing. The same shape three times: the whole one until the cut, and two that are cut open to half from either side
+sound: three dull presses, the blade, silence, two halves that land one after the other
+with: key-pressed earlier in the film
+see: 0.16, 0.6, 1.3, 1.5, 1.8, 2.7
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #ff4b33; }
+
+</style>
+<div id="root" data-composition-id="never-again" data-width="1920" data-height="1080" data-duration="2.9">
+  <div id="never-again-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [gold, red, cut] = ['#f2b04a', '#ff4b33', 1.3];
+  const studio = kit.stage(tl, '#never-again-studio', { look: 'soft', back: red, floor: 'matte', turn: -20, tilt: 30, far: 4.4, x: 0, y: 0.26, lens: 40, blur: 7, key: 1.15 });
+  // One key, and the same key once more in two: the left of it and the right of it, each with gold where it was cut.
+  const look = { wide: 2.5, deep: 1, high: 0.56, color: '#2a1612', words: 'again', ink: gold, font: '800 Inter' };
+  const [whole, left, right] = [look, look, look].map((how) => studio.shape('key', how));
+  whole.hide(cut);
+  [[left, 'right', -1], [right, 'left', 1]].forEach(([half, side, way]) => {
+    half.show(cut);
+    half.cut(0, { side, to: 0.5, inside: gold });
+    // They fall away from each other and turn their cut sides to the camera.
+    half.to(cut + 0.1, { x: 0.44 * way, z: -0.08 * way, ry: 32 * way, seconds: 0.6, ease: 'power3.out' });
+    half.to(cut + 0.1, { rz: -9 * way, y: 0.2, seconds: 0.2, ease: 'power2.out' });
+    half.to(cut + 0.3, { rz: 0, y: 0, seconds: 0.3, ease: 'bounce.out' });
+  });
+  // It is pressed, and pressed, and pressed.
+  [0.12, 0.44, 0.76].forEach((when) => {
+    whole.to(when, { y: -0.13, seconds: 0.05, ease: 'power3.in' });
+    whole.to(when + 0.06, { y: 0, seconds: 0.2, ease: 'back.out(2)' });
+  });
+  studio.to(0, { turn: -4, far: 3.5, tilt: 36, seconds: cut, ease: 'power1.inOut' });
+  studio.to(cut, { far: 3.2, seconds: 0.06, ease: 'power3.out' });
+  studio.to(cut + 0.06, { far: 4.1, turn: 6, seconds: 0.8, ease: 'power3.out' });
+  // The blade is there for two frames.
+  const flash = studio.line([[0, 2.6, -1.9], [0, -0.3, 2]], { color: '#ffffff', thick: 0.03, glow: 2 });
+  flash.draw(cut - 0.05, { seconds: 0.07, ease: 'none' });
+  flash.erase(cut + 0.03, { seconds: 0.1, ease: 'power2.in' });
+  window.__timelines['never-again'] = tl;
+})();
+</script>
+</template>
