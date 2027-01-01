@@ -1,6 +1,6 @@
 // Rout Chat: streaming chat over the AIML API (OpenAI-compatible) with the user's own key.
 import { BrowserWindow, ipcMain } from 'electron';
-import { getSecret } from './store';
+import { getSecret } from './secrets';
 import type { AimlEvent } from '../shared/types';
 
 const BASE_URL = 'https://api.aimlapi.com/v1';

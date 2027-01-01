@@ -1,9 +1,10 @@
-// App-level storage in %APPDATA%\Rout: UI state, window bounds, secrets (encrypted) and the custom wallpaper.
-import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+// App-level storage in %APPDATA%\Rout: UI state, window bounds and the custom wallpaper. Secrets are in secrets.ts.
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ShelfItem } from '../shared/types';
 import { shareShelf } from './hub';
+import { getSecret, setSecret } from './secrets';
 
 function filePath(name: string): string {
   return join(app.getPath('userData'), name);
@@ -23,24 +24,6 @@ function writeJson(name: string, data: unknown): void {
   const temp = `${target}.tmp`;
   writeFileSync(temp, JSON.stringify(data));
   renameSync(temp, target);
-}
-
-export function getSecret(name: string): string | null {
-  const stored = readJson<Record<string, string>>('secrets.json', {})[name];
-  if (!stored) {
-    return null;
-  }
-  try {
-    if (stored.startsWith('enc:')) {
-      return safeStorage.decryptString(Buffer.from(stored.slice(4), 'base64'));
-    }
-    if (stored.startsWith('raw:')) {
-      return stored.slice(4);
-    }
-  } catch (error) {
-    console.error('Could not read secret', name, error);
-  }
-  return null;
 }
 
 export interface WindowBounds {
@@ -83,15 +66,7 @@ export function registerStoreIpc(): void {
   });
 
   ipcMain.handle('secrets:set', (_event, name: string, value: string) => {
-    const secrets = readJson<Record<string, string>>('secrets.json', {});
-    if (!value) {
-      delete secrets[name];
-    } else if (safeStorage.isEncryptionAvailable()) {
-      secrets[name] = `enc:${safeStorage.encryptString(value).toString('base64')}`;
-    } else {
-      secrets[name] = `raw:${value}`;
-    }
-    writeJson('secrets.json', secrets);
+    setSecret(name, value);
     return true;
   });
 

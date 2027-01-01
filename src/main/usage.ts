@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { UsageAccount, UsageReport } from '../shared/types';
 import { WEB_PARTITION } from './browser';
-import { getSecret } from './store';
+import { getSecret } from './secrets';
 
 const home = homedir();
 
