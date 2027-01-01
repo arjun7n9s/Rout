@@ -58,7 +58,7 @@ export function fieldOf({ as, wide, deep, cols, rows, fill, colors, glow }: Fiel
     };
   }
   const bars = as === 'bars';
-  const shape = bars ? new BoxGeometry(1, 1, 1).translate(0, 0.5, 0) : new IcosahedronGeometry(0.5, cols * rows > 1500 ? 2 : 3);
+  const shape = bars ? new BoxGeometry(1, 1, 1).translate(0, 0.5, 0) : new IcosahedronGeometry(0.5, cols * rows > 6000 ? 2 : cols * rows > 2000 ? 4 : 7);
   const mesh = new InstancedMesh(shape, material, cols * rows);
   Object.assign(mesh, { castShadow: true, receiveShadow: true, frustumCulled: false });
   const one = new Matrix4();
