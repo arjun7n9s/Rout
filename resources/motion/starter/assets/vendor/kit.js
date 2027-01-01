@@ -1632,12 +1632,12 @@
           studio.pin(node, { on }, { x, y, z });
           node.dataset.pinned = '';
           const [dot, slant, flat, text] = [...node.children];
-          tl.set(node, { autoAlpha: 0 }, 0).set(node, { autoAlpha: 1 }, when)
+          tl.fromTo(node, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01 }, when)
             .fromTo(dot, { scale: 0 }, { scale: 1, duration: 0.28, ease: 'back.out(2.4)' }, when)
             .fromTo(slant, { scaleX: 0 }, { scaleX: 1, duration: 0.2, ease: 'power2.in' }, when + 0.06)
             .fromTo(flat, { scaleX: 0 }, { scaleX: 1, duration: 0.14, ease: 'power2.out' }, when + 0.26)
             .fromTo(text, { opacity: 0, x: across * -14, y: across ? 0 : up * -14 }, { opacity: 1, x: 0, y: 0, duration: 0.3, ease: 'power3.out' }, when + (across ? 0.3 : 0.2));
-          if (until !== undefined) tl.to(node, { opacity: 0, duration: 0.18, ease: 'power1.in' }, until - 0.18).set(node, { autoAlpha: 0 }, until);
+          if (until !== undefined) tl.fromTo(node, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.18, ease: 'power1.in', immediateRender: false }, until - 0.18);
           return node;
         },
       };
