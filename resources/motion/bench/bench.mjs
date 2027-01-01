@@ -52,12 +52,22 @@ async function ortReady(home) {
   return runner;
 }
 
+/** So long a model may think about one thing, on the card and without one. After that it never comes back, and nothing else here does either. */
+const PATIENCE = { card: 90_000, none: 300_000 };
+const inTime = (work, longest) => {
+  let timer = 0;
+  return Promise.race([work, new Promise((_, no) => (timer = setTimeout(() => no(new Error('stuck')), longest)))]).finally(() => clearTimeout(timer));
+};
+
 async function session(home, name, onCard = true) {
   const ort = await ortReady(home);
   if (!sessions.has(name)) {
     const making = (async () => {
       const card = onCard && (await navigator.gpu?.requestAdapter().catch(() => null));
-      return ort.InferenceSession.create(file(`${home}/models/${name}.onnx`), { executionProviders: card ? ['webgpu'] : ['wasm'], logSeverityLevel: 3 });
+      const longest = card ? PATIENCE.card : PATIENCE.none;
+      const model = await inTime(ort.InferenceSession.create(file(`${home}/models/${name}.onnx`), { executionProviders: card ? ['webgpu'] : ['wasm'], logSeverityLevel: 3 }), longest);
+      const run = model.run.bind(model);
+      return Object.assign(model, { run: (...given) => inTime(run(...given), longest) });
     })();
     sessions.set(name, making);
     making.catch(() => sessions.delete(name));
@@ -1117,8 +1127,9 @@ const sense = makeSense({ session, read, picture, canvas });
 
 const jobs = { cutout, where, depth, hold, lies, speak, model, portrait, about, sheet, row, strip, mark, palette, card, flow, eyes, sense };
 
-// The graphics card does one thing at a time. Drawing sheets doesn't wait for it.
-const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow', 'eyes']);
+// The graphics card does one thing at a time: two models that think at once wait for each other forever. Drawing sheets
+// doesn't wait for it.
+const heavy = new Set(['cutout', 'where', 'depth', 'speak', 'model', 'flow', 'eyes', 'sense']);
 let last = Promise.resolve();
 
 window.bench = async (name, args) => {
