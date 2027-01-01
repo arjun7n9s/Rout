@@ -1,0 +1,37 @@
+<!--
+It grows and grows
+group: studio
+also: growth, grew, viral, spread, exponential, explode, record, more and more, doubled, popular, success, money, coins, savings, interest, profit, 3d bar chart, stacks
+feels: unstoppable
+use: money, users, followers, anything that doubles
+not: a bar chart that is simply there
+how: amounts are piles of real things, here coins. Every pile takes the same time to land, however high it is, so the last one pours. The camera has to go back to keep it in the frame, and that is the point. Give other numbers in piles; for other things change the shape (box, can, person) and the distance between two of them. Name the piles with studio.label
+sound: coins, one by one and then a rush, the last pile with a low swell under it
+with: rolling-number, pull-back, off-the-chart
+see: 0.3, 1.2, 2.0, 2.9, 4.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #0f7a5c; }
+
+</style>
+<div id="root" data-composition-id="growing" data-width="1920" data-height="1080" data-duration="4.8">
+  <div id="growing-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#growing-studio', { look: 'soft', back: '#0f7a5c', floor: 'matte', turn: -20, tilt: 14, far: 2.8, x: -2, y: 0.25, lens: 45, blur: 5, key: 1.5 });
+  // Five piles, each about twice as high as the one before, and all of them take the same time to fall.
+  const piles = [3, 6, 12, 24, 47];
+  piles.forEach((high, p) => {
+    const coins = studio.shape('coin', { size: 0.62, set: [-90, 0, 0], stuff: 'gold', color: '#ffcf57', many: Array.from({ length: high }, (_, i) => [-2 + p * 0.98 + Math.sin(i * 7.3 + p) * 0.018, i * 0.064, Math.cos(i * 5.1 + p) * 0.018, i * 47]) });
+    coins.each(-0.12 + p * 0.52, { y: 3, seconds: 0.26, gap: 0.5 / high, ease: 'power2.in' });
+  });
+  studio.to(0.45, { x: 0.3, y: 1.55, turn: 14, tilt: 5, far: 8.2, seconds: 2.4, ease: 'power1.inOut' });
+  studio.to(2.85, { turn: 23, far: 7.8, seconds: 1.95, ease: 'none' });
+  window.__timelines['growing'] = tl;
+})();
+</script>
+</template>

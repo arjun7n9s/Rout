@@ -1,0 +1,38 @@
+<!--
+One, and then all of them
+group: studio
+also: crowd, population, people, statistics, one in five, percent of people, everybody, lost in the crowd, individual, share of people
+feels: that's me, and that's all of us
+use: numbers about people: how many, how few, one of five; somebody who stands for all the others
+not: for things nobody counts. And never with more than one colour that stands out
+how: one alone, near, sharp, for most of a second. Then the others come out from it, ring after ring, while the camera goes up and back. Only when it stands does the number get its colour (mark: which ones, or how many). The first one keeps its colour all the time
+sound: one footstep, then hundreds that run into each other, a soft chime when they are marked
+with: people-dots, rolling-number, lonely
+see: 0.3, 1.2, 2.1, 3.0, 4.8
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #efe6da; }
+
+</style>
+<div id="root" data-composition-id="one-of-many" data-width="1920" data-height="1080" data-duration="5">
+  <div id="one-of-many-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#one-of-many-studio', { look: 'soft', back: '#efe6da', floor: 'matte', turn: -14, tilt: 7, far: 2.5, x: 0, y: 0.58, lens: 50, blur: 12, key: 1.5 });
+  const places = Array.from({ length: 375 }, (_, i) => [((i % 25) - 12) * 0.78, 0, (Math.floor(i / 25) - 7) * 0.78]);
+  // One alone, then the others come, ring after ring.
+  studio.shape('person', { size: 1, color: '#ff5a36' });
+  const others = studio.shape('person', { size: 1, color: '#39456b', many: places.filter(([x, , z]) => x || z) });
+  others.each(0.85, { scale: 0, seconds: 0.35, gap: 0.0035, order: 'centre', ease: 'back.out(1.6)' });
+  studio.to(0.8, { far: 17, y: 0.2, tilt: 34, turn: 10, blur: 2, seconds: 2, ease: 'power2.inOut' });
+  // Every fifth of them is like the first.
+  others.mark(3, 74, '#ff5a36', { seconds: 0.35 });
+  studio.to(2.8, { turn: 18, far: 15.8, seconds: 2.2, ease: 'none' });
+  window.__timelines['one-of-many'] = tl;
+})();
+</script>
+</template>

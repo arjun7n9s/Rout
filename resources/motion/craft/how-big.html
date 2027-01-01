@@ -1,0 +1,38 @@
+<!--
+How big is that
+group: studio
+also: scale, huge, enormous, billions, millions, tiny, size comparison, how much is, compared to, enough to fill, asteroid, giant
+feels: wow
+use: numbers nobody can imagine: large, small, far, long
+not: three comparisons in a row, or a football field
+how: first only somebody everybody can imagine, filling the frame. The camera goes back much further than there is a reason for: why so much room? Then it falls into it. The camera jumps, settles, and goes on round it, slowly. Say the number only now. Sizes are true: a person is 1, the rest is measured in persons
+sound: nothing while the camera goes back, air for half a second, then the heaviest hit of the film
+with: pull-back, impact, rolling-number
+see: 0.3, 1.1, 1.9, 2.3, 4.4
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #f4d35e; }
+
+</style>
+<div id="root" data-composition-id="how-big" data-width="1920" data-height="1080" data-duration="4.6">
+  <div id="how-big-studio" class="kit-shot kit-stage"></div>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const studio = kit.stage(tl, '#how-big-studio', { look: 'soft', back: '#f4d35e', floor: 'matte', turn: 8, tilt: 5, far: 3.1, x: -0.1, y: 0.55, lens: 38, blur: 3 });
+  studio.shape('person', { size: 1, color: '#1b2a4a' });
+  const rock = studio.shape('ball', { size: 13, x: 9.2, y: 0, z: -1.5, color: '#e4572e', stuff: 'matte' });
+  // First only somebody, then far too much room, and then it falls into it.
+  rock.from(0, { y: 30, seconds: 0.01 });
+  rock.from(1.75, { y: 26, seconds: 0.42, ease: 'power3.in' });
+  studio.to(0.8, { far: 27, x: 6.4, y: 5.6, tilt: 3, turn: -3, seconds: 1.05, ease: 'power3.inOut' });
+  studio.to(2.17, { far: 25.4, y: 5.2, seconds: 0.07, ease: 'power3.out' });
+  studio.to(2.24, { far: 26, y: 5.6, seconds: 0.5, ease: 'power2.out' });
+  studio.to(2.74, { turn: 3, seconds: 1.86, ease: 'none' });
+  window.__timelines['how-big'] = tl;
+})();
+</script>
+</template>
