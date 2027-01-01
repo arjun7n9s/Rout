@@ -38,6 +38,7 @@ check('scenes are whole: their name, a timeline, moments to see, a poster, their
     if (!code.includes(`data-composition-id="${one.id}"`) || !code.includes(`__timelines['${one.id}']`)) say('goes by another name');
     if (!one.see.length || one.see.some((time) => time > one.seconds)) say('shows moments it does not have');
     if (!existsSync(`${FOLDER}/posters/${one.id}.webp`)) say('no poster');
+    if (!existsSync(`${FOLDER}/strips/${one.id}.webp`)) say('no strip, node scripts/craft-strips.mjs draws it');
     // The film engine draws frame by frame: nothing may depend on chance, the clock or the internet.
     if (/Math\.random|Date\.now|new Date|setTimeout|setInterval|requestAnimationFrame/.test(code)) say('does not follow from the time');
     if (/(?:src|href)="https?:|url\(['"]?https?:/.test(code)) say('loads from the internet');
