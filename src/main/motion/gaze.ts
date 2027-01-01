@@ -60,11 +60,12 @@ function apart(a: Spot, b: Spot, { across, down }: Gaze['map']): number {
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 const second = (time: number): string => `${Math.round(time * 100) / 100} s`;
 
-/** A place in words: "top left", "the middle". */
-export function placeOf({ x, y }: { x: number; y: number }): string {
+/** A place in words, "top left (12, 20)" for the director, "at the top left" for everybody else. */
+export function placeOf({ x, y }: { x: number; y: number }, exact = true): string {
   const down = y < 30 ? 'top' : y > 70 ? 'bottom' : '';
   const across = x < 32 ? 'left' : x > 68 ? 'right' : '';
-  return `${[down, across].filter(Boolean).join(' ') || 'middle'} (${Math.round(x)}, ${Math.round(y)})`;
+  const place = [down, across].filter(Boolean).join(' ') || 'middle';
+  return exact ? `${place} (${Math.round(x)}, ${Math.round(y)})` : `${place === 'middle' ? 'in' : 'at'} the ${place}`;
 }
 
 /** What is there: the words, if some are written at the spot, or where it is. */
@@ -91,15 +92,25 @@ export function trouble({ spots, map }: Gaze): 'torn' | 'lost' | null {
   return second && first.share < 0.45 && second.share > first.share * 0.82 && apart(first, second, map) > 0.3 ? 'torn' : null;
 }
 
+/** What eyes go to in a frame, by name. Two looks at the same words are one. */
+function looksOf({ spots }: Gaze, read?: ReadStill): Array<{ name: string; share: number }> {
+  const shares = new Map<string, number>();
+  for (const spot of spots) {
+    const name = named(spot, read);
+    shares.set(name, (shares.get(name) ?? 0) + spot.share);
+  }
+  return [...shares].map(([name, share]) => ({ name, share })).sort((a, b) => b.share - a.share);
+}
+
 /** What the director is told about a few frames: where eyes go, and what to do when they don't know. */
 export function aboutGaze(seen: Seen[], read: ReadStill[] = []): string {
   if (!seen.length) {
     return '';
   }
   const at = (time: number): ReadStill | undefined => read.find((one) => Math.abs(one.time - time) < 0.01);
-  const lines = seen.slice(0, 8).map((one) => `- ${second(one.time)}: ${one.spots.slice(0, 3).map((spot) => `${named(spot, at(one.time))} ${percent(spot.share)}`).join(', ') || 'nowhere in particular'}`);
+  const lines = seen.slice(0, 8).map((one) => `- ${second(one.time)}: ${looksOf(one, at(one.time)).slice(0, 3).map(({ name, share }) => `${name} ${percent(share)}`).join(', ') || 'nowhere in particular'}`);
   const troubled = seen.map((one) => ({ one, what: trouble(one) }));
-  const torn = troubled.filter(({ what }) => what === 'torn').slice(0, 3);
+  const torn = troubled.filter(({ one, what }) => what === 'torn' && named(one.spots[0], at(one.time)) !== named(one.spots[1], at(one.time))).slice(0, 3);
   const lost = troubled.filter(({ what }) => what === 'lost').slice(0, 4);
   return [
     'Where people look in the first second, with their share of all looks and places in percent (from a model that learned it from real eyes). Is it what the shot is about?',
@@ -133,11 +144,14 @@ export function jumpsBetween(cuts: Array<{ at: number; seconds: number }>, befor
   });
 }
 
+/** The ones that hurt: far, and the shot is over before the eye has settled. The worst first. */
+export const tooFar = (jumps: Jump[]): Jump[] => jumps.filter(({ far, seconds }) => far > 0.3 && seconds < 1.3).sort((a, b) => b.far / b.seconds - a.far / a.seconds);
+
 export function aboutJumps(jumps: Jump[]): string {
   if (!jumps.length) {
     return '';
   }
-  const hard = jumps.filter(({ far, seconds }) => far > 0.3 && seconds < 1.3).sort((a, b) => b.far / b.seconds - a.far / a.seconds);
+  const hard = tooFar(jumps);
   const mean = jumps.reduce((sum, { far }) => sum + far, 0) / jumps.length;
   const head = `At a cut the eye has to go ${percent(mean)} of the frame on average. In a hundred cuts of well-made reels it was 12%, and only one fast cut in fifty went over 30%.`;
   return hard.length

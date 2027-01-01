@@ -37,6 +37,9 @@ check('the director hears where eyes go, and what to do when they are torn', () 
   const said = aboutGaze([{ time: 1, ...gaze(spot(22, 42, 0.36), spot(80, 26, 0.33)) }], [read]);
   assert.match(said, /- 1 s: “you already” 36%, top right \(80, 26\) 33%/);
   assert.match(said, /Torn at 1 s: “you already” and top right/);
+  // Both ends of one long line are one look.
+  const line = { time: 2, size: [1920, 1080], lines: [{ text: 'nobody had ever seen it', size: 80, words: 5, phone: true, box: [200, 480, 1500, 90] }] };
+  assert.match(aboutGaze([{ time: 2, ...gaze(spot(20, 48, 0.4), spot(70, 48, 0.38)) }], [line]), /- 2 s: “nobody had ever seen it” 78%$/);
   assert.equal(aboutGaze([]), '');
 });
 check('a cut that sends the eye across the frame is only a fault when the shot is short', () => {
