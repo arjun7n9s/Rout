@@ -1194,6 +1194,8 @@
      *   const app = studio.card('assets/app.webp', { size: 2.4, cuts: { ask: [21, 16, 24, 8], code: [49, 32, 34, 13] } });
      *   app.part('ask').to(0.8, { z: 0.6, scale: 1.4, ry: 12, seconds: 0.9 });     parts that come out of the screen; app.to(1, { apart: 0.8 }) all of them
      *   app.dim(0.8, { but: 'ask', to: 0.3, seconds: 0.5 });                       the rest of the page goes dark behind them. app.dim(3, { to: 1 }) brings it back
+     *   app.lift(0.8, 'ask', { edge: '#f2b04a' });  app.lift(3, 'ask', { back: true });     both in one: one line comes out with light round it, the rest goes dark
+     *   studio.line([app.part('ask').side('front right'), other.part('reply').side('front left')], …)     from one to the other, wherever they are
      *   const name = studio.solid('assets/logo.svg', { size: 3, stuff: 'chrome' });  studio.solid({ words: 'NIGHT', font: '900 Anton' }, …)
      *   name.from(0.3, { y: 2, rx: 90, seconds: 0.9, each: 0.06 });                piece by piece
      *   studio.to(0, { turn: 20, far: 3.4, seconds: 4 });   studio.see(2, pane, { fill: 0.8, turn: 15, seconds: 1.4 });
@@ -1400,14 +1402,16 @@
         const own = numbers(name, { ...placing, glow: 1, apart: 0, float: 0, ...(kind === 'card' ? { page: 1 } : {}), ...(spots ? { count: spots.length } : {}), ...more.starts }, pose);
         const thing = {
           index: things.length, own, name, parts: new Map(), screens: [], shown: [], paints: [], cuts: [], blows: [], plays: [], marks: [], arrivals: [], counts: false, spots,
-          surface: numbers(name, { cut: 0 }), rule: more.rule, route: more.route,
-          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0, whole: [] },
+          surface: numbers(name, { cut: 0 }), rule: more.rule, route: more.route, out: [],
+          spec: { kind, src: '', words: '', font: '', ...spec, size, round, thick: width, gloss, deep, bevel, stuff, color, axis, set, flat, part, cuts, paints: [dressed(paint)], pieces, without: [without].flat(), ground: kept, many: spots, shards: 0, whole: [], edges: {} },
         };
         things.push(thing);
         const pieceCount = spec.words ? spec.words.replace(/\s/g, '').length : 40;
         /** What can be done with a thing, and with each of its parts. */
         const moves = (track, names) => ({
           on: { thing, names },
+          /** One of its sides, or a corner, for a line or a label: app.part('ask').side('front right'). */
+          side: (where) => (sidesOf(where), { on: { thing, names, inside: where } }),
           to(when, { seconds: long = 0, ease = 'power2.inOut', ...where }) {
             Object.entries(where).forEach(([one, to]) => track.move(track.known(one), when, to, { seconds: long, ease }));
             return when + long;
@@ -1443,7 +1447,7 @@
             if (!thing.parts.has(key)) {
               const place = Array.isArray(hinge) ? [...hinge] : [0, 0, 0];
               for (const side of Array.isArray(hinge) ? [] : sidesOf(hinge)) place[sides[side][0]] = sides[side][1];
-              thing.parts.set(key, { names, hinge: place, own: numbers(`${name}, ${names.join(' and ')}`, { ...placing, glow: 1 }) });
+              thing.parts.set(key, { names, hinge: place, own: numbers(`${name}, ${names.join(' and ')}`, { ...placing, glow: 1, edge: 0 }) });
             }
             const { own: track, names: kept } = thing.parts.get(key);
             return moves(track, kept);
@@ -1467,6 +1471,24 @@
             });
             Object.keys(cuts ?? {}).forEach((one) => handle.part(one).to(when, { glow: stay && !stay.includes(one) ? to : 1, seconds: long, ease }));
             return when + long;
+          },
+          /**
+           * One line, one button, one answer comes out of the page, and the rest goes dark: app.lift(1, 'ask', { edge: '#f2b04a' }).
+           * edge: a line of light round it. What is out already stays bright. app.lift(4, 'ask', { back: true }) lays it back.
+           */
+          lift(when, which, { back = false, z = size * 0.09, scale = 1.25, edge = '', dim = 0.3, seconds: long = back ? 0.35 : 0.45, ease = back ? 'power2.inOut' : 'back.out(1.4)', ...where } = {}) {
+            const names = [which].flat();
+            names.filter((one) => !cuts?.[one]).forEach((one) => {
+              throw new Error(`There is no ${one} in cuts of ${name}. There is ${Object.keys(cuts ?? {}).join(', ') || 'nothing'}.`);
+            });
+            thing.out = [...thing.out.filter((one) => !names.includes(one)), ...(back ? [] : names)];
+            names.forEach((one) => {
+              if (edge) thing.spec.edges[one] = edge;
+              const part = handle.part(one);
+              part.to(when, { ...(back ? placing : { z, scale, ...where }), seconds: long, ease });
+              if (thing.spec.edges[one]) part.to(when, { edge: back ? 0 : 1, seconds: back ? long : 0.14, ease: 'power2.out' });
+            });
+            return handle.dim(when, { but: thing.out, to: thing.out.length ? dim : 1, seconds: long });
           },
           show: (when, on = true) => (thing.shown.push({ at: when, on }), thing.shown.sort((a, b) => a.at - b.at), when),
           hide: (when) => handle.show(when, false),
@@ -1665,11 +1687,11 @@
           // Slanted from the thing, then level to the word. Straight up or down there is no level part.
           const [dx, dy] = across ? [across * far * (up ? 0.6 : 0.62), far * (up || -0.34) * (up ? 0.72 : 1)] : [0, up * far];
           const node = document.createElement('div');
-          node.className = `kit-label ${across < 0 ? 'left' : across ? 'right' : up < 0 ? 'over' : 'under'}`;
+          node.className = `kit-label ${day ? 'by-day' : 'by-night'} ${across < 0 ? 'left' : across ? 'right' : up < 0 ? 'over' : 'under'}`;
           Object.assign(node.style, { fontSize: `${size}px`, ...(color ? { color } : {}) });
           const long = Math.hypot(dx, dy);
           const level = across ? far * 0.38 : 0;
-          node.innerHTML = `<i class="dot"></i><i class="slant" style="width:${px(long)}px;rotate:${px((Math.atan2(dy, dx) * 180) / Math.PI)}deg"></i><i class="level" style="left:${px(dx)}px;top:${px(dy)}px;width:${px(level)}px"></i><span style="left:${px(dx + across * (level + 10))}px;top:${px(dy)}px"><b></b><small></small></span>`;
+          node.innerHTML = `<i class="dot"></i><i class="slant" style="width:${px(long)}px;rotate:${px((Math.atan2(dy, dx) * 180) / Math.PI)}deg"></i><i class="level" style="left:${px(dx)}px;top:${px(dy)}px;width:${px(level)}px"></i><span style="${across < 0 ? 'right' : 'left'}:${px(Math.abs(dx) + Math.abs(across) * (level + 10))}px;top:${px(dy)}px"><b></b><small></small></span>`;
           const [name, small] = [node.querySelector('b'), node.querySelector('small')];
           name.textContent = words;
           small.textContent = note;

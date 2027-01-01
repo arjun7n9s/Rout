@@ -32,7 +32,13 @@ export interface Pose {
   scale: number;
   /** How bright its pictures shine: 0 is a screen that is off. */
   glow: number;
+  /** A part of a page: how bright the line of light round it is. */
+  edge?: number;
 }
+
+/** A place on a thing: metres from its foot, or one of its sides, or two of them: 'front right'. */
+export type Inside = [number, number, number] | string;
+const SIDES: Record<string, [axis: 0 | 1 | 2, way: 1 | -1]> = { left: [0, -1], right: [0, 1], bottom: [1, -1], top: [1, 1], back: [2, -1], front: [2, 1] };
 
 /** Parts that move as one, round a hinge: a place in the box round them, from -0.5 to 0.5 each way. */
 export interface Moved {
@@ -100,6 +106,8 @@ export interface ThingSpec {
   part?: [number, number, number, number] | null;
   /** Parts of its picture that can come out of it, by name, in percent of the picture too. */
   cuts?: Record<string, [number, number, number, number]> | null;
+  /** The colour of the line of light round some of these parts. */
+  edges?: Record<string, string>;
   /** All paints it has on at some time. The first is the one it starts with. */
   paints?: Paint[];
   /** A model in one piece: into how many it is taken where nothing holds it together. */
@@ -717,6 +725,18 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
       piece.position.set(left, up, 0.0036);
       // The screen it came out of lights the room for both.
       piece.userData.cut = true;
+      if (spec.edges?.[name]) {
+        const rim = spec.size * 0.0046;
+        const round = Math.min(spec.round * spec.size, high / 2, wide / 2);
+        const ring = rounded(wide + rim * 2, high + rim * 2, round + rim);
+        ring.holes.push(rounded(wide, high, round));
+        const light = Object.assign(stuffOf('glow', spec.edges[name]), { transparent: true });
+        const edge = new Mesh(new ExtrudeGeometry(ring, { depth: rim, bevelEnabled: false, curveSegments: 24 }), light);
+        edge.position.z = -rim * 0.5;
+        edge.visible = false;
+        piece.add(edge);
+        piece.userData.edge = edge;
+      }
       sheet.add(gone, piece);
       holder.updateMatrixWorld(true);
       part(name, piece);
@@ -1039,8 +1059,6 @@ function play(thing: Thing, { name, time, loop }: NonNullable<ThingNow['play']>)
   player.setTime(loop ? time % Math.max(0.01, chosen.seconds) : Math.min(time, chosen.seconds - 0.001));
 }
 
-const SIDES: Record<string, [0 | 1 | 2, 1 | -1]> = { left: [0, -1], right: [0, 1], bottom: [1, -1], top: [1, 1], back: [2, -1], front: [2, 1] };
-
 /** Everything about the surface of a thing at a moment: its paints, where it is cut, what it has broken into. */
 function wear(thing: Thing, now: ThingNow, spec: ThingSpec, ground: boolean): void {
   const { holder, touch, bodies, size, centre, broken, lift } = thing;
@@ -1353,7 +1371,7 @@ export interface Drawn {
    * Where a point of a thing, or beside some of its parts, is in the picture: 0 to 1 from left and top, and how far off.
    * inside: a place on it, in its own metres, that goes wherever it goes.
    */
-  where(time: number, shape: number, thing: number, names: string[], point: [number, number, number], inside?: [number, number, number]): { x: number; y: number; far: number; seen: boolean };
+  where(time: number, shape: number, thing: number, names: string[], point: [number, number, number], inside?: Inside): { x: number; y: number; far: number; seen: boolean };
   /** The parts of each thing by name, the movements it came with, and what of it was left out. */
   parts: string[][];
   clips: Array<Array<{ name: string; seconds: number }>>;
@@ -1363,7 +1381,7 @@ export interface Drawn {
   /** How big a thing or some of its parts are and where their middle is, from its foot, and where that is with it in a pose. */
   box(thing: number, names: string[]): { size: number[]; middle: number[] };
   /** Where the middle of a thing or its parts, or a place on them, is in the world when it stands like that. */
-  spot(now: ThingNow, thing: number, names: string[], inside?: [number, number, number]): number[];
+  spot(now: ThingNow, thing: number, names: string[], inside?: Inside): number[];
 }
 
 /** Builds a studio. It can be drawn once everything in it is here. */
@@ -1405,6 +1423,19 @@ export async function open(studio: Studio): Promise<Drawn> {
       boxes.set(key, known);
     }
     return known;
+  };
+
+  /** A place on a thing or on some of its parts: where somebody said, or the middle of them. */
+  const placeOn = (thing: number, names: string[], inside?: Inside): [number, number, number] => {
+    if (Array.isArray(inside)) {
+      return inside;
+    }
+    const { size, middle } = boxOf(thing, names);
+    const at = [...middle] as [number, number, number];
+    for (const [axis, way] of (inside ?? '').split(' ').flatMap((side) => (SIDES[side] ? [SIDES[side]] : []))) {
+      at[axis] += (size[axis] / 2) * way;
+    }
+    return at;
   };
 
   const scene = new Scene();
@@ -1611,9 +1642,15 @@ export async function open(studio: Studio): Promise<Drawn> {
           dress(mesh, texture, studio.things[i].gloss, things[i].touch);
         }
       }
-      const bright = new Map(parts.flatMap(({ names, pose: own }) => names.map((name) => [name, own.glow] as const)));
+      const poses = new Map(parts.flatMap(({ names, pose: own }) => names.map((name) => [name, own] as const)));
       for (const [name, mesh] of faces) {
-        const own = bright.get(name) ?? (name === 'card' ? (now.page ?? 1) : 1);
+        const own = poses.get(name)?.glow ?? (name === 'card' ? (now.page ?? 1) : 1);
+        const edge = mesh.userData.edge as Mesh | undefined;
+        if (edge) {
+          const much = poses.get(name)?.edge ?? 0;
+          edge.visible = much > 0.002;
+          Object.assign(edge.material, { emissiveIntensity: much * 1.8, opacity: Math.min(1, much * 1.5) });
+        }
         for (const material of [mesh.material].flat() as MeshPhysicalMaterial[]) {
           if (material.userData.glows || mesh.userData.panel) {
             material.emissiveIntensity = pose.glow * own * ((material.userData.glows as number | undefined) ?? 1);
@@ -1698,7 +1735,7 @@ export async function open(studio: Studio): Promise<Drawn> {
       set(now, thing);
       const { holder, lift } = things[thing];
       holder.updateMatrixWorld(true);
-      const [x, y, z] = inside ?? boxOf(thing, names).middle;
+      const [x, y, z] = placeOn(thing, names, inside);
       return new Vector3(x, y - (names.length ? 0 : lift), z).applyMatrix4(names.length ? carried(thing, names[0]) : holder.matrixWorld).toArray();
     },
     async ready(time) {
@@ -1717,9 +1754,9 @@ export async function open(studio: Studio): Promise<Drawn> {
       const aside = holder.localToWorld(new Vector3(...point)).sub(holder.localToWorld(new Vector3()));
       const at = parts.has(names[0])
         ? // Beside the middle of the parts, or a place on them, wherever they have gone.
-          new Vector3(...(inside ?? (boxOf(thing, names).middle as [number, number, number]))).applyMatrix4(carried(thing, names[0])).add(aside)
+          new Vector3(...placeOn(thing, names, inside)).applyMatrix4(carried(thing, names[0])).add(aside)
         : inside
-          ? holder.localToWorld(new Vector3(inside[0], inside[1] - lift, inside[2])).add(aside)
+          ? holder.localToWorld(new Vector3(...placeOn(thing, [], inside)).sub(new Vector3(0, lift, 0))).add(aside)
           : holder.localToWorld(new Vector3(point[0], point[1] - lift, point[2]));
       const far = at.clone().applyMatrix4(camera.matrixWorldInverse).z;
       at.project(camera);
