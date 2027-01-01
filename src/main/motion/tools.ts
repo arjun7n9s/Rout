@@ -16,6 +16,7 @@ import { balanced, clarity, HEARD, seats, seatsInWords, stopName, stopped } from
 import { check, engineReady, look, sample, shrink, soundClips, type Exported, type Quality } from './engine';
 import { assetKind, motionResources, probe, type Film, stamp } from './films';
 import { GRADES, liftMoving, treat } from './footage';
+import { aboutGaze, aboutJumps, gazes } from './gaze';
 import { handOff } from './handoff';
 import { remember, respeed } from './hands';
 import { alignTo, asLines, beatsOf, earsFor, loudness, mixdown, peaks, PEAKS_PER_SECOND, samples, sensible, transcribe, type Word } from './hear';
@@ -33,7 +34,7 @@ import { keepLook, lookOf, paintingLanes, paintShot, shotInWords, type Again, ty
 import { makeEffect, makeTrack, playScore } from './sound';
 import { blender, hasStone, studio, type PainterId } from './stones';
 import { remarksInWords, strangersView, understood } from './stranger';
-import { closeUp, describe, framesAt, judge, paceOfFilm, paceOfReference, study } from './study';
+import { closeUp, describe, framesAt, judge, jumpsOf, paceOfFilm, paceOfReference, study } from './study';
 import { numbered, talk, wordsOf } from './talk';
 import { track } from './track';
 import { goThrough, rawIn, roughCut } from './rushes';
@@ -209,6 +210,20 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
   let nextFind = 1;
   const shown = (name: string): string => film.own('looks', 'shown', `${stamp()}-${name}.jpg`);
   const cache = film.own('cache');
+  /** Where people look in these frames, in words, and as a sheet when somebody wants to see it. */
+  const seenBy = async (stills: Array<{ path: string; time: number }>, wanted: boolean, signal?: AbortSignal): Promise<{ words: string; sheets: string[] }> => {
+    const seen = await gazes(stills, { wait: wanted }).catch(() => []);
+    if (!seen.length) {
+      return { words: wanted ? "Rout's eyes aren't here yet (Eyes, in the Tools panel)." : '', sheets: [] };
+    }
+    const read = stills.length <= 6 ? await readStills(stills, signal).catch(() => []) : [];
+    if (!wanted) {
+      return { words: aboutGaze(seen, read), sheets: [] };
+    }
+    const out = shown('eyes');
+    await onBench('sheet', { cells: stills.map((still, i) => ({ src: still.path, label: `${round(still.time)} s`, eyes: seen[i].spots.slice(0, 4) })), out });
+    return { words: aboutGaze(seen, read), sheets: [out] };
+  };
 
   /** A tool whose call is a step in the chat. */
   const tool = (
@@ -319,7 +334,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
 
     tool(
       'look',
-      'Shows you the film as it will be: real frames, drawn in a second or two. Without arguments: a sheet of every scene, the frames around every cut, and how it reads on a phone. at: single moments (one or two come large). from, to, count: a strip of frames in a row, to judge movement, with the sound under it. area zooms into a part. scene shows one scene by itself, also one that isn\'t on the timeline yet: that is how you try directions before you choose. file shows a picture or video from the film\'s assets instead; words with it reads what is written there and says exactly where, for the camera, the pointer and kit.lift. Look after every change you make, and look at moments in the middle of moves, not only at finished poses.',
+      'Shows you the film as it will be: real frames, drawn in a second or two. Without arguments: a sheet of every scene, the frames around every cut, and how it reads on a phone. at: single moments (one or two come large). from, to, count: a strip of frames in a row, to judge movement, with the sound under it. area zooms into a part. scene shows one scene by itself, also one that isn\'t on the timeline yet: that is how you try directions before you choose. file shows a picture or video from the film\'s assets instead; words with it reads what is written there and says exactly where, for the camera, the pointer and kit.lift. Look after every change you make, and look at moments in the middle of moves, not only at finished poses. With single moments it says where people look first, from a model that learned it from real eyes: that is how you know whether a frame says what you mean.',
       {
         at: { type: 'array', items: { type: 'number' }, maxItems: 16, description: 'Moments in seconds of the film' },
         from: { type: 'number' },
@@ -329,6 +344,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         scene: { type: 'string', description: 'A scene\'s file, like compositions/map.html. Times are the scene\'s own then' },
         file: { type: 'string', description: 'A picture or video in the film, like assets/plane.webp' },
         words: { type: 'string', description: 'With file: the words you want the place of, like "New folder", or "all" for everything written on it. Of a video, the frame at from' },
+        eyes: { type: 'boolean', description: 'With at or scene: also a sheet that shows where people look first, second and third in each frame, as rings with numbers. Use it when something doesn\'t come out, and after you mended it' },
       },
       (args) => (args.file ? `${args.words ? 'Reading' : 'Looking at'} ${basename(text(args.file))}` : args.scene ? `Looking at ${basename(text(args.scene), '.html')} by itself` : Array.isArray(args.at) ? `Looking at ${args.at.map((time) => `${round(Number(time))} s`).slice(0, 4).join(', ')}${args.at.length > 4 ? ' …' : ''}` : args.from !== undefined ? `Watching ${round(Number(args.from))}–${round(Number(args.to))} s` : 'Looking through the film'),
       async (args, signal) => {
@@ -382,7 +398,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
               images = made.stills.map(() => shown('still'));
               await Promise.all(made.stills.map((still, i) => shrink(still.path, images[i], made.stills.length === 1 ? 1280 : 960)));
             }
-            return { text: `"${name}" by itself, ${seconds} s long, at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}. ${aboutMurk(made.stills)}`.trim(), images, say: say(`Looked at ${name} by itself`) };
+            const eyes = await seenBy(made.stills, Boolean(args.eyes), signal);
+            return { text: [`"${name}" by itself, ${seconds} s long, at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}. ${aboutMurk(made.stills)}`.trim(), eyes.words].filter(Boolean).join('\n'), images: [...images, ...eyes.sheets], say: say(`Looked at ${name} by itself`) };
           });
         }
         if (!film.timeline?.clips.length) {
@@ -403,7 +420,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             }
           }
           stage.seek(at[0]);
-          return { text: `Frames at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}. ${aboutMurk(made.stills)}`.trim(), images, say: say(`Looked at ${at.map((time) => `${round(time)} s`).slice(0, 4).join(', ')}${at.length > 4 ? ' …' : ''}`) };
+          const eyes = await seenBy(made.stills, Boolean(args.eyes), signal);
+          return { text: [`Frames at ${made.stills.map((still) => `${round(still.time)} s`).join(', ')}. ${aboutMurk(made.stills)}`.trim(), eyes.words].filter(Boolean).join('\n'), images: [...images, ...eyes.sheets], say: say(`Looked at ${at.map((time) => `${round(time)} s`).slice(0, 4).join(', ')}${at.length > 4 ? ' …' : ''}`) };
         }
         if (args.from !== undefined || args.to !== undefined) {
           const from = Math.max(0, num(args.from) ?? 0);
@@ -492,7 +510,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         return film.alone(src, async (page, seconds) => {
           const at = Array.isArray(args.at) && args.at.length ? args.at.map((time) => Math.min(Math.max(0, Number(time) || 0), seconds - 0.02)) : [0.08, 0.25, 0.42, 0.6, 0.78, 0.95].map((share) => share * seconds);
           const made = await look(film, { at, page }, signal);
-          const [{ errors, warnings }, read] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal)]);
+          const [{ errors, warnings }, read, seen] = await Promise.all([check(film, signal, { src, page }), readStills(made.stills, signal), gazes(made.stills).catch(() => [])]);
           let images = made.sheets;
           if (made.stills.length <= 2) {
             images = made.stills.map(() => shown('scene'));
@@ -506,6 +524,7 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
             aboutMurk(made.stills),
             aboutDim(made.stills, html.includes('kit.stage(')),
             aboutReading(read, ownWords(html)),
+            aboutGaze(seen, read),
             errors.length ? `Errors, to be fixed:\n${errors.slice(0, 10).map((line) => `- ${line}`).join('\n')}` : 'Nothing is broken.',
             warnings.length ? `To be weighed:\n${warnings.slice(0, 6).map((line) => `- ${line}`).join('\n')}` : '',
             left.length ? `It still shows example pictures: ${left.join(', ')}. Put yours in their place with changes.` : '',
@@ -543,7 +562,8 @@ export function filmTools(film: Film, stage: Stage): Tool[] {
         }
         const [own, model] = await Promise.all([paceOfFilm(film, signal), paceOfReference(film).catch(() => null)]);
         const { table, notes } = judge(own, model);
-        return { text: `${table}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
+        const eyes = aboutJumps(await jumpsOf(film, own, signal).catch(() => []));
+        return { text: `${table}${eyes ? `\n${eyes}` : ''}\n\n${notes.length ? `Below the bar:\n${notes.map((note) => `- ${note}`).join('\n')}` : 'It keeps moving. Nothing to say about the pace.'}`, say: { title: notes.length ? `Found ${plural(notes.length, 'slow spot')}` : 'The pace holds', detail: `${own.things} things in ${round(own.seconds, 1)} s${model ? ` · reference ${model.things} in ${round(model.seconds, 1)} s` : ''}` } };
       },
       { looks: true },
     ),

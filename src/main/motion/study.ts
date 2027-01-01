@@ -7,6 +7,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path';
 import { onBench } from './bench';
 import { probe, type Film } from './films';
+import { gazes, jumpsBetween, type Jump } from './gaze';
 import { asLines, beatsOf, earsFor, loudness, peaks, PEAKS_PER_SECOND, sensible, transcribe, type Word } from './hear';
 import { bytes, ffmpeg, locate, must, run } from './programs';
 import { FPS, HEIGHT, scenes, weakness, WIDTH, type Shot, type Weak } from './scenes';
@@ -133,12 +134,14 @@ export interface Pace extends Weak {
   /** Shares of the film's length. */
   stillShare: number;
   emptyShare: number;
+  /** Its hard cuts, and how long the shot after each stays. */
+  cuts?: Array<{ at: number; seconds: number }>;
 }
 
 const paceOf = (shots: Shot[], weak: Weak, seconds: number): Pace => {
   const lengths = shots.map((shot) => shot.end - shot.start);
   const share = (list: Array<[number, number]>): number => round(list.reduce((sum, [from, to]) => sum + to - from, 0) / Math.max(1, seconds));
-  return { ...weak, seconds: round(seconds), things: shots.length, middle: round(middle(lengths)), longest: round(Math.max(...lengths)), stillShare: share(weak.still), emptyShare: share(weak.empty) };
+  return { ...weak, seconds: round(seconds), things: shots.length, middle: round(middle(lengths)), longest: round(Math.max(...lengths)), stillShare: share(weak.still), emptyShare: share(weak.empty), cuts: shots.slice(1).filter(({ by }) => by === 'cut').map(({ start, end }) => ({ at: round(start), seconds: round(end - start) })) };
 };
 
 const paces = new Map<string, Promise<Pace>>();
@@ -161,6 +164,19 @@ export async function paceOfFilm(film: Film, signal?: AbortSignal): Promise<Pace
     }
   }
   return made;
+}
+
+/** How far the eye has to go at the film's cuts: from what it looked at last to what it wants to see first. */
+export async function jumpsOf(film: Film, { cuts = [], seconds }: Pace, signal?: AbortSignal): Promise<Jump[]> {
+  const some = cuts.length > 24 ? cuts.filter((_, i) => i % Math.ceil(cuts.length / 24) === 0) : cuts;
+  if (!some.length) {
+    return [];
+  }
+  // A cut is found up to a frame late, so the last frame before it lies further back. After it, what comes in has arrived a little later.
+  const times = [...some.map(({ at }) => Math.max(0, at - 2.5 / FPS)), ...some.map((cut) => Math.min(seconds - 0.05, cut.at + Math.min(0.12, cut.seconds / 2)))];
+  const files = await framesAt(film.own('cache', 'pace.mp4'), times, film.own('cache', 'frames'), 640, signal);
+  const seen = await gazes(files.map((path, i) => ({ path, time: times[i] })));
+  return seen.length === times.length ? jumpsBetween(some, seen.slice(0, some.length), seen.slice(some.length)) : [];
 }
 
 /** The pace of the last video that was watched for this film, to compare with. */
