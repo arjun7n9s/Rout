@@ -84,6 +84,8 @@ function createWindow(): void {
       spellcheck: true,
       // Chromium's own PDF viewer, for PDFs opened in the IDE.
       plugins: true,
+      // A film's own page on a screen in its studio (src/stage/pages.ts). Only here: the browser's tabs are windows of their own.
+      enableBlinkFeatures: 'CanvasDrawElement',
       backgroundThrottling: !testMode,
     },
   });

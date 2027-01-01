@@ -17,6 +17,7 @@ import { cutoutOf, isCutout, measure } from './cutouts';
 import { type Field, type FieldLook, fieldOf, type GlobeLook, globeOf } from './field';
 import { type Line, type LineLook, type LineNow, lineOf } from './lines';
 import { type Piece, solid, trace } from './outline';
+import { type Page, pageOf, type Shelf } from './pages';
 import { DRAW_LINES, type Keep, keepAll, keyFrom, overPage, type Paint, paintOf, penOf, shadowOf, type Touch, touchOf, worked } from './paints';
 import { breakUp, groundsIn, partsOf, pullPieces, type Shard } from './pieces';
 import { ROLLS, type ShapeLook, shapeOf } from './shapes';
@@ -140,8 +141,8 @@ export interface Moment {
 
 export interface Studio {
   things: ThingSpec[];
-  /** Every picture that is on a part at some time, by the thing. */
-  pictures: Array<{ thing: number; part: string; src: string }>;
+  /** Every picture that is on a part at some time, by the thing. shelf: it is a piece of the scene's own page. */
+  pictures: Array<{ thing: number; part: string; src: string; shelf?: Shelf | null }>;
   look: string;
   /** 'matte', 'gloss' or 'none'. */
   floor: string;
@@ -705,7 +706,7 @@ async function build(spec: ThingSpec, pictureFor: (part: string, src: string) =>
     };
     const sheet = new Group();
     // What was cut out of a photo stands there as it is, without a pane.
-    const alone = isCutout(image as HTMLImageElement) && !MOVING.test(spec.src);
+    const alone = !/^#/.test(spec.src) && !MOVING.test(spec.src) && isCutout(image as HTMLImageElement);
     const mesh = alone ? cutoutOf(image as HTMLImageElement, whole, width, height) : pane(whole, width, height, spec.thick);
     sheet.add(mesh);
     if (spec.flat) {
@@ -1365,13 +1366,17 @@ const FINISH = `precision highp float; in vec2 v; out vec4 result;
 export interface Drawn {
   /** Draws the studio as it is at a moment, with so many pictures, into a canvas of the page. shutter is how long it is open. */
   draw(canvas: HTMLCanvasElement, time: number, width: number, height: number, pictures: number, shutter: number): void;
-  /** Winds the films on screens to a moment, and says whether there was anything to wind. Everything else is there already. */
+  /** Winds the films on screens to a moment, paints the pages on them, and says whether there was anything to do. Everything else is there already. */
   ready(time: number): Promise<boolean>;
+  /** Whether a page on a screen looks different by now, so that it has to be painted before anything is drawn. */
+  stale(): boolean;
   /**
    * Where a point of a thing, or beside some of its parts, is in the picture: 0 to 1 from left and top, and how far off.
    * inside: a place on it, in its own metres, that goes wherever it goes.
    */
   where(time: number, shape: number, thing: number, names: string[], point: [number, number, number], inside?: Inside): { x: number; y: number; far: number; seen: boolean };
+  /** How much of the picture what stands in the studio takes up at a moment, without ground and sky: of its surface, and of a coarse net over it, which also catches thin lines. 0 to 1. */
+  cover(time: number, shape: number): { area: number; net: number };
   /** The parts of each thing by name, the movements it came with, and what of it was left out. */
   parts: string[][];
   clips: Array<Array<{ name: string; seconds: number }>>;
@@ -1392,9 +1397,16 @@ export async function open(studio: Studio): Promise<Drawn> {
   // Pictures for screens have to be here before the first frame that shows them. A film is wound for each screen it is on.
   const reels = new Map<string, Reel>();
   const pictures = new Map<string, Texture>();
-  await Promise.all(studio.pictures.map(async ({ thing, part, src }) => {
+  // A page is painted once, however many screens it is on.
+  const pages = new Map<Shelf, Promise<Page>>();
+  await Promise.all(studio.pictures.map(async ({ thing, part, src, shelf }) => {
     const name = `${thing} ${part} ${src}`;
-    if (MOVING.test(src)) {
+    if (shelf) {
+      if (!pages.has(shelf)) {
+        pages.set(shelf, pageOf(shelf));
+      }
+      pictures.set(name, (await (pages.get(shelf) as Promise<Page>)).texture);
+    } else if (MOVING.test(src)) {
       const reel = await reelOf(src);
       reels.set(name, reel);
       pictures.set(name, reel.texture);
@@ -1402,6 +1414,7 @@ export async function open(studio: Studio): Promise<Drawn> {
       pictures.set(name, await pictureOf(src));
     }
   }));
+  const living = await Promise.all(pages.values());
   overPage.value = studio.back === null;
   const lined = studio.things.some(({ paints }) => paints?.some(({ lines }) => lines));
   const things = await Promise.all(studio.things.map((spec, i) => build(spec, (part, src) => pictures.get(`${i} ${part} ${src}`) as Texture, lined).catch((error: Error) => {
@@ -1743,8 +1756,16 @@ export async function open(studio: Studio): Promise<Drawn> {
         const reel = reels.get(`${i} ${part} ${src}`);
         return reel ? wind(reel, at) : false;
       })));
-      return wound.some(Boolean);
+      const painted = await Promise.all(living.map(async (page) => {
+        const fresh = await page.paint();
+        if (fresh) {
+          tints.delete(page.texture);
+        }
+        return fresh;
+      }));
+      return wound.some(Boolean) || painted.some(Boolean);
     },
+    stale: () => living.some((page) => page.stale()),
     where(time, shape, thing, names, point, inside) {
       const now = studio.at(time);
       put(now);
@@ -1761,6 +1782,39 @@ export async function open(studio: Studio): Promise<Drawn> {
       const far = at.clone().applyMatrix4(camera.matrixWorldInverse).z;
       at.project(camera);
       return { x: at.x / 2 + 0.5, y: 0.5 - at.y / 2, far: -far, seen: far < 0 && holder.visible };
+    },
+    cover(time, shape) {
+      const [wide, high, cell] = [480, 270, 10];
+      const small = new WebGLRenderTarget(wide, high);
+      const now = studio.at(time);
+      put(now);
+      frame(now.camera, shape);
+      const [air, backdrop] = [scene.fog, scene.background];
+      Object.assign(scene, { fog: null, background: null });
+      if (floor) {
+        floor.visible = false;
+      }
+      gl.setRenderTarget(small);
+      gl.setViewport(0, 0, wide, high);
+      wipe();
+      gl.render(scene, camera);
+      const pixels = new Uint8Array(wide * high * 4);
+      gl.readRenderTargetPixels(small, 0, 0, wide, high, pixels);
+      Object.assign(scene, { fog: air, background: backdrop });
+      if (floor) {
+        floor.visible = true;
+      }
+      small.dispose();
+      let area = 0;
+      const net = new Set<number>();
+      for (let i = 0; i < wide * high; i++) {
+        // What shines or is thin glass covers little, and is there all the same.
+        if (Math.max(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) > 20) {
+          area++;
+          net.add(Math.floor(Math.floor(i / wide) / cell) * (wide / cell) + Math.floor((i % wide) / cell));
+        }
+      }
+      return { area: area / (wide * high), net: net.size / ((wide / cell) * (high / cell)) };
     },
     draw(canvas, time, width, height, count, shutter) {
       if (one.width !== width || one.height !== height) {

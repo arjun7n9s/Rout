@@ -43,6 +43,8 @@ export function startBench(): void {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   // Memory several threads share: only Rout's own code runs here, and the narrator is many times faster with it.
   app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
+  // Draws a piece of a page into a canvas: what lies on a screen in a studio (src/stage/pages.ts).
+  app.commandLine.appendSwitch('enable-blink-features', 'CanvasDrawElement');
   protocol.registerSchemesAsPrivileged([{ scheme: 'bench', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } }, DARKROOM_SCHEME]);
   app.on('window-all-closed', () => app.exit(0));
 

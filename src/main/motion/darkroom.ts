@@ -5,7 +5,7 @@
 import { BrowserWindow, net, session, type Session, type WebContents } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fromDisk } from '../disk';
@@ -65,11 +65,18 @@ export interface Slip {
   what: string;
 }
 
+/** What a scene turned out to be when it was played through. */
+export interface Rehearsal {
+  slips: Slip[];
+  /** Its studios, and how much of the picture is in them where they are fullest: of its surface, and of a coarse net over it. */
+  studios: Array<{ name: string; area: number; net: number }>;
+}
+
 /** The scene alone on a page, with the film's own head: its scripts, fonts and colours. */
 function page(index: string, order: Order): string {
   const head = /<head[^>]*>([\s\S]*?)<\/head>/i.exec(index)?.[1] ?? '';
   const start = async (scene: string): Promise<{ seconds: number; layers: Layer[]; pinned: number[] }> => {
-    interface Stage { box: Element; ready: Promise<void>; settle(): Promise<number[][]> }
+    interface Stage { box: Element; ready: Promise<void>; settle(): Promise<number[][]>; cover?(): { area: number; net: number } | null }
     const film = window as unknown as { __timelines: Record<string, { time(at: number): void; duration(): number }>; __kitStages?: Stage[]; take: unknown; rehearse: unknown };
     film.__timelines = {};
     const answer = await fetch(`/${scene}`);
@@ -152,7 +159,7 @@ function page(index: string, order: Order): string {
      * Plays the scene the way it's watched, then jumps through it from its end the way it's drawn. Nothing waits in here, so the
      * kit paints nothing meanwhile.
      */
-    film.rehearse = (fps: number): Slip[] => {
+    film.rehearse = (fps: number): Rehearsal => {
       const nodes = [...root.querySelectorAll<HTMLElement>('*')].filter((node) => !/^(script|style|source|defs|filter|br)$/i.test(node.tagName)).slice(0, 1600);
       const numbers = (text: string): number[] => (text.match(/-?[\d.]+/g) ?? []).map(Number);
       const seen = (): Array<{ alpha: number; box: DOMRect; cut: number[] } | null> =>
@@ -177,8 +184,16 @@ function page(index: string, order: Order): string {
       timeline.time(timeline.duration());
       const slips: Slip[] = [];
       const found = new Set<HTMLElement>();
+      const studios = stages.map(({ box }) => ({ name: box.id, area: 0, net: 0 }));
       for (const n of [...stops].reverse()) {
         timeline.time(n / fps + 0.0002);
+        // How much of the picture is in a studio, where it is fullest. Every third of these moments is enough.
+        if (stops.indexOf(n) % 3 === 1) {
+          stages.forEach((stage, i) => {
+            const { area, net } = stage.cover?.() ?? { area: 0, net: 0 };
+            Object.assign(studios[i], { area: Math.max(studios[i].area, area), net: Math.max(studios[i].net, net) });
+          });
+        }
         const wound = seen();
         (played.get(n) ?? []).forEach((then, i) => {
           const now = wound[i];
@@ -202,7 +217,7 @@ function page(index: string, order: Order): string {
           }
         });
       }
-      return slips;
+      return { slips, studios };
     };
     return { seconds: Number(root.dataset.duration) || timeline.duration(), layers: layers.map(({ shot, front, clear }) => ({ shot, front, clear })), pinned: stages.map(({ box }) => boxes.indexOf(box)) };
   };
@@ -285,10 +300,19 @@ interface Scene {
   pinned: number[];
 }
 
+/** Something of the scene's own page lies on a screen in its studio: card('#map'), device('phone', { screen: '#app' }). */
+const HAS_PAGES = /\b(?:card|screen|device)\b[\s\S]{0,200}?['"`]#(?![0-9a-f]{3,8}['"`])[a-z][\w-]*['"`]/i;
+
 /** A window nobody sees with the scene on it, for as long as the work takes, or as long as it may take. */
-async function withScene<T>(order: Order, work: (web: WebContents, scene: Scene, last: () => string) => Promise<T>, limit?: number): Promise<T> {
-  const window = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { session: sealed(order), sandbox: true, contextIsolation: true, backgroundThrottling: false, zoomFactor: 1 } });
+async function withScene<T>(order: Order, work: (web: WebContents, scene: Scene, last: () => string) => Promise<T>, { limit, draws = false }: { limit?: number; draws?: boolean } = {}): Promise<T> {
+  // A hidden window paints once a second. One that paints into memory does it as often as it is asked to, and pages on screens
+  // are painted by the browser.
+  const painting = draws && HAS_PAGES.test(await readFile(join(order.root, order.scene), 'utf8').catch(() => ''));
+  const window = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { session: sealed(order), sandbox: true, contextIsolation: true, backgroundThrottling: false, zoomFactor: 1, ...(painting ? { offscreen: true } : {}) } });
   const web = window.webContents;
+  if (painting) {
+    web.setFrameRate(240);
+  }
   let last = '';
   web.on('console-message', (event) => {
     if (event.level === 'error') {
@@ -342,7 +366,7 @@ export const develop = (order: Order): Promise<{ seconds: number; takes: Take[];
     }
     await Promise.all(writers.map((one) => one.end()));
     return { seconds, takes, pins: pins.filter(({ spots }) => spots[0]?.length) };
-  });
+  }, { draws: true });
 
-/** What in a scene depends on the order its frames are drawn in. */
-export const rehearse = (order: Order): Promise<Slip[]> => withScene(order, (web) => web.executeJavaScript(`rehearse(${order.fps})`) as Promise<Slip[]>, 15_000);
+/** What in a scene depends on the order its frames are drawn in, and how full its studios are. */
+export const rehearse = (order: Order): Promise<Rehearsal> => withScene(order, (web) => web.executeJavaScript(`rehearse(${order.fps})`) as Promise<Rehearsal>, { limit: 25_000 });
