@@ -109,6 +109,7 @@ const WISHES = [
   ['explain an idea with simple shapes like a visual essay', 'show-it'],
   ['a podcast clip in the style of vox, on paper', 'paper-and-marker'],
   ['a rapid tiktok edit about how fast life goes', 'fast-life'],
+  ['a cartoon character who explains something in his room with a chalkboard', 'from-the-sofa'],
   ['a true story about a company, like a business documentary', 'dark-documentary'],
   ['a founder story, minimal, like apple', 'type-does-it'],
 ];
