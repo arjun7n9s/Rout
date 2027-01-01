@@ -1,0 +1,53 @@
+<!--
+Many marks, one name
+group: studio
+also: end card, outro, logo sting, call to action, integrations, works with, brand reveal, closing shot, tagline
+feels: arrived, sure of itself
+use: the last shot of a product film: what it works with, its name, one line, where to get it. It answers a first shot in which the same things stood apart
+not: as an opening: nobody knows the name yet
+how: the marks stand far from each other on black glass. They slide together and shine up as they touch. Then the name lands over them in steel, a line of light runs along it, and it is bright. One line under it, and the address, nothing else. It stands for two seconds and the sound ends by itself. Put in the logo and real marks as SVG; the ground under the words stays black
+sound: a breath in, all notes of the film at once when they touch, one big hit for the name, and it rings out
+with: under-glass as the first shot
+see: 0.1, 0.62, 0.9, 1.5, 2.6
+-->
+<template>
+<style>
+  #root { position: absolute; inset: 0; overflow: hidden; background: #050709; }
+  #one-name-shade { position: absolute; inset: 0; background: linear-gradient(transparent 63%, rgba(3, 5, 7, .9) 74%, #030507 82%); }
+  #one-name-line { position: absolute; left: 0; right: 0; top: 806px; margin: 0; text-align: center; font: 700 84px/1 Inter; letter-spacing: -.045em; color: #f4f1ea; }
+  #one-name-where { position: absolute; left: 0; right: 0; top: 930px; margin: 0; text-align: center; font: 600 40px/1 Inter; letter-spacing: -.01em; color: #f2b04a; }
+</style>
+<div id="root" data-composition-id="one-name" data-width="1920" data-height="1080" data-duration="4.4">
+  <div id="one-name-studio" class="kit-shot kit-stage"></div>
+  <div id="one-name-shade"></div>
+  <h1 id="one-name-line">All your tools. One roof.</h1>
+  <p id="one-name-where">harbor.app</p>
+</div>
+<script>
+(() => {
+  const kit = window.kit(document);
+  const tl = gsap.timeline({ paused: true });
+  const [meet, hit] = [0.62, 0.95];
+  const studio = kit.stage(tl, '#one-name-studio', { look: 'dark', floor: 'gloss', back: '#050709', turn: -4, tilt: 18, far: 8.2, x: 0, y: 0.7, lens: 46, blur: 5, bloom: 0.8, key: 1.25, rim: 2.4, lamp: -70, edge: 0.55 });
+  // Your marks go here: studio.solid('assets/mark.svg', { stuff: 'glow', … }). They stand far from each other, and come together.
+  const marks = [['box', '#ff8a5c', { edge: 0.1 }], ['ball', '#8fa9ff', {}], ['ring', '#f4efe6', { wall: 0.13 }], ['drop', '#58c6ff', {}], ['can', '#b184ff', { edge: 0.08 }]];
+  marks.forEach(([name, color, more], i) => {
+    const mark = studio.shape(name, { size: 0.48, x: (i - 2) * 1.55, y: 0.18, color, stuff: 'glow', glow: 0.8, float: 0.3, ...more });
+    mark.to(0.2, { x: (i - 2) * 0.62, seconds: meet - 0.2, ease: 'power4.in' });
+    mark.to(meet, { glow: 2, seconds: 0.05, ease: 'power2.out' });
+    mark.to(meet + 0.05, { glow: 0.75, scale: 0.66, x: (i - 2) * 0.5, z: 0.5, y: 0.14, seconds: 0.5, ease: 'power2.inOut' });
+  });
+  // Over them lands the name. Steel first, then a line of light runs along it.
+  const name = studio.solid({ words: 'Harbor', font: '800 Inter' }, { size: 3.9, y: 0.86, z: -0.3, rx: -12, deep: 0.2, bevel: 0.02, stuff: 'chrome', color: '#ffffff' });
+  name.show(hit - 0.12);
+  name.from(hit - 0.12, { z: 3.4, ry: 24, seconds: 0.42, ease: 'power4.out' });
+  name.paint(hit + 0.35, 'glow', { color: '#fffaf0', seconds: 0.6, along: 'right', line: '#f2b04a' });
+  studio.to(hit, { lamp: 64, seconds: 2.4, ease: 'power1.inOut' });
+  studio.to(meet - 0.1, { turn: 0, tilt: 14, y: 0.66, far: 6.6, seconds: 0.6, ease: 'power3.inOut' });
+  studio.to(hit + 0.3, { far: 6.9, seconds: 3, ease: 'power1.out' });
+  kit.enter(tl, '#one-name-line', hit + 0.45, 'rise', { by: 'words', each: 0.06 });
+  kit.enter(tl, '#one-name-where', hit + 1.05, 'blur', { by: 'whole', seconds: 0.5 });
+  window.__timelines['one-name'] = tl;
+})();
+</script>
+</template>
