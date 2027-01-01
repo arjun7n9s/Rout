@@ -4,6 +4,7 @@ import {
   BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshPhysicalMaterial, PlaneGeometry, Shape, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector2,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { placeOf, PLACES } from './furniture';
 
 export interface ShapeLook {
   name: string;
@@ -19,6 +20,9 @@ export interface ShapeLook {
   words: string;
   font: string;
   ink: string;
+  /** Furniture and rooms: their colours, and what a room is made of. */
+  colors?: string[];
+  with?: Record<string, string>;
 }
 
 /** What it is made of and its colour, or something else for a part of it. */
@@ -346,6 +350,9 @@ export const ROLLS = new Set(['ball', 'ring', 'coin', 'arrow']);
 
 /** The shape as a model: its foot at 0, its parts by name. */
 export async function shapeOf(look: ShapeLook, stuff: Stuff): Promise<Group> {
+  if (PLACES[look.name]) {
+    return placeOf(look.name, { ...look, colors: look.colors ?? [], with: look.with ?? {} }, stuff);
+  }
   const made = new Group();
   const meshes = await SHAPES[look.name](look, stuff);
   for (const mesh of meshes) {
