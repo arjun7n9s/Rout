@@ -1,8 +1,9 @@
 // Drawing films without a browser: bloodmotion (Blood, Apache-2.0) makes the stills an agent looks at, checks a film
 // for faults, and writes the finished video. It reads the same pages the preview plays.
-import { nativeImage } from 'electron';
+import { app, nativeImage } from 'electron';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { availableParallelism, freemem } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { FilmClip } from '../../shared/motion';
@@ -21,12 +22,28 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** The engine takes [ ] and { } in a path for a pattern. A film in such a folder is reached through a door without them. */
+export async function doorTo(root: string): Promise<string> {
+  if (!/[[\]{}]/.test(root)) {
+    return root;
+  }
+  const door = join(app.getPath('userData'), 'motion', 'doors', createHash('sha1').update(root.toLowerCase()).digest('hex').slice(0, 12));
+  if (!existsSync(door)) {
+    await mkdir(dirname(door), { recursive: true });
+    // One that leads nowhere any more is in the way.
+    await unlink(door).catch(() => undefined);
+    await symlink(root, door, 'junction');
+  }
+  return door;
+}
+
 async function engine(film: Film, args: string[], options: RunOptions = {}): Promise<Ran> {
   if (!engineReady()) {
     throw new Error("Motion's film engine isn't here yet. Get it from the Tools panel.");
   }
+  const door = await doorTo(film.root);
   // A film's scripts may read the film, and no other file of this computer.
-  return run(engineProgram(), args, { ...options, cwd: film.root, env: { BM_INSIDE: film.root, ...options.env } });
+  return run(engineProgram(), args.map((arg) => arg.replace(film.root, () => door)), { ...options, cwd: door, env: { BM_INSIDE: door, ...options.env } });
 }
 
 function answer<T>(ran: Ran): T {

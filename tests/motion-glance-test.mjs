@@ -1,5 +1,9 @@
-// Where one looks to see a whole film. Usage: node --import ./tests/ts-hooks.mjs tests/motion-glance-test.mjs
+// Where one looks to see a whole film, and how the film engine gets to it. Usage: node --import ./tests/ts-hooks.mjs tests/motion-glance-test.mjs
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { doorTo } from '../src/main/motion/engine.ts';
 import { momentsIn } from '../src/main/motion/glance.ts';
 
 const clip = (id, start, duration, more = {}) => ({ id, kind: 'scene', start, duration, lane: 1, hidden: false, ...more });
@@ -16,3 +20,16 @@ assert.equal(quick.cuts.length, 1);
 assert.ok(momentsIn({ duration: 2, clips: [clip('a', 0, 2)] }).shots.every(({ time }) => time < 2));
 assert.deepEqual(momentsIn(null), { shots: [], cuts: [] });
 console.log('PASS  a burst of cuts is one, and an empty film has nothing to see');
+
+const odd = mkdtempSync(join(tmpdir(), 'rout-door-'));
+const film = join(odd, 'my [best] {film}');
+mkdirSync(film);
+writeFileSync(join(film, 'index.html'), 'here');
+assert.equal(await doorTo(odd), odd);
+const door = await doorTo(film);
+assert.doesNotMatch(door, /[[\]{}]/);
+assert.equal(readFileSync(join(door, 'index.html'), 'utf8'), 'here');
+assert.equal(await doorTo(film), door);
+unlinkSync(door);
+rmSync(odd, { recursive: true, force: true });
+console.log('PASS  a film in a folder with brackets in its name is reached all the same');

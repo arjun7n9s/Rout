@@ -862,7 +862,7 @@ export class Films {
   /** A new film from the starter, in its own folder. */
   async create(options: { name: string; width: number; height: number; parent?: string }): Promise<Film> {
     const parent = options.parent ?? (process.env.ROUT_FILMS || join(app.getPath('videos'), 'Rout'));
-    const stem = options.name.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 60) || 'Untitled film';
+    const stem = options.name.replace(/[<>:"/\\|?*[\]{}\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 60) || 'Untitled film';
     let folder = join(parent, stem);
     for (let n = 2; existsSync(folder); n++) {
       folder = join(parent, `${stem} ${n}`);
