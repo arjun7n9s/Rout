@@ -190,7 +190,7 @@ export async function everything(): Promise<string> {
     .join('. ');
 }
 
-function inFull(one: Technique): string {
+export function inFull(one: Technique): string {
   const { pace = '', type = '', colours = '', pictures = '', order = '' } = one.style ?? {};
   const lines: Array<[string, string]> = [['feels', one.feels], ['for', one.use], ['not', one.not], ['how', one.how], ['pace', pace], ['type', type], ['colours', colours], ['pictures', pictures], ['one shot after the other', order], ['sound', one.sound], [one.style ? 'its techniques' : 'goes with', one.with.join(', ')]];
   return [`# ${one.id}: ${one.title}`, ...lines.filter(([, value]) => value).map(([name, value]) => `${name}: ${value}`)].join('\n');
